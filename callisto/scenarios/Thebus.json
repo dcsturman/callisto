@@ -25,7 +25,7 @@
       "name": "Olo IV",
       "position": [
         600000000.0,
-        0.0,
+        -4000000.0,
         0.0
       ],
       "velocity": [
@@ -99,7 +99,7 @@
       "name": "Invigilator",
       "position": [
         600000000.0,
-        -1300000.0,
+        -5300000.0,
         400000.0
       ],
       "velocity": [
@@ -157,8 +157,66 @@
       "name": "Death's Actuary",
       "position": [
         600000000.0,
-        -1600000.0,
+        -5600000.0,
         -500000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        11553
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Star Ray Interceptor",
+      "weapons": [
+        {
+          "kind": "Beam",
+          "mount": {
+            "Turret": 2
+          }
+        },
+        {
+          "kind": "Beam",
+          "mount": {
+            "Turret": 2
+          }
+        }
+      ],
+      "team": "Red",
+      "goal": "destroy",
+      "active_sensors": false,
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 1,
+        "engineering_power": 1,
+        "engineering_maneuver": 2,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          2,
+          1
+        ],
+        "leadership": 1
+      },
+      "contacts": [
+        "Lyonesse II"
+      ],
+      "orders": "Go after HMS Executor if you can reach her, but if Lucky Misjump is closer, take her out first. Close to Short range with the other interceptors and fire all the way in with every gun you have."
+    },
+    {
+      "name": "Poison Pill",
+      "position": [
+        600000000.0,
+        -5400000.0,
+        -1300000.0
       ],
       "velocity": [
         0.0,
@@ -215,7 +273,7 @@
       "name": "Cicada",
       "position": [
         600000000.0,
-        -2000000.0,
+        -6000000.0,
         900000.0
       ],
       "velocity": [
