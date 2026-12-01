@@ -9,8 +9,8 @@ PRC ship list on p. 141.
 
 Lyonesse II is a Proactive Recycling Company Q-ship: bait for any pirate who
 jumps into Thebus. Behind the moonlet sit the Star Ray interceptors
-**Invigilator** — President Yang aboard — and **Death's Actuary**, and the
-Vulture-class salvage hauler **Cicada**. They spring it once the Travellers
+**Invigilator** — President Yang aboard — **Death's Actuary** and **Poison
+Pill**, and the Vulture-class salvage hauler **Cicada**. They spring it once the Travellers
 are committed.
 
 The ships carry their own fit rather than what our designs carry as
@@ -23,9 +23,9 @@ Evade/1.
 
 ## The opening position
 
-- HMS Executor starts 4,000 km from the yacht; the three ambushers are 8,000
-  to 9,000 km behind the moonlet. That is Medium range — inside the
-  interceptors' pulse lasers — so the trap bites the round it springs.
+- HMS Executor starts 500 km from the yacht; the four ambushers are 12,800
+  to 13,500 km away behind the moonlet, at Long range. The trap springs out
+  of reach, and the pirates must close before their guns tell.
 - Move everyone to wherever the approach actually ended. The position in the
   file is only a sensible default.
 - Lyonesse II starts on the PRC team (Blue). The ruse is played out in
