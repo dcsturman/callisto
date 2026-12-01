@@ -483,6 +483,9 @@ fn steer(
     }
     Mode::Arrive => {
       let at = locate(movement.at.as_ref()?, view, groups)?;
+      // The band's aim point on this side of `at`, whether that is nearer
+      // than the squadron is now or further out: arriving at Very Long from
+      // Long means opening the range.
       let target = match movement.band {
         Some(band) => {
           let offset = centre - at;
@@ -490,7 +493,7 @@ fn steer(
           if distance < 1.0 {
             at
           } else {
-            at + offset / distance * tactics::aim_point(band).min(distance)
+            at + offset / distance * tactics::aim_point(band)
           }
         }
         None => at,
@@ -1059,6 +1062,59 @@ mod tests {
     set_guns(&mut hold, &ships, WeaponsOrder::HoldFire);
     assert!(hold.iter().all(|(_, intent)| intent.fire.is_empty()), "no attacks");
     assert_eq!(hold[0].1.defend, vec![2], "defence as the crews chose");
+  }
+
+  /// Arriving at a band opens the range as well as closing it.  HMS Executor
+  /// at Long, told to stand off at Very Long, used to aim at where she
+  /// already was and plan a 0.05 G drift.
+  #[test]
+  fn arriving_at_a_further_band_opens_the_range() {
+    use callisto::ship::ShipDesignTemplate;
+    let design = Arc::new(ShipDesignTemplate {
+      name: "Cruiser".to_string(),
+      displacement: 1_000,
+      ..Default::default()
+    });
+    let ship = Ship::new(
+      "Executor".to_string(),
+      Vec3::new(13.0e6, 0.0, 0.0),
+      Vec3::new(0.0, 0.0, 0.0),
+      &design,
+      None,
+      None,
+    );
+    let view = Observation {
+      own: vec![ship],
+      ..Observation::default()
+    };
+    let ships: Vec<&Ship> = view.own.iter().collect();
+    let arrive = |band| Movement {
+      mode: Mode::Arrive,
+      at: Some(Place {
+        at_km: Some([0.0, 0.0, 0.0]),
+        ..Place::default()
+      }),
+      band: Some(band),
+      round: Some(view.round + 3),
+      ..Movement::default()
+    };
+    let aim = |band| match steer(&arrive(band), &view, &ships, &[]) {
+      Some((Helm::Station { position }, Some(g))) => (position[0], g),
+      other => panic!("expected a station and a thrust, got {other:?}"),
+    };
+
+    let (out, g) = aim(Range::VeryLong);
+    assert!(
+      (out - tactics::aim_point(Range::VeryLong)).abs() < 1.0,
+      "aims at Very Long, got {out}"
+    );
+    assert!(g > 1.0, "burns to get there, not {g} G");
+
+    let (near, _) = aim(Range::Medium);
+    assert!(
+      (near - tactics::aim_point(Range::Medium)).abs() < 1.0,
+      "still closes to Medium, got {near}"
+    );
   }
 
   fn carrier_and_craft() -> Observation {
