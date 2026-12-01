@@ -23,8 +23,8 @@ Evade/1.
 
 ## The opening position
 
-- HMS Executor starts 500 km from the yacht; the four ambushers are 12,800
-  to 13,500 km away behind the moonlet, at Long range. The trap springs out
+- HMS Executor starts 500 km from the yacht; the four ambushers are 19,800
+  to 20,500 km away behind the moonlet, at Long range. The trap springs out
   of reach, and the pirates must close before their guns tell.
 - Move everyone to wherever the approach actually ended. The position in the
   file is only a sensible default.
