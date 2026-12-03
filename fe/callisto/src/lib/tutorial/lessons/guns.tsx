@@ -142,10 +142,18 @@ export const guns: Lesson = {
       title: "What happened",
       target: ["results"],
       body: (
-        <p>
-          The Results window lists every roll of the round: hit or miss, the Effect, the damage. Beowulf&apos;s
-          hull shows how much she has left in the Ships panel. If it shows as one line, click <b>Results</b> to open it. Press <b>Okay!</b> to close it.
-        </p>
+        <>
+          <p>
+            The Results window opens on the <b>Summary</b>: each side&apos;s fire, who was lost, and who was hit
+            and how badly. The bar beside a hurt ship is her hull; hover over it for what its colours mean. Click
+            any ship&apos;s name to see her own lines.
+          </p>
+          <p>
+            <b>Details</b> lists every roll of the round: hit or miss, the Effect, the damage. Hover over a line
+            for the arithmetic behind it. If the window shows as one line, click <b>Results</b> to open it. Press{" "}
+            <b>Okay!</b> to close it.
+          </p>
+        </>
       ),
     },
     {
@@ -216,7 +224,8 @@ export const guns: Lesson = {
         <p>
           Choose a target, fire, read the results, and get close for the shots that matter. Lasers work the same
           way, but they can be blunted by <b>sand</b>, which some ships throw automatically: you will see it listed
-          under <b>Automatic</b>. Next: missiles.
+          under <b>Automatic</b>. Capital ships may carry a <b>spinal mount</b>, one huge gun the length of the
+          hull: it is fired the same way, but too clumsy to hit a small ship that is manoeuvring. Next: missiles.
         </p>
       ),
     },

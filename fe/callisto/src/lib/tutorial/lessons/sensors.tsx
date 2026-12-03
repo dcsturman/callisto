@@ -21,8 +21,9 @@ export const sensors: Lesson = {
           <p>
             As the GM you can see every ship on the screen, but players crewing a single ship like Killer cannot.
             A ship they have no <em>sensor contact</em> on is only a <em>blip</em>: a faint dot on the screen with
-            its name, while its hull, thrust and range read &ldquo;?&rdquo;. In most scenarios every enemy ship
-            starts as a blip.
+            its name, while its hull, thrust and range read &ldquo;?&rdquo;. It draws no course or planned burn,
+            and hovering over it tells you nothing more than its name. In most scenarios every enemy ship starts
+            as a blip.
           </p>
           <p>
             A ship can shoot at, lock on to, or jam only the ships it has as contacts. Finding them is the sensor
@@ -105,7 +106,9 @@ export const sensors: Lesson = {
         <>
           <p>
             Beowulf is no longer a blip. In the Ships panel, her hull, thrust and range now read as numbers
-            instead of &ldquo;?&rdquo;, and she appears on the Gunner card&apos;s Targets board.
+            instead of &ldquo;?&rdquo;, and she appears on the Gunner card&apos;s Targets board. On the screen she
+            draws her course (red) and her planned burn (green), and hovering over her shows her class, position
+            and velocity.
           </p>
           <p>
             The Sensors card&apos;s <b>Contact detail</b> is the operator&apos;s full reading of every ship
