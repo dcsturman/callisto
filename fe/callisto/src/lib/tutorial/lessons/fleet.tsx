@@ -103,6 +103,37 @@ export const fleet: Lesson = {
         findShipIn(start.entities, "Kite")?.controller !== "AI" && findShipIn(now.entities, "Kite")?.controller === "AI",
     },
     {
+      id: "orders",
+      title: "Standing orders",
+      target: ["orders-panel"],
+      body: (
+        <>
+          <p>
+            AI crews follow <b>orders</b>: plain words such as &ldquo;hold off at Long range and keep the yacht
+            between you and them&rdquo;. The <b>Orders</b> panel gives them to the whole fleet, to a squadron, or
+            to one ship, and shows what each has now.
+          </p>
+          <p>
+            The newest order wins: an order to the fleet replaces its squadrons&apos; and ships&apos; own, and an
+            order to a squadron its ships&apos;. The panel says what a new order will replace before you send it.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "squadrons",
+      title: "Squadrons",
+      target: ["view-panel"],
+      body: (
+        <p>
+          A big side is run in <b>squadrons</b>: named groups of up to twenty ships, given orders together. The GM
+          and a fleet commander build them in the <b>Roster</b> and <b>Squadrons</b> panels, and each one can have
+          a <b>Squadron Command</b> seat of its own. This lesson has none; if you never use them, untick{" "}
+          <b>Squadrons</b> in the View panel to hide all of it.
+        </p>
+      ),
+    },
+    {
       id: "fleet-command",
       title: "Fleet Command",
       target: ["seat-menu"],

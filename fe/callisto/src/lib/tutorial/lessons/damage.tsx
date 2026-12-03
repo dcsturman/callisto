@@ -91,7 +91,13 @@ export const damage: Lesson = {
             severity in pips, and the DM a repair would roll at.
           </p>
           <p>
-            Hull and armour are at the bottom. They cannot be repaired in a fight; every other system can.
+            Only equipment can be repaired in a fight: the drives, the power plant, weapons, sensors and the
+            bridge. Lost hull, armour, fuel and cargo stay lost until the ship reaches a yard, and hurt crew are a
+            medic&apos;s work; their lines show a dash where the DM would be.
+          </p>
+          <p>
+            If criticals have cost a big ship her crew, a line below the systems says how many are left at their
+            posts, and the DM their losses put on every roll.
           </p>
         </>
       ),
@@ -109,7 +115,7 @@ export const damage: Lesson = {
       task: (
         <>
           Choose a <b>Repair</b> in the engineer&apos;s menu. (If it says <b>No damaged systems to repair</b>, the
-          hit only took hull: Skip this step.)
+          hit only took hull, armour or crew: Skip this step.)
         </>
       ),
       done: (now) => (now.actions["Killer"]?.engineers ?? []).some((order) => order?.kind === "Repair"),
@@ -134,7 +140,8 @@ export const damage: Lesson = {
         <p>
           The <b>Power</b> board is a budget: the plant&apos;s output against what the drives, sensors and weapons
           draw. A hurt power plant gives less, and then something has to be switched off. The ON/OFF buttons do
-          that, at the cost of the engineer&apos;s order for the round.
+          that, at the cost of the engineer&apos;s order for the round: their menu shows the switch, and is
+          locked until you change it here.
         </p>
       ),
     },
@@ -143,11 +150,17 @@ export const damage: Lesson = {
       title: "Overload",
       target: ["engineer-orders"],
       body: (
-        <p>
-          When you need more than the ship has, the engineer can <b>Overload Drive</b> for an extra G, or{" "}
-          <b>Overload Plant</b> for more power, for a few rounds. It needs 10+, each try after the first is harder,
-          and a bad failure damages the system instead.
-        </p>
+        <>
+          <p>
+            When you need more than the ship has, the engineer can <b>Overload Drive</b> for an extra G, or{" "}
+            <b>Overload Plant</b> for more power, for a few rounds. It needs 10+, each try after the first is
+            harder, and a bad failure damages the system instead.
+          </p>
+          <p>
+            A damaged drive also cuts what the pilot can spend on Evade: a ship cannot dodge with thrust she no
+            longer has.
+          </p>
+        </>
       ),
     },
     {
