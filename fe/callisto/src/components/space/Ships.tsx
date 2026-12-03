@@ -148,7 +148,9 @@ function Ship(args: {
   // options object made afresh on each render counts as a change: every
   // render of every ship re-extruded its name. Two hundred of them on each
   // world update, and on each frame of a camera move, for nothing.
-  const labelText = args.ship.controller === "AI" ? `${args.ship.name} [AI]` : args.ship.name;
+  // Who is crewing her is something only a contact tells you.
+  const labelText =
+    args.ship.controller === "AI" && !undetected ? `${args.ship.name} [AI]` : args.ship.name;
   const labelArgs = useMemo(
     (): [string, TextGeometryParameters] | null =>
       labelFont == null ? null : [labelText, { font: labelFont, size: 0.7, depth: 0.05 }],
@@ -195,24 +197,30 @@ function Ship(args: {
               like the labels. */}
           <meshBasicMaterial color={bodyColor} />
         </mesh>
-        {/* vector showing a ships's velocity (so distance next turn) */}
-        <Line
-          start={[0, 0, 0]}
-          end={scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)}
-          color="red"
-        />
-        {/* vector showing a ships's planed move in the next turn */}
-        <Line
-          start={scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)}
-          end={addVector(
-            scaleVector(
-              args.ship.plan[0][0] as [number, number, number],
-              SCALE * TURN_IN_SECONDS * TURN_IN_SECONDS
-            ),
-            scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)
-          )}
-          color="green"
-        />
+        {/* Course and planned burn are what sensors tell you: an undetected
+            ship shows neither. */}
+        {!undetected && (
+          <>
+            {/* vector showing a ships's velocity (so distance next turn) */}
+            <Line
+              start={[0, 0, 0]}
+              end={scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)}
+              color="red"
+            />
+            {/* vector showing a ships's planed move in the next turn */}
+            <Line
+              start={scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)}
+              end={addVector(
+                scaleVector(
+                  args.ship.plan[0][0] as [number, number, number],
+                  SCALE * TURN_IN_SECONDS * TURN_IN_SECONDS
+                ),
+                scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)
+              )}
+              color="green"
+            />
+          </>
+        )}
         {/* An AI-crewed ship says so where everyone looks: on the map. */}
         {labelArgs != null && (
           <mesh position={[0.0, -1.5, 0.0]} ref={textRef}>

@@ -29,6 +29,8 @@ import {
   stationsDown,
 } from "lib/entities";
 import { missileCount } from "lib/missileCount";
+import { isUndetectedBy } from "lib/contacts";
+import { useViewer } from "lib/viewer";
 import { shipWeapons } from "lib/shipDesignTemplates";
 import { isReferee } from "lib/view";
 import { SectionTag } from "components/controls/SectionTag";
@@ -746,6 +748,22 @@ export function ViewControls() {
   );
 }
 export function EntityInfoWindow(args: { entity: Entity }) {
+  const viewer = useViewer();
+  const ships = useAppSelector(entitiesSelector).ships;
+  // A ship nobody on this console has a contact on is a dot on the referee's
+  // board, not something the sensors have told you about: no class, course,
+  // drive or craft aboard.
+  if ("plan" in args.entity && isUndetectedBy(viewer, args.entity as Ship, ships)) {
+    return (
+      <div id="ship-info-window" className="ship-info-window">
+        <h2 className="ship-info-title">{args.entity.name}</h2>
+        <div className="ship-info-content">
+          <p>No sensor contact: class, position, course and drive unknown.</p>
+        </div>
+      </div>
+    );
+  }
+
   let isPlanet = false;
   let isShip = false;
   let ship_next_accel: [number, number, number] = [0, 0, 0];
