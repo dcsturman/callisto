@@ -26,6 +26,7 @@ import { missileCount } from "lib/missileCount";
 import { isViewersOwn, undetectedTest } from "lib/contacts";
 import { Box, isBox, selectableShips, shipsInBox } from "lib/boxSelect";
 import { centroid } from "lib/squadrons";
+import { useSquadronsShown } from "lib/useSquadrons";
 import { aboardCount } from "lib/carriers";
 import { missilePositions } from "lib/missileSwarm";
 import { isReferee } from "lib/view";
@@ -289,7 +290,8 @@ interface MarkerSquadron {
  */
 function SquadronMarkers() {
   const entities = useAppSelector(entitiesSelector);
-  const enabled = useAppSelector((state) => state.ui.squadronMarkers);
+  const markers = useAppSelector((state) => state.ui.squadronMarkers);
+  const enabled = useSquadronsShown() && markers;
   const viewer = useViewer();
   const roles = useAppSelector((state) => state.user.roles);
   const shipName = useAppSelector((state) => state.user.shipName);

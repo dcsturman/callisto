@@ -50,6 +50,7 @@ import { unique_ship_name } from "lib/shipnames";
 import { Ship, defaultShip, findShip } from "lib/entities";
 import { Team, TEAMS, TEAM_CSS } from "lib/teams";
 import { MAX_SQUADRON, batchNames, gridPositions, sizeAfterMove } from "lib/squadrons";
+import { useSquadronsShown } from "lib/useSquadrons";
 import { berthTakes, describeFacilities } from "lib/carriers";
 import { samePowerSystem } from "lib/power";
 import {
@@ -273,6 +274,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
   // a fleet of a hundred is not built one form at a time.
   const [batch, setBatch] = useState({ count: "1", squadron: "", spacing: "250" });
   const [batchProblem, setBatchProblem] = useState<string | null>(null);
+  const squadronsShown = useSquadronsShown();
   const batchCount = Math.min(MAX_BATCH, Math.max(1, Math.floor(Number(batch.count) || 1)));
   // Where a new ship of this design could start aboard: a carrier with a
   // berth free that takes her tonnage.
@@ -446,7 +448,8 @@ export const AddShip: React.FC<AddShipProps> = () => {
         return;
       }
       if (batchCount > 1 && !shipNames.includes(name)) {
-        const squadronName = batch.squadron.trim();
+        // A name typed before squadrons were switched off is not acted on.
+        const squadronName = squadronsShown ? batch.squadron.trim() : "";
         if (squadronName !== "") {
           const size = sizeAfterMove(entities.ships, addShipData.team, squadronName, []) + batchCount;
           if (size > MAX_SQUADRON) {
@@ -724,18 +727,20 @@ export const AddShip: React.FC<AddShipProps> = () => {
             )}
             {!updating && batchCount > 1 && (
               <>
-                <label className="emissions-toggle" title="Put them all in this squadron of their team. Blank for none.">
-                  Squadron
-                  <input
-                    className="control-input add-ship-squadron"
-                    type="text"
-                    maxLength={40}
-                    aria-label="Squadron for the new ships"
-                    placeholder="None"
-                    value={batch.squadron}
-                    onChange={(event) => setBatch({ ...batch, squadron: event.target.value })}
-                  />
-                </label>
+                {squadronsShown && (
+                  <label className="emissions-toggle" title="Put them all in this squadron of their team. Blank for none.">
+                    Squadron
+                    <input
+                      className="control-input add-ship-squadron"
+                      type="text"
+                      maxLength={40}
+                      aria-label="Squadron for the new ships"
+                      placeholder="None"
+                      value={batch.squadron}
+                      onChange={(event) => setBatch({ ...batch, squadron: event.target.value })}
+                    />
+                  </label>
+                )}
                 <label className="emissions-toggle" title="How far apart they start, in km. Short range is 1,250 km.">
                   Spacing (km)
                   <input
