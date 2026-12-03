@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { CUSTOMISABLE_ROLES, ViewMode, rolesToString } from "lib/view";
 import { requestRoleChoice, requestFleetCommand, requestSquadronCommand } from "lib/serverManager";
 import { squadronShips, teamSquadrons } from "lib/squadrons";
+import { useSquadronsShown } from "lib/useSquadrons";
 import { SquadronSeat } from "state/userSlice";
 import { TEAMS } from "lib/teams";
 
@@ -23,6 +24,7 @@ export const RoleChooser = () => {
   const roles = useAppSelector((state) => state.user.roles);
   const fleetTeam = useAppSelector((state) => state.user.fleetTeam);
   const squadron = useAppSelector((state) => state.user.squadron);
+  const squadronsShown = useSquadronsShown();
   const entities = useAppSelector(entitiesSelector);
   const [picking, setPicking] = useState(false);
   const dispatch = useAppDispatch();
@@ -34,12 +36,15 @@ export const RoleChooser = () => {
     [entities.ships],
   );
   // A Squadron Command seat for every squadron, team by team.
+  // None while squadrons are switched off in the View panel.
   const squadrons = useMemo(
     () =>
-      [...TEAMS, null].flatMap((team) =>
-        teamSquadrons(entities.ships, team).map((found) => ({ team, name: found.name }) as SquadronSeat),
-      ),
-    [entities.ships],
+      squadronsShown
+        ? [...TEAMS, null].flatMap((team) =>
+            teamSquadrons(entities.ships, team).map((found) => ({ team, name: found.name }) as SquadronSeat),
+          )
+        : [],
+    [entities.ships, squadronsShown],
   );
   const commanding = fleetTeam != null || squadron != null;
 

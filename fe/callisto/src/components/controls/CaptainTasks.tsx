@@ -9,19 +9,24 @@ import { captainAction } from "lib/serverManager";
 import { templatesSelector } from "state/serverSlice";
 import { setReviveWatch } from "state/actionsSlice";
 import { crewPercent } from "lib/crewStrength";
-import { BoostTarget } from "components/controls/Actions";
+import { BoostTarget, FireState } from "components/controls/Actions";
 
 interface CaptainTasksProps {
   ship: Ship;
 }
 
-// Compact summary of a single boost target for the captain HUD.
-function describeBoost(b: BoostTarget): string {
+// Compact summary of a single boost target for the captain HUD. `b.ship` is
+// the captain's own ship, so a fire boost names what the weapon is shooting
+// at, not the ship doing the shooting: "Fire on HMS Executor" read as the
+// captain helping to shoot at their own ship.
+function describeBoost(b: BoostTarget, fire: FireState = []): string {
   switch (b.kind) {
-    case "Fire":
-      return `Fire on ${b.ship} (W#${b.weapon_id})`;
+    case "Fire": {
+      const target = fire.find((f) => f.weapon_id === b.weapon_id)?.target;
+      return target ? `Weapon #${b.weapon_id} firing at ${target}` : `Weapon #${b.weapon_id} firing`;
+    }
     case "PointDefense":
-      return `PD on ${b.ship} (W#${b.weapon_id})`;
+      return `Weapon #${b.weapon_id} on point defence`;
     case "Sensor":
       return `Sensor on ${b.ship}`;
     case "Detection":
@@ -40,6 +45,7 @@ export const CaptainTasks: React.FC<CaptainTasksProps> = ({ ship }) => {
     (state) => state.actions[ship.name]?.leadershipCheck?.boosts ?? [],
   );
   const reviving = useAppSelector((state) => state.actions[ship.name]?.reviveWatch ?? null);
+  const fire = useAppSelector((state) => state.actions[ship.name]?.fire);
   const design = useAppSelector(templatesSelector)[ship.design];
   const dispatch = useAppDispatch();
 
@@ -157,7 +163,7 @@ export const CaptainTasks: React.FC<CaptainTasksProps> = ({ ship }) => {
                 className={waiting ? "captain-boost-waiting" : undefined}
                 title={waiting ? "Beyond what the roll inspires this round" : undefined}
               >
-                {describeBoost(b)}
+                {describeBoost(b, fire)}
                 {waiting && " (not inspired)"}
               </li>
             );

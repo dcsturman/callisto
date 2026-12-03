@@ -29,6 +29,8 @@ import {
   stationsDown,
 } from "lib/entities";
 import { missileCount } from "lib/missileCount";
+import { isUndetectedBy } from "lib/contacts";
+import { useViewer } from "lib/viewer";
 import { shipWeapons } from "lib/shipDesignTemplates";
 import { isReferee } from "lib/view";
 import { SectionTag } from "components/controls/SectionTag";
@@ -37,6 +39,7 @@ import { ENGINEER_SKILLS } from "components/controls/CrewBuilder";
 import { nextRound, setReady, setShipTeam } from "lib/serverManager";
 import { Team, TEAMS, teamLabelColor } from "lib/teams";
 import { squadronShips } from "lib/squadrons";
+import { useSquadronsShown } from "lib/useSquadrons";
 import { SquadronPicker } from "components/controls/SquadronPicker";
 import { SquadronsPanel } from "components/controls/SquadronsPanel";
 import { SquadronRoster } from "components/controls/SquadronRoster";
@@ -56,6 +59,7 @@ import {
   setGravityWells,
   setJumpDistance,
   setSquadronMarkers,
+  setSquadrons,
 } from "state/uiSlice";
 
 function ShipList(args: {
@@ -161,6 +165,7 @@ function ScenarioBuilderControls(args: {
     (state) => state.server.scenarioTemplates,
   );
   const [saveOpen, setSaveOpen] = useState(false);
+  const squadronsShown = useSquadronsShown();
 
   // Look up the template this builder session was loaded from, if any.
   // (filename, metadata) — both useful for prefilling the save dialog.
@@ -217,8 +222,12 @@ function ScenarioBuilderControls(args: {
       <hr />
       <EntityList />
       <hr />
-      <SquadronsPanel />
-      <hr />
+      {squadronsShown && (
+        <>
+          <SquadronsPanel />
+          <hr />
+        </>
+      )}
       <button
         type="button"
         className="control-button blue-button save-scenario-anchor"
@@ -286,6 +295,7 @@ export function Controls() {
   // Squadron Command of any that is not the squadron's.
   const fleetTeam = useAppSelector((state) => state.user.fleetTeam);
   const squadron = useAppSelector((state) => state.user.squadron);
+  const squadronsShown = useSquadronsShown();
   useEffect(() => {
     const open = findShip(entities, computerShipName);
     const outside =
@@ -326,7 +336,7 @@ export function Controls() {
       )}
       {/* Organising the fleet from the top down: the referee any team, a
           fleet commander their own. */}
-      {(isReferee(roles, shipName) || fleetTeam != null) && entities.ships.length > 0 && (
+      {squadronsShown && (isReferee(roles, shipName) || fleetTeam != null) && entities.ships.length > 0 && (
         <>
           {/* The fleet at a glance, a line a squadron; then the editor that
               makes the squadrons. */}
@@ -384,10 +394,12 @@ export function Controls() {
                   ))}
                 </select>
               </div>
-              <div className="stats-bloc-entry">
-                <h2>Squadron</h2>
-                <SquadronPicker ship={computerShip} />
-              </div>
+              {squadronsShown && (
+                <div className="stats-bloc-entry">
+                  <h2>Squadron</h2>
+                  <SquadronPicker ship={computerShip} />
+                </div>
+              )}
               <div className="stats-bloc-entry">
                 <h2>Hull</h2>
                 <pre className="plan-accel-text">{`${computerShip.current_hull}(${computerShipDesign.hull})`}</pre>
@@ -627,6 +639,7 @@ export function ViewControls() {
   const gravityWells = useAppSelector((state) => state.ui.gravityWells);
   const jumpDistance = useAppSelector((state) => state.ui.jumpDistance);
   const squadronMarkers = useAppSelector((state) => state.ui.squadronMarkers);
+  const squadrons = useAppSelector((state) => state.ui.squadrons);
   const dispatch = useAppDispatch();
 
   return (
@@ -685,15 +698,24 @@ export function ViewControls() {
         </label>
         <label
           className="view-option"
-          title="A squadron far from the camera draws as one marker with its name, instead of a label on every ship">
+          title="Show squadrons: the roster, the squadron editors, Squadron Command seats and the markers. Off hides them for a game that does not use them; the squadrons themselves are kept.">
           {" "}
-          <input
-            type="checkbox"
-            checked={squadronMarkers}
-            onChange={() => dispatch(setSquadronMarkers(!squadronMarkers))}
-          />{" "}
-          Squadron Markers
+          <input type="checkbox" checked={squadrons} onChange={() => dispatch(setSquadrons(!squadrons))} />{" "}
+          Squadrons
         </label>
+        {squadrons && (
+          <label
+            className="view-option"
+            title="A squadron far from the camera draws as one marker with its name, instead of a label on every ship">
+            {" "}
+            <input
+              type="checkbox"
+              checked={squadronMarkers}
+              onChange={() => dispatch(setSquadronMarkers(!squadronMarkers))}
+            />{" "}
+            Squadron Markers
+          </label>
+        )}
       </div>
       <SideView />
       {/* Collapsed by default: this is reference material, not a control, and
@@ -746,6 +768,22 @@ export function ViewControls() {
   );
 }
 export function EntityInfoWindow(args: { entity: Entity }) {
+  const viewer = useViewer();
+  const ships = useAppSelector(entitiesSelector).ships;
+  // A ship nobody on this console has a contact on is a dot on the referee's
+  // board, not something the sensors have told you about: no class, course,
+  // drive or craft aboard.
+  if ("plan" in args.entity && isUndetectedBy(viewer, args.entity as Ship, ships)) {
+    return (
+      <div id="ship-info-window" className="ship-info-window">
+        <h2 className="ship-info-title">{args.entity.name}</h2>
+        <div className="ship-info-content">
+          <p>No sensor contact: class, position, course and drive unknown.</p>
+        </div>
+      </div>
+    );
+  }
+
   let isPlanet = false;
   let isShip = false;
   let ship_next_accel: [number, number, number] = [0, 0, 0];
