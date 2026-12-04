@@ -20,6 +20,7 @@ vi.mock("lib/serverManager", () => ({
 
 import { AddShip } from "components/controls/AddShip";
 import { store } from "state/store";
+import { setSquadrons } from "state/uiSlice";
 import { setEntities, setTemplates } from "state/serverSlice";
 import { Ship } from "lib/entities";
 import { ShipDesignTemplates } from "lib/shipDesignTemplates";
@@ -52,6 +53,8 @@ const lanceShip = (name: string) =>
 beforeEach(() => {
   sent.adds.length = 0;
   sent.squadrons.length = 0;
+  // Squadrons are off by default; these tests use them.
+  store.dispatch(setSquadrons(true));
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
