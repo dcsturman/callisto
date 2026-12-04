@@ -651,6 +651,8 @@ export function ViewControls() {
           {" "}
           <input
             type="checkbox"
+            role="switch"
+            className="switch"
             checked={gravityWells}
             onChange={() => dispatch(setGravityWells(!gravityWells))}
           />{" "}
@@ -675,6 +677,8 @@ export function ViewControls() {
           {" "}
           <input
             type="checkbox"
+            role="switch"
+            className="switch"
             checked={jumpDistance}
             onChange={() => dispatch(setJumpDistance(!jumpDistance))}
           />{" "}
@@ -698,18 +702,26 @@ export function ViewControls() {
         </label>
         <label
           className="view-option"
-          title="Show squadrons: the roster, the squadron editors, Squadron Command seats and the markers. Off hides them for a game that does not use them; the squadrons themselves are kept.">
+          title="Squadrons, for big fleets: the roster, the squadron editors, Squadron Command seats and the markers. Off hides them; any squadrons a scenario has are kept.">
           {" "}
-          <input type="checkbox" checked={squadrons} onChange={() => dispatch(setSquadrons(!squadrons))} />{" "}
+          <input
+            type="checkbox"
+            role="switch"
+            className="switch"
+            checked={squadrons}
+            onChange={() => dispatch(setSquadrons(!squadrons))}
+          />{" "}
           Squadrons
         </label>
         {squadrons && (
           <label
-            className="view-option"
+            className="view-option view-sub-option"
             title="A squadron far from the camera draws as one marker with its name, instead of a label on every ship">
             {" "}
             <input
               type="checkbox"
+              role="switch"
+              className="switch"
               checked={squadronMarkers}
               onChange={() => dispatch(setSquadronMarkers(!squadronMarkers))}
             />{" "}

@@ -50,7 +50,7 @@ import {
   MetaData,
 } from "lib/entities";
 import { ViewMode, parseRoles } from "lib/view";
-import { Acceleration, Controller } from "lib/entities";
+import { Acceleration, Controller, defaultEntityList } from "lib/entities";
 import { ShipDesignTemplates } from "lib/shipDesignTemplates";
 import { FlightPath } from "lib/flightPath";
 import { Team } from "lib/teams";
@@ -778,7 +778,17 @@ export function renameSquadron(team: string | null, from: string, to: string) {
   socket.send(JSON.stringify(payload));
 }
 
+/**
+ * Forget the board of the game being left. Without this the next game's
+ * screen is first drawn with the last one's ships, and the victory screen
+ * counts their sides as having been in the new game.
+ */
+function forgetBoard() {
+  store.dispatch(setEntities(defaultEntityList()));
+}
+
 export function joinScenario(scenario_name: string) {
+  forgetBoard();
   const payload = { JoinScenario: { scenario_name: scenario_name } };
   socket.send(JSON.stringify(payload));
   store.dispatch(setScenarioDirty(false));
@@ -794,6 +804,7 @@ export function createScenario(
   scenario: string,
   aiShips?: string[],
 ) {
+  forgetBoard();
   const payload = {
     CreateScenario: { name: name, scenario: scenario, ai_ships: aiShips },
   };
@@ -863,6 +874,7 @@ export function resetServer(appMode: AppMode, skipConfirm = false) {
 }
 
 export function exit_scenario() {
+  forgetBoard();
   socket.send(EXIT_REQUEST);
   store.dispatch(setScenarioDirty(false));
 }

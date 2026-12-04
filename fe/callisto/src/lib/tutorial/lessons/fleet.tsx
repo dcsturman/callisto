@@ -128,10 +128,16 @@ export const fleet: Lesson = {
         <p>
           A big side is run in <b>squadrons</b>: named groups of up to twenty ships, given orders together. The GM
           and a fleet commander build them in the <b>Roster</b> and <b>Squadrons</b> panels, and each one can have
-          a <b>Squadron Command</b> seat of its own. This lesson has none; if you never use them, untick{" "}
-          <b>Squadrons</b> in the View panel to hide all of it.
+          a <b>Squadron Command</b> seat of its own. They are an advanced feature, hidden until you switch them on.
         </p>
       ),
+      task: (
+        <>
+          Turn on <b>Squadrons</b> in the View panel, and see the Roster and Squadrons panels appear in the
+          console. Turn it off again whenever you like.
+        </>
+      ),
+      done: (now) => now.ui.squadrons,
     },
     {
       id: "fleet-command",

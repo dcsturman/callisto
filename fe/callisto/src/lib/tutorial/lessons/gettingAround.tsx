@@ -138,8 +138,8 @@ export const gettingAround: Lesson = {
       body: (
         <p>
           The View panel changes what the main screen draws. <b>Gravity Well</b> shows each planet&apos;s pull.{" "}
-          <b>100 Diameter Limit</b> shows how close to a planet is too close to jump. <b>Squadrons</b> shows or
-          hides everything to do with squadrons, which a small game can do without.
+          <b>100 Diameter Limit</b> shows how close to a planet is too close to jump. <b>Squadrons</b>, off to
+          begin with, is for big fleets: lesson 10 turns it on.
         </p>
       ),
       task: "Turn on Gravity Well.",

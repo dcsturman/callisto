@@ -80,7 +80,8 @@ export interface UISlice {
      *  rather than a label per ship. */
     squadronMarkers: boolean;
     /** Whether the console shows squadrons at all: the editors, the roster,
-     *  the seats and the markers. Off, a game that uses none is spared them. */
+     *  the seats and the markers. Off by default: it is an advanced feature,
+     *  for big fleets, and a game that uses none is spared it. */
     squadrons: boolean;
 }
 
@@ -107,7 +108,7 @@ const initialState: UISlice  = {
     fleetSelection: [],
     focusSquadron: null,
     squadronMarkers: true,
-    squadrons: true,
+    squadrons: false,
 }
 
 export const uiSlice = createSlice({
