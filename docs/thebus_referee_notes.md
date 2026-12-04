@@ -19,12 +19,14 @@ turret on the yacht. The Star Rays keep the fleet list's two double beam
 turrets each. The fleet list gave the Vulture a single pulse turret; she was
 up-gunned because the Executor won too easily, and her crew kept at skill 1 so
 the ambush does not overmatch her. She also has a Computer/10 refit running
-Evade/1.
+Evade/1. Her plant cannot run the extra turrets and the drive at once, so she
+starts with basic systems at half power (High Guard p. 17); with them at full
+the drive gets too little Power for any thrust at all.
 
 ## The opening position
 
-- HMS Executor starts 500 km from the yacht; the four ambushers are 12,800
-  to 13,500 km away behind the moonlet, at Long range. The trap springs out
+- HMS Executor starts 500 km from the yacht; the four ambushers are 19,800
+  to 20,500 km away behind the moonlet, at Long range. The trap springs out
   of reach, and the pirates must close before their guns tell.
 - Move everyone to wherever the approach actually ended. The position in the
   file is only a sensible default.

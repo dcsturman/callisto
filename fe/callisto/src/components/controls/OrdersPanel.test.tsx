@@ -17,7 +17,7 @@ import { OrdersPanel } from "components/controls/OrdersPanel";
 import { store } from "state/store";
 import { setEntities } from "state/serverSlice";
 import { setFleetCommand, setSquadronCommand } from "state/userSlice";
-import { setFocusSquadron } from "state/uiSlice";
+import { setFocusSquadron, setSquadrons } from "state/uiSlice";
 import { Ship } from "lib/entities";
 
 let container: HTMLDivElement;
@@ -28,6 +28,8 @@ const ship = (name: string, team: string, squadron?: string, extra: Partial<Ship
 
 beforeEach(() => {
   sent.orders.length = 0;
+  // Squadrons are off by default; these tests use them.
+  store.dispatch(setSquadrons(true));
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -140,5 +142,14 @@ describe("OrdersPanel", () => {
     act(() => {
       store.dispatch(setFocusSquadron(null));
     });
+  });
+});
+
+describe("OrdersPanel with squadrons switched off", () => {
+  it("offers the fleet and its ships, but no squadrons", () => {
+    store.dispatch(setSquadrons(false));
+    store.dispatch(setFleetCommand("Blue"));
+    render();
+    expect(options()).toEqual(["Fleet ✓", "Hesperus", "Lance 1", "Lance 2"]);
   });
 });

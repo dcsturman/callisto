@@ -4678,15 +4678,71 @@ h3.control-form {
     margin-right: 4px;
 }
 
+/* Drawing options keep to the left column and layout choices to the right,
+   so an option that comes and goes does not push the others across. */
 .view-option {
+    grid-column: 1;
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
+}
+
+/* An option that only means something while the one above it is on. */
+.view-sub-option {
+    padding-left: 14px;
 }
 
 .view-options .screen-size {
+    grid-column: 2;
     justify-self: end;
     margin-right: 0;
+}
+
+/* An on/off setting drawn as a sliding switch rather than a tick box. */
+.switch {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 26px;
+    height: 14px;
+    margin: 0;
+    border-radius: 7px;
+    background: #4a5563;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.switch::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #c8ced6;
+    transition: transform 0.15s;
+}
+
+.switch:checked {
+    background: #0070c9;
+}
+
+.switch:checked::before {
+    transform: translateX(12px);
+    background: #ffffff;
+}
+
+.switch:focus-visible {
+    outline: 2px solid #42a1ec;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .switch,
+    .switch::before {
+        transition: none;
+    }
 }
 
 /* --- Flight deck: the carrier's craft and the Launch order --- */

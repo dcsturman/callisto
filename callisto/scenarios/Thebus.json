@@ -25,7 +25,7 @@
       "name": "Olo IV",
       "position": [
         600000000.0,
-        -4000000.0,
+        -11000000.0,
         0.0
       ],
       "velocity": [
@@ -99,7 +99,7 @@
       "name": "Invigilator",
       "position": [
         600000000.0,
-        -5300000.0,
+        -12300000.0,
         400000.0
       ],
       "velocity": [
@@ -157,7 +157,7 @@
       "name": "Death's Actuary",
       "position": [
         600000000.0,
-        -5600000.0,
+        -12600000.0,
         -500000.0
       ],
       "velocity": [
@@ -215,7 +215,7 @@
       "name": "Poison Pill",
       "position": [
         600000000.0,
-        -5400000.0,
+        -12400000.0,
         -1300000.0
       ],
       "velocity": [
@@ -273,7 +273,7 @@
       "name": "Cicada",
       "position": [
         600000000.0,
-        -6000000.0,
+        -13000000.0,
         900000.0
       ],
       "velocity": [
@@ -333,6 +333,7 @@
         "Lyonesse II"
       ],
       "orders": "Go after HMS Executor if you can reach her, but if Lucky Misjump is closer, take her out first. Close to Short range with Invigilator and Death's Actuary and fire all the way in with all your pulse lasers.",
+      "basic_power_halved": true,
       "current_computer": 10,
       "software": [
         {

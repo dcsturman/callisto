@@ -79,6 +79,10 @@ export interface UISlice {
     /** Whether a squadron far from the camera draws as one labelled marker
      *  rather than a label per ship. */
     squadronMarkers: boolean;
+    /** Whether the console shows squadrons at all: the editors, the roster,
+     *  the seats and the markers. Off by default: it is an advanced feature,
+     *  for big fleets, and a game that uses none is spared it. */
+    squadrons: boolean;
 }
 
 const initialState: UISlice  = {
@@ -104,6 +108,7 @@ const initialState: UISlice  = {
     fleetSelection: [],
     focusSquadron: null,
     squadronMarkers: true,
+    squadrons: false,
 }
 
 export const uiSlice = createSlice({
@@ -236,10 +241,13 @@ export const uiSlice = createSlice({
     setSquadronMarkers: (state, action: PayloadAction<boolean>) => {
       state.squadronMarkers = action.payload;
     },
+    setSquadrons: (state, action: PayloadAction<boolean>) => {
+      state.squadrons = action.payload;
+    },
     resetServer: () => initialState,
   }
 });
 
-export const { setEntityToShow, setScenarioDirty, scenarioSaved, renamed, setProposedPlan, setShowResults, setEvents, removeEvent, clearMessageEvents, setCameraPos, setCameraQuaternion, setGravityWells, setJumpDistance, setShowRange, setComputerShipName, moveCard, resetCardOrder, setShowAlliesOnTargets, toggleResultShip, toggleResultCategory, clearResultFilters, setRoundSummary, setResultsView, showShipResults, setFleetSelection, tickShips, setFocusSquadron, setSquadronMarkers, resetServer } = uiSlice.actions;
+export const { setEntityToShow, setScenarioDirty, scenarioSaved, renamed, setProposedPlan, setShowResults, setEvents, removeEvent, clearMessageEvents, setCameraPos, setCameraQuaternion, setGravityWells, setJumpDistance, setShowRange, setComputerShipName, moveCard, resetCardOrder, setShowAlliesOnTargets, toggleResultShip, toggleResultCategory, clearResultFilters, setRoundSummary, setResultsView, showShipResults, setFleetSelection, tickShips, setFocusSquadron, setSquadronMarkers, setSquadrons, resetServer } = uiSlice.actions;
 export type UIReducer = ReturnType<typeof uiSlice.reducer>;
 export default uiSlice.reducer;

@@ -110,6 +110,23 @@ export const captain: Lesson = {
       ),
     },
     {
+      id: "more",
+      title: "When the ship needs it",
+      body: (
+        <>
+          <p>
+            Two more things can turn up in the Captain card. A ship with a <b>frozen watch</b>, spare crew in low
+            berths, has a <b>Revive</b> control to replace crew lost to criticals: reviving them is the
+            captain&apos;s action for the round, in place of Leadership, and they are at their posts the next.
+          </p>
+          <p>
+            A carrier&apos;s captain also gets the <b>Flight Deck</b>: the craft aboard, the tubes and berths, and
+            which craft to launch. Launching is a captain&apos;s order; landing is the craft&apos;s pilot&apos;s.
+          </p>
+        </>
+      ),
+    },
+    {
       id: "done",
       title: "In command",
       body: (

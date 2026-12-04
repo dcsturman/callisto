@@ -5,6 +5,7 @@ import { Ship } from "lib/entities";
 import { isReferee } from "lib/view";
 import { OrdersScope, setOrders, setShipController } from "lib/serverManager";
 import { squadronShips, teamSquadrons } from "lib/squadrons";
+import { useSquadronsShown } from "lib/useSquadrons";
 import { aboardSummary } from "lib/carriers";
 import { TEAMS, TEAM_CSS, Team } from "lib/teams";
 import { useAppSelector } from "state/hooks";
@@ -25,7 +26,7 @@ interface Target {
 const textOf = (orders: string | undefined) => (orders ?? "").trim();
 
 /** Everything a commander of `ships` may give orders to, widest first. */
-const targetsFor = (ships: Ship[], team: string | null, fleet: boolean): Target[] => {
+const targetsFor = (ships: Ship[], team: string | null, fleet: boolean, withSquadrons = true): Target[] => {
   if (ships.length === 0) {
     return [];
   }
@@ -40,7 +41,7 @@ const targetsFor = (ships: Ship[], team: string | null, fleet: boolean): Target[
         },
       ]
     : [];
-  const squadrons: Target[] = teamSquadrons(ships, team).map((squadron) => {
+  const squadrons: Target[] = (withSquadrons ? teamSquadrons(ships, team) : []).map((squadron) => {
     const members = ships.filter((ship) => squadron.ships.includes(ship.name));
     return {
       key: `squadron:${squadron.name}`,
@@ -117,6 +118,7 @@ export function OrdersPanel() {
   const shipName = useAppSelector((state) => state.user.shipName);
   const fleetTeam = useAppSelector((state) => state.user.fleetTeam);
   const squadron = useAppSelector((state) => state.user.squadron);
+  const squadronsShown = useSquadronsShown();
   const referee = isReferee(roles, shipName);
   const aiCrews = useAppSelector(aiCrewsSelector);
 
@@ -143,8 +145,9 @@ export function OrdersPanel() {
       entities.ships.filter((ship) => (ship.team ?? null) === team),
       team,
       true,
+      squadronsShown,
     );
-  }, [entities.ships, squadron, team]);
+  }, [entities.ships, squadron, team, squadronsShown]);
 
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   // A squadron picked in the roster or the 3D view is the one to give orders
