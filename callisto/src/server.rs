@@ -538,7 +538,7 @@ mod ai_tests {
   #[tokio::test]
   async fn a_reset_puts_the_craft_back_aboard() {
     config_test_ship_templates().await;
-    let server = Server::new("game", "./scenarios/Keelhaven.json")
+    let server = Server::new("game", "./tests/scenarios/carrier-fleet.json")
       .await
       .with_ai_ships(&["Sirocco".to_string(), "Gale 01".to_string()]);
     {

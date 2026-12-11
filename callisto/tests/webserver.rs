@@ -316,7 +316,7 @@ fn setup_reloadable_test_files(port: u16) -> (PathBuf, String, String, String) {
     fs::copy(entry.path(), design_dir.join(entry.file_name())).unwrap();
   }
   fs::copy(
-    "scenarios/tutorial-1-getting-around.json",
+    "tests/scenarios/getting-around.json",
     scenario_dir.join("tutorial-1-getting-around.json"),
   )
   .unwrap();
@@ -354,7 +354,7 @@ fn append_test_design(design_dir: &str, design_name: &str) {
 
 fn add_test_scenario(scenario_dir: &str, scenario_name: &str) {
   fs::copy(
-    "scenarios/tutorial-1-getting-around.json",
+    "tests/scenarios/getting-around.json",
     PathBuf::from(scenario_dir).join(scenario_name),
   )
   .unwrap();
@@ -633,7 +633,7 @@ async fn integration_builder_save_keeps_round_limit() {
   // real `scenarios/`, and its save would land there. Under a name nobody
   // else has, opening the scenario fails first and nothing is saved.
   let source = format!("round-limit-{port}.json");
-  fs::copy("scenarios/tutorial-9-scenario.json", PathBuf::from(&scenario_dir).join(&source)).unwrap();
+  fs::copy("tests/scenarios/round-limit.json", PathBuf::from(&scenario_dir).join(&source)).unwrap();
   let mut _server = spawn_server(port, true, Some(scenario_dir.clone()), Some(design_dir), true)
     .await
     .unwrap();
