@@ -1,6 +1,16 @@
 name: Validate the AI service on pull request
 on:
   workflow_dispatch:
+  # A run on main saves the build cache where every pull request can restore
+  # it: a PR's own runs can only read caches from itself or from main.
+  push:
+    branches:
+      - main
+    paths:
+      - "ai-ships/**"
+      - "callisto/src/**"
+      - "callisto/Cargo.toml"
+      - ".github/workflows/ai-ships-pull-request.yml"
   pull_request:
     branches:
       - main
@@ -30,11 +40,13 @@ jobs:
           override: true
           components: clippy, rustfmt
 
+      # v1 called GitHub's retired cache service and failed every restore, so
+      # every run built all its dependencies from scratch.
       - name: Cache
-        uses: Swatinem/rust-cache@v1
+        uses: Swatinem/rust-cache@v2
         with:
-          working-directory: ai-ships
-          key: "ai-ships-1"
+          workspaces: ai-ships -> target
+          key: "ai-ships-2"
 
       - name: Format check
         working-directory: ./ai-ships

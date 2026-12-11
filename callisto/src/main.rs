@@ -49,6 +49,19 @@ const DEFAULT_AUTHORIZED_USERS_FILE: &str = "./config/authorized_users.json";
 
 const MAX_CHANNEL_DEPTH: usize = 10;
 const RELOAD_POLL_INTERVAL: Duration = Duration::from_secs(5);
+/// The same in test mode (`-t`): the integration tests wait on a reload, and
+/// at five seconds those waits were the longest tests in the suite.
+const TEST_RELOAD_POLL_INTERVAL: Duration = Duration::from_millis(200);
+
+/// How often the reload watchers look for changed scenarios, designs and
+/// users.
+fn reload_poll_interval(test_mode: bool) -> Duration {
+  if test_mode {
+    TEST_RELOAD_POLL_INTERVAL
+  } else {
+    RELOAD_POLL_INTERVAL
+  }
+}
 
 /// How many times a startup load from the scenario/design directory is
 /// attempted before falling back to serving an empty registry.
@@ -452,6 +465,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
     initial_scenario_load_ok,
     initial_design_load_ok,
     reload_sender,
+    reload_poll_interval(args.test),
   ));
 
   // Keep track of session keys (cookies) on connections.
@@ -545,6 +559,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
     users_file_clone,
     user_directory_for_watcher,
     users_reload_sender,
+    reload_poll_interval(args.test),
   ));
 
   let session_keys_clone = session_keys.clone();
@@ -620,7 +635,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
 
 async fn watch_reloadable_data(
   design_dir: String, scenario_dir: String, initial_scenario_load_ok: bool, initial_design_load_ok: bool,
-  reload_sender: UnboundedSender<ReloadNotification>,
+  reload_sender: UnboundedSender<ReloadNotification>, poll: Duration,
 ) {
   // Same self-healing fingerprint seed as scenarios: if the initial load
   // failed, seed the fingerprint as empty so the very next poll retries.
@@ -649,7 +664,7 @@ async fn watch_reloadable_data(
   };
 
   loop {
-    tokio::time::sleep(RELOAD_POLL_INTERVAL).await;
+    tokio::time::sleep(poll).await;
 
     let design_reload = match get_local_or_cloud_dir_fingerprint(&design_dir).await {
       Ok(fingerprint) if fingerprint != last_design_fingerprint => Some(fingerprint),
@@ -725,13 +740,13 @@ async fn watch_reloadable_data(
   }
 }
 
-/// Poll the authorized-users file every `RELOAD_POLL_INTERVAL` and push a
+/// Poll the authorized-users file every `poll` and push a
 /// `ReloadNotification::AuthorizedUsers` whenever it changes. Same shape as
 /// the design-template watcher (one file, mtime-based) but runs on its own
 /// task so a slow GCS poll on one watcher doesn't starve the other.
 async fn watch_users_file(
   users_file: String, directory_handle: Arc<RwLock<Arc<UserDirectory>>>,
-  reload_sender: UnboundedSender<ReloadNotification>,
+  reload_sender: UnboundedSender<ReloadNotification>, poll: Duration,
 ) {
   // Seed last-known mtime from whatever the GoogleAuthenticator already
   // loaded. If the directory cell is still default (test mode), this will
@@ -742,7 +757,7 @@ async fn watch_users_file(
     .last_modified;
 
   loop {
-    tokio::time::sleep(RELOAD_POLL_INTERVAL).await;
+    tokio::time::sleep(poll).await;
 
     let users_reload = match callisto::get_file_last_modified_timestamp(&users_file).await {
       Ok(Some(last_modified)) if last_modified > last_users_modified => Some(last_modified),

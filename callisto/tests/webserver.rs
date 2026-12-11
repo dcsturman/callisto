@@ -50,6 +50,8 @@ use cgmath::{assert_ulps_eq, Zero};
 type MyWebSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 const SERVER_ADDRESS: &str = "127.0.0.1";
+/// The scenarios a test server offers unless a test gives it its own.
+const FIXTURE_SCENARIOS: &str = "tests/scenarios";
 const SERVER_PATH: &str = "target/debug/callisto";
 
 /// A design's software, and what a fresh ship of it runs, for the ship JSON
@@ -140,9 +142,11 @@ async fn spawn_server_full(
   if test_mode {
     handle = handle.arg("-t");
   }
-  if let Some(scenario) = scenario_dir {
-    handle = handle.arg("--scenario-dir").arg(scenario);
-  }
+  // Test servers read the fixtures, not the game's own scenarios: game
+  // content changes, and loading all of it slowed every server's start.
+  handle = handle
+    .arg("--scenario-dir")
+    .arg(scenario_dir.unwrap_or_else(|| FIXTURE_SCENARIOS.to_string()));
   if let Some(design_dir) = design_dir {
     handle = handle.arg("-d").arg(design_dir);
   }
@@ -153,12 +157,31 @@ async fn spawn_server_full(
     handle = handle.env("CALLISTO_AI_SERVICE", ai_service);
   }
 
-  let handle = handle.spawn()?;
+  let mut handle = handle.spawn()?;
   let _ = pretty_env_logger::try_init();
 
-  sleep(Duration::from_secs(1)).await;
+  wait_for_port(port, &mut handle).await;
 
   Ok(handle)
+}
+
+/// Wait until the server is listening on `port`, or has exited, or
+/// [`CONNECT_TIMEOUT`] passes. A fixed one-second sleep used to stand here,
+/// and was most of every integration test's time: the server is usually up
+/// in a fraction of that. A server that exits (a test of a bad start) is
+/// returned at once rather than waited out; a server that never listens is
+/// left for `open_socket` to fail on.
+async fn wait_for_port(port: u16, handle: &mut Child) {
+  let deadline = std::time::Instant::now() + CONNECT_TIMEOUT;
+  while std::time::Instant::now() < deadline {
+    if tokio::net::TcpStream::connect((SERVER_ADDRESS, port)).await.is_ok() {
+      return;
+    }
+    if matches!(handle.try_wait(), Ok(Some(_))) {
+      return;
+    }
+    sleep(CONNECT_RETRY_DELAY).await;
+  }
 }
 /**
  * Spawns a callisto server and returns a handle to it.  Used across tests to get a server up and running.
@@ -2403,7 +2426,7 @@ async fn integration_users_message_uses_display_name() {
 async fn integration_blacklist_kick_on_reload() {
   let port = get_next_port();
   // alice is initially active; she logs in successfully. Then we rewrite the
-  // users file to blacklist her; the watcher (5s poll) should pick it up,
+  // users file to blacklist her; the watcher (polling every 200ms in test mode) should pick it up,
   // emit ReloadNotification::AuthorizedUsers, and the processor should
   // force-disconnect her socket.
   let (_root, users_path) = seed_users_file(port, &["alice@example.com"], &[]);
@@ -2428,6 +2451,15 @@ async fn integration_blacklist_kick_on_reload() {
     ]
   });
   fs::write(&users_path, serde_json::to_string_pretty(&body).unwrap()).unwrap();
+  // The watcher compares modification times in whole seconds, so a rewrite
+  // in the same second the server read the file would go unseen. Stamp it
+  // clearly later.
+  fs::File::options()
+    .write(true)
+    .open(&users_path)
+    .unwrap()
+    .set_modified(std::time::SystemTime::now() + Duration::from_secs(2))
+    .unwrap();
 
   // Wait up to ~12s for the watcher poll to fire and the kick to land. The
   // socket should close (Close frame or stream end).
@@ -2634,6 +2666,13 @@ async fn next_call(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Opt
   tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.ok().flatten()
 }
 
+/// Whether the AI service is called again soon. For asserting it is not:
+/// the calls a game makes come together, so half a second is plenty, where
+/// waiting out [`next_call`]'s five seconds made this the suite's slowest test.
+async fn another_call_soon(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Option<String> {
+  tokio::time::timeout(Duration::from_millis(500), rx.recv()).await.ok().flatten()
+}
+
 /// Switching a ship to AI from a console asks the AI service to crew its
 /// side, and switching it back releases the side.
 #[test_log::test(tokio::test)]
@@ -2716,7 +2755,7 @@ async fn integration_new_game_hands_the_chosen_ships_to_the_ai() {
     &mut stream,
     RequestMsg::CreateScenario(CreateScenarioMsg {
       name: "thebus_with_ai".to_string(),
-      scenario: "Thebus.json".to_string(),
+      scenario: "thebus.json".to_string(),
       ai_ships: Some(vec!["HMS Executor".to_string()]),
     }),
   )
@@ -2726,7 +2765,7 @@ async fn integration_new_game_hands_the_chosen_ships_to_the_ai() {
     crew.starts_with("/crew ") && crew.contains(r#""side":"Blue""#) && crew.contains(r#""ships":["HMS Executor"]"#),
     "{crew}"
   );
-  assert_eq!(next_call(&mut calls_rx).await, None, "only Blue was handed to the AI");
+  assert_eq!(another_call_soon(&mut calls_rx).await, None, "only Blue was handed to the AI");
 }
 
 /// A game nobody is playing lets its AI crews go: when the last person's
@@ -2744,7 +2783,7 @@ async fn integration_the_last_person_leaving_releases_the_ai() {
     &mut stream,
     RequestMsg::CreateScenario(CreateScenarioMsg {
       name: "thebus_left_alone".to_string(),
-      scenario: "Thebus.json".to_string(),
+      scenario: "thebus.json".to_string(),
       ai_ships: Some(vec!["HMS Executor".to_string()]),
     }),
   )
@@ -2776,7 +2815,7 @@ async fn integration_no_ai_service_means_no_ai_crews() {
     &mut stream,
     RequestMsg::CreateScenario(CreateScenarioMsg {
       name: "thebus_no_ai".to_string(),
-      scenario: "Thebus.json".to_string(),
+      scenario: "thebus.json".to_string(),
       ai_ships: Some(vec!["HMS Executor".to_string()]),
     }),
   )
@@ -2974,6 +3013,8 @@ async fn integration_reload_action() {
     panic!("Expected EntityResponse");
   };
   assert!(entities.actions.is_empty(), "a Reload is one round's work");
+
+  send_quit(&mut stream).await;
 }
 
 /// A stand-in AI service that plays its crew over the backend's `/crew`
@@ -3043,7 +3084,7 @@ async fn integration_a_crew_plays_over_the_tunnel() {
     &mut stream,
     RequestMsg::CreateScenario(CreateScenarioMsg {
       name: "thebus_tunnelled".to_string(),
-      scenario: "Thebus.json".to_string(),
+      scenario: "thebus.json".to_string(),
       ai_ships: Some(vec!["HMS Executor".to_string()]),
     }),
   )
