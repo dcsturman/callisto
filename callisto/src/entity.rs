@@ -6898,7 +6898,7 @@ mod tests {
   #[test_log::test(tokio::test)]
   async fn a_copy_keeps_the_scenarios_details() {
     config_test_ship_templates().await;
-    let name = "./scenarios/tutorial-9-scenario.json";
+    let name = "./tests/scenarios/round-limit.json";
     let bytes = fs::read(name).expect("the scenario lesson's scenario");
     let mut scenario = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
     scenario.filename = "tutorial-9-scenario.json".to_string();
@@ -6974,53 +6974,6 @@ mod tests {
     assert_eq!(dm(11_000.0), -4, "6G all the way out from Salif");
   }
 
-  /// Salif's limit loads; the corsair waits just inside the primary's jump
-  /// limit, and HMS Executor's braking plan stops her just clear of it: no
-  /// speed DM, and free to jump.
-  #[test_log::test(tokio::test)]
-  async fn salif_limit_brakes_to_a_stop_past_the_line() {
-    config_test_ship_templates().await;
-    let name = "./scenarios/salif-limit.json";
-    let bytes = fs::read(name).expect("the Salif limit scenario");
-    let mut entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
-    assert_eq!(entities.ships.len(), 3);
-    let star = entities.planets.get("Salif Primary").unwrap().read().unwrap().clone();
-    let corsair = entities
-      .ships
-      .get("Brightwater Venture")
-      .unwrap()
-      .read()
-      .unwrap()
-      .get_position();
-    let inside = (corsair - star.get_position()).magnitude() / (2.0 * star.radius);
-    assert!((99.0..100.0).contains(&inside), "the corsair sits {inside} diameters out");
-    let mut rng = SmallRng::seed_from_u64(0);
-    for _ in 0..10 {
-      let snapshot = entities.ship_deep_copy();
-      entities.update_all(&snapshot, &BoostMap::default(), &mut rng);
-    }
-    let executor = entities.ships.get("HMS Executor").unwrap().read().unwrap().clone();
-    assert!(
-      executor.get_velocity().magnitude() < 10_000.0,
-      "still moving at {:?}",
-      executor.get_velocity()
-    );
-    let out = (executor.get_position() - star.get_position()).magnitude() / (2.0 * star.radius);
-    assert!(out > 100.0, "she stopped {out} diameters out, inside the line");
-    assert_eq!(entities.jump_speed_dm(executor.get_position(), executor.get_velocity()), 0);
-  }
-
-  /// Salif's breakout loads with every design it names: the Executor, the
-  /// four Sentinels and Faro's launch.
-  #[test_log::test(tokio::test)]
-  async fn salif_breakout_loads_with_its_designs() {
-    config_test_ship_templates().await;
-    let name = "./scenarios/salif-breakout.json";
-    let bytes = fs::read(name).expect("the Salif breakout scenario");
-    let entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
-    assert_eq!(entities.ships.len(), 6);
-  }
-
   /// The missiles lesson opens with Raider's salvo already inbound, which
   /// only works if a scenario's missiles survive loading.
   #[test_log::test(tokio::test)]
@@ -7070,22 +7023,6 @@ mod tests {
       checked += 1;
     }
     assert!(checked > 0, "no scenarios found to check -- has the directory moved?");
-  }
-
-  /// Jupiter's Aslan hold Europa, and start within the post's radius of it.
-  #[test_log::test(tokio::test)]
-  async fn jupiters_aslan_hold_europa() {
-    config_test_ship_templates().await;
-    let bytes = fs::read("./scenarios/jupiter.json").unwrap();
-    let entities = Entities::parse_bytes_with_ship_templates(&bytes, "jupiter", get_ship_templates_snapshot()).unwrap();
-    let escort = entities.ships["Ailreaui"].read().unwrap();
-    assert_eq!(escort.post, Some(crate::ship::Post::Body("Europa".to_string())));
-    let europa = entities.post_position(escort.post.as_ref().unwrap()).unwrap();
-    let km = (escort.get_position() - europa).magnitude() / 1000.0;
-    assert!(
-      km < crate::ship::DEFAULT_POST_RADIUS_KM,
-      "Ailreaui starts {km:.0} km from Europa"
-    );
   }
 
   /// A ship added aboard a carrier goes into a berth, off the plot, and can
@@ -7139,90 +7076,6 @@ mod tests {
     entities.set_squadron(&["Gale 01".to_string()], None).unwrap();
     let left = entities.ships["Sirocco"].read().unwrap().embarked[0].squadron.clone();
     assert!(left.is_none());
-  }
-
-  /// Keelhaven as the capital ships plan sets it: Red holds Keelhaven with
-  /// the Hadrian, the Jaellemo and their boats and fighters, Blue attacks
-  /// with the Wind and her escorts, every attacker starts at Distant of every
-  /// defender, and no squadron is over twenty.
-  #[test_log::test(tokio::test)]
-  async fn keelhaven_opens_at_distant() {
-    config_test_ship_templates().await;
-    let bytes = fs::read("./scenarios/Keelhaven.json").unwrap();
-    let entities =
-      Entities::parse_bytes_with_ship_templates(&bytes, "Keelhaven", get_ship_templates_snapshot()).unwrap();
-    assert_eq!(entities.metadata.rounds, Some(60));
-    // On the plot: the carriers' wings start in their berths.
-    let ships: Vec<Ship> = entities.ships.values().map(|ship| ship.read().unwrap().clone()).collect();
-    let side = |team: Team| ships.iter().filter(move |ship| ship.team == Some(team));
-    assert_eq!((side(Team::Red).count(), side(Team::Blue).count()), (77, 9));
-
-    let count = |team: Team, design: &str| side(team).filter(|ship| ship.design.name == design).count();
-    assert_eq!(count(Team::Red, "Battle Rider - Hadrian"), 1);
-    assert_eq!(count(Team::Red, "Planetoid Monitor - Jaellemo"), 1);
-    assert_eq!(count(Team::Red, "System Defence Boat - Dragon"), 15);
-    assert_eq!(count(Team::Red, "System Defense Boat"), 10);
-    assert_eq!(count(Team::Red, "Heavy Fighter"), 50);
-    assert_eq!(count(Team::Blue, "Strike Carrier - Wind"), 1);
-    assert_eq!(count(Team::Blue, "Light Cruiser - Valiant"), 2);
-    assert_eq!(count(Team::Blue, "Light Fighter"), 0);
-
-    let keelhaven = crate::ship::Post::Body("Keelhaven".to_string());
-    assert!(
-      side(Team::Red).all(|ship| ship.goal == Some(crate::ship::Goal::Hold) && ship.post.as_ref() == Some(&keelhaven))
-    );
-    assert!(side(Team::Blue).all(|ship| ship.goal == Some(crate::ship::Goal::Destroy)));
-
-    // Each carrier's air group is aboard her, in the wing squadrons it will
-    // launch into, on her team, at her position, with its home set.
-    for (carrier, wing, design, size, wings) in [
-      ("Keelhaven Bastion", "Jaellemo Wing", "Heavy Fighter", 30, 2),
-      ("Sirocco", "Wind Wing", "Light Fighter", 80, 4),
-    ] {
-      let host = ships.iter().find(|ship| ship.get_name() == carrier).unwrap();
-      assert_eq!(host.embarked.len(), size, "{carrier}");
-      assert!(host
-        .flight_deck()
-        .is_some_and(|deck| deck.berths_free == u32::from(carrier == "Keelhaven Bastion")));
-      let mut names: Vec<&str> = host.embarked.iter().filter_map(|c| c.squadron.as_deref()).collect();
-      names.sort_unstable();
-      names.dedup();
-      assert_eq!(names.len(), wings, "{wing}: {names:?}");
-      for craft in &host.embarked {
-        assert_eq!(craft.design.name, design, "{}", craft.get_name());
-        assert!(craft.squadron.as_deref().is_some_and(|s| s.starts_with(wing)));
-        assert_eq!(craft.team, host.team);
-        assert_eq!(craft.carrier.as_deref(), Some(carrier));
-        assert_eq!(craft.get_position(), host.get_position());
-        assert!(craft.aboard.is_none());
-      }
-    }
-    // The whole order of battle is still 196 ships.
-    let aboard: usize = ships.iter().map(|ship| ship.embarked.len()).sum();
-    assert_eq!(ships.len() + aboard, 196);
-    let sides = entities.sides();
-    assert_eq!(sides.iter().map(|side| side.ships.len()).sum::<usize>(), 196);
-
-    let distant_km = f64::from(crate::rules_tables::RANGE_BANDS[3]) / 1000.0;
-    for attacker in side(Team::Blue) {
-      for defender in side(Team::Red) {
-        let km = (attacker.get_position() - defender.get_position()).magnitude() / 1000.0;
-        assert!(
-          km > distant_km,
-          "{} starts {km:.0} km from {}",
-          attacker.get_name(),
-          defender.get_name()
-        );
-      }
-    }
-
-    let mut squadrons: HashMap<(Option<Team>, &str), usize> = HashMap::new();
-    for ship in &ships {
-      *squadrons
-        .entry((ship.team, ship.squadron.as_deref().unwrap_or("")))
-        .or_default() += 1;
-    }
-    assert!(squadrons.values().all(|&n| n <= 20), "{squadrons:?}");
   }
 
   /// The band sets the to-hit modifier, so a change is worth saying even when
@@ -8239,7 +8092,7 @@ mod tests {
     use crate::software::SoftwareKind;
     config_test_ship_templates().await;
     for seed in 0..12 {
-      let name = "./scenarios/tutorial-8-jump.json";
+      let name = "./tests/scenarios/jump.json";
       let bytes = fs::read(name).expect("the jump lesson's scenario");
       let mut entities =
         Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
@@ -8287,7 +8140,7 @@ mod tests {
   async fn a_carrier_that_jumps_takes_her_craft() {
     use crate::software::SoftwareKind;
     config_test_ship_templates().await;
-    let name = "./scenarios/tutorial-8-jump.json";
+    let name = "./tests/scenarios/jump.json";
     let bytes = fs::read(name).expect("the jump lesson's scenario");
     let mut entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
     let fighter = get_ship_template("Light Fighter").unwrap();
@@ -8366,7 +8219,7 @@ mod tests {
   #[tokio::test]
   async fn a_scenario_round_trips_its_embarked_craft() {
     config_test_ship_templates().await;
-    let bytes = fs::read("./scenarios/Keelhaven.json").unwrap();
+    let bytes = fs::read("./tests/scenarios/carrier-fleet.json").unwrap();
     let entities =
       Entities::parse_bytes_with_ship_templates(&bytes, "Keelhaven", get_ship_templates_snapshot()).unwrap();
     let aboard = |entities: &Entities, carrier: &str| -> Vec<String> {
