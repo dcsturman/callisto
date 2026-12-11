@@ -6869,6 +6869,27 @@ mod tests {
     assert_eq!(game.filename, "tutorial-9-scenario.json");
   }
 
+  /// Salif loads with every design it names, and the corsair waits just
+  /// outside the primary's jump limit, beyond Salif II.
+  #[test_log::test(tokio::test)]
+  async fn salif_loads_with_its_designs() {
+    config_test_ship_templates().await;
+    let name = "./scenarios/salif.json";
+    let bytes = fs::read(name).expect("the Salif scenario");
+    let entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
+    assert_eq!(entities.ships.len(), 8);
+    let corsair = entities
+      .ships
+      .get("Brightwater Venture")
+      .expect("the corsair")
+      .read()
+      .unwrap()
+      .get_position();
+    let star = entities.planets.get("Salif Primary").expect("the primary").read().unwrap();
+    let out = (corsair - star.get_position()).magnitude() / (2.0 * star.radius);
+    assert!((100.0..101.0).contains(&out), "the corsair sits {out} diameters out");
+  }
+
   /// The missiles lesson opens with Raider's salvo already inbound, which
   /// only works if a scenario's missiles survive loading.
   #[test_log::test(tokio::test)]
