@@ -821,7 +821,9 @@ mod tests {
       }))
       .await
       .unwrap();
-    let again = tokio::time::timeout(Duration::from_secs(3), listener.accept()).await;
+    // A held side that drops is retried after FIRST_RETRY, so waiting half
+    // as long again is enough to see that no retry comes.
+    let again = tokio::time::timeout(FIRST_RETRY + FIRST_RETRY / 2, listener.accept()).await;
     assert!(again.is_err(), "the side was held again after its crew ended");
   }
 }
