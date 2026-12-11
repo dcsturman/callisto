@@ -1,0 +1,43 @@
+{
+  "name": "Customs Patrol Boat (Ion Refit)",
+  "displacement": 50,
+  "cost_mcr": 25.6575,
+  "hull": 20,
+  "armor": 6,
+  "maneuver": 4,
+  "jump": 0,
+  "power": 50,
+  "fuel": 2,
+  "crew": 4,
+  "sensors": "Military",
+  "computer": 5,
+  "weapons": [
+    {
+      "kind": "Beam",
+      "mount": {
+        "Turret": 2
+      }
+    },
+    {
+      "kind": "Ion",
+      "mount": "Barbette"
+    }
+  ],
+  "tl": 12,
+  "role": "Small Craft",
+  "source": "Small Craft Catalogue",
+  "software": [
+    {
+      "kind": "Intellect",
+      "level": 0
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ]
+}

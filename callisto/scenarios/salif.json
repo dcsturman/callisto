@@ -1,0 +1,402 @@
+{
+  "metadata": {
+    "name": "Salif",
+    "owner": "dcsturman@gmail.com",
+    "description": "HMS Executor flees Salif highport with Tisnee Zazzle aboard, running for the jump point at Salif II 958 million km out along the traffic lane. Highport fighters, Faro's launch, a Directorate patrol boat and something sitting cold beyond the limit all stand in the way."
+  },
+  "planets": [
+    {
+      "name": "Salif Primary",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#f4f6ff",
+      "radius": 11850000000.0,
+      "mass": 3.978e+30
+    },
+    {
+      "name": "Corvus Crest",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        288000000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#ffb36b",
+      "radius": 420000000.0,
+      "mass": 1e+30
+    },
+    {
+      "name": "Salif",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!mars",
+      "radius": 4800000.0,
+      "mass": 2.5e+24
+    },
+    {
+      "name": "Salif II",
+      "position": [
+        958000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!moon",
+      "radius": 800000.0,
+      "mass": 7e+21
+    }
+  ],
+  "ships": [
+    {
+      "name": "HMS Executor",
+      "position": [
+        12000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "HMS Executor",
+      "team": "Blue",
+      "goal": "escape",
+      "contacts": [
+        "Salif",
+        "Zazzle's Launch"
+      ],
+      "orders": "Get Tisnee Zazzle out. Run out past Salif II and jump once you are clear of the primary's 100-diameter limit, 2,370 million km from the star."
+    },
+    {
+      "name": "Sentinel 1",
+      "position": [
+        10000000.0,
+        400000.0,
+        0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Sentinel Escort Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Highport escort flight. Run HMS Executor down while your high-burn lasts and rake her with your beam laser. You cannot kill her: make her burn power and nerve, and stay together.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 1
+      }
+    },
+    {
+      "name": "Sentinel 2",
+      "position": [
+        10000000.0,
+        -400000.0,
+        0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Sentinel Escort Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Highport escort flight. Run HMS Executor down while your high-burn lasts and rake her with your beam laser. You cannot kill her: make her burn power and nerve, and stay together.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 1
+      }
+    },
+    {
+      "name": "Sentinel 3",
+      "position": [
+        10000000.0,
+        0,
+        400000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Sentinel Escort Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Highport escort flight. Run HMS Executor down while your high-burn lasts and rake her with your beam laser. You cannot kill her: make her burn power and nerve, and stay together.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 1
+      }
+    },
+    {
+      "name": "Sentinel 4",
+      "position": [
+        10000000.0,
+        0,
+        -400000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Sentinel Escort Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Highport escort flight. Run HMS Executor down while your high-burn lasts and rake her with your beam laser. You cannot kill her: make her burn power and nerve, and stay together.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 1
+      }
+    },
+    {
+      "name": "Zazzle's Launch",
+      "position": [
+        11500000.0,
+        200000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Launch",
+      "team": "Red",
+      "goal": "hold",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Faro is aboard with the guard. Unarmed. Keep station on HMS Executor, keep transmitting, and keep Kalloway talking.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [],
+        "leadership": 2
+      },
+      "transmitting": true
+    },
+    {
+      "name": "Directorate Patrol Boat",
+      "position": [
+        957990000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Customs Patrol Boat (Ion Refit)",
+      "team": "Red",
+      "goal": "destroy",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Intercept HMS Executor before she reaches the jump limit. Lead with the ion barbette: every hit drains her Power and slows her for whatever waits beyond the limit.",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2
+        ],
+        "leadership": 2
+      }
+    },
+    {
+      "name": "Brightwater Venture",
+      "position": [
+        1025000000000.0,
+        2000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Corsair - Type P",
+      "team": "Green",
+      "goal": "raid",
+      "contacts": [],
+      "orders": "Sit cold just outside the primary's jump limit, past Salif II on the traffic lane. Your lasers won't hurt her much: you want her boarded. Close only if her Thrust is down.",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "active_sensors": false,
+      "transmitting": false
+    }
+  ]
+}

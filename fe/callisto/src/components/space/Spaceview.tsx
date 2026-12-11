@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useLoader } from "@react-three/fiber";
+import { useFrame, useLoader } from "@react-three/fiber";
 import * as THREE from "three";
 
 import { TextureLoader } from "three/src/loaders/TextureLoader";
@@ -34,10 +34,15 @@ function Planets(args: { planets: PlanetType[] }) {
 
 function Galaxy() {
   const starColorMap = useLoader(TextureLoader, "/assets/galaxy1.png");
+  // The sky goes wherever the camera does. Pinned at the origin, it was left
+  // behind by any ship more than its radius out (500 million km), and the
+  // stars vanished.
+  const sky = React.useRef<THREE.Mesh>(null);
+  useFrame(({ camera }) => sky.current?.position.copy(camera.position));
 
   return (
     <>
-      <mesh>
+      <mesh ref={sky}>
         <sphereGeometry args={[500000, 64, 64]} />
         <meshBasicMaterial
           map={starColorMap}

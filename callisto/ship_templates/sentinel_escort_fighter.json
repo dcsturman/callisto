@@ -1,0 +1,35 @@
+{
+  "name": "Sentinel Escort Fighter",
+  "displacement": 10,
+  "cost_mcr": 10.095,
+  "hull": 4,
+  "armor": 5,
+  "maneuver": 6,
+  "jump": 0,
+  "power": 10,
+  "fuel": 1,
+  "crew": 2,
+  "sensors": "Civilian",
+  "computer": 10,
+  "weapons": [
+    {
+      "kind": "Beam",
+      "mount": {
+        "Turret": 1
+      }
+    }
+  ],
+  "tl": 10,
+  "role": "Fighter",
+  "source": "Small Craft Catalogue",
+  "software": [
+    {
+      "kind": "FireControl",
+      "level": 2
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ]
+}
