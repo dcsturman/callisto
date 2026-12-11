@@ -41,6 +41,18 @@ pub const DELTA_TIME: u64 = 360;
 pub const DELTA_TIME_F64: f64 = 360.0;
 
 pub const DEFAULT_ACCEL_DURATION: u64 = 50000;
+
+/// At or above this a body is a star, for the jump speed DM: about a brown
+/// dwarf, 0.05 Suns. Gas giants are far below it.
+pub const STAR_MASS_KG: f64 = 1e29;
+
+/// House rule: speed relative to the nearest star spoils a jump check, DM-1
+/// for each power of ten of it in km/s from this one up: -1 at 10 km/s, -2 at
+/// 100, -3 at 1,000, -4 at 10,000. A ship can jump at any speed, but a fast
+/// one risks misjumping, so ships brake before the line -- and pirates wait
+/// just inside it. Carrying speed through jump was rejected: it would make any
+/// rock with a jump drive a planet-killer.
+pub const JUMP_SPEED_FIRST_DM: f64 = 10_000.0;
 // We will use 4 sig figs for every physics constant we import.
 // This is the value of 1 (earth) gravity in m/s^2
 pub const G: f64 = 9.807_000_000;
@@ -3525,6 +3537,32 @@ impl Entities {
     effects
   }
 
+  /// The jump check's DM for speed relative to the nearest star: -1 at
+  /// [`JUMP_SPEED_FIRST_DM`] and -1 more for each tenfold after. None in a
+  /// scenario with no star.
+  fn jump_speed_dm(&self, position: Vec3, velocity: Vec3) -> i16 {
+    self
+      .planets
+      .values()
+      .map(|planet| planet.read().unwrap())
+      .filter(|planet| planet.mass >= STAR_MASS_KG)
+      .min_by(|a, b| {
+        (a.get_position() - position)
+          .magnitude()
+          .total_cmp(&(b.get_position() - position).magnitude())
+      })
+      .map_or(0, |star| {
+        let speed = (velocity - star.get_velocity()).magnitude();
+        if speed < JUMP_SPEED_FIRST_DM {
+          return 0;
+        }
+        // Light speed is under 10^9 m/s, so this stays in single digits.
+        #[allow(clippy::cast_possible_truncation)]
+        let steps = (speed / JUMP_SPEED_FIRST_DM).log10().floor().min(100.0) as i16 + 1;
+        -steps
+      })
+  }
+
   /// Process a jump engineer action. Returns the result plus a flag indicating
   /// whether the ship actually jumped (so the caller can remove it from
   /// `self.ships` once iteration finishes).
@@ -3592,6 +3630,7 @@ impl Entities {
 
     let skill = ship.get_crew().engineer_at(engineer).jump;
     let crew = ship.crew_dm();
+    let speed = self.jump_speed_dm(ship.get_position(), ship.get_velocity());
     drop(ship);
 
     let target: u8 = 6;
@@ -3601,6 +3640,7 @@ impl Entities {
         ("engineering (j-drive)", i16::from(skill)),
         ("captain", boost.max(0)),
         ("crew", crew),
+        ("speed", speed),
       ],
       target,
     );
@@ -6869,25 +6909,116 @@ mod tests {
     assert_eq!(game.filename, "tutorial-9-scenario.json");
   }
 
-  /// Salif loads with every design it names, and the corsair waits just
-  /// outside the primary's jump limit, beyond Salif II.
+  /// House rule: no DM under 10 km/s relative to the nearest star, then -1
+  /// at 10, -2 at 100, -3 at 1,000, -4 at 10,000. A gas giant is no star,
+  /// and a starless scenario has no DM.
+  #[test]
+  fn a_fast_ship_jumps_worse() {
+    let mut entities = Entities::new();
+    let none = entities.jump_speed_dm(Vec3::zero(), Vec3::new(5e6, 0.0, 0.0));
+    assert_eq!(none, 0, "no star, no DM");
+
+    entities
+      .add_planet(
+        "Giant".to_string(),
+        Vec3::zero(),
+        "!jupiter".to_string(),
+        None,
+        7e7,
+        1.9e27,
+        vec![],
+      )
+      .unwrap();
+    assert_eq!(
+      entities.jump_speed_dm(Vec3::zero(), Vec3::new(5e6, 0.0, 0.0)),
+      0,
+      "a gas giant is no star"
+    );
+
+    entities
+      .add_planet(
+        "Near".to_string(),
+        Vec3::new(1e12, 0.0, 0.0),
+        "#ffffff".to_string(),
+        None,
+        7e8,
+        2e30,
+        vec![],
+      )
+      .unwrap();
+    entities
+      .add_planet(
+        "Far".to_string(),
+        Vec3::new(-1e13, 0.0, 0.0),
+        "#ffffff".to_string(),
+        None,
+        7e8,
+        2e30,
+        vec![],
+      )
+      .unwrap();
+    entities
+      .planets
+      .get("Near")
+      .unwrap()
+      .write()
+      .unwrap()
+      .set_velocity(Vec3::new(1e6, 0.0, 0.0));
+    let dm = |speed_kms: f64| entities.jump_speed_dm(Vec3::zero(), Vec3::new(1e6 + speed_kms * 1000.0, 0.0, 0.0));
+    assert_eq!(dm(0.0), 0, "at rest against the nearest star");
+    assert_eq!(dm(9.9), 0);
+    assert_eq!(dm(10.0), -1);
+    assert_eq!(dm(99.0), -1);
+    assert_eq!(dm(100.0), -2);
+    assert_eq!(dm(1_000.0), -3);
+    assert_eq!(dm(11_000.0), -4, "6G all the way out from Salif");
+  }
+
+  /// Salif's limit loads; the corsair waits just inside the primary's jump
+  /// limit, and HMS Executor's braking plan stops her just clear of it: no
+  /// speed DM, and free to jump.
   #[test_log::test(tokio::test)]
-  async fn salif_loads_with_its_designs() {
+  async fn salif_limit_brakes_to_a_stop_past_the_line() {
     config_test_ship_templates().await;
-    let name = "./scenarios/salif.json";
-    let bytes = fs::read(name).expect("the Salif scenario");
-    let entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
-    assert_eq!(entities.ships.len(), 8);
+    let name = "./scenarios/salif-limit.json";
+    let bytes = fs::read(name).expect("the Salif limit scenario");
+    let mut entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
+    assert_eq!(entities.ships.len(), 3);
+    let star = entities.planets.get("Salif Primary").unwrap().read().unwrap().clone();
     let corsair = entities
       .ships
       .get("Brightwater Venture")
-      .expect("the corsair")
+      .unwrap()
       .read()
       .unwrap()
       .get_position();
-    let star = entities.planets.get("Salif Primary").expect("the primary").read().unwrap();
-    let out = (corsair - star.get_position()).magnitude() / (2.0 * star.radius);
-    assert!((100.0..101.0).contains(&out), "the corsair sits {out} diameters out");
+    let inside = (corsair - star.get_position()).magnitude() / (2.0 * star.radius);
+    assert!((99.0..100.0).contains(&inside), "the corsair sits {inside} diameters out");
+    let mut rng = SmallRng::seed_from_u64(0);
+    for _ in 0..10 {
+      let snapshot = entities.ship_deep_copy();
+      entities.update_all(&snapshot, &BoostMap::default(), &mut rng);
+    }
+    let executor = entities.ships.get("HMS Executor").unwrap().read().unwrap().clone();
+    assert!(
+      executor.get_velocity().magnitude() < 10_000.0,
+      "still moving at {:?}",
+      executor.get_velocity()
+    );
+    let out = (executor.get_position() - star.get_position()).magnitude() / (2.0 * star.radius);
+    assert!(out > 100.0, "she stopped {out} diameters out, inside the line");
+    assert_eq!(entities.jump_speed_dm(executor.get_position(), executor.get_velocity()), 0);
+  }
+
+  /// Salif's breakout loads with every design it names: the Executor, the
+  /// four Sentinels and Faro's launch.
+  #[test_log::test(tokio::test)]
+  async fn salif_breakout_loads_with_its_designs() {
+    config_test_ship_templates().await;
+    let name = "./scenarios/salif-breakout.json";
+    let bytes = fs::read(name).expect("the Salif breakout scenario");
+    let entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
+    assert_eq!(entities.ships.len(), 6);
   }
 
   /// The missiles lesson opens with Raider's salvo already inbound, which

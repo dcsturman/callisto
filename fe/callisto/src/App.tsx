@@ -58,6 +58,7 @@ import { useAppSelector, useAppDispatch } from "state/hooks";
 import { AppMode, setAppMode } from "state/tutorialSlice";
 import { setJoinedScenario, setRoleShip } from "state/userSlice";
 import { entitiesSelector } from "state/serverSlice";
+import { starLight } from "lib/starLight";
 
 import "./index.css";
 
@@ -121,6 +122,7 @@ export function App() {
 
 function Simulator() {
   const entities = useAppSelector(entitiesSelector);
+  const light = useMemo(() => starLight(entities.planets), [entities.planets]);
   const users = useAppSelector((state) => state.server.users);
   const appMode = useAppSelector((state) => state.tutorial.appMode);
   const tutorialMode = appMode === AppMode.Tutorial;
@@ -340,7 +342,11 @@ function Simulator() {
           camera={{
             fov: 75,
             near: 0.0001,
-            far: 200000,
+            // 10,000 million km: past the outer jump limit of any star a
+            // scenario is likely to hold. Salif's primary is 1,346 million
+            // km out and the old 200 million cut it off. Depth precision
+            // rests on `near`, so this costs nothing up close.
+            far: 1e7,
             position: cameraPos,
             quaternion: cameraQuaternion,
           }}
@@ -354,10 +360,10 @@ function Simulator() {
               already been cut to 0.3 chasing the same fault. Only planets
               are lit at all; ships draw with unlit materials. */}
           <pointLight
-            position={[-148e3, 10, 10]}
+            position={light.position}
             intensity={1.0}
             decay={0.01}
-            color="#fff7cd"
+            color={light.color}
           />
           {/* Fill for the night side, and the reason a texture's own
               brightness still reads at the terminator. With the star no

@@ -1,0 +1,52 @@
+{
+  "name": "Bulk Freighter - Type N",
+  "displacement": 400,
+  "cost_mcr": 180.86,
+  "hull": 160,
+  "armor": 5,
+  "maneuver": 3,
+  "jump": 2,
+  "power": 230,
+  "fuel": 82,
+  "crew": 11,
+  "sensors": "Advanced",
+  "stealth": "Improved",
+  "computer": 10,
+  "weapons": [
+    {
+      "kind": "Beam",
+      "mount": {
+        "Turret": 1
+      }
+    },
+    {
+      "kind": "Beam",
+      "mount": {
+        "Turret": 1
+      }
+    },
+    {
+      "kind": "Beam",
+      "mount": {
+        "Turret": 1
+      }
+    }
+  ],
+  "tl": 15,
+  "role": "Trader",
+  "source": "Custom",
+  "software": [
+    {
+      "kind": "JumpControl",
+      "level": 2
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ]
+}

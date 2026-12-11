@@ -43,6 +43,21 @@ buccaneer sloan vs 2e7 a1889f0e2422ccf9
 buccaneer itself 4e7 c936fec64cc181c0
 buccaneer vs sloan 4e7 c44424572e84dc3b
 buccaneer sloan vs 4e7 1b11c44ec23671b9
+bulk_freighter_type_n itself 5e3 13e0ad0da34a5ce1
+bulk_freighter_type_n vs sloan 5e3 dd76b59685ef47fa
+bulk_freighter_type_n sloan vs 5e3 08ba297bbeada6ea
+bulk_freighter_type_n itself 5e5 f2631008eb030815
+bulk_freighter_type_n vs sloan 5e5 8983fceedc93bf5e
+bulk_freighter_type_n sloan vs 5e5 3aea40a31916e58e
+bulk_freighter_type_n itself 5e6 f279ed87f6a53c9b
+bulk_freighter_type_n vs sloan 5e6 23e91540c1fa3ba8
+bulk_freighter_type_n sloan vs 5e6 7469f70b121d1ea8
+bulk_freighter_type_n itself 2e7 1a5c8e9321e57de0
+bulk_freighter_type_n vs sloan 2e7 2d265cc0ada421cb
+bulk_freighter_type_n sloan vs 2e7 bc5fe3749b6789b7
+bulk_freighter_type_n itself 4e7 741bdcc4acc771b8
+bulk_freighter_type_n vs sloan 4e7 cb26db5c10b50b73
+bulk_freighter_type_n sloan vs 4e7 56f2ee4316fe12cf
 cargo_carrier_mk_mora itself 5e3 188a077d7d44baf9
 cargo_carrier_mk_mora vs sloan 5e3 599ea19de54e4898
 cargo_carrier_mk_mora sloan vs 5e3 925b2a752cb16544
