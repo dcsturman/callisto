@@ -199,6 +199,11 @@ impl Planet {
       .read()
       .unwrap();
     let orbit_radius = Vec3::new(1.0, 0.0, 1.0).mul_element_wise(self.position - primary.get_position());
+    // Straight above or below the primary there is no orbit in the x, z plane
+    // to follow, and the tangent below would be NaN. Ride along instead.
+    if orbit_radius.magnitude() < 1.0 {
+      return Ok(primary.get_velocity());
+    }
     let speed = (G_CONST * primary.mass / orbit_radius.magnitude()).sqrt();
 
     let tangent = Vec3::new(-orbit_radius.z, 0.0, orbit_radius.x).normalize();
@@ -293,6 +298,35 @@ mod tests {
     assert_eq!(planet.get_position(), Vec3::new(1000.0, 2000.0, 3000.0));
     assert_eq!(planet.get_velocity(), Vec3::new(4000.0, 5000.0, 6000.0));
   }
+  /// A planet set straight above its primary has no orbit to follow: it
+  /// stays put rather than going NaN (Corvus Crest in Salif did).
+  #[test_log::test]
+  fn a_planet_above_its_primary_stays_finite() {
+    let sun = Arc::new(RwLock::new(Planet::new(
+      String::from("Sun"),
+      Vec3::zero(),
+      String::from("yellow"),
+      6.96e8,
+      1.989e30,
+      None,
+      &None,
+      0,
+    )));
+    let mut planet = Planet::new(
+      String::from("Above"),
+      Vec3::new(0.0, 1e9, 0.0),
+      String::from("blue"),
+      6.371e6,
+      5.97e24,
+      Some("Sun".to_string()),
+      &Some(Arc::clone(&sun)),
+      1,
+    );
+    planet.update();
+    assert_eq!(planet.get_position(), Vec3::new(0.0, 1e9, 0.0));
+    assert_eq!(planet.get_velocity(), Vec3::zero());
+  }
+
   #[test_log::test]
   fn test_planet_update() {
     const TARGET_DISTANCE: f64 = 1_000_000_000.0;

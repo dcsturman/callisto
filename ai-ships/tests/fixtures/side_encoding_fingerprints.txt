@@ -43,6 +43,21 @@ buccaneer sloan vs 2e7 a1889f0e2422ccf9
 buccaneer itself 4e7 c936fec64cc181c0
 buccaneer vs sloan 4e7 c44424572e84dc3b
 buccaneer sloan vs 4e7 1b11c44ec23671b9
+bulk_freighter_type_n itself 5e3 13e0ad0da34a5ce1
+bulk_freighter_type_n vs sloan 5e3 dd76b59685ef47fa
+bulk_freighter_type_n sloan vs 5e3 08ba297bbeada6ea
+bulk_freighter_type_n itself 5e5 f2631008eb030815
+bulk_freighter_type_n vs sloan 5e5 8983fceedc93bf5e
+bulk_freighter_type_n sloan vs 5e5 3aea40a31916e58e
+bulk_freighter_type_n itself 5e6 f279ed87f6a53c9b
+bulk_freighter_type_n vs sloan 5e6 23e91540c1fa3ba8
+bulk_freighter_type_n sloan vs 5e6 7469f70b121d1ea8
+bulk_freighter_type_n itself 2e7 1a5c8e9321e57de0
+bulk_freighter_type_n vs sloan 2e7 2d265cc0ada421cb
+bulk_freighter_type_n sloan vs 2e7 bc5fe3749b6789b7
+bulk_freighter_type_n itself 4e7 741bdcc4acc771b8
+bulk_freighter_type_n vs sloan 4e7 cb26db5c10b50b73
+bulk_freighter_type_n sloan vs 4e7 56f2ee4316fe12cf
 cargo_carrier_mk_mora itself 5e3 188a077d7d44baf9
 cargo_carrier_mk_mora vs sloan 5e3 599ea19de54e4898
 cargo_carrier_mk_mora sloan vs 5e3 925b2a752cb16544
@@ -178,6 +193,21 @@ cruiser_aositaoh sloan vs 2e7 019a253eaa07d0ad
 cruiser_aositaoh itself 4e7 0d77416670dedef0
 cruiser_aositaoh vs sloan 4e7 decb711b9f7fd616
 cruiser_aositaoh sloan vs 4e7 cb42f91ac8bbb1b5
+customs_patrol_boat_ion itself 5e3 7d4ca8ddafe6a272
+customs_patrol_boat_ion vs sloan 5e3 502b6f9d584aa3aa
+customs_patrol_boat_ion sloan vs 5e3 997caf2267fa9fde
+customs_patrol_boat_ion itself 5e5 a1624d2e2e8c6086
+customs_patrol_boat_ion vs sloan 5e5 f9a4da29086f3e56
+customs_patrol_boat_ion sloan vs 5e5 d78311aa9f29adaa
+customs_patrol_boat_ion itself 5e6 b6b82dce9dbd5204
+customs_patrol_boat_ion vs sloan 5e6 e89759281f489b6c
+customs_patrol_boat_ion sloan vs 5e6 8b3cfc5ef5a46dcc
+customs_patrol_boat_ion itself 2e7 265033e72af812eb
+customs_patrol_boat_ion vs sloan 2e7 019f78279e838293
+customs_patrol_boat_ion sloan vs 2e7 12e12f0aaff06587
+customs_patrol_boat_ion itself 4e7 b86f8b88ab1e2ebb
+customs_patrol_boat_ion vs sloan 4e7 b5c65975e83afceb
+customs_patrol_boat_ion sloan vs 4e7 36728dcfcea09d57
 destroyer_escort_chrysanthemum itself 5e3 51de58883e14ce4f
 destroyer_escort_chrysanthemum vs sloan 5e3 279c187b3a06b9d8
 destroyer_escort_chrysanthemum sloan vs 5e3 131652cd2b9d9e09
@@ -928,6 +958,21 @@ seeker_mining_ship_type_j sloan vs 2e7 1c282457779de1bc
 seeker_mining_ship_type_j itself 4e7 25e681756b9bd386
 seeker_mining_ship_type_j vs sloan 4e7 677cfa84be484bca
 seeker_mining_ship_type_j sloan vs 4e7 aa6e5d0d60927534
+sentinel_escort_fighter itself 5e3 d73a09ad6767f082
+sentinel_escort_fighter vs sloan 5e3 e5f6645b6adae228
+sentinel_escort_fighter sloan vs 5e3 a0d2b15fddc51eb1
+sentinel_escort_fighter itself 5e5 7cd0e463f4b093d2
+sentinel_escort_fighter vs sloan 5e5 071176ed64696bc4
+sentinel_escort_fighter sloan vs 5e5 70bd9a4e8c9c07d9
+sentinel_escort_fighter itself 5e6 dc366842de3909e8
+sentinel_escort_fighter vs sloan 5e6 d241d246e64356ae
+sentinel_escort_fighter sloan vs 5e6 609952b35215e9bf
+sentinel_escort_fighter itself 2e7 b453a8068b1e0657
+sentinel_escort_fighter vs sloan 2e7 71f61f6f71dd76f5
+sentinel_escort_fighter sloan vs 2e7 4cd34a3f2e5c5d60
+sentinel_escort_fighter itself 4e7 573f290a5159f07f
+sentinel_escort_fighter vs sloan 4e7 d79937b83d72b71d
+sentinel_escort_fighter sloan vs 4e7 37d4e5629a6a54e8
 ship_s_boat itself 5e3 b43030ebfa44e220
 ship_s_boat vs sloan 5e3 644f620a9975065c
 ship_s_boat sloan vs 5e3 12b0c3620f56aa99

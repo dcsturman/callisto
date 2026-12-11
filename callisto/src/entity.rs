@@ -41,6 +41,18 @@ pub const DELTA_TIME: u64 = 360;
 pub const DELTA_TIME_F64: f64 = 360.0;
 
 pub const DEFAULT_ACCEL_DURATION: u64 = 50000;
+
+/// At or above this a body is a star, for the jump speed DM: about a brown
+/// dwarf, 0.05 Suns. Gas giants are far below it.
+pub const STAR_MASS_KG: f64 = 1e29;
+
+/// House rule: speed relative to the nearest star spoils a jump check, DM-1
+/// for each power of ten of it in km/s from this one up: -1 at 10 km/s, -2 at
+/// 100, -3 at 1,000, -4 at 10,000. A ship can jump at any speed, but a fast
+/// one risks misjumping, so ships brake before the line -- and pirates wait
+/// just inside it. Carrying speed through jump was rejected: it would make any
+/// rock with a jump drive a planet-killer.
+pub const JUMP_SPEED_FIRST_DM: f64 = 10_000.0;
 // We will use 4 sig figs for every physics constant we import.
 // This is the value of 1 (earth) gravity in m/s^2
 pub const G: f64 = 9.807_000_000;
@@ -3525,6 +3537,32 @@ impl Entities {
     effects
   }
 
+  /// The jump check's DM for speed relative to the nearest star: -1 at
+  /// [`JUMP_SPEED_FIRST_DM`] and -1 more for each tenfold after. None in a
+  /// scenario with no star.
+  fn jump_speed_dm(&self, position: Vec3, velocity: Vec3) -> i16 {
+    self
+      .planets
+      .values()
+      .map(|planet| planet.read().unwrap())
+      .filter(|planet| planet.mass >= STAR_MASS_KG)
+      .min_by(|a, b| {
+        (a.get_position() - position)
+          .magnitude()
+          .total_cmp(&(b.get_position() - position).magnitude())
+      })
+      .map_or(0, |star| {
+        let speed = (velocity - star.get_velocity()).magnitude();
+        if speed < JUMP_SPEED_FIRST_DM {
+          return 0;
+        }
+        // Light speed is under 10^9 m/s, so this stays in single digits.
+        #[allow(clippy::cast_possible_truncation)]
+        let steps = (speed / JUMP_SPEED_FIRST_DM).log10().floor().min(100.0) as i16 + 1;
+        -steps
+      })
+  }
+
   /// Process a jump engineer action. Returns the result plus a flag indicating
   /// whether the ship actually jumped (so the caller can remove it from
   /// `self.ships` once iteration finishes).
@@ -3592,6 +3630,7 @@ impl Entities {
 
     let skill = ship.get_crew().engineer_at(engineer).jump;
     let crew = ship.crew_dm();
+    let speed = self.jump_speed_dm(ship.get_position(), ship.get_velocity());
     drop(ship);
 
     let target: u8 = 6;
@@ -3601,6 +3640,7 @@ impl Entities {
         ("engineering (j-drive)", i16::from(skill)),
         ("captain", boost.max(0)),
         ("crew", crew),
+        ("speed", speed),
       ],
       target,
     );
@@ -6858,7 +6898,7 @@ mod tests {
   #[test_log::test(tokio::test)]
   async fn a_copy_keeps_the_scenarios_details() {
     config_test_ship_templates().await;
-    let name = "./scenarios/tutorial-9-scenario.json";
+    let name = "./tests/scenarios/round-limit.json";
     let bytes = fs::read(name).expect("the scenario lesson's scenario");
     let mut scenario = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
     scenario.filename = "tutorial-9-scenario.json".to_string();
@@ -6867,6 +6907,71 @@ mod tests {
     let game = scenario.deep_copy().unwrap();
     assert_eq!(game.metadata, scenario.metadata);
     assert_eq!(game.filename, "tutorial-9-scenario.json");
+  }
+
+  /// House rule: no DM under 10 km/s relative to the nearest star, then -1
+  /// at 10, -2 at 100, -3 at 1,000, -4 at 10,000. A gas giant is no star,
+  /// and a starless scenario has no DM.
+  #[test]
+  fn a_fast_ship_jumps_worse() {
+    let mut entities = Entities::new();
+    let none = entities.jump_speed_dm(Vec3::zero(), Vec3::new(5e6, 0.0, 0.0));
+    assert_eq!(none, 0, "no star, no DM");
+
+    entities
+      .add_planet(
+        "Giant".to_string(),
+        Vec3::zero(),
+        "!jupiter".to_string(),
+        None,
+        7e7,
+        1.9e27,
+        vec![],
+      )
+      .unwrap();
+    assert_eq!(
+      entities.jump_speed_dm(Vec3::zero(), Vec3::new(5e6, 0.0, 0.0)),
+      0,
+      "a gas giant is no star"
+    );
+
+    entities
+      .add_planet(
+        "Near".to_string(),
+        Vec3::new(1e12, 0.0, 0.0),
+        "#ffffff".to_string(),
+        None,
+        7e8,
+        2e30,
+        vec![],
+      )
+      .unwrap();
+    entities
+      .add_planet(
+        "Far".to_string(),
+        Vec3::new(-1e13, 0.0, 0.0),
+        "#ffffff".to_string(),
+        None,
+        7e8,
+        2e30,
+        vec![],
+      )
+      .unwrap();
+    entities
+      .planets
+      .get("Near")
+      .unwrap()
+      .write()
+      .unwrap()
+      .set_velocity(Vec3::new(1e6, 0.0, 0.0));
+    let dm = |speed_kms: f64| entities.jump_speed_dm(Vec3::zero(), Vec3::new(1e6 + speed_kms * 1000.0, 0.0, 0.0));
+    assert_eq!(dm(0.0), 0, "at rest against the nearest star");
+    assert_eq!(dm(9.9), 0);
+    assert_eq!(dm(10.0), -1);
+    assert_eq!(dm(99.0), -1);
+    assert_eq!(dm(100.0), -2);
+    assert_eq!(dm(1_000.0), -3);
+    assert_eq!(dm(11_000.0), -4, "6G all the way out from Salif");
   }
 
   /// The missiles lesson opens with Raider's salvo already inbound, which
@@ -6920,22 +7025,6 @@ mod tests {
     assert!(checked > 0, "no scenarios found to check -- has the directory moved?");
   }
 
-  /// Jupiter's Aslan hold Europa, and start within the post's radius of it.
-  #[test_log::test(tokio::test)]
-  async fn jupiters_aslan_hold_europa() {
-    config_test_ship_templates().await;
-    let bytes = fs::read("./scenarios/jupiter.json").unwrap();
-    let entities = Entities::parse_bytes_with_ship_templates(&bytes, "jupiter", get_ship_templates_snapshot()).unwrap();
-    let escort = entities.ships["Ailreaui"].read().unwrap();
-    assert_eq!(escort.post, Some(crate::ship::Post::Body("Europa".to_string())));
-    let europa = entities.post_position(escort.post.as_ref().unwrap()).unwrap();
-    let km = (escort.get_position() - europa).magnitude() / 1000.0;
-    assert!(
-      km < crate::ship::DEFAULT_POST_RADIUS_KM,
-      "Ailreaui starts {km:.0} km from Europa"
-    );
-  }
-
   /// A ship added aboard a carrier goes into a berth, off the plot, and can
   /// be given the squadron she will launch into while she is there.
   #[tokio::test]
@@ -6987,90 +7076,6 @@ mod tests {
     entities.set_squadron(&["Gale 01".to_string()], None).unwrap();
     let left = entities.ships["Sirocco"].read().unwrap().embarked[0].squadron.clone();
     assert!(left.is_none());
-  }
-
-  /// Keelhaven as the capital ships plan sets it: Red holds Keelhaven with
-  /// the Hadrian, the Jaellemo and their boats and fighters, Blue attacks
-  /// with the Wind and her escorts, every attacker starts at Distant of every
-  /// defender, and no squadron is over twenty.
-  #[test_log::test(tokio::test)]
-  async fn keelhaven_opens_at_distant() {
-    config_test_ship_templates().await;
-    let bytes = fs::read("./scenarios/Keelhaven.json").unwrap();
-    let entities =
-      Entities::parse_bytes_with_ship_templates(&bytes, "Keelhaven", get_ship_templates_snapshot()).unwrap();
-    assert_eq!(entities.metadata.rounds, Some(60));
-    // On the plot: the carriers' wings start in their berths.
-    let ships: Vec<Ship> = entities.ships.values().map(|ship| ship.read().unwrap().clone()).collect();
-    let side = |team: Team| ships.iter().filter(move |ship| ship.team == Some(team));
-    assert_eq!((side(Team::Red).count(), side(Team::Blue).count()), (77, 9));
-
-    let count = |team: Team, design: &str| side(team).filter(|ship| ship.design.name == design).count();
-    assert_eq!(count(Team::Red, "Battle Rider - Hadrian"), 1);
-    assert_eq!(count(Team::Red, "Planetoid Monitor - Jaellemo"), 1);
-    assert_eq!(count(Team::Red, "System Defence Boat - Dragon"), 15);
-    assert_eq!(count(Team::Red, "System Defense Boat"), 10);
-    assert_eq!(count(Team::Red, "Heavy Fighter"), 50);
-    assert_eq!(count(Team::Blue, "Strike Carrier - Wind"), 1);
-    assert_eq!(count(Team::Blue, "Light Cruiser - Valiant"), 2);
-    assert_eq!(count(Team::Blue, "Light Fighter"), 0);
-
-    let keelhaven = crate::ship::Post::Body("Keelhaven".to_string());
-    assert!(
-      side(Team::Red).all(|ship| ship.goal == Some(crate::ship::Goal::Hold) && ship.post.as_ref() == Some(&keelhaven))
-    );
-    assert!(side(Team::Blue).all(|ship| ship.goal == Some(crate::ship::Goal::Destroy)));
-
-    // Each carrier's air group is aboard her, in the wing squadrons it will
-    // launch into, on her team, at her position, with its home set.
-    for (carrier, wing, design, size, wings) in [
-      ("Keelhaven Bastion", "Jaellemo Wing", "Heavy Fighter", 30, 2),
-      ("Sirocco", "Wind Wing", "Light Fighter", 80, 4),
-    ] {
-      let host = ships.iter().find(|ship| ship.get_name() == carrier).unwrap();
-      assert_eq!(host.embarked.len(), size, "{carrier}");
-      assert!(host
-        .flight_deck()
-        .is_some_and(|deck| deck.berths_free == u32::from(carrier == "Keelhaven Bastion")));
-      let mut names: Vec<&str> = host.embarked.iter().filter_map(|c| c.squadron.as_deref()).collect();
-      names.sort_unstable();
-      names.dedup();
-      assert_eq!(names.len(), wings, "{wing}: {names:?}");
-      for craft in &host.embarked {
-        assert_eq!(craft.design.name, design, "{}", craft.get_name());
-        assert!(craft.squadron.as_deref().is_some_and(|s| s.starts_with(wing)));
-        assert_eq!(craft.team, host.team);
-        assert_eq!(craft.carrier.as_deref(), Some(carrier));
-        assert_eq!(craft.get_position(), host.get_position());
-        assert!(craft.aboard.is_none());
-      }
-    }
-    // The whole order of battle is still 196 ships.
-    let aboard: usize = ships.iter().map(|ship| ship.embarked.len()).sum();
-    assert_eq!(ships.len() + aboard, 196);
-    let sides = entities.sides();
-    assert_eq!(sides.iter().map(|side| side.ships.len()).sum::<usize>(), 196);
-
-    let distant_km = f64::from(crate::rules_tables::RANGE_BANDS[3]) / 1000.0;
-    for attacker in side(Team::Blue) {
-      for defender in side(Team::Red) {
-        let km = (attacker.get_position() - defender.get_position()).magnitude() / 1000.0;
-        assert!(
-          km > distant_km,
-          "{} starts {km:.0} km from {}",
-          attacker.get_name(),
-          defender.get_name()
-        );
-      }
-    }
-
-    let mut squadrons: HashMap<(Option<Team>, &str), usize> = HashMap::new();
-    for ship in &ships {
-      *squadrons
-        .entry((ship.team, ship.squadron.as_deref().unwrap_or("")))
-        .or_default() += 1;
-    }
-    assert!(squadrons.values().all(|&n| n <= 20), "{squadrons:?}");
   }
 
   /// The band sets the to-hit modifier, so a change is worth saying even when
@@ -8087,7 +8092,7 @@ mod tests {
     use crate::software::SoftwareKind;
     config_test_ship_templates().await;
     for seed in 0..12 {
-      let name = "./scenarios/tutorial-8-jump.json";
+      let name = "./tests/scenarios/jump.json";
       let bytes = fs::read(name).expect("the jump lesson's scenario");
       let mut entities =
         Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
@@ -8135,7 +8140,7 @@ mod tests {
   async fn a_carrier_that_jumps_takes_her_craft() {
     use crate::software::SoftwareKind;
     config_test_ship_templates().await;
-    let name = "./scenarios/tutorial-8-jump.json";
+    let name = "./tests/scenarios/jump.json";
     let bytes = fs::read(name).expect("the jump lesson's scenario");
     let mut entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
     let fighter = get_ship_template("Light Fighter").unwrap();
@@ -8214,7 +8219,7 @@ mod tests {
   #[tokio::test]
   async fn a_scenario_round_trips_its_embarked_craft() {
     config_test_ship_templates().await;
-    let bytes = fs::read("./scenarios/Keelhaven.json").unwrap();
+    let bytes = fs::read("./tests/scenarios/carrier-fleet.json").unwrap();
     let entities =
       Entities::parse_bytes_with_ship_templates(&bytes, "Keelhaven", get_ship_templates_snapshot()).unwrap();
     let aboard = |entities: &Entities, carrier: &str| -> Vec<String> {

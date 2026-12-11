@@ -4,6 +4,11 @@
 name: Validate Callisto Rust backend on pull request
 on: 
   workflow_dispatch:
+  # A run on main saves the build cache where every pull request can restore
+  # it: a PR's own runs can only read caches from itself or from main.
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
@@ -29,10 +34,14 @@ jobs:
           override: true
           components: clippy, rustfmt
 
+      # v1 called GitHub's retired cache service and failed every restore
+      # ("Cache service responded with 400"), so every job built all its
+      # dependencies from scratch. The crate is in callisto/, not the root.
       - name: Cache
-        uses: Swatinem/rust-cache@v1
+        uses: Swatinem/rust-cache@v2
         with:
-            key: "1" # increment this to bust the cache if needed
+          workspaces: callisto -> target
+          key: "2" # increment this to bust the cache if needed
       
       - name: Toolchain info
         run: |
@@ -68,10 +77,14 @@ jobs:
           toolchain: stable
           override: true
 
+      # v1 called GitHub's retired cache service and failed every restore
+      # ("Cache service responded with 400"), so every job built all its
+      # dependencies from scratch. The crate is in callisto/, not the root.
       - name: Cache
-        uses: Swatinem/rust-cache@v1
+        uses: Swatinem/rust-cache@v2
         with:
-            key: "1" # increment this to bust the cache if needed
+          workspaces: callisto -> target
+          key: "2" # increment this to bust the cache if needed
 
       - name: Build
         working-directory: ./callisto
@@ -98,10 +111,14 @@ jobs:
 
       - uses: taiki-e/install-action@nextest
 
+      # v1 called GitHub's retired cache service and failed every restore
+      # ("Cache service responded with 400"), so every job built all its
+      # dependencies from scratch. The crate is in callisto/, not the root.
       - name: Cache
-        uses: Swatinem/rust-cache@v1
+        uses: Swatinem/rust-cache@v2
         with:
-            key: "1" # increment this to bust the cache if needed        
+          workspaces: callisto -> target
+          key: "2" # increment this to bust the cache if needed
 
       - name: Test
         working-directory: ./callisto

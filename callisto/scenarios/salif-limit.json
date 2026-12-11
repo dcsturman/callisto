@@ -1,0 +1,207 @@
+{
+  "metadata": {
+    "name": "Salif: The Limit",
+    "owner": "dcsturman@gmail.com",
+    "description": "HMS Executor is an hour from stopping at the jump line past Salif II, braking hard. A Directorate patrol boat waits at her stopping point with an ion barbette and orders to board. Something else is sitting cold just inside the line, and it wants her too."
+  },
+  "planets": [
+    {
+      "name": "Salif Primary",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#f4f6ff",
+      "radius": 11850000000.0,
+      "mass": 3.978e+30
+    },
+    {
+      "name": "Corvus Crest",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        288000000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#ffb36b",
+      "radius": 420000000.0,
+      "mass": 1e+30
+    },
+    {
+      "name": "Salif",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!mars",
+      "radius": 4800000.0,
+      "mass": 2.5e+24
+    },
+    {
+      "name": "Salif II",
+      "position": [
+        958000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!moon",
+      "radius": 800000.0,
+      "mass": 7e+21
+    }
+  ],
+  "ships": [
+    {
+      "name": "HMS Executor",
+      "position": [
+        1023648703840.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        211831.19999999998,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            -58.842,
+            0.0,
+            0.0
+          ],
+          3600
+        ],
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "HMS Executor",
+      "team": "Blue",
+      "goal": "escape",
+      "contacts": [
+        "Directorate Patrol Boat"
+      ],
+      "orders": "You are braking for the jump line, an hour from a stop 30,000 km clear of it. A Directorate patrol boat is waiting there, hailing you to heave to. Stop, keep power for the jump drive, and jump. Speed spoils the jump: DM-1 at 10 km/s, -2 at 100, -3 at 1,000."
+    },
+    {
+      "name": "Directorate Patrol Boat",
+      "position": [
+        1024030000000.0,
+        -15000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Customs Patrol Boat (Ion Refit)",
+      "team": "Red",
+      "goal": "hold",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "You know where HMS Executor must stop to jump, and you are waiting there. Your job is to stop her and board her, not to destroy her. Hail her to heave to. If she will not, use the ion barbette: every hit drains her Power, and a ship with no power for her jump drive cannot leave. Match her speed and stay with her; an ion hit is wasted if she drifts away before you can board. You know of no other ship out here.",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "controller": "AI",
+      "active_sensors": true,
+      "transmitting": true
+    },
+    {
+      "name": "Brightwater Venture",
+      "position": [
+        1023960000000.0,
+        8000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Bulk Freighter - Type N",
+      "team": "Green",
+      "goal": "raid",
+      "contacts": [
+        "HMS Executor",
+        "Directorate Patrol Boat"
+      ],
+      "orders": "You are sitting cold just inside the jump line, on the traffic lane: anything leaving has to come to you, slow, before it can jump. You want HMS Executor boarded and taken, and you care less than the Directorate does about what state she is in. Use your lasers to keep her from jumping. The patrol boat is loud and does not know you are here: let it soften her up, then move in. Stay dark until you do.",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "active_sensors": false,
+      "transmitting": false,
+      "controller": "AI"
+    }
+  ]
+}

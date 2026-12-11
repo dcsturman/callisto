@@ -1,0 +1,315 @@
+{
+  "metadata": {
+    "name": "Salif: Breakout",
+    "owner": "dcsturman@gmail.com",
+    "description": "HMS Executor breaks away from Salif highport with Tisnee Zazzle aboard. The highport launches its Sentinel escort fighters, and Faro follows in Zazzle's launch, pleading and threatening by turns. Get clear and set course for the jump limit past Salif II."
+  },
+  "planets": [
+    {
+      "name": "Salif Primary",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#f4f6ff",
+      "radius": 11850000000.0,
+      "mass": 3.978e+30
+    },
+    {
+      "name": "Corvus Crest",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        288000000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#ffb36b",
+      "radius": 420000000.0,
+      "mass": 1e+30
+    },
+    {
+      "name": "Salif",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!mars",
+      "radius": 4800000.0,
+      "mass": 2.5e+24
+    },
+    {
+      "name": "Salif II",
+      "position": [
+        958000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!moon",
+      "radius": 800000.0,
+      "mass": 7e+21
+    }
+  ],
+  "ships": [
+    {
+      "name": "HMS Executor",
+      "position": [
+        12000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "HMS Executor",
+      "team": "Blue",
+      "goal": "escape",
+      "contacts": [
+        "Salif",
+        "Zazzle's Launch"
+      ],
+      "orders": "Get Tisnee Zazzle out. Break clear of the highport and its escort fighters, then set your course for the primary's jump limit past Salif II."
+    },
+    {
+      "name": "Sentinel 1",
+      "position": [
+        10000000.0,
+        400000.0,
+        0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Sentinel Escort Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Highport escort flight. Run HMS Executor down while your high-burn lasts and rake her with your beam laser. You cannot kill her: make her burn power and nerve, and stay together.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 1
+      }
+    },
+    {
+      "name": "Sentinel 2",
+      "position": [
+        10000000.0,
+        -400000.0,
+        0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Sentinel Escort Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Highport escort flight. Run HMS Executor down while your high-burn lasts and rake her with your beam laser. You cannot kill her: make her burn power and nerve, and stay together.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 1
+      }
+    },
+    {
+      "name": "Sentinel 3",
+      "position": [
+        10000000.0,
+        0,
+        400000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Sentinel Escort Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Highport escort flight. Run HMS Executor down while your high-burn lasts and rake her with your beam laser. You cannot kill her: make her burn power and nerve, and stay together.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 1
+      }
+    },
+    {
+      "name": "Sentinel 4",
+      "position": [
+        10000000.0,
+        0,
+        -400000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Sentinel Escort Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Highport escort flight. Run HMS Executor down while your high-burn lasts and rake her with your beam laser. You cannot kill her: make her burn power and nerve, and stay together.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 1
+      }
+    },
+    {
+      "name": "Zazzle's Launch",
+      "position": [
+        11500000.0,
+        200000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Launch",
+      "team": "Red",
+      "goal": "hold",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "Faro is aboard with the guard. Unarmed. Keep station on HMS Executor, keep transmitting, and keep Kalloway talking.",
+      "crew": {
+        "pilot": 1,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [],
+        "leadership": 2
+      },
+      "transmitting": true
+    }
+  ]
+}

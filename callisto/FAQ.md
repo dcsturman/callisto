@@ -122,6 +122,14 @@ Everything below is a smaller deviation within the tonnage we do support.
 * _Boarding actions_ are outside the scope of Callisto.
 * Planets currently do not support gravity.  Currently we found the movement of ships near planets was just difficult hard to get right and there'd often be collisions.  This may be addressed in a future release.
 * _Astrogation_ checks for jump are considered to automatically succeed.  _Engineering (Jump)_ skill is used for the check to see if the jump is successful.  
+* **House rule: speed spoils a jump.** The jump check takes a DM for the ship's speed relative to the
+  nearest star (a body of at least 0.05 Suns; gas giants do not count): none under 10 km/s, then DM-1 at
+  10 km/s, -2 at 100, -3 at 1,000 and -4 at 10,000. A ship that burns flat out to the line arrives at
+  thousands of km/s and pays -3 or -4. The books set no
+  penalty for jumping at speed, so nothing made a ship brake before the line, and the canon habit of
+  pirates waiting just inside the 100-diameter limit had no teeth: a ship could cross it at any speed and
+  jump at once. The other fix, carrying velocity through jump, was rejected because it makes any rock
+  with a jump drive and thrusters a planet-killer.
 
 ## Sensors, detection and stealth
 
