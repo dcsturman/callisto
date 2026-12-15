@@ -15,9 +15,9 @@ use crate::action::{
   ShipAction, ShipActionList,
 };
 use crate::combat::{
-  aim_fire_actions, apply_crit, build_point_defense_tallies, create_sand_counts, find_range_band, interception_cost,
-  land_fire, point_defense_messages, roll_battery_pool, roll_dice, roll_point_defense_checks, roll_screen_pool, volley,
-  Fire, HitMods, STANDARD_ROLL_THRESHOLD,
+  aim_fire_actions, apply_crit, build_point_defense_tallies, create_sand_counts, find_range_band, land_fire,
+  point_defense_messages, roll_battery_pool, roll_dice, roll_point_defense_checks, roll_screen_pool, volley, Fire,
+  HitMods, InterceptPools, STANDARD_ROLL_THRESHOLD,
 };
 use crate::crew::Crew;
 use crate::missile::Missile;
@@ -115,6 +115,13 @@ pub struct Entities {
   /// went: what was done to them (`Ship::taken`) is the round summary's, and
   /// the live list no longer has them. Never on the wire.
   pub wrecks: Vec<Ship>,
+
+  /// Ships the referee is holding back, to release into play when the story
+  /// calls for them: the corsair that turns up at the jump limit. Out of play
+  /// entirely -- nothing in a round reads this list -- and sent only to a
+  /// referee (the processor strips them for everyone else). A scenario file marks
+  /// them `"reserve": true` among its ships.
+  pub reserves: Vec<Ship>,
 }
 
 /// A ship that jumped out of the scenario.
@@ -156,6 +163,18 @@ pub struct MetaData {
   /// loaded; never written to a scenario file.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub sides: Vec<ScenarioSide>,
+  /// Where the camera starts when the scenario is opened: the shot its author
+  /// set up, rather than the system's origin. Absent, the default view.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub camera: Option<OpeningView>,
+}
+
+/// A camera placement: where it is, in metres, and which way it faces, as the
+/// client's quaternion `[x, y, z, w]`.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+pub struct OpeningView {
+  pub position: [f64; 3],
+  pub quaternion: [f64; 4],
 }
 
 /// One side of a scenario as the new-game screen shows it: its team's name
@@ -176,7 +195,8 @@ pub struct ScenarioShip {
 
 impl PartialEq for Entities {
   fn eq(&self, other: &Self) -> bool {
-    self.ships.len() == other.ships.len()
+    self.reserves == other.reserves
+      && self.ships.len() == other.ships.len()
       && self.missiles.len() == other.missiles.len()
       && self.planets.len() == other.planets.len()
       && self.ships.keys().all(|k| other.ships.contains_key(k))
@@ -415,9 +435,11 @@ impl Entities {
     let mut sides = std::collections::BTreeMap::<String, Vec<ScenarioShip>>::new();
     // The craft aboard a carrier are the side's ships too: they are what the
     // new-game screen hands to the AI or to people, and they launch later.
-    for ship in self.ships.values() {
-      let ship = ship.read().unwrap();
-      for ship in std::iter::once(&*ship).chain(&ship.embarked) {
+    // Reserves too: the new-game screen is where the AI is handed the corsair
+    // the referee will release later.
+    let live: Vec<Ship> = self.ships.values().map(|ship| ship.read().unwrap().clone()).collect();
+    for ship in live.iter().chain(&self.reserves) {
+      for ship in std::iter::once(ship).chain(&ship.embarked) {
         let team = ship.team.map_or_else(|| "Unaligned".to_string(), |team| format!("{team:?}"));
         sides.entry(team).or_default().push(ScenarioShip {
           name: ship.get_name().to_string(),
@@ -447,6 +469,7 @@ impl Entities {
       round: 1,
       departed: Vec::new(),
       wrecks: Vec::new(),
+      reserves: Vec::new(),
     }
   }
 
@@ -512,6 +535,7 @@ impl Entities {
         .insert(planet.get_name().to_string(), Arc::new(RwLock::new(planet.clone())));
     }
 
+    dest.reserves.clone_from(&self.reserves);
     dest.next_missile_id = self.next_missile_id;
     dest.actions.clone_from(&self.actions);
     dest.round = self.round;
@@ -614,6 +638,9 @@ impl Entities {
     for ship in entities.ships.values_mut() {
       ship.write().unwrap().fixup_current_values();
     }
+    for ship in &mut entities.reserves {
+      ship.fixup_current_values();
+    }
 
     #[cfg(not(coverage))]
     for ship in entities.ships.values() {
@@ -675,6 +702,7 @@ impl Entities {
           .collect();
         std::iter::once(carrier).chain(craft)
       })
+      .chain(self.reserves.iter().cloned())
       .collect();
     let mut planets: Vec<_> = self.planets.values().map(|p| p.read().unwrap().clone()).collect();
     let mut missiles: Vec<_> = self.missiles.values().map(|m| m.read().unwrap().clone()).collect();
@@ -952,8 +980,17 @@ impl Entities {
     if current == trimmed {
       return Ok(format!("Entity {current} renamed (no change)."));
     }
-    if self.ships.contains_key(trimmed) || self.planets.contains_key(trimmed) || self.missiles.contains_key(trimmed) {
+    if self.ships.contains_key(trimmed)
+      || self.planets.contains_key(trimmed)
+      || self.missiles.contains_key(trimmed)
+      || self.is_reserve(trimmed)
+    {
       return Err(format!("Name '{trimmed}' is already in use."));
+    }
+    if let Some(reserve) = self.reserves.iter_mut().find(|ship| ship.get_name() == current) {
+      // Out of play, so nobody holds a contact or a lock on her to follow.
+      reserve.set_name(trimmed.to_string());
+      return Ok(format!("Renamed ship {current} to {trimmed}."));
     }
     if let Some(ship_arc) = self.ships.remove(current) {
       ship_arc.write().unwrap().set_name(trimmed.to_string());
@@ -979,6 +1016,60 @@ impl Entities {
       return Err(format!("Cannot rename missile {current}."));
     }
     Err(format!("Entity {current} not found."))
+  }
+
+  /// Whether `name` is a ship held in reserve.
+  #[must_use]
+  pub fn is_reserve(&self, name: &str) -> bool {
+    self.reserves.iter().any(|ship| ship.get_name() == name)
+  }
+
+  /// Bring a reserve into play, now, where she was put and moving as she was.
+  ///
+  /// # Errors
+  /// Returns an error if no reserve has that name, or a ship in play has
+  /// taken it since.
+  pub fn release_reserve(&mut self, name: &str) -> Result<String, String> {
+    let index = self
+      .reserves
+      .iter()
+      .position(|ship| ship.get_name() == name)
+      .ok_or_else(|| format!("No ship named {name} is held in reserve."))?;
+    if self.ships.contains_key(name) {
+      return Err(format!("A ship named {name} is already in play."));
+    }
+    let mut ship = self.reserves.remove(index);
+    ship.reserve = false;
+    let team = ship.team;
+    self.ships.insert(name.to_string(), Arc::new(RwLock::new(ship)));
+    // She joins her side under its standing orders, like any ship added to it.
+    if team.is_some() {
+      self.take_up_fleet_orders(name);
+    }
+    Ok(format!("{name} released into play."))
+  }
+
+  /// Take a ship out of play and hold her in reserve: the builder's switch.
+  ///
+  /// # Errors
+  /// Returns an error if no ship in play has that name.
+  ///
+  /// # Panics
+  /// Panics if the ship's lock is poisoned.
+  pub fn hold_in_reserve(&mut self, name: &str) -> Result<String, String> {
+    let ship = self
+      .ships
+      .remove(name)
+      .ok_or_else(|| format!("No ship named {name} is in play."))?;
+    let mut ship = ship.read().unwrap().clone();
+    ship.reserve = true;
+    self.reserves.push(ship);
+    self.reserves.sort_by(|a, b| a.get_name().cmp(b.get_name()));
+    // Nothing aims at, tracks or is queued for a ship out of play.
+    self.prune_orphaned_missiles();
+    self.prune_ship_references();
+    self.actions.retain(|(ship, _)| ship != name);
+    Ok(format!("{name} is held in reserve."))
   }
 
   /// Launch a salvo of `count` missiles from a ship at a ship.
@@ -1139,20 +1230,27 @@ impl Entities {
       let screens = roll_screen_pool(&ship, rng);
       ship.set_screen_pool(screens);
 
-      let pool = if ship.station_working(BridgeStation::FireControl) {
+      let pools = if ship.station_working(BridgeStation::FireControl) {
         roll_battery_pool(&ship, rng)
       } else {
-        0
+        InterceptPools::default()
       };
       // A set rather than an add: this pass runs first, covers every ship, and
       // so is also what clears any value left over from the previous round.
-      ship.set_point_defense_pool(pool);
+      ship.set_point_defense_pool(pools.batteries);
+      ship.set_repulsor_pool(pools.repulsors);
+      let pool = pools.total();
       if pool > 0 {
-        debug!("(Entities.fire_actions) {name}'s point defence batteries will intercept {pool} missile(s).");
+        debug!("(Entities.fire_actions) {name}'s point defence batteries and repulsors will stop {pool} missile(s).");
+        let what = match (pools.batteries > 0, pools.repulsors > 0) {
+          (true, true) => "point defence batteries and repulsors",
+          (false, true) => "repulsors",
+          _ => "point defence batteries",
+        };
         battery_effects.push(EffectMsg::about(
           &name,
           MessageCategory::Info,
-          format!("%s's point defence batteries will intercept up to {pool} missile(s) this round."),
+          format!("%s's {what} will intercept up to {pool} missile(s) this round."),
         ));
       }
     }
@@ -1430,8 +1528,10 @@ impl Entities {
               // not a gunner's against one salvo. A torpedo costs two points
               // where a missile costs one, so a ship's point defence stops
               // half as many of them.
-              let cost = interception_cost(launcher.primary_kind());
-              let stopped = (0..count).take_while(|_| target.take_interception(cost)).count();
+              // Repulsors, which are not point defence, deflect a torpedo
+              // for one point (see `Ship::take_interception`).
+              let kind = launcher.primary_kind();
+              let stopped = (0..count).take_while(|_| target.take_interception(kind)).count();
               let stopped = u16::try_from(stopped).unwrap_or(count);
               let through = count - stopped;
               cleanup_missile_list.push(missile.clone());
@@ -4175,6 +4275,8 @@ impl Serialize for Entities {
       actions: ShipActionList,
       #[serde(skip_serializing_if = "<[Departure]>::is_empty")]
       departed: &'a [Departure],
+      #[serde(skip_serializing_if = "<[Ship]>::is_empty")]
+      reserves: &'a [Ship],
     }
 
     let mut entities = Entities {
@@ -4182,6 +4284,7 @@ impl Serialize for Entities {
       filename: &self.filename,
       round: self.round,
       departed: &self.departed,
+      reserves: &self.reserves,
       // What each carrier's deck can do is worked out as the world goes out,
       // so a console or an AI reads it rather than deriving it.
       ships: self
@@ -4248,10 +4351,28 @@ impl<'de> Deserialize<'de> for Entities {
     }
 
     let guts = Entities::deserialize(deserializer)?;
+    // A ship held in reserve is out of play: she goes on the referee's list,
+    // not the plot, and cannot also start aboard a carrier.
+    let (reserves, ships): (Vec<Ship>, Vec<Ship>) = guts.ships.into_iter().partition(|ship| ship.reserve);
+    if let Some(both) = reserves.iter().find(|ship| ship.aboard.is_some()) {
+      return Err(serde::de::Error::custom(format!(
+        "{} is held in reserve and aboard a carrier; a reserve starts in space",
+        both.get_name()
+      )));
+    }
     // A ship that starts aboard a carrier (`aboard`) is listed at the top
     // level of the file for the author's sake, and goes into the carrier's
     // berths here, so the world opens with her off the plot.
-    let (boarding, mut ships): (Vec<Ship>, Vec<Ship>) = guts.ships.into_iter().partition(|ship| ship.aboard.is_some());
+    if let Some(clash) = reserves
+      .iter()
+      .find(|reserve| ships.iter().any(|ship| ship.get_name() == reserve.get_name()))
+    {
+      return Err(serde::de::Error::custom(format!(
+        "{} is both in play and held in reserve",
+        clash.get_name()
+      )));
+    }
+    let (boarding, mut ships): (Vec<Ship>, Vec<Ship>) = ships.into_iter().partition(|ship| ship.aboard.is_some());
     for craft in boarding {
       let carrier = craft.aboard.clone().unwrap_or_default();
       let Some(host) = ships.iter_mut().find(|ship| ship.get_name() == carrier) else {
@@ -4291,6 +4412,7 @@ impl<'de> Deserialize<'de> for Entities {
       round: guts.round,
       departed: guts.departed,
       wrecks: Vec::new(),
+      reserves,
     })
   }
 }
@@ -5111,6 +5233,10 @@ mod tests {
       computer_bis: false,
       computer_fib: false,
       radiation_shielding: false,
+      drive_energy_efficient: 0,
+      armoured_bulkheads: vec![],
+      screen_energy_efficient: std::collections::BTreeMap::new(),
+      hull_configuration: None,
       frozen_watch: 0,
       tl: 10,
       role: None,
@@ -8298,6 +8424,99 @@ mod tests {
     let fine = load(scenario("Host", "Strike Carrier - Wind")).unwrap();
     assert_eq!(fine.ships.len(), 1);
     assert_eq!(fine.ships["Host"].read().unwrap().embarked.len(), 1);
+  }
+
+  /// A ship held in reserve is out of play until released: not among the
+  /// ships, but on the wire, in the sides the AI is offered, and in a saved
+  /// file, and back where she was put when the referee lets her go.
+  #[tokio::test]
+  async fn a_reserve_waits_offstage_until_released() {
+    config_test_ship_templates().await;
+    let json = r#"{"ships": [
+      {"name": "Hunter", "position": [0,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Buccaneer", "team": "Red"},
+      {"name": "Lurker", "position": [5e7,0,0], "velocity": [1000,0,0], "plan": [[[0,0,0],0]], "design": "Buccaneer", "team": "Blue", "reserve": true}
+    ]}"#;
+    let mut entities =
+      Entities::parse_bytes_with_ship_templates(json.as_bytes(), "t", get_ship_templates_snapshot()).unwrap();
+    assert_eq!(entities.ships.len(), 1);
+    assert!(entities.is_reserve("Lurker"));
+    assert!(entities.reserves[0].current_hull > 0, "set up as any ship is");
+    assert!(entities
+      .sides()
+      .iter()
+      .any(|side| side.ships.iter().any(|ship| ship.name == "Lurker")));
+
+    let wire: serde_json::Value = serde_json::to_value(&entities).unwrap();
+    assert_eq!(wire["reserves"][0]["name"], "Lurker");
+    assert_eq!(wire["reserves"][0]["reserve"], true);
+    let file: serde_json::Value = serde_json::from_slice(&entities.to_scenario_file_json().unwrap()).unwrap();
+    let saved = file["ships"].as_array().unwrap();
+    assert!(saved.iter().any(|ship| ship["name"] == "Lurker" && ship["reserve"] == true));
+    assert_eq!(entities.deep_copy().unwrap().reserves.len(), 1, "a reset brings her back");
+
+    entities.release_reserve("Lurker").unwrap();
+    assert!(entities.reserves.is_empty(), "{:?}", entities.reserves);
+    let lurker = entities.ships["Lurker"].read().unwrap();
+    assert!(!lurker.reserve);
+    assert_eq!(lurker.get_position(), Vec3::new(5e7, 0.0, 0.0));
+    assert_eq!(lurker.get_velocity(), Vec3::new(1000.0, 0.0, 0.0));
+    drop(lurker);
+    assert!(entities.release_reserve("Lurker").is_err(), "released once only");
+  }
+
+  /// A reserve starts in space, and her name is hers alone.
+  #[tokio::test]
+  async fn a_reserve_aboard_or_doubled_is_refused() {
+    config_test_ship_templates().await;
+    let load = |json: &str| {
+      Entities::parse_bytes_with_ship_templates(json.as_bytes(), "t", get_ship_templates_snapshot())
+        .err()
+        .map_or_default(|e| e.to_string())
+    };
+    let aboard = load(
+      r#"{"ships": [
+        {"name": "Host", "position": [0,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Strike Carrier - Wind"},
+        {"name": "Flea", "position": [0,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Light Fighter", "aboard": "Host", "reserve": true}
+      ]}"#,
+    );
+    assert!(aboard.contains("held in reserve and aboard"), "{aboard}");
+    let doubled = load(
+      r#"{"ships": [
+        {"name": "Twin", "position": [0,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Buccaneer"},
+        {"name": "Twin", "position": [0,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Buccaneer", "reserve": true}
+      ]}"#,
+    );
+    assert!(doubled.contains("both in play and held in reserve"), "{doubled}");
+  }
+
+  /// Holding a ship back takes her out of everyone's picture: no contact,
+  /// no lock, no queued orders are left pointing at her.
+  #[tokio::test]
+  async fn holding_a_ship_in_reserve_forgets_her() {
+    config_test_ship_templates().await;
+    let mut entities = Entities::new();
+    let design = Arc::new(ShipDesignTemplate::default());
+    entities.add_ship("Watcher".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+    entities.add_ship("Ghost".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+    {
+      let mut watcher = entities.ships["Watcher"].write().unwrap();
+      watcher.contacts = vec!["Ghost".to_string()];
+      watcher.sensor_locks = vec!["Ghost".to_string()];
+    }
+    entities.actions.push(("Ghost".to_string(), vec![]));
+
+    entities.hold_in_reserve("Ghost").unwrap();
+    assert!(entities.is_reserve("Ghost"));
+    assert!(entities.reserves[0].reserve);
+    let watcher = entities.ships["Watcher"].read().unwrap();
+    assert!(watcher.contacts.is_empty(), "{:?}", watcher.contacts);
+    assert!(watcher.sensor_locks.is_empty(), "{:?}", watcher.sensor_locks);
+    drop(watcher);
+    assert!(entities.actions.is_empty(), "{:?}", entities.actions);
+    assert!(entities.hold_in_reserve("Ghost").is_err(), "she is no longer in play");
+
+    entities.rename("Ghost", "Spectre").unwrap();
+    assert_eq!(entities.reserves[0].get_name(), "Spectre");
   }
 
   /// No astrogation, no jump -- and the engineer is told why.

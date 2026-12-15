@@ -48,6 +48,7 @@ import {
   Ship,
   Planet,
   MetaData,
+  OpeningView,
 } from "lib/entities";
 import { ViewMode, parseRoles } from "lib/view";
 import { Acceleration, Controller, defaultEntityList } from "lib/entities";
@@ -377,6 +378,8 @@ export function addShip(ship: Ship) {
       // A craft that starts in a carrier's berth, by the carrier's name:
       // the scenario file's own marker. Absent means in space.
       ...(ship.aboard ? { aboard: ship.aboard } : {}),
+      // Always said, so the builder's switch can bring a reserve back into play.
+      reserve: ship.reserve === true,
     },
   };
 
@@ -504,6 +507,17 @@ export function setCrewActions(
   if (dodge === 0) {
     store.dispatch(dropBoosts({ shipName: target, kinds: ["Evade"] }));
   }
+}
+
+/** The referee bringing a ship held in reserve into play, now. */
+export function releaseReserve(name: string) {
+  socket.send(JSON.stringify({ ReleaseReserve: name }));
+}
+
+/** Set, or with null clear, where the camera starts when the scenario is opened. */
+export function setOpeningView(view: OpeningView | null) {
+  socket.send(JSON.stringify({ SetOpeningView: view }));
+  markScenarioDirty();
 }
 
 export function removeEntity(target: string) {

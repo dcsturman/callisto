@@ -231,7 +231,7 @@ fn intent_of(choice: &Choice, picture: &Picture, helm: Helm, ship: &Ship, view: 
       .collect(),
     sensors,
     engineering,
-    software: orders::software_orders(ship, computer, leaving),
+    software: orders::software_orders(ship, view, computer, leaving),
     boosts: orders::captain_boosts(ship, view, ranking, evade.is_some_and(|g| g > 0)),
     ..Intent::default()
   }

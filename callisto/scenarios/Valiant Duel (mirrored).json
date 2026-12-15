@@ -1,0 +1,593 @@
+{
+  "metadata": {
+    "rounds": 40,
+    "name": "Valiant Duel (mirrored)",
+    "owner": "dcsturman@gmail.com",
+    "description": "Three Valiant Variant Alpha light cruisers (Red: 120 meson screens crewed by Virtual Gunner/2, a halved magazine) against three book Valiants (Blue), 40,000 km apart in deep space. A test of whether the book design is mis-built for a spinal duel."
+  },
+  "planets": [],
+  "ships": [
+    {
+      "name": "Valiant Alpha",
+      "position": [
+        0.0,
+        -1000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Cruiser - Valiant Variant Alpha",
+      "team": "Red",
+      "squadron": "Red Line",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "sensors": [
+          2,
+          2
+        ],
+        "engineers": [
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          },
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          }
+        ],
+        "gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "screen_gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Spinal duel. Engage the enemy cruisers with the meson spinal; screens up against their mesons."
+    },
+    {
+      "name": "Vigilant Alpha",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Cruiser - Valiant Variant Alpha",
+      "team": "Red",
+      "squadron": "Red Line",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "sensors": [
+          2,
+          2
+        ],
+        "engineers": [
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          },
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          }
+        ],
+        "gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "screen_gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Spinal duel. Engage the enemy cruisers with the meson spinal; screens up against their mesons."
+    },
+    {
+      "name": "Venture Alpha",
+      "position": [
+        0.0,
+        1000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Cruiser - Valiant Variant Alpha",
+      "team": "Red",
+      "squadron": "Red Line",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "sensors": [
+          2,
+          2
+        ],
+        "engineers": [
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          },
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          }
+        ],
+        "gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "screen_gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Spinal duel. Engage the enemy cruisers with the meson spinal; screens up against their mesons."
+    },
+    {
+      "name": "Intrepid",
+      "position": [
+        40000000.0,
+        -1000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Cruiser - Valiant",
+      "team": "Blue",
+      "squadron": "Blue Line",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "sensors": [
+          2,
+          2
+        ],
+        "engineers": [
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          },
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          }
+        ],
+        "gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "screen_gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Spinal duel. Engage the enemy cruisers with the meson spinal and missiles."
+    },
+    {
+      "name": "Dauntless",
+      "position": [
+        40000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Cruiser - Valiant",
+      "team": "Blue",
+      "squadron": "Blue Line",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "sensors": [
+          2,
+          2
+        ],
+        "engineers": [
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          },
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          }
+        ],
+        "gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "screen_gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Spinal duel. Engage the enemy cruisers with the meson spinal and missiles."
+    },
+    {
+      "name": "Indomitable",
+      "position": [
+        40000000.0,
+        1000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Cruiser - Valiant",
+      "team": "Blue",
+      "squadron": "Blue Line",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "sensors": [
+          2,
+          2
+        ],
+        "engineers": [
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          },
+          {
+            "jump": 2,
+            "power": 2,
+            "maneuver": 2,
+            "mechanic": 2
+          }
+        ],
+        "gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "screen_gunnery": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Spinal duel. Engage the enemy cruisers with the meson spinal and missiles."
+    }
+  ]
+}

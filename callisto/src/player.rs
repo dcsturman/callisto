@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::result::Result;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use cgmath::InnerSpace;
 use itertools::multiunzip;
@@ -397,8 +397,26 @@ impl PlayerManager {
       }
     }
 
+    if ship.reserve == Some(true) && ship.aboard.is_some() {
+      return Err(format!(
+        "(PlayerManager.add_ship) {} cannot be both held in reserve and aboard a carrier.",
+        ship.name
+      ));
+    }
+
     let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
     let name = ship.name.clone();
+    // A reserve being edited comes onto the plot for the edit, so every change
+    // below applies to her as to any ship, and goes back unless told otherwise.
+    let was_reserve = match entities.reserves.iter().position(|held| held.get_name() == name) {
+      Some(index) => {
+        let mut held = entities.reserves.remove(index);
+        held.reserve = false;
+        entities.ships.insert(name.clone(), Arc::new(RwLock::new(held)));
+        true
+      }
+      None => false,
+    };
     // A berth is checked before the ship exists, so a refusal leaves nothing
     // behind on the plot.
     if let Some(carrier) = &ship.aboard {
@@ -473,7 +491,46 @@ impl PlayerManager {
         .map_err(|problem| format!("(PlayerManager.add_ship) {problem}"))?;
     }
 
+    if ship.reserve.unwrap_or(was_reserve) {
+      entities
+        .hold_in_reserve(&name)
+        .map_err(|problem| format!("(PlayerManager.add_ship) {problem}"))?;
+    }
+
     Ok("Add ship action executed".to_string())
+  }
+
+  /// Bring a ship held in reserve into play.
+  ///
+  /// # Errors
+  /// Returns an error if there is no such reserve.
+  ///
+  /// # Panics
+  /// Panics if the server has not been initialized or its lock is poisoned.
+  pub fn release_reserve(&self, name: &str) -> Result<String, String> {
+    self
+      .server
+      .as_ref()
+      .unwrap()
+      .get_unlocked_entities()
+      .unwrap()
+      .release_reserve(name)
+  }
+
+  /// Set or clear where the camera starts when the scenario is opened.
+  ///
+  /// # Panics
+  /// Panics if the server has not been initialized or its lock is poisoned.
+  #[must_use]
+  pub fn set_opening_view(&self, view: Option<crate::entity::OpeningView>) -> String {
+    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    entities.metadata.camera = view;
+    if view.is_some() {
+      "Opening view set."
+    } else {
+      "Opening view cleared."
+    }
+    .to_string()
   }
 
   /// Start or stop one of a ship's software packages.
@@ -913,6 +970,11 @@ impl PlayerManager {
     }
 
     if entities.missiles.remove(name).is_some() {
+      return Ok("Remove action executed".to_string());
+    }
+
+    if let Some(index) = entities.reserves.iter().position(|ship| ship.get_name() == name.as_str()) {
+      entities.reserves.remove(index);
       return Ok("Remove action executed".to_string());
     }
 

@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
 
 use crate::software::{Software, SoftwareKind};
+use strum::IntoEnumIterator;
 use strum_macros::{EnumIter, FromRepr};
 
 use futures::stream::{self, StreamExt};
@@ -476,6 +477,12 @@ pub struct Ship {
   /// Per-round scratch like `point_defense_list`, so it is not persisted.
   #[serde(skip)]
   pub point_defense_pool: u32,
+  /// What this ship's repulsor bays will deflect this round.  Kept apart from
+  /// `point_defense_pool` because a repulsor is not point defence: it deflects
+  /// a torpedo as readily as a missile (High Guard p. 33), where point defence
+  /// is halved against torpedoes (p. 39).  Per-round scratch, not persisted.
+  #[serde(skip)]
+  pub repulsor_pool: u32,
   /// What each of this ship's screens will take off the one attack it is
   /// angled at this round, index-aligned with the design's `screens`.  Rolled
   /// once at the start of resolution.  `None` is a screen nobody angles, or one
@@ -628,6 +635,13 @@ pub struct Ship {
   #[derivative(PartialEq = "ignore")]
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub aboard: Option<String>,
+  /// Held back by the referee: not in play until released. A reserve sits in
+  /// [`crate::entity::Entities::reserves`], not among the ships, so nothing
+  /// moves, sees or shoots her, and only a referee is sent her. Set on a ship
+  /// so a scenario file and the referee's screen can say so.
+  #[derivative(PartialEq = "ignore")]
+  #[serde(default, skip_serializing_if = "is_false")]
+  pub reserve: bool,
   /// Held still by a flight operation this round: a carrier with a craft
   /// going out or coming in through a berth, or the craft coming in. No
   /// Thrust, no dodge, no attacks (HG p. 61). Set as the round's orders are
@@ -768,6 +782,28 @@ pub struct ShipDesignTemplate {
   /// every 10%. Meson weapons ignore it.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub radiation_shielding: bool,
+  /// How many times the manoeuvre drive takes the Energy Efficient
+  /// advantage: each makes it draw "25% less Power than normal" (High Guard
+  /// p. 71), and the book stacks it (a "Thrust 5 (energy efficient x3)"
+  /// drive, p. 183). Three is a quarter of the usual draw, and the most it
+  /// can come to.
+  #[serde(default, skip_serializing_if = "is_zero_u8")]
+  pub drive_energy_efficient: u8,
+  /// The critical-hit locations walled in by armoured bulkheads (High Guard
+  /// p. 43): a critical there is one Severity less, never below 1. Weapons
+  /// are bulkheaded mount by mount, with [`Weapon::armoured`], since a
+  /// Weapons critical on a big ship lands on one mount; `Weapon` here does
+  /// nothing.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub armoured_bulkheads: Vec<ShipSystem>,
+  /// How many times each kind of screen takes the Energy Efficient
+  /// advantage: each is 25% less Power, as for the drive, to a quarter.
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  pub screen_energy_efficient: BTreeMap<ScreenType, u8>,
+  /// A planetoid hull, whose usable space is less than its tonnage (High
+  /// Guard p. 11). Absent for every other hull.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub hull_configuration: Option<HullConfiguration>,
   /// The frozen watch: spare crew held in low berths, who can be revived to
   /// replace crew lost to criticals (High Guard p. 27).
   #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -899,6 +935,10 @@ pub struct Weapon {
   /// mounts rolls its own attack. Written to the wire only when above 1, so
   /// every design without batteries is unchanged. See [`form_batteries`].
   pub count: u16,
+  /// Walled in by an armoured bulkhead (High Guard p. 43): a Weapons
+  /// critical that lands on this mount does so at one Severity less, never
+  /// below 1. Written to the wire only when set.
+  pub armoured: bool,
 }
 
 impl Weapon {
@@ -909,6 +949,7 @@ impl Weapon {
       mount,
       guns: (0..count.max(1)).map(|_| Gun::new(kind)).collect(),
       count: 1,
+      armoured: false,
     }
   }
 
@@ -919,6 +960,7 @@ impl Weapon {
       mount,
       guns: vec![Gun::new(kind)],
       count: 1,
+      armoured: false,
     }
   }
 
@@ -1273,6 +1315,8 @@ enum WeaponWire {
     /// Mounts in a battery; absent for a single mount.
     #[serde(default = "one_mount")]
     count: u16,
+    #[serde(default)]
+    armoured: bool,
   },
   /// A mount listing its guns, needed only when they differ.
   Guns {
@@ -1280,6 +1324,8 @@ enum WeaponWire {
     guns: Vec<Gun>,
     #[serde(default = "one_mount")]
     count: u16,
+    #[serde(default)]
+    armoured: bool,
   },
 }
 
@@ -1300,6 +1346,7 @@ impl<'de> Deserialize<'de> for Weapon {
         mount,
         modifiers,
         count: mounts,
+        armoured,
       } => {
         // A turret's size becomes that many identical guns; everything else
         // holds exactly one.
@@ -1316,12 +1363,19 @@ impl<'de> Deserialize<'de> for Weapon {
             })
             .collect(),
           count: mounts.max(1),
+          armoured,
         }
       }
-      WeaponWire::Guns { mount, guns, count } => Weapon {
+      WeaponWire::Guns {
+        mount,
+        guns,
+        count,
+        armoured,
+      } => Weapon {
         mount: mount.to_mount(),
         guns,
         count: count.max(1),
+        armoured,
       },
     })
   }
@@ -1338,6 +1392,7 @@ impl Serialize for Weapon {
         mount,
         modifiers: first.map_or_default(|gun| gun.modifiers.clone()),
         count: self.count,
+        armoured: self.armoured,
       }
       .serialize(serializer)
     } else {
@@ -1345,6 +1400,7 @@ impl Serialize for Weapon {
         mount,
         guns: &self.guns,
         count: self.count,
+        armoured: self.armoured,
       }
       .serialize(serializer)
     }
@@ -1359,6 +1415,8 @@ struct WeaponUniformOut {
   modifiers: Vec<WeaponModifier>,
   #[serde(skip_serializing_if = "is_one_mount")]
   count: u16,
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  armoured: bool,
 }
 
 #[derive(Serialize)]
@@ -1367,6 +1425,8 @@ struct WeaponGunsOut<'a> {
   guns: &'a Vec<Gun>,
   #[serde(skip_serializing_if = "is_one_mount")]
   count: u16,
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  armoured: bool,
 }
 
 /// The most mounts a battery may hold on a hull of this size (Imperial Navy
@@ -1410,13 +1470,34 @@ pub fn form_batteries(weapons: &[Weapon], displacement: u32) -> Vec<Weapon> {
     .collect()
 }
 
+/// The hull configurations that change what a design can use (High Guard
+/// p. 11). Every other configuration is the default, and absent.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HullConfiguration {
+  /// "80% of the volume of a planetoid is useable as a spacecraft."
+  Planetoid,
+  /// "For a buffered planetoid, 65% of the volume is useable."
+  BufferedPlanetoid,
+}
+
+impl HullConfiguration {
+  /// The share of the hull's tonnage that is usable, in percent.
+  #[must_use]
+  pub const fn usable_percent(self) -> u32 {
+    match self {
+      HullConfiguration::Planetoid => 80,
+      HullConfiguration::BufferedPlanetoid => 65,
+    }
+  }
+}
+
 /// A directed defensive system that reduces the damage of a specific kind of
 /// attack (High Guard pp. 40-41).
 ///
 /// Screens are not weapons: they have no mount, consume no Hardpoint, never
 /// fire, and cannot be aimed.  They live in their own list rather than in
 /// `Ship::weapons()` for exactly that reason.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, EnumIter)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, EnumIter)]
 pub enum ScreenType {
   /// Reduces meson weapon damage by 2D x 10.
   Meson,
@@ -1425,6 +1506,25 @@ pub enum ScreenType {
 }
 
 impl ScreenType {
+  /// What one screen draws (High Guard p. 41): 30 for a meson screen, 20
+  /// for a nuclear damper.
+  #[must_use]
+  pub const fn power(self) -> u32 {
+    match self {
+      ScreenType::Meson => 30,
+      ScreenType::NuclearDamper => 20,
+    }
+  }
+
+  /// The screens of this kind, for a power board.
+  #[must_use]
+  pub const fn plural(self) -> &'static str {
+    match self {
+      ScreenType::Meson => "Meson screens",
+      ScreenType::NuclearDamper => "Nuclear dampers",
+    }
+  }
+
   /// Damage dice this screen rolls, and the factor its roll is multiplied by.
   ///
   /// The meson screen's x10 is part of its stated reduction, not a separate
@@ -1916,6 +2016,8 @@ pub enum PowerSystem {
   Jump,
   /// One weapon mount, by its index in the ship's armament.
   Weapon(usize),
+  /// Every screen of one kind: they are switched together.
+  Screens(ScreenType),
   /// Anything else the hull carries that draws Power and can be switched: a
   /// Harrier's holographic hull, a cargo lifter, a research suite. Indexed
   /// into the design's `features` list.
@@ -2441,6 +2543,7 @@ impl Ship {
       leadership_rolled: false,
       point_defense_list: vec![],
       point_defense_pool: 0,
+      repulsor_pool: 0,
       screen_pool: vec![],
       ion_power_loss: 0,
       ion_bandwidth_loss: 0,
@@ -2463,6 +2566,7 @@ impl Ship {
       carrier: None,
       rounds_aboard: 0,
       aboard: None,
+      reserve: false,
       pinned: false,
       flight_deck: None,
     };
@@ -3331,9 +3435,29 @@ impl Ship {
   /// support comes first and the drive last, because the drive is the one
   /// thing that does something useful with a partial share: everything else
   /// either runs or does not.
+  /// One power line for each kind of screen the ship carries.
+  fn screen_lines(&self) -> impl Iterator<Item = PowerLine> + '_ {
+    ScreenType::iter().filter_map(|kind| {
+      let draw = self.design.screen_power(kind);
+      (draw > 0).then(|| PowerLine {
+        system: PowerSystem::Screens(kind),
+        label: format!(
+          "{} x{}",
+          kind.plural(),
+          self.design.screens.iter().filter(|screen| **screen == kind).count()
+        ),
+        draw,
+        received: 0,
+        online: self.is_online(PowerSystem::Screens(kind)),
+        on_demand: false,
+      })
+    })
+  }
+
   #[must_use]
   pub fn power_lines(&self) -> Vec<PowerLine> {
     let hull = self.design.displacement;
+    let basic = self.design.basic_power();
     let mut lines = vec![
       PowerLine {
         system: PowerSystem::Basic,
@@ -3342,7 +3466,7 @@ impl Ship {
         } else {
           "Basic systems".to_string()
         },
-        draw: if self.basic_power_halved { hull / 10 } else { hull / 5 },
+        draw: if self.basic_power_halved { basic / 2 } else { basic },
         received: 0,
         // The one thing that cannot be switched off, only turned down.
         online: true,
@@ -3375,6 +3499,8 @@ impl Ship {
     // Flight facilities are fed ahead of the drive, like the weapons: a
     // launch tube is operational kit in the printed Power budget. Other
     // features (a hologram projector) are luxuries that come after it.
+    // Screens run with the guns, ahead of the drive (High Guard p. 41).
+    lines.extend(self.screen_lines());
     let feature_line = |index: usize, feature: &ShipFeature| PowerLine {
       system: PowerSystem::Feature(index),
       label: feature.name.clone(),
@@ -3402,7 +3528,7 @@ impl Ship {
     lines.push(PowerLine {
       system: PowerSystem::Maneuver,
       label: format!("M-drive (thrust {})", self.design.maneuver),
-      draw: hull / 10 * u32::from(self.design.maneuver),
+      draw: self.design.drive_power(self.design.maneuver),
       received: 0,
       online: self.is_online(PowerSystem::Maneuver),
       on_demand: false,
@@ -3491,13 +3617,38 @@ impl Ship {
   /// to the same thing as Jump Control costing five less: the Type-S scout's
   /// Computer/5bis runs Jump Control/2 for nothing, and the five points it
   /// would have cost are not taken from anything else either.
+  ///
+  /// A Virtual Gunner "can replace any number of gunners, although it requires
+  /// +1 Bandwidth for every 10 gunners or part of beyond the first 10" (High
+  /// Guard p. 76), and on a military ship one virtual gunner replaces the crew
+  /// of "a turret, barbette, bay or screen". So it costs its listed Bandwidth
+  /// plus a point for every ten of the positions it is filling past ten.
   #[must_use]
   pub fn bandwidth_cost(&self, package: Software) -> u32 {
-    if package.kind == SoftwareKind::JumpControl && self.design.computer_bis {
-      package.bandwidth().saturating_sub(5)
-    } else {
-      package.bandwidth()
+    match package.kind {
+      SoftwareKind::JumpControl if self.design.computer_bis => package.bandwidth().saturating_sub(5),
+      SoftwareKind::VirtualGunner => {
+        package.bandwidth() + self.virtual_gunner_positions().saturating_sub(10).div_ceil(10)
+      }
+      _ => package.bandwidth(),
     }
+  }
+
+  /// The positions a Virtual Gunner would fill: every mount and screen with
+  /// nobody at it. A point defence battery needs no gunner, so it is not one.
+  #[must_use]
+  pub fn virtual_gunner_positions(&self) -> u32 {
+    let crew = self.get_crew();
+    let mounts = self
+      .weapons()
+      .iter()
+      .enumerate()
+      .filter(|(index, weapon)| !matches!(weapon.mount, WeaponMount::Battery(_)) && !crew.has_gunner(*index))
+      .count();
+    let screens = (0..self.design.screens.len())
+      .filter(|index| !crew.has_screen_gunner(*index))
+      .count();
+    u32::try_from(mounts + screens).unwrap_or(u32::MAX)
   }
 
   /// What is actually running: the crew's list, less anything the computer
@@ -3750,21 +3901,38 @@ impl Ship {
     self.point_defense_pool = pool;
   }
 
-  /// Spend `cost` pool points to stop one incoming object, if enough remain.
+  pub fn set_repulsor_pool(&mut self, pool: u32) {
+    self.repulsor_pool = pool;
+  }
+
+  /// Stop one incoming missile or torpedo, if the round's defences can.
   ///
-  /// A partial pool stops nothing: one point left will not half-destroy a
-  /// torpedo, and that point stays available for a missile.
-  pub fn take_interception(&mut self, cost: u32) -> bool {
-    if self.point_defense_pool < cost {
-      return false;
+  /// Repulsor points go to torpedoes first, where each one is worth two
+  /// point-defence points, and to missiles only once point defence is spent.
+  /// A partial pool stops nothing: one point-defence point left will not
+  /// half-destroy a torpedo, and that point stays available for a missile.
+  pub fn take_interception(&mut self, kind: WeaponType) -> bool {
+    let torpedo = kind == WeaponType::Torpedo;
+    if torpedo && self.repulsor_pool > 0 {
+      self.repulsor_pool -= 1;
+      return true;
     }
-    self.point_defense_pool -= cost;
-    true
+    let cost = crate::combat::interception_cost(kind);
+    if self.point_defense_pool >= cost {
+      self.point_defense_pool -= cost;
+      return true;
+    }
+    if !torpedo && self.repulsor_pool > 0 {
+      self.repulsor_pool -= 1;
+      return true;
+    }
+    false
   }
 
   pub fn clear_point_defense(&mut self) {
     self.point_defense_list.clear();
     self.point_defense_pool = 0;
+    self.repulsor_pool = 0;
     self.screen_pool.clear();
   }
 
@@ -4486,13 +4654,17 @@ async fn load_test_ship_templates() -> ShipTemplateTable {
 /// machine -- so a ship that comes up with it running has no Bandwidth for
 /// the fight it is in, nor a point spare for a sensor hand-off. The
 /// astrogator switches it on when there is somewhere to go.
+///
+/// Anti-Hijack starts stopped too: it guards against boarders and intruders,
+/// which space combat here never brings, so running it would only spend
+/// Bandwidth a fighting ship needs. It can still be started by hand.
 fn initial_running(design: &ShipDesignTemplate) -> Vec<Software> {
   let mut running: Vec<Software> = design.software.iter().copied().filter(Software::always_running).collect();
   let mut used = 0;
   for package in design
     .software
     .iter()
-    .filter(|p| !p.always_running() && p.kind != SoftwareKind::JumpControl)
+    .filter(|p| !p.always_running() && !matches!(p.kind, SoftwareKind::JumpControl | SoftwareKind::AntiHijack))
   {
     let capacity = if package.kind == SoftwareKind::JumpControl && design.computer_bis {
       design.computer + 5
@@ -4591,17 +4763,54 @@ impl ShipDesignTemplate {
 
   /// The Thrust a given amount of Power will drive, capped by what the drive
   /// is rated for: 10% of the hull's tonnage per point of Thrust (High Guard
-  /// p. 16).
+  /// p. 16), less a quarter for each Energy Efficient advantage.
   #[must_use]
   pub fn thrust_from_power(&self, power_for_drive: u32) -> u8 {
     if self.displacement == 0 {
       return self.maneuver;
     }
     // In u64: a big station's Power times ten passes u32.
-    (u64::from(power_for_drive) * 10 / u64::from(self.displacement))
+    (u64::from(power_for_drive) * 10 * 100 / (u64::from(self.displacement) * u64::from(self.drive_power_percent())))
       .try_into()
       .unwrap_or(u8::MAX)
       .min(self.maneuver)
+  }
+
+  /// The share of the usual Power the manoeuvre drive draws, in percent:
+  /// 100 less 25 for each Energy Efficient advantage, down to 25.
+  #[must_use]
+  pub fn drive_power_percent(&self) -> u32 {
+    100 - 25 * u32::from(self.drive_energy_efficient.min(3))
+  }
+
+  /// Power the manoeuvre drive draws at a Thrust.
+  #[must_use]
+  pub fn drive_power(&self, thrust: u8) -> u32 {
+    self.displacement / 10 * u32::from(thrust) * self.drive_power_percent() / 100
+  }
+
+  /// The tonnage the ship can use: all of it, but for a planetoid's.
+  #[must_use]
+  pub fn usable_tons(&self) -> u32 {
+    self
+      .hull_configuration
+      .map_or(self.displacement, |config| self.displacement * config.usable_percent() / 100)
+  }
+
+  /// Power basic systems draw: "20% of the total tonnage of the hull" (High
+  /// Guard p. 16), which for a planetoid is the space it can use -- the
+  /// book's Jaellemo draws 6,500 on 50,000 tons, a fifth of its 32,500.
+  #[must_use]
+  pub fn basic_power(&self) -> u32 {
+    self.usable_tons() / 5
+  }
+
+  /// Power every screen of `kind` draws, less for Energy Efficient screens.
+  #[must_use]
+  pub fn screen_power(&self, kind: ScreenType) -> u32 {
+    let count = u32::try_from(self.screens.iter().filter(|screen| **screen == kind).count()).unwrap_or(u32::MAX);
+    let advantages = self.screen_energy_efficient.get(&kind).copied().unwrap_or(0).min(3);
+    count * kind.power() * (100 - 25 * u32::from(advantages)) / 100
   }
 
   // Making this overly simplistic for now.  Assume for power usage that
@@ -4609,7 +4818,7 @@ impl ShipDesignTemplate {
   #[must_use]
   pub fn best_thrust(&self, current_power: u32) -> u8 {
     // First take out basic ship systems.
-    let power = current_power.saturating_sub(self.displacement / 5);
+    let power = current_power.saturating_sub(self.basic_power());
     // Now adjust for sensors.  If we subtract all the power then we have no power left.
     let power = power.saturating_sub(match self.sensors {
       Sensors::Basic => 0,
@@ -4623,13 +4832,9 @@ impl ShipDesignTemplate {
       return 0;
     }
 
-    // Power left for thrust is one thrust per 10% of ship displacement in power units.
-    // In u64, since a large station's Power times ten passes u32.
-    // If somehow power is enough we are above u8::MAX then just use that as really thrust cannot be that high.
-    (u64::from(power) * 10 / u64::from(self.displacement))
-      .try_into()
-      .unwrap_or(u8::MAX)
-      .min(self.maneuver)
+    // Power left for thrust is one thrust per 10% of ship displacement in
+    // power units, less for an Energy Efficient drive.
+    self.thrust_from_power(power)
   }
 }
 
@@ -5093,6 +5298,10 @@ impl Default for ShipDesignTemplate {
       computer_bis: false,
       computer_fib: false,
       radiation_shielding: false,
+      drive_energy_efficient: 0,
+      armoured_bulkheads: vec![],
+      screen_energy_efficient: BTreeMap::new(),
+      hull_configuration: None,
       frozen_watch: 0,
       tl: 15,
       role: None,
@@ -5175,6 +5384,7 @@ mod tests {
         Weapon::single(WeaponType::Particle, WeaponMount::Barbette),
         Weapon {
           count: 1,
+          armoured: false,
           mount: WeaponMount::Turret,
           guns: vec![
             Gun::new(WeaponType::Missile),
@@ -5314,6 +5524,10 @@ mod tests {
       computer: 20,
       computer_fib: true,
       radiation_shielding: false,
+      drive_energy_efficient: 0,
+      armoured_bulkheads: vec![],
+      screen_energy_efficient: BTreeMap::new(),
+      hull_configuration: None,
       frozen_watch: 0,
       ..ShipDesignTemplate::default()
     });
@@ -5461,6 +5675,7 @@ mod tests {
     assert_eq!(mount_capacity(&torpedo_bay, 400).torpedoes, 36);
     // A mixed turret holds each kind's load; a battery all its mounts'.
     let mixed = Weapon {
+      armoured: false,
       mount: WeaponMount::Turret,
       guns: vec![
         Gun::new(WeaponType::Missile),
@@ -5600,6 +5815,27 @@ mod tests {
   /// more software than it can run at once. HMS Executor is the case in
   /// point: Evade/1, Fire Control/2 and Jump Control/2 is 30 Bandwidth on a
   /// Computer/20, so she fights or she jumps.
+  /// Anti-Hijack guards against nothing space combat brings, so it starts
+  /// stopped and leaves its Bandwidth to the fight; it can still be started.
+  #[test]
+  fn anti_hijack_starts_stopped() {
+    let design = Arc::new(ShipDesignTemplate {
+      name: "Cruiser".to_string(),
+      displacement: 30_000,
+      computer: 100,
+      software: vec![
+        Software::new(SoftwareKind::AntiHijack, 3),
+        Software::new(SoftwareKind::PointDefence, 2),
+      ],
+      ..ShipDesignTemplate::default()
+    });
+    let mut ship = Ship::new("Valiant".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+    assert_eq!(ship.running_level(SoftwareKind::AntiHijack), None);
+    assert_eq!(ship.running_level(SoftwareKind::PointDefence), Some(2));
+    assert!(ship.set_software_running(Software::new(SoftwareKind::AntiHijack, 3), true));
+    assert_eq!(ship.running_level(SoftwareKind::AntiHijack), Some(3));
+  }
+
   #[test]
   fn software_runs_within_bandwidth_not_beyond_it() {
     let design = Arc::new(ShipDesignTemplate {
@@ -5983,6 +6219,10 @@ mod tests {
       computer_bis: false,
       computer_fib: false,
       radiation_shielding: false,
+      drive_energy_efficient: 0,
+      armoured_bulkheads: vec![],
+      screen_energy_efficient: BTreeMap::new(),
+      hull_configuration: None,
       frozen_watch: 0,
       tl: 10,
       role: None,
@@ -6668,6 +6908,10 @@ mod tests {
       computer_bis: false,
       computer_fib: false,
       radiation_shielding: false,
+      drive_energy_efficient: 0,
+      armoured_bulkheads: vec![],
+      screen_energy_efficient: BTreeMap::new(),
+      hull_configuration: None,
       frozen_watch: 0,
       tl: 12,
       role: None,
@@ -6813,6 +7057,10 @@ mod tests {
       computer_bis: false,
       computer_fib: false,
       radiation_shielding: false,
+      drive_energy_efficient: 0,
+      armoured_bulkheads: vec![],
+      screen_energy_efficient: BTreeMap::new(),
+      hull_configuration: None,
       frozen_watch: 0,
       tl: 12,
       role: None,
@@ -6834,6 +7082,78 @@ mod tests {
     assert_eq!(design.best_thrust(122), 1);
     assert_eq!(design.best_thrust(121), 0);
     assert_eq!(design.best_thrust(0), 0);
+  }
+
+  /// Each Energy Efficient advantage takes a quarter off the drive's draw, so
+  /// the same Power buys more Thrust (High Guard p. 71).
+  #[test]
+  fn an_energy_efficient_drive_draws_less() {
+    let mut design = ShipDesignTemplate {
+      displacement: 50_000,
+      maneuver: 6,
+      ..ShipDesignTemplate::default()
+    };
+    assert_eq!(design.drive_power(6), 30_000);
+    assert_eq!(design.thrust_from_power(7_500), 1);
+    design.drive_energy_efficient = 3;
+    assert_eq!(design.drive_power(6), 7_500);
+    assert_eq!(design.thrust_from_power(7_500), 6);
+    assert_eq!(design.thrust_from_power(3_750), 3);
+    design.drive_energy_efficient = 5;
+    assert_eq!(design.drive_power(6), 7_500, "three is the most it can take off");
+  }
+
+  /// A planetoid's basic systems draw on the space it can use (High Guard
+  /// pp. 11, 16): the book's Jaellemo prints 6,500 on 50,000 tons.
+  #[test]
+  fn a_planetoid_runs_basic_systems_on_its_usable_space() {
+    let mut design = ShipDesignTemplate {
+      displacement: 50_000,
+      ..ShipDesignTemplate::default()
+    };
+    assert_eq!(design.basic_power(), 10_000);
+    design.hull_configuration = Some(HullConfiguration::BufferedPlanetoid);
+    assert_eq!(design.basic_power(), 6_500);
+    design.hull_configuration = Some(HullConfiguration::Planetoid);
+    assert_eq!(design.basic_power(), 8_000);
+    // The drive is still sized on the whole hull.
+    assert_eq!(design.drive_power(6), 30_000);
+  }
+
+  /// Screens draw Power (High Guard p. 41) -- 30 a meson screen, 20 a
+  /// nuclear damper -- less 25% for each Energy Efficient advantage, and are
+  /// a line on the board ahead of the drive.
+  #[test]
+  fn screens_draw_power() {
+    let mut design = ShipDesignTemplate {
+      displacement: 50_000,
+      maneuver: 6,
+      power: 100_000,
+      screens: [vec![ScreenType::Meson; 300], vec![ScreenType::NuclearDamper; 9]].concat(),
+      ..ShipDesignTemplate::default()
+    };
+    assert_eq!(design.screen_power(ScreenType::Meson), 9_000);
+    assert_eq!(design.screen_power(ScreenType::NuclearDamper), 180);
+    design.screen_energy_efficient.insert(ScreenType::Meson, 2);
+    assert_eq!(design.screen_power(ScreenType::Meson), 4_500);
+    assert_eq!(
+      design.screen_power(ScreenType::NuclearDamper),
+      180,
+      "the advantage is per kind of screen"
+    );
+
+    let design = Arc::new(design);
+    let ship = Ship::new("Screened".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+    let lines = ship.power_lines();
+    let meson = lines
+      .iter()
+      .position(|line| line.system == PowerSystem::Screens(ScreenType::Meson))
+      .unwrap();
+    let drive = lines.iter().position(|line| line.system == PowerSystem::Maneuver).unwrap();
+    assert!(meson < drive, "screens are fed before the drive");
+    assert_eq!(lines[meson].draw, 4_500);
+    assert_eq!(lines[meson].label, "Meson screens x300");
+    assert!(ship.is_powered(PowerSystem::Screens(ScreenType::Meson)));
   }
 
   /// Power times ten passed u32 for a station-sized hull (High Guard p. 64 runs
@@ -6977,6 +7297,7 @@ mod spinal_tests {
     for json in [
       serde_json::json!({"kind": "Meson", "mount": {"Spinal": 3}}),
       serde_json::json!({"kind": "Particle", "mount": {"Spinal": {"multiple": 2, "tl": 12}}}),
+      serde_json::json!({"kind": "Meson", "mount": {"Spinal": 2}, "armoured": true}),
     ] {
       let weapon: Weapon = serde_json::from_value(json.clone()).unwrap();
       assert!(weapon.mount.spinal_multiple().is_some());
@@ -6984,6 +7305,7 @@ mod spinal_tests {
     }
     let weapon: Weapon = serde_json::from_value(serde_json::json!({"kind": "Meson", "mount": {"Spinal": 3}})).unwrap();
     assert_eq!(weapon.mount, WeaponMount::Spinal { multiple: 3, tl: None });
+    assert!(!weapon.armoured, "a mount is bare unless the design says otherwise");
     assert_eq!(String::from(&weapon), "meson spinal mount (3×)");
     // A spinal is a single weapon: an entry of two is two spinals.
     let two = form_batteries(&[weapon.clone().times(2)], 100_000);

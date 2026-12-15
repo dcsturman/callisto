@@ -8,11 +8,12 @@ import { Provider } from "react-redux";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const sent = vi.hoisted(() => ({
-  adds: [] as { name: string; position: number[]; design: string; aboard?: string }[],
+  adds: [] as { name: string; position: number[]; design: string; aboard?: string; reserve?: boolean }[],
   squadrons: [] as [string[], string | null][],
 }));
 vi.mock("lib/serverManager", () => ({
-  addShip: (ship: { name: string; position: number[]; design: string; aboard?: string }) => sent.adds.push(ship),
+  addShip: (ship: { name: string; position: number[]; design: string; aboard?: string; reserve?: boolean }) =>
+    sent.adds.push(ship),
   setSquadron: (ships: string[], squadron: string | null) => sent.squadrons.push([ships, squadron]),
   setOrders: () => {},
   setShipController: () => {},
@@ -208,5 +209,45 @@ describe("AddShip, aboard a carrier", () => {
   it("describes the carrier's facilities in the design's summary", () => {
     const { describeFacilities } = carriers;
     expect(describeFacilities(carrierDesign as unknown as ShipDesignTemplates[string])).toBe("80 docking spaces (10 t)");
+  });
+});
+
+describe("AddShip, held in reserve", () => {
+  const reserveSwitch = () =>
+    [...container.querySelectorAll("label.emissions-toggle")]
+      .find((label) => label.textContent?.includes("Hold in reserve"))
+      ?.querySelector("input") as HTMLInputElement;
+
+  it("sends a new ship as a reserve when the switch is on, and in play when it is off", () => {
+    render();
+    act(() => (container.querySelector(".accordion-header") as HTMLElement).click());
+    setValue(input('input[name="name"]'), "Lurker");
+    submit();
+    expect(sent.adds[0].reserve).toBe(false);
+
+    setValue(input('input[name="name"]'), "Lurker");
+    act(() => reserveSwitch().click());
+    submit();
+    expect(sent.adds[1]).toMatchObject({ name: "Lurker", reserve: true });
+  });
+
+  it("loads a reserve into the form by her name, switch on, so she can be edited", () => {
+    store.dispatch(
+      setEntities({
+        ships: [],
+        reserves: [{ ...lanceShip("Lurker"), position: [5e6, 0, 0], reserve: true }],
+        missiles: [],
+        planets: [],
+        metadata: { name: "test", description: "" },
+        filename: "",
+      }),
+    );
+    render();
+    act(() => (container.querySelector(".accordion-header") as HTMLElement).click());
+    setValue(input('input[name="name"]'), "Lurker");
+    expect(reserveSwitch().checked).toBe(true);
+    expect(input('input[name="xpos"]').value).toBe("5000");
+    submit();
+    expect(sent.adds[0]).toMatchObject({ name: "Lurker", reserve: true });
   });
 });
