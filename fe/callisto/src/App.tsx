@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, lazy, Suspense } from "react";
+import { useEffect, useState, useMemo, useRef, lazy, Suspense } from "react";
 import * as React from "react";
 import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
@@ -59,6 +59,7 @@ import { AppMode, setAppMode } from "state/tutorialSlice";
 import { setJoinedScenario, setRoleShip } from "state/userSlice";
 import { entitiesSelector } from "state/serverSlice";
 import { starLight } from "lib/starLight";
+import { goToView, setLiveCamera } from "lib/liveCamera";
 
 import "./index.css";
 
@@ -154,6 +155,21 @@ function Simulator() {
       );
     }
   }, [camera, cameraPos, cameraQuaternion]);
+
+  // The scenario's opening shot, once, as it is joined: where its author
+  // wanted the table to start looking, not the system's origin.
+  const openingView = entities.metadata.camera;
+  const openedOn = useRef<string | null>(null);
+  useEffect(() => {
+    if (joinedScenario == null) {
+      openedOn.current = null;
+      return;
+    }
+    if (camera != null && openingView != null && openedOn.current !== joinedScenario) {
+      goToView(openingView);
+      openedOn.current = joinedScenario;
+    }
+  }, [joinedScenario, openingView, camera]);
 
   // const [stepIndex, setStepIndex] = useState(0);
   // const [runTutorial, setRunTutorial] = useState<boolean>(true);
@@ -421,6 +437,7 @@ function GrabCamera(args: { setCamera: (camera: THREE.Camera) => void }) {
   const { camera } = useThree();
   useEffect(() => {
     args.setCamera(camera);
+    setLiveCamera(camera);
   }, [camera, args, args.setCamera]);
 
   return null;

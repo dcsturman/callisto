@@ -50,6 +50,7 @@ export type PowerSystem =
   | "Maneuver"
   | "Jump"
   | {Weapon: number}
+  | {Screens: string}
   | {Feature: number};
 
 /**
@@ -65,7 +66,9 @@ export const powerOrderLabel = (system: PowerSystem, online: boolean): string =>
       ? {Sensors: "sensors", Maneuver: "M-drive", Jump: "J-drive"}[system]
       : "Weapon" in system
         ? `weapon ${system.Weapon + 1}`
-        : `feature ${system.Feature + 1}`;
+        : "Screens" in system
+          ? screensName(system.Screens).toLowerCase()
+          : `feature ${system.Feature + 1}`;
   return `Power: ${name} ${online ? "on" : "off"}`;
 };
 
@@ -75,7 +78,9 @@ export const powerSystemKey = (system: PowerSystem): string =>
     ? system
     : "Weapon" in system
       ? `weapon-${system.Weapon}`
-      : `feature-${system.Feature}`;
+      : "Screens" in system
+        ? `screens-${system.Screens}`
+        : `feature-${system.Feature}`;
 
 /**
  * Something a design carries that is not a drive, a sensor suite, a gun or
@@ -138,11 +143,28 @@ export const samePowerSystem = (a: PowerSystem, b: PowerSystem): boolean => {
   if ("Weapon" in a && "Weapon" in b) {
     return a.Weapon === b.Weapon;
   }
+  if ("Screens" in a && "Screens" in b) {
+    return a.Screens === b.Screens;
+  }
   if ("Feature" in a && "Feature" in b) {
     return a.Feature === b.Feature;
   }
   return false;
 };
+
+/** What one screen of each kind draws (High Guard p. 41). */
+const SCREEN_POWER: {[kind: string]: number} = {Meson: 30, NuclearDamper: 20};
+
+/** Every screen of a kind, as the power board names them. */
+export const screensName = (kind: string): string =>
+  kind === "NuclearDamper" ? "Nuclear dampers" : `${kind} screens`;
+
+/** The share of a planetoid's tonnage it can use, in percent (High Guard p. 11). */
+const USABLE_PERCENT: {[config: string]: number} = {Planetoid: 80, BufferedPlanetoid: 65};
+
+/** Less 25% for each Energy Efficient advantage, to a quarter. */
+const efficientPercent = (advantages: number | undefined): number =>
+  100 - 25 * Math.min(advantages ?? 0, 3);
 
 /** What a sensor suite draws (High Guard p. 23). */
 const SENSOR_POWER: {[grade: string]: number} = {
@@ -211,27 +233,45 @@ export interface PowerBudgetShip extends PoweredShip {
   basic_power_halved?: boolean;
 }
 
+/** The parts of a design the budget needs. */
+export interface PowerBudgetDesign {
+  displacement: number;
+  maneuver: number;
+  jump: number;
+  features?: ShipFeature[];
+  screens?: string[];
+  /** Energy Efficient advantages on each kind of screen. */
+  screen_energy_efficient?: {[kind: string]: number};
+  /** Energy Efficient advantages on the manoeuvre drive. */
+  drive_energy_efficient?: number;
+  /** A planetoid hull, which can use only part of its tonnage. */
+  hull_configuration?: string;
+}
+
+/** Whether a feature is a launch tube or recovery deck, fed ahead of the drive. */
+const isFlightDeck = (feature: ShipFeature): boolean =>
+  typeof feature.kind === "object" && ("LaunchTube" in feature.kind || "RecoveryDeck" in feature.kind);
+
 /**
  * Every call on the plant, in the order the board shows them.
  *
  * `weapons` is the ship's own armament, which is what the server indexes by.
  */
-export const powerLines = (
-  ship: PowerBudgetShip,
-  design: {displacement: number; maneuver: number; jump: number; features?: ShipFeature[]},
-  weapons: Weapon[]
-): PowerLine[] => {
+export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, weapons: Weapon[]): PowerLine[] => {
   const offline = ship.offline ?? [];
   const isOnline = (system: PowerSystem) =>
     !offline.some((off) => samePowerSystem(off, system));
   const hull = design.displacement;
   const per = Math.floor(hull / 10);
+  // Basic systems run on the space the hull can use (High Guard pp. 11, 16).
+  const usable = Math.floor((hull * (USABLE_PERCENT[design.hull_configuration ?? ""] ?? 100)) / 100);
+  const basic = Math.floor(usable / 5);
 
   const lines: PowerLine[] = [
     {
       system: "Basic",
       label: ship.basic_power_halved ? "Basic systems (half)" : "Basic systems",
-      draw: ship.basic_power_halved ? per : Math.floor(hull / 5),
+      draw: ship.basic_power_halved ? Math.floor(basic / 2) : basic,
       received: 0,
       online: true,
       onDemand: false,
@@ -264,33 +304,59 @@ export const powerLines = (
     });
   });
 
-  // The drive is last, because it is the one thing a partial share still
-  // moves: everything ahead of it either runs or does not.
+  // Screens run with the guns, one line for each kind.
+  for (const kind of Object.keys(SCREEN_POWER)) {
+    const count = (design.screens ?? []).filter((screen) => screen === kind).length;
+    if (count === 0) {
+      continue;
+    }
+    const draw = Math.floor(
+      (count * SCREEN_POWER[kind] * efficientPercent(design.screen_energy_efficient?.[kind])) / 100
+    );
+    lines.push({
+      system: {Screens: kind},
+      label: `${screensName(kind)} x${count}`,
+      draw,
+      received: 0,
+      online: isOnline({Screens: kind}),
+      onDemand: false,
+      switchable: true,
+    });
+  }
+
+  const featureLines = (flight: boolean) =>
+    (design.features ?? []).forEach((feature, index) => {
+      // A fitting with no draw is not a line on the power board.
+      if ((feature.power ?? 0) === 0 || isFlightDeck(feature) !== flight) {
+        return;
+      }
+      lines.push({
+        system: {Feature: index},
+        label: feature.name,
+        draw: feature.power ?? 0,
+        received: 0,
+        online: isOnline({Feature: index}),
+        onDemand: false,
+        switchable: true,
+      });
+    });
+
+  // Launch tubes and recovery decks are fed ahead of the drive, like the guns.
+  featureLines(true);
+
+  // The drive comes after them, because it is the one thing a partial share
+  // still moves: everything ahead of it either runs or does not.
   lines.push({
     system: "Maneuver",
     label: `M-drive (thrust ${design.maneuver})`,
-    draw: per * design.maneuver,
+    draw: Math.floor((per * design.maneuver * efficientPercent(design.drive_energy_efficient)) / 100),
     received: 0,
     online: isOnline("Maneuver"),
     onDemand: false,
     switchable: true,
   });
 
-  (design.features ?? []).forEach((feature, index) => {
-    // A fitting with no draw is not a line on the power board.
-    if ((feature.power ?? 0) === 0) {
-      return;
-    }
-    lines.push({
-      system: {Feature: index},
-      label: feature.name,
-      draw: feature.power ?? 0,
-      received: 0,
-      online: isOnline({Feature: index}),
-      onDemand: false,
-      switchable: true,
-    });
-  });
+  featureLines(false);
 
   if (design.jump > 0) {
     lines.push({

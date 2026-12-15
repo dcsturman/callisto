@@ -4,7 +4,8 @@ export function unique_ship_name(entities: EntityList): string {
     // eslint-disable-next-line no-constant-condition
     while (true) {
         const name = SHIP_NAMES[Math.floor(Math.random() * SHIP_NAMES.length)];
-        if (!entities.ships.find((ship) => ship.name === name)) {
+        // Nor a reserve's: the builder would take it for an edit of her.
+        if (![...entities.ships, ...(entities.reserves ?? [])].find((ship) => ship.name === name)) {
             return name;
         }
     }

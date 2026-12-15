@@ -92,7 +92,6 @@ export function ShotOdds(args: {ship: Ship}) {
             ["sensor lock", locked ? 2 : 0],
             ["their pilot evading", dodge],
             ["their Evade software", evadeSoftware],
-            ["Advanced Fire Control", advanced],
             ["Launch Solution", launchSolution],
           ]
         : [

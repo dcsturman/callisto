@@ -47,7 +47,7 @@ import { Accordion } from "lib/Accordion";
 import { Tooltip } from "react-tooltip";
 import { CiCircleQuestion } from "react-icons/ci";
 import { unique_ship_name } from "lib/shipnames";
-import { Ship, defaultShip, findShip } from "lib/entities";
+import { Ship, defaultShip } from "lib/entities";
 import { Team, TEAMS, TEAM_CSS } from "lib/teams";
 import { MAX_SQUADRON, batchNames, gridPositions, sizeAfterMove } from "lib/squadrons";
 import { useSquadronsShown } from "lib/useSquadrons";
@@ -193,10 +193,12 @@ export const AddShip: React.FC<AddShipProps> = () => {
   // Whether this game offers AI crews; without them no AI control is shown.
   const aiCrews = useAppSelector(aiCrewsSelector);
 
-  const shipNames = useMemo(
-    () => entities.ships.map((ship: Ship) => ship.name),
-    [entities.ships],
+  // Every ship the form can edit: those in play and those held in reserve.
+  const placed = useMemo(
+    () => [...entities.ships, ...(entities.reserves ?? [])],
+    [entities.ships, entities.reserves],
   );
+  const shipNames = useMemo(() => placed.map((ship: Ship) => ship.name), [placed]);
 
   const designRef = useRef<HTMLSelectElement>(null);
   const shipNameRef = useRef<HTMLInputElement>(null);
@@ -266,6 +268,9 @@ export const AddShip: React.FC<AddShipProps> = () => {
       featuresOn: defaultFeaturesOn(firstDesign),
       // The carrier she starts aboard, or null for in space.
       aboard: null as string | null,
+      // Held back, out of play and unseen by the players, until the referee
+      // releases her.
+      reserve: false,
     };
   }, [shipDesignTemplates, entities, buildWeaponRows, crewForDesign]);
 
@@ -289,8 +294,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
   }, [entities.ships, shipDesignTemplates, addShipData.design]);
 
   useEffect(() => {
-    const current =
-      entities.ships.find((ship) => ship.name === addShipData.name) || null;
+    const current = placed.find((ship) => ship.name === addShipData.name) || null;
     if (current != null) {
       const template = {
         name: current.name,
@@ -319,10 +323,11 @@ export const AddShip: React.FC<AddShipProps> = () => {
         featuresOn: featuresOnFor(current, shipDesignTemplates[current.design]),
         // A ship on the plot is in space; one in a berth is not on the list.
         aboard: null,
+        reserve: current.reserve === true,
       };
       setAddShipData(template);
     }
-  }, [addShipData.name, entities.ships, buildWeaponRows, shipDesignTemplates]);
+  }, [addShipData.name, placed, buildWeaponRows, shipDesignTemplates]);
 
   const handleChange = useMemo(
     () => (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -334,7 +339,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
       if (event.target.name === "name") {
         if (shipNames.includes(event.target.value)) {
           event.target.style.color = "green";
-          const ship = findShip(entities, event.target.value);
+          const ship = placed.find((held) => held.name === event.target.value) ?? null;
           if (ship != null) {
             setAddShipData({
               name: event.target.value,
@@ -360,6 +365,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
               software: ship.software ?? shipDesignTemplates[ship.design]?.software ?? [],
               featuresOn: featuresOnFor(ship, shipDesignTemplates[ship.design]),
               aboard: null,
+              reserve: ship.reserve === true,
             });
           }
         }
@@ -372,7 +378,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
     [
       designRef,
       shipNames,
-      entities,
+      placed,
       setAddShipData,
       addShipData,
       buildWeaponRows,
@@ -398,7 +404,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
       const design: string = addShipData.design;
       setAddShipData({ ...addShipData, design: design });
 
-      const ship = findShip(entities, name) || defaultShip();
+      const ship = placed.find((held) => held.name === name) ?? defaultShip();
 
       // Groups flatten to a dense list here: `weapon_id` stays a 0-based index
       // into the ship's weapons, exactly as FireAction and BoostTarget assume,
@@ -439,6 +445,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
         // Into the carrier's berth rather than space: the scenario file's
         // `aboard`. Only for a new ship; one on the plot stays there.
         aboard: shipNames.includes(name) ? undefined : (addShipData.aboard ?? undefined),
+        reserve: addShipData.reserve,
       };
 
       setBatchProblem(null);
@@ -474,7 +481,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
       setBatch({ ...batch, count: "1" });
       shipNameRef.current!.style.color = "black";
     },
-    [addShipData, entities, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers],
+    [addShipData, entities, placed, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers],
   );
 
   // Changing the design changes the allowance, the default armament and, for a
@@ -613,6 +620,22 @@ export const AddShip: React.FC<AddShipProps> = () => {
                 }
               />
               Transmit
+            </label>
+            <label
+              className="emissions-toggle"
+              title="Out of play until you release her from the Reserves panel: the players see nothing of her, not even a dot. She appears at once where she was put, moving as she was.">
+              <input
+                type="checkbox"
+                checked={addShipData.reserve}
+                disabled={addShipData.aboard != null}
+                onChange={(event) =>
+                  setAddShipData({
+                    ...addShipData,
+                    reserve: event.target.checked,
+                  })
+                }
+              />
+              Hold in reserve
             </label>
             {(shipDesignTemplates[addShipData.design]?.features ?? []).map((feature, index) =>
               (feature.power ?? 0) > 0 ? (

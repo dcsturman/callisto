@@ -262,6 +262,7 @@ mod tests {
         crate::ship::Gun::new(WeaponType::Sand),
       ],
       count: 1,
+      armoured: false,
     };
     let mut ship = ship(vec![mixed], 20, 1);
     ship.magazine.sand = 30;

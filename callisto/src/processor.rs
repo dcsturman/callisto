@@ -354,6 +354,17 @@ impl Processor {
     }
   }
 
+  /// The refusal for a player who may not `what` -- someone who is not in a
+  /// scenario, or is not its referee while it has one -- or `None` if they may.
+  fn refereeing_check(&self, player: &PlayerManager, what: &str) -> Option<Vec<ResponseMsg>> {
+    let Some(server) = player.server.as_ref() else {
+      return Some(error_msg(format!("Cannot {what} before joining a scenario.")));
+    };
+    let (own_roles, _) = player.get_roles();
+    let refereeing = crate::payloads::is_referee(&own_roles, player.holds_ships());
+    (!refereeing && self.members.has_referee(server.get_id())).then(|| error_msg(format!("Only the GM can {what}.")))
+  }
+
   fn reconcile_ai_crews(&mut self, server: Option<&Arc<Server>>) {
     let (Some(client), Some(server)) = (&self.ai_service, server) else {
       return;
@@ -633,6 +644,8 @@ impl Processor {
           // Send the response
           for message in response {
             let encoded_message: Utf8Bytes = serde_json::to_string(&message).unwrap().into();
+            // The world without its reserves, for everyone but the referee.
+            let stripped = without_reserves(&message);
             if is_broadcast_message(&message) {
               debug!(
                 "(processor) Broadcast message {message:?} to {} connections.",
@@ -642,22 +655,24 @@ impl Processor {
                 // For most messages, broadcast only to those in the same server.
                 // The exception is sending the Scenarios list so that everyone has that.
                 if connection.player.server == incoming_server || matches!(message, ResponseMsg::Scenarios(_)) {
-                  connection
-                    .stream
-                    .send(Message::Text(encoded_message.clone()))
-                    .await
-                    .unwrap_or_else(|e| {
-                      error!("(handle_connection) Failed to send broadcast response: {e:?}");
-                    });
+                  let encoded = match &stripped {
+                    Some(stripped) if !sees_reserves(&connection.player) => stripped.clone(),
+                    _ => encoded_message.clone(),
+                  };
+                  connection.stream.send(Message::Text(encoded)).await.unwrap_or_else(|e| {
+                    error!("(handle_connection) Failed to send broadcast response: {e:?}");
+                  });
                 }
               }
             } else {
               debug!("(processor) Sending message {message:?} to connection {index}.");
+              let encoded = match stripped {
+                Some(stripped) if !sees_reserves(&connections[index].player) => stripped,
+                _ => encoded_message,
+              };
               connections[index]
                 .stream
-                .send(Message::Text(
-                  serde_json::to_string(&message).expect("Failed to serialize response").into(),
-                ))
+                .send(Message::Text(encoded))
                 .await
                 .unwrap_or_else(|e| {
                   error!("(handle_connection) Failed to send response: {e:?}");
@@ -1110,6 +1125,14 @@ impl Processor {
         let effects = player.merge_actions(ship_actions);
         response_with_update(player, Ok(effects))
       }
+      RequestMsg::ReleaseReserve(name) => match self.refereeing_check(player, "release a ship from reserve") {
+        Some(refused) => refused,
+        None => response_with_update(player, player.release_reserve(&name)),
+      },
+      RequestMsg::SetOpeningView(view) => match self.refereeing_check(player, "set the opening view") {
+        Some(refused) => refused,
+        None => response_with_update(player, Ok(player.set_opening_view(view))),
+      },
       RequestMsg::CaptainAction(msg) => {
         let result = player.captain_action(&msg);
         match player.clone_entities() {
@@ -1597,6 +1620,31 @@ fn is_broadcast_message(message: &ResponseMsg) -> bool {
   )
 }
 
+/// The world in `message` with the ships held in reserve taken out, for a
+/// player who is not the referee; `None` if it is not the world or holds no
+/// reserves, which is nearly always, so only then is anything re-encoded.
+fn without_reserves(message: &ResponseMsg) -> Option<Utf8Bytes> {
+  let ResponseMsg::EntityResponse(entities) = message else {
+    return None;
+  };
+  if entities.reserves.is_empty() {
+    return None;
+  }
+  let mut value = serde_json::to_value(message).ok()?;
+  value
+    .get_mut("EntityResponse")
+    .and_then(serde_json::Value::as_object_mut)?
+    .remove("reserves");
+  serde_json::to_string(&value).ok().map(Into::into)
+}
+
+/// Whether this player is shown the ships held in reserve: the referee, and
+/// nobody else. Not the AI service, which plays sides and must not know what
+/// is coming.
+fn sees_reserves(player: &PlayerManager) -> bool {
+  !player.is_service() && crate::payloads::is_referee(&player.get_roles().0, player.holds_ships())
+}
+
 #[allow(clippy::unnecessary_wraps)]
 fn error_msg(err_msg: String) -> Vec<ResponseMsg> {
   vec![ResponseMsg::Error(err_msg)]
@@ -1685,7 +1733,8 @@ async fn send_response(stream: &mut Link, message: &ResponseMsg, context: &str) 
 
 #[cfg(test)]
 mod idle_tests {
-  use super::{all_connections_idle, is_broadcast_message, ResponseMsg, IDLE_TIMEOUT};
+  use super::{all_connections_idle, is_broadcast_message, without_reserves, ResponseMsg, IDLE_TIMEOUT};
+  use std::sync::Arc;
   use std::time::{Duration, Instant};
 
   #[test]
@@ -1728,6 +1777,42 @@ mod idle_tests {
       effects: vec![]
     })));
     assert!(!is_broadcast_message(&ResponseMsg::SimpleMsg("done".to_string())));
+  }
+
+  /// Only the referee is sent the ships held in reserve; a world with none
+  /// is sent to everyone as it is, without being encoded twice.
+  #[test]
+  fn reserves_are_kept_from_the_players() {
+    use crate::entity::{Entities, Vec3};
+    use crate::ship::ShipDesignTemplate;
+    let mut entities = Entities::new();
+    let design = Arc::new(ShipDesignTemplate::default());
+    entities.add_ship(
+      "Seen".to_string(),
+      Vec3::new(0.0, 0.0, 0.0),
+      Vec3::new(0.0, 0.0, 0.0),
+      &design,
+      None,
+      None,
+    );
+    assert!(without_reserves(&ResponseMsg::EntityResponse(Box::new(entities.clone()))).is_none());
+    entities.add_ship(
+      "Hidden".to_string(),
+      Vec3::new(0.0, 0.0, 0.0),
+      Vec3::new(0.0, 0.0, 0.0),
+      &design,
+      None,
+      None,
+    );
+    entities.hold_in_reserve("Hidden").unwrap();
+
+    let message = ResponseMsg::EntityResponse(Box::new(entities));
+    let full = serde_json::to_string(&message).unwrap();
+    assert!(full.contains("Hidden"));
+    let stripped = without_reserves(&message).expect("a world with reserves is stripped");
+    assert!(!stripped.as_str().contains("Hidden"), "{}", stripped.as_str());
+    assert!(stripped.as_str().contains("Seen"));
+    assert!(without_reserves(&ResponseMsg::SimpleMsg("Hidden".to_string())).is_none());
   }
 
   #[test]

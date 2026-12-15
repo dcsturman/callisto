@@ -43,7 +43,7 @@ the book's storage, as for the Dragon and the Sloan. What their pages carry that
   The Hadrian's 200 stored shots are left out.
 * **Sensor fittings beyond the grade**: distributed and extended arrays, enhanced signal processing, deep
   penetration scanners and the Jaellemo's three Advanced suites are all just Advanced sensors.
-* **Fittings with no play effect**: the command bridge, the Jaellemo's armoured bulkheads and backup
+* **Fittings with no play effect**: the command bridge, the Jaellemo's backup
   computer, fuel processors and scoops, UNREP, briefing rooms, medical bays, workshops and the armoury.
 * **The Jaellemo's hull.** HG prints a buffered planetoid but Hull 31,250, which is a planetoid's +25% on
   50,000 tons rather than a buffered planetoid's +50%. The design keeps the printed figure.
@@ -102,7 +102,7 @@ Everything below is a smaller deviation within the tonnage we do support.
   * **Point defence laser batteries** are automatic -- no action, no gunner, no decision -- and add 2D/4D/6D to
     that pool for a Type I/II/III.
   * A **torpedo** costs two points where a missile costs one, matching the book's halving of point defence
-    against torpedoes.
+    against torpedoes.  Repulsors are the exception: see *Interpretation — repulsors are not point defence*.
 * Missiles have a different implementation than in Mongoose Traveller.  
   * A launch from one mount is one **salvo**: a triple turret throws 3, a barbette 5, a small bay 12, a large bay
     120.  The salvo flies as one object, guiding towards its target and adjusting its course each turn, and is
@@ -499,6 +499,29 @@ every such hit has one, a further screen goes on whichever hit has the most dama
 screens can be on one attack, each its own gunner's one. A screen whose check failed is angled all the
 same. Hits a ship's screens cannot meet land as they are rolled, as they always have.
 
+#### Rule enforced — a Virtual Gunner can crew a screen
+"On a military ship, one virtual gunner may replace the gunner crewing a turret, barbette, bay or screen"
+(HG p. 76). A screen with no live gunner is angled by a running Virtual Gunner at the package's score, as
+if a gunner of that skill were on it; a live gunner keeps her station, as at the guns. Callisto does not
+track which ships are military, so any ship running the package may use it.
+
+#### Interpretation — Advanced Fire Control is for guns, not salvoes or screens
+AFC gives "all weapons mounted upon the ship ... a DM to their attack rolls" (HG p. 73), but it does so by
+"increas[ing] the efficiency of gunnery crew ... merely increasing the accuracy of those who do [fire]".
+A missile salvo is not a gunner's shot: when it arrives, "neither the Gunner skill of the Traveller(s) that
+fired the salvo nor range are used as modifiers" (CRB p. 173), and plain Fire Control has never helped it
+either. So AFC adds to every gun, bay and spinal attack, and nothing to a salvo, which has Launch Solution
+instead. Angling a screen is a Gunner (screen) check, not an attack roll, so AFC does not help screens.
+
+#### Interpretation — repulsors are not point defence
+"A torpedo salvo halves the Effect of any successful point defence taken against it" (HG p. 39). A repulsor
+bay is not point defence: it deflects "objects – usually incoming missiles or torpedoes" on its own Gunner
+(capital) check (HG p. 33). So a repulsor stops a torpedo as readily as a missile. Its deflections are kept
+in a pool of their own each round; a torpedo spends a repulsor point before it spends two points of point
+defence, and a missile spends point defence first and repulsors only once that is gone. The Fleet Battles
+rule (HG p. 113) halves the whole pool against torpedoes, repulsors included; Callisto follows the tactical
+rules instead.
+
 #### Addition — weapon batteries
 A design may give a weapon entry a `count`: `{"kind":"Beam","mount":{"Turret":3},"count":200}` is 200
 triple beam turrets. They are split into batteries no bigger than the hull allows -- 4 mounts up to 999
@@ -781,6 +804,28 @@ than 2,000, so a turret still crits the Sakhai and the Ulfhednar; the 3,000-ton 
 (and will!) cause critical hits", at every size. Sustained damage -- a critical for every tenth of the
 hull lost -- is suffered "as normal" by every ship.
 
+#### Rule enforced — armoured bulkheads take a Severity off a critical
+HG p. 43: a critical hit to a bulkheaded space is one Severity lower, to a minimum of 1. A design lists
+the critical-hit locations it walls in (`armoured_bulkheads`: Bridge, Maneuver, Powerplant, Sensors,
+Jump, Fuel, Crew and so on) and marks bulkheaded weapons mount by mount (`"armoured": true`), because a
+Weapons critical on a big ship lands on one mount. The reduction applies to the hit, not to the damage
+already there: only a critical that arrives above Severity 1 (a hit of Effect 7 or more, spinal or not)
+is lowered. Sustained-damage criticals arrive at Severity 1 and raise the damage already there by
+one, bulkhead or not. A Severity 2 Weapons critical on an armoured mount becomes the Severity 1 row,
+DM-1 to attacks, and the mount fires on. Bulkheads round spaces with no critical location of their own
+(missile storage, screens, nuclear dampers) do nothing; the Jaellemo's are left out of its design.
+
+#### House rule — a missile or torpedo scores no critical of its own on a ship over 2,000 tons
+HG p. 26 lets a medium or large bay's weapons crit a ship over 10,000 tons, and a missile or torpedo bay is
+one. In the book that is at most one critical a salvo: a salvo is one attack roll, and its Effect cannot be
+higher than the missiles left in it (CRB p. 169). Callisto rolls a salvo missile by missile (see *a salvo
+rolls missile by missile*), so every missile could score its own: a battery's 363-missile salvo gave one
+capital ship 142 criticals, which took her bridge, drive and power plant in a single round and her screens
+with them. So a missile's or torpedo's attack roll scores no critical on a ship over 2,000 tons, whatever
+launched it: the same line that shrugs off turrets and barbettes. At or below that size the book's
+thresholds apply as before, and a salvo's damage still counts towards sustained-damage criticals, one for
+each tenth of the hull lost.
+
 #### Interpretation — the large-ship critical tables apply to any target over 5,000 tons
 HG p. 27 brings in its Cargo, Crew and Weapons tables "when two large ships square off". Callisto keys
 them on the target alone, at HG p. 5's own definition of a capital ship, over 5,000 tons: a small
@@ -866,6 +911,19 @@ where they used to be ignored entirely, so a ship whose plant is damaged has to
 choose between flying and shooting. The jump drive draws only as the ship jumps
 (HG p. 16), so it is shown on the board but kept out of the running total.
 
+**Screens are in it too**, one line for each kind: 30 Power a meson screen and
+20 a nuclear damper (HG p. 41), less 25% for each Energy Efficient advantage on
+that kind (`screen_energy_efficient` in a design), as for the drive. They are
+fed with the guns, ahead of the drive, and a screen without its Power is not
+angled at anything.
+
+**A planetoid runs its basic systems on the space it can use.** HG p. 16 charges
+"20% of the total tonnage of the hull", and p. 11 lets a planetoid use 80% of
+its volume and a buffered planetoid 65%. The book's Jaellemo prints 6,500 Power
+for basic systems on 50,000 tons, a fifth of its usable 32,500, so a design
+marked `hull_configuration` draws on the usable figure. Its drive is still sized
+on the whole hull, as the book's is.
+
 ### The ship's computer
 
 Software is bought with the ship and *runs* within the computer's Processing
@@ -888,6 +946,12 @@ ships own — on a Computer/5 it is the whole machine — and a ship that comes
 up running it has no Bandwidth for the fight it is in, nor the point spare
 that a sensor hand-off needs. Jumping is a deliberate act, so the astrogator
 switches it on when there is somewhere to go. One tick on the computer card.
+
+#### Decision — a ship arrives with Anti-Hijack off
+Anti-Hijack hinders boarders and intruders (HG p. 73), which nothing in Callisto's space combat brings,
+so a ship comes up with it stopped rather than spending Bandwidth on it. It can be started by hand. The
+book's Valiant, whose software comes to 102 Bandwidth on a Core/100, now starts with Point Defence
+running in its place.
 
 #### Change — Point Defence reaches one band, then two
 The package covers another ship "within Close range", and /2 "increases this

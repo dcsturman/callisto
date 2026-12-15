@@ -4873,3 +4873,61 @@ h3.control-form {
     font-size: var(--font-xs);
     opacity: 0.8;
 }
+
+/* A ship held in reserve, in the builder's contents list. */
+.entity-list-reserve {
+    opacity: 0.6;
+    font-style: italic;
+}
+
+/* The referee's reserves: one row a ship, Look and Release on the right. */
+.reserves-panel {
+    margin: 4px 0;
+}
+
+.reserves-title {
+    margin: 0 0 2px 0;
+}
+
+.reserves-hint {
+    margin: 0 0 4px 0;
+    font-size: var(--font-sm);
+    opacity: 0.7;
+}
+
+.reserves-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.reserves-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.reserves-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.reserves-where {
+    flex: 0 1 auto;
+    font-size: var(--font-sm);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+    white-space: nowrap;
+}
+
+.reserves-row > button {
+    flex: 0 0 auto;
+    width: auto;
+    padding: 0 8px;
+}

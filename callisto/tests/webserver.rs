@@ -826,6 +826,7 @@ async fn integration_add_ship() {
     orders: None,
     software: None,
     aboard: None,
+    reserve: None,
   };
 
   let body = rpc(&mut stream, RequestMsg::AddShip(ship)).await;
@@ -910,6 +911,7 @@ async fn integration_add_planet_ship() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -935,6 +937,7 @@ async fn integration_add_planet_ship() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -1198,6 +1201,7 @@ async fn integration_update_ship() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -1260,6 +1264,7 @@ async fn integration_update_missile() {
       orders: None,
       software: Some(vec![]),
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -1284,6 +1289,7 @@ async fn integration_update_missile() {
       orders: None,
       software: Some(vec![]),
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -1427,6 +1433,7 @@ async fn integration_remove_ship() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -1567,6 +1574,7 @@ async fn integration_set_acceleration() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -1635,6 +1643,7 @@ async fn integration_compute_path_basic() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -1738,6 +1747,7 @@ async fn integration_compute_path_with_standoff() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -1841,6 +1851,7 @@ async fn integration_malformed_requests() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -2075,6 +2086,7 @@ async fn integration_set_crew_actions() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -2163,6 +2175,7 @@ async fn integration_multi_client_test() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -2185,6 +2198,7 @@ async fn integration_multi_client_test() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -2208,6 +2222,7 @@ async fn integration_multi_client_test() {
     orders: None,
     software: None,
     aboard: None,
+    reserve: None,
   });
   stream3.send(serde_json::to_string(&request).unwrap().into()).await.unwrap();
   loop {
@@ -2706,6 +2721,7 @@ async fn integration_switching_to_ai_calls_the_ai_service() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     }),
   )
   .await;
@@ -2901,6 +2917,7 @@ async fn integration_squadrons() {
         orders: None,
         software: None,
         aboard: None,
+        reserve: None,
       }),
     )
     .await;
@@ -2979,6 +2996,7 @@ async fn integration_reload_action() {
       orders: None,
       software: Some(vec![]),
       aboard: None,
+      reserve: None,
     }),
   )
   .await;

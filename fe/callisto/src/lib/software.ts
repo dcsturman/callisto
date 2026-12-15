@@ -103,7 +103,7 @@ export const SOFTWARE: Record<SoftwareKind, Entry> = {
   },
   AdvancedFireControl: {
     label: "Advanced Fire Control",
-    blurb: "A DM to every attack the ship makes, with no automated fire.",
+    blurb: "A DM to every gun's attack. Not missiles or screens, and no automated fire.",
     levels: [
       [1, 15, 10],
       [2, 25, 12],
@@ -192,7 +192,7 @@ export const SOFTWARE: Record<SoftwareKind, Entry> = {
   },
   VirtualGunner: {
     label: "Virtual Gunner",
-    blurb: "Stands in for gunners at the listed skill.",
+    blurb: "Stands in for gunners, at guns or screens, at the listed skill.",
     levels: [
       [0, 5, 9],
       [1, 10, 12],

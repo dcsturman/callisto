@@ -1,0 +1,1077 @@
+{
+  "name": "Battle Rider - Hadrian Variant Alpha",
+  "displacement": 50000,
+  "cost_mcr": 44188.18,
+  "hull": 27500,
+  "armor": 30,
+  "maneuver": 6,
+  "jump": 0,
+  "power": 31000,
+  "fuel": 465,
+  "crew": 605,
+  "sensors": "Advanced",
+  "countermeasures": "Military",
+  "computer": 100,
+  "weapons": [
+    {
+      "kind": "Meson",
+      "mount": {
+        "Spinal": 3
+      }
+    },
+    {
+      "kind": "Particle",
+      "mount": {
+        "Bay": "Large"
+      },
+      "modifiers": [
+        "IntenseFocus"
+      ]
+    },
+    {
+      "kind": "Particle",
+      "mount": {
+        "Bay": "Large"
+      },
+      "modifiers": [
+        "IntenseFocus"
+      ]
+    },
+    {
+      "kind": "Fusion",
+      "mount": {
+        "Bay": "Large"
+      },
+      "modifiers": [
+        "LongRange",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Fusion",
+      "mount": {
+        "Bay": "Large"
+      },
+      "modifiers": [
+        "LongRange",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Fusion",
+      "mount": {
+        "Bay": "Large"
+      },
+      "modifiers": [
+        "LongRange",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Bay": "Medium"
+      },
+      "count": 50
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 5
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    }
+  ],
+  "screens": [
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson"
+  ],
+  "tl": 15,
+  "role": "Warship",
+  "source": "High Guard",
+  "software": [
+    {
+      "kind": "VirtualGunner",
+      "level": 2
+    },
+    {
+      "kind": "AdvancedFireControl",
+      "level": 2
+    },
+    {
+      "kind": "Evade",
+      "level": 2
+    },
+    {
+      "kind": "BattleNetwork",
+      "level": 1
+    },
+    {
+      "kind": "LaunchSolution",
+      "level": 3
+    },
+    {
+      "kind": "ScreenOptimiser",
+      "level": 0
+    },
+    {
+      "kind": "ElectronicWarfare",
+      "level": 2
+    },
+    {
+      "kind": "BroadSpectrumEw",
+      "level": 0
+    },
+    {
+      "kind": "AutoRepair",
+      "level": 2
+    },
+    {
+      "kind": "AntiHijack",
+      "level": 2
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    }
+  ],
+  "features": [
+    {
+      "name": "Repair drones",
+      "kind": "RepairDrones"
+    },
+    {
+      "name": "Docking space (40 t) x6",
+      "kind": {
+        "DockingSpace": {
+          "craft_tons": 40,
+          "count": 6
+        }
+      }
+    }
+  ],
+  "magazine": {
+    "missiles": 8000,
+    "torpedoes": 0,
+    "sand": 0
+  },
+  "computer_fib": true,
+  "radiation_shielding": true,
+  "drive_energy_efficient": 3,
+  "screen_energy_efficient": {
+    "Meson": 2
+  }
+}

@@ -17,7 +17,8 @@
       "kind": "Meson",
       "mount": {
         "Spinal": 2
-      }
+      },
+      "armoured": true
     },
     {
       "kind": "Sand",
@@ -276,5 +277,7 @@
     "sand": 5000
   },
   "computer_fib": true,
-  "radiation_shielding": true
+  "radiation_shielding": true,
+  "armoured_bulkheads": ["Bridge", "Maneuver", "Powerplant", "Sensors"],
+  "hull_configuration": "BufferedPlanetoid"
 }

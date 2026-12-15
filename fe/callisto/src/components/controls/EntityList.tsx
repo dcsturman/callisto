@@ -12,6 +12,8 @@ type EntityKind = "ship" | "planet";
 interface EntityListItem {
   name: string;
   kind: EntityKind;
+  /** A ship held in reserve, out of play until the referee releases her. */
+  reserve?: boolean;
 }
 
 /**
@@ -30,9 +32,11 @@ export function EntityList() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const items: EntityListItem[] = React.useMemo(() => {
-    const ships: EntityListItem[] = entities.ships.map((s) => ({
+    // Reserves sit among the ships, marked: renamed and deleted the same way.
+    const ships: EntityListItem[] = [...entities.ships, ...(entities.reserves ?? [])].map((s) => ({
       name: s.name,
       kind: "ship" as const,
+      reserve: s.reserve === true,
     }));
     const planets: EntityListItem[] = entities.planets.map((p) => ({
       name: p.name,
@@ -43,7 +47,7 @@ export function EntityList() {
     ships.sort((a, b) => a.name.localeCompare(b.name));
     planets.sort((a, b) => a.name.localeCompare(b.name));
     return [...ships, ...planets];
-  }, [entities.ships, entities.planets]);
+  }, [entities.ships, entities.reserves, entities.planets]);
 
   // If the entity being edited gets renamed or deleted out from under us
   // (server reply lands while we're still in edit mode), drop the editor.
@@ -128,7 +132,10 @@ export function EntityList() {
                   aria-label={`Rename ${item.name}`}
                 />
               ) : (
-                <span className="entity-list-name">{item.name}</span>
+                <span className="entity-list-name">
+                  {item.name}
+                  {item.reserve && <span className="entity-list-reserve"> (reserve)</span>}
+                </span>
               )}
               <button
                 type="button"
