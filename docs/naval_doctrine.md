@@ -220,3 +220,59 @@ two-phase tactic neither side was taught:
 - **For ship design:** radiation shielding (DM −1 per 40% instead of 10%)
   takes most of the force out of this.
 - **RAW** (HG p. 31; `callisto/FAQ.md`), found by self-play, not taught.
+
+---
+
+## Ship design: rules of thumb
+
+Short rules for designing warships that the core rules do not make obvious.
+Each is marked **Finding** (borne out in play) or **Open** (worked from the
+rules, not yet tested in a fight).
+
+1. **Screens come by the hundred: about 110 per multiple of the enemy meson
+   spinal** (**Finding**). Screens act after the ×1,000, so each one shaves
+   only a sliver off a spinal hit. It takes about 110 per multiple to take a
+   third off, and about 150 for half. They are light next to the spinal but
+   hungry for power, and every one wants a gunner each round. That many
+   gunners is a ship's company in itself, so automation such as Virtual
+   Gunner or Screen Optimiser is usually the efficient way to crew them.
+2. **Buy the biggest computer you can** (**Open**). On a capital ship,
+   software stands in for crew, and crew is what costs tonnage, power and
+   money. A big computer lets the captain choose what runs each fight:
+   screens against a meson ship, fire control against everything else.
+3. **Missile ships must run Launch Solution** (**Finding**). A salvo gets no
+   help from gunner skill or fire control, so Launch Solution is the only
+   thing that makes missiles more accurate. On a ship that relies on missiles
+   it can decide the fight. Leave Bandwidth for it.
+4. **Secondaries must reach the fight** (**Open**). Capital fights are decided
+   at Long range, so a bay that only reaches Short rarely fires. The large
+   fusion bay is the best secondary against armour once you can build it
+   (TL12). Below that, the large railgun bay is the best you have; the small
+   and medium railgun bays never get close enough.
+5. **Point defence batteries beat repulsor bays against missiles** (**Open**).
+   A battery is light, automatic and needs no gunner; a repulsor is heavy,
+   power hungry, and stops nothing when its gunner fails the check. Each
+   repulsor bay also arrives no earlier than the battery that outperforms it.
+   Torpedoes are the exception: point defence is halved against them and a
+   repulsor is not, so against a torpedo-heavy enemy a medium repulsor bay
+   edges ahead per hardpoint. Even then it is several times the tonnage and
+   power of a battery, so it pays only where hardpoints, not tonnage or power,
+   are what runs out. The medium bay is the only repulsor worth considering:
+   the small bay does half as much on the same hardpoint, and the large bay
+   only as much as five small bays on five hardpoints.
+6. **Sand is dead weight on armour 15+** (**Open**). It only stops lasers,
+   which cannot hurt that armour anyway.
+7. **On a capital ship, lasers and missiles are for small craft** (**Open**).
+   Use pulse lasers, not beam: they reach further and hit harder. Missile
+   turrets carry far more missiles per ton than bays, but use far more
+   hardpoints and gunners.
+8. **Size batteries by job** (**Open**). A battery engages one target, so
+   anti-fighter mounts go in small batteries (about 5) to engage many targets
+   at once; anti-capital weapons go in large ones. Batteries also cut the
+   gunner count sharply.
+9. **Fit radiation shielding on any warship that will face particle beams**
+   (**Finding**). It costs about 3% of a capital ship's price and takes no
+   tonnage, power or hardpoints, so the book fits it to every capital ship.
+   Smaller warships go without it, and they are the ones worn down by spread
+   particle fire (see "Spread radiation fire, then close"). It does nothing
+   against mesons.

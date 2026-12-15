@@ -241,8 +241,9 @@ pub fn weapon_profile(kind: WeaponType, mount: MountClass) -> Option<WeaponProfi
       _ => return None,
     },
     // The book gives repulsors "Special" damage: they deflect rather than
-    // destroy.  The deflection mechanic is not modelled, so a repulsor can be
-    // designed and mounted but currently does nothing in combat.
+    // destroy.  A repulsor never attacks; on point defence it removes 1D x
+    // Effect missiles, x2 for a medium bay and x5 for a large one (see
+    // `roll_repulsor` in combat.rs).  The tractor-beam use is not modelled.
     WeaponType::Repulsor => match mount {
       SmallBay => P::special(15, Range::Short),
       MediumBay => P::special(14, Range::Short),

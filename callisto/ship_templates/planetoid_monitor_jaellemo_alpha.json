@@ -1,0 +1,625 @@
+{
+  "name": "Planetoid Monitor - Jaellemo Variant Alpha",
+  "displacement": 50000,
+  "cost_mcr": 31879.611,
+  "hull": 31250,
+  "armor": 15,
+  "maneuver": 6,
+  "jump": 0,
+  "power": 41200,
+  "fuel": 1236,
+  "crew": 954,
+  "sensors": "Advanced",
+  "countermeasures": "Military",
+  "computer": 100,
+  "weapons": [
+    {
+      "kind": "Meson",
+      "mount": {
+        "Spinal": 2
+      }
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ],
+      "count": 100
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 100
+    },
+    {
+      "kind": "Fusion",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "HighYield"
+      ],
+      "count": 20
+    },
+    {
+      "kind": "Particle",
+      "mount": "Barbette",
+      "modifiers": [
+        "IntenseFocus"
+      ],
+      "count": 30
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    }
+  ],
+  "screens": [
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper"
+  ],
+  "tl": 15,
+  "role": "Warship",
+  "source": "High Guard",
+  "software": [
+    {
+      "kind": "Evade",
+      "level": 3
+    },
+    {
+      "kind": "AdvancedFireControl",
+      "level": 3
+    },
+    {
+      "kind": "LaunchSolution",
+      "level": 3
+    },
+    {
+      "kind": "ElectronicWarfare",
+      "level": 2
+    },
+    {
+      "kind": "BroadSpectrumEw",
+      "level": 0
+    },
+    {
+      "kind": "ScreenOptimiser",
+      "level": 0
+    },
+    {
+      "kind": "AutoRepair",
+      "level": 2
+    },
+    {
+      "kind": "BattleSystem",
+      "level": 3
+    },
+    {
+      "kind": "AntiHijack",
+      "level": 3
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    }
+  ],
+  "features": [
+    {
+      "name": "Repair drones",
+      "kind": "RepairDrones"
+    },
+    {
+      "name": "Docking space (50 t) x28",
+      "kind": {
+        "DockingSpace": {
+          "craft_tons": 50,
+          "count": 28
+        }
+      }
+    },
+    {
+      "name": "Full hangar (50 t) x3",
+      "kind": {
+        "FullHangar": {
+          "craft_tons": 50,
+          "count": 3
+        }
+      }
+    },
+    {
+      "name": "Launch tube (500 t)",
+      "power": 500,
+      "default_on": true,
+      "kind": {
+        "LaunchTube": {
+          "craft_tons": 500
+        }
+      }
+    },
+    {
+      "name": "Recovery deck (500 t)",
+      "power": 500,
+      "default_on": true,
+      "kind": {
+        "RecoveryDeck": {
+          "craft_tons": 500
+        }
+      }
+    }
+  ],
+  "magazine": {
+    "missiles": 8250,
+    "torpedoes": 0,
+    "sand": 0
+  },
+  "computer_fib": true,
+  "radiation_shielding": true,
+  "drive_energy_efficient": 1,
+  "armoured_bulkheads": [
+    "Bridge",
+    "Maneuver",
+    "Powerplant",
+    "Sensors"
+  ],
+  "screen_energy_efficient": {
+    "Meson": 2
+  },
+  "hull_configuration": "BufferedPlanetoid"
+}

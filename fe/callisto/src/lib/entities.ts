@@ -182,6 +182,11 @@ export interface Ship extends Entity {
    * (a craft aboard comes back inside her carrier's `embarked`).
    */
   aboard?: string;
+  /**
+   * Held back by the referee, out of play until released. Only a referee is
+   * ever sent such a ship, in `EntityList.reserves`.
+   */
+  reserve?: boolean;
   /** Whole rounds a craft has spent aboard since she came in; one rearms her. */
   rounds_aboard?: number;
   /**
@@ -541,6 +546,14 @@ export interface MetaData {
   /** How many of an Escape side's ships must jump out safely for it to have
    *  escaped; absent, more than two-thirds of them. */
   escape_needed?: number;
+  /** Where the camera starts when the scenario is opened; absent, the default. */
+  camera?: OpeningView;
+}
+
+/** A camera placement: position in metres, and the camera's quaternion [x, y, z, w]. */
+export interface OpeningView {
+  position: [number, number, number];
+  quaternion: [number, number, number, number];
 }
 
 /** A ship that has jumped out of the scenario: got away, or misjumped. */
@@ -577,6 +590,8 @@ export interface EntityList {
   round?: number;
   /** The ships that have jumped out, safely or not. Absent when none has. */
   departed?: Departure[];
+  /** Ships the referee is holding back. Sent to the referee only; absent when none. */
+  reserves?: Ship[];
 }
 
 export const defaultEntityList = () => {

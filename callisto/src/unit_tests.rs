@@ -1365,6 +1365,7 @@ async fn test_get_entities() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     })
     .unwrap();
 
@@ -2409,6 +2410,7 @@ async fn test_set_controller_and_orders() {
       orders: Some("Close and board.".to_string()),
       software: None,
       aboard: None,
+      reserve: None,
     })
     .unwrap();
   let read = |server: &PlayerManager| {
@@ -2474,6 +2476,7 @@ async fn test_ai_report_follows_the_controller() {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     })
     .unwrap();
   let report = AiReport {

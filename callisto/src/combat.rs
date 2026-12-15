@@ -167,9 +167,17 @@ pub(crate) fn attack_terms(
   // things: one is the computer jinking, the other a pilot spending Thrust.
   let evade_software = -i32::from(defender.running_level(SoftwareKind::Evade).unwrap_or(0));
 
-  // Advanced Fire Control adds its score to every attack the ship makes
-  // (High Guard p. 73), with no automated fire of its own.
-  let advanced_fire_control = i32::from(attacker.running_level(SoftwareKind::AdvancedFireControl).unwrap_or(0));
+  // Advanced Fire Control "increases the efficiency of gunnery crew ...
+  // merely increasing the accuracy of those who do [fire]" (High Guard
+  // p. 73). A salvo is not a gunner's shot: when it arrives, "neither the
+  // Gunner skill of the Traveller(s) that fired the salvo nor range are used
+  // as modifiers" (CRB p. 173), so the gunners' fire control does not follow
+  // it. Salvoes have Launch Solution instead.
+  let advanced_fire_control = if profile.salvo.is_some() {
+    0
+  } else {
+    i32::from(attacker.running_level(SoftwareKind::AdvancedFireControl).unwrap_or(0))
+  };
 
   // Launch Solution does the same for missile and torpedo salvoes only
   // (High Guard p. 75).
@@ -1169,7 +1177,14 @@ fn land_hit(
   // target ignores criticals from turrets and barbettes, and larger hulls
   // ignore more, a spinal always excepted. Only the primary critical: the
   // tenths of hull below are suffered "as normal" at every size.
-  let shrugged = ignores_primary_critical(defender.design.displacement, mount);
+  //
+  // House rule (see FAQ.md): a missile or torpedo scores no critical of its
+  // own on a ship over 2,000 tons, the size that shrugs off turrets and
+  // barbettes, whatever launched it. The book lets a medium or large bay's
+  // salvo score one, but Callisto rolls a salvo missile by missile, and
+  // three hundred attack rolls gave one salvo a hundred and forty criticals.
+  let shrugged = ignores_primary_critical(defender.design.displacement, mount)
+    || (matches!(kind, WeaponType::Missile | WeaponType::Torpedo) && defender.design.displacement > 2_000);
   let primary_crit = spinal || (hit_roll - CRITICAL_THRESHOLD > 0 && !shrugged);
 
   // "If the attack is successful and scores a critical hit, the attacker may
@@ -1320,8 +1335,44 @@ pub(crate) fn apply_crit(
   // Captured up front: every message below is about this ship, and `defender`
   // is mutated between them, so it cannot also be borrowed per call.
   let crit_ship = defender.get_name().to_string();
+  // An armoured bulkhead takes a Severity off a critical to the space it
+  // walls in, to no less than 1 (High Guard p. 43). It lowers this hit, not
+  // the damage already there: a second critical to the same system still
+  // raises it by one. Weapons are walled in mount by mount, so theirs is
+  // taken off once the mount hit is known.
+  let bulkhead = defender.design.armoured_bulkheads.contains(&location) && location != ShipSystem::Weapon;
+  let struck = crit_level;
+  let crit_level = if bulkhead {
+    crit_level.saturating_sub(1).max(1)
+  } else {
+    crit_level
+  };
   let current_level = defender.crit_level[location as usize];
   let level = u8::max(current_level + 1, crit_level);
+  // Where a Weapons critical leaves an armoured mount: the hit one Severity
+  // lower, but still at least one more than the damage already there.
+  let armoured_level = u8::max(current_level + 1, crit_level.saturating_sub(1).max(1));
+  let mut effects = if crit_level < struck {
+    vec![EffectMsg::about(
+      &crit_ship,
+      MessageCategory::Critical,
+      format!("%s's armoured bulkhead takes the {location:?} critical from severity {struck} to {crit_level}."),
+    )]
+  } else {
+    vec![]
+  };
+  effects.append(&mut apply_crit_at(level, armoured_level, location, defender, rng));
+  effects
+}
+
+/// The body of [`apply_crit`], once the severity `level` the system goes to
+/// is settled. `armoured_level` is the severity a Weapons critical has on a
+/// mount behind an armoured bulkhead.
+#[allow(clippy::too_many_lines)]
+fn apply_crit_at(
+  level: u8, armoured_level: u8, location: ShipSystem, defender: &mut Ship, rng: &mut dyn RngCore,
+) -> Vec<EffectMsg> {
+  let crit_ship = defender.get_name().to_string();
 
   debug!(
     "(Combat.apply_crit) {} suffers crit level {level} to {location:?}.",
@@ -1360,7 +1411,7 @@ pub(crate) fn apply_crit(
     // A target over 5,000 tons takes Weapons, Crew and Cargo criticals from
     // High Guard p. 27's large-ship tables instead of the CRB's rows.
     if is_capital(defender.design.displacement) {
-      if let Some(effects) = apply_large_ship_crit(level, location, defender, rng) {
+      if let Some(effects) = apply_large_ship_crit(level, armoured_level, location, defender, rng) {
         return effects;
       }
     }
@@ -1491,6 +1542,7 @@ pub(crate) fn apply_crit(
         )]
       }
       (ShipSystem::Weapon, level) => {
+        let mut severity = level;
         let possible = defender.active_weapons.iter().filter(|x| **x).count();
         let mut effects = if possible > 0 {
           let pick = usize::try_from(rng.next_u32()).unwrap_or_else(|_e| {
@@ -1515,6 +1567,23 @@ pub(crate) fn apply_crit(
 
           // Name the weapon before disabling it: `weapons()` borrows the ship.
           let disabled = String::from(&defender.weapons()[selected_index]);
+          // A bulkhead round the mount takes a Severity off (High Guard
+          // p. 43), and at Severity 1 a Weapons critical is a DM-1.
+          if defender.weapons()[selected_index].armoured {
+            severity = armoured_level;
+          }
+          if severity == 1 {
+            defender.attack_dm -= 1;
+            defender.record_damage(location, level, SystemDamage::AttackDm(1));
+            return vec![EffectMsg::about(
+              &crit_ship,
+              MessageCategory::Critical,
+              format!(
+                "%s's weapon critical hit (level {level}) on the {disabled}, but its armoured bulkhead holds: \
+                 severity 1, and attack DM reduced by 1."
+              ),
+            )];
+          }
           defender.record_damage(location, level, SystemDamage::WeaponsOff(vec![selected_index]));
           defender.active_weapons[selected_index] = false;
           vec![EffectMsg::about(
@@ -1529,7 +1598,7 @@ pub(crate) fn apply_crit(
             format!("%s's weapon critical hit (level {level}) but all weapons already disabled."),
           )]
         };
-        effects.append(&mut match level {
+        effects.append(&mut match severity {
           5 => apply_crit(1, ShipSystem::Hull, defender, rng),
           6 => apply_crit(roll(rng), ShipSystem::Hull, defender, rng),
           _ => vec![],
@@ -1780,7 +1849,7 @@ pub(crate) fn apply_crit(
 /// `crit_level` is already set when this runs.
 #[allow(clippy::too_many_lines)]
 fn apply_large_ship_crit(
-  level: u8, location: ShipSystem, defender: &mut Ship, rng: &mut dyn RngCore,
+  level: u8, armoured_level: u8, location: ShipSystem, defender: &mut Ship, rng: &mut dyn RngCore,
 ) -> Option<Vec<EffectMsg>> {
   let crit_ship = defender.get_name().to_string();
   match location {
@@ -1800,7 +1869,27 @@ fn apply_large_ship_crit(
           format!("%s's weapon critical hit (level {level}) but all weapons already disabled."),
         )]);
       };
-      let loss = system_loss(level, || roll(rng));
+      let name = String::from(&defender.weapons()[weapon_id]);
+      // A bulkhead round the mount takes a Severity off the hit (High Guard
+      // p. 43); at Severity 1 a Weapons critical is the CRB's DM-1, not a loss.
+      let severity = if defender.weapons()[weapon_id].armoured {
+        armoured_level
+      } else {
+        level
+      };
+      if severity == 1 {
+        defender.attack_dm -= 1;
+        defender.record_damage(location, level, SystemDamage::AttackDm(1));
+        return Some(vec![EffectMsg::about(
+          &crit_ship,
+          MessageCategory::Critical,
+          format!(
+            "%s's weapon critical hit (level {level}) on the {name}, but its armoured bulkhead holds: \
+             severity 1, and attack DM reduced by 1."
+          ),
+        )]);
+      }
+      let loss = system_loss(severity, || roll(rng));
       let remaining = defender.live_mounts(weapon_id);
       let (destroyed, hull) = match loss {
         SystemLoss::Disabled(_) => (false, false),
@@ -1808,7 +1897,6 @@ fn apply_large_ship_crit(
         SystemLoss::AllDestroyed { hull } => (true, hull),
       };
       let lost = defender.lose_mounts(weapon_id, loss.of(remaining), level, destroyed);
-      let name = String::from(&defender.weapons()[weapon_id]);
       let what = if remaining == 1 {
         if destroyed { "destroyed" } else { "disabled" }.to_string()
       } else {
@@ -1821,7 +1909,11 @@ fn apply_large_ship_crit(
       let mut effects = vec![EffectMsg::about(
         &crit_ship,
         MessageCategory::Critical,
-        format!("%s's weapon critical hit (level {level}): {name} {what}."),
+        if severity < level {
+          format!("%s's weapon critical hit (level {level}): {name} {what}; its armoured bulkhead made it severity {severity}.")
+        } else {
+          format!("%s's weapon critical hit (level {level}): {name} {what}.")
+        },
       )];
       if hull {
         effects.append(&mut apply_crit(1, ShipSystem::Hull, defender, rng));
@@ -2842,9 +2934,17 @@ pub fn roll_screen_pool(ship: &Ship, rng: &mut dyn RngCore) -> Vec<Option<u32>> 
       // angled it: a scenario's outcome should not depend on how many rolls
       // were skipped, and the seeded runs the tests rely on would shift
       // under a short-circuit here.
-      let angled =
-        ship.get_crew().has_screen_gunner(index) || ship.running_level(SoftwareKind::ScreenOptimiser).is_some();
-      let skill = ship.get_crew().get_screen_gunnery(index);
+      //
+      // A Virtual Gunner may also stand at a screen: "one virtual gunner may
+      // replace the gunner crewing a turret, barbette, bay or screen" (High
+      // Guard p. 76), at the package's score. A live gunner keeps the station,
+      // as at the guns.
+      let crewed = ship.get_crew().has_screen_gunner(index);
+      let virtual_gunner = ship.running_level(SoftwareKind::VirtualGunner).filter(|_| !crewed);
+      // A screen without Power does nothing at all (High Guard p. 41).
+      let angled = ship.is_powered(crate::ship::PowerSystem::Screens(*screen))
+        && (crewed || virtual_gunner.is_some() || ship.running_level(SoftwareKind::ScreenOptimiser).is_some());
+      let skill = virtual_gunner.unwrap_or_else(|| ship.get_crew().get_screen_gunnery(index));
       let effect = i32::from(roll_dice(2, rng)) + i32::from(skill) - STANDARD_ROLL_THRESHOLD;
       // A failed check is still a screen angled at an attack; it takes
       // nothing off it.
@@ -2861,7 +2961,26 @@ pub fn roll_screen_pool(ship: &Ship, rng: &mut dyn RngCore) -> Vec<Option<u32>> 
     .collect()
 }
 
-/// How many missiles this ship's batteries will swat this round.
+/// What a ship's automatic defences will stop this round, before any gunner
+/// acts: its point defence batteries and its repulsor bays, kept apart because
+/// a torpedo costs a battery two points and a repulsor one (see
+/// [`interception_cost`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct InterceptPools {
+  /// Missiles the point defence batteries will intercept.
+  pub batteries: u32,
+  /// Missiles or torpedoes the repulsor bays will deflect.
+  pub repulsors: u32,
+}
+
+impl InterceptPools {
+  #[must_use]
+  pub const fn total(self) -> u32 {
+    self.batteries + self.repulsors
+  }
+}
+
+/// How many missiles this ship's batteries and repulsors will stop this round.
 ///
 /// The book has a battery "automatically intercept" a number of missiles each
 /// turn, which the defender may spread across salvoes as they like.  A
@@ -2871,25 +2990,24 @@ pub fn roll_screen_pool(ship: &Ship, rng: &mut dyn RngCore) -> Vec<Option<u32>> 
 /// Batteries are rolled separately and summed rather than pooled into one throw,
 /// so that a critical hit disabling one battery removes exactly its share.
 #[must_use]
-pub fn roll_battery_pool(ship: &Ship, rng: &mut dyn RngCore) -> u32 {
-  ship
-    .weapons()
-    .iter()
-    .enumerate()
-    .filter(|(index, _)| ship.active_weapons[*index])
-    .map(|(index, weapon)| {
-      // Batteries intercept automatically and roll no check; repulsors deflect
-      // on a Gunner (capital) check.  Both are once-per-round and neither costs
-      // the crew an action, so both belong in this pass.
-      // Every mount of an entry of several rolls its own, while it is up.
-      (0..ship.live_mounts(index))
-        .map(|_| match battery_intercept_dice(weapon) {
-          Some(dice) => u32::from(roll_dice(dice, rng)),
-          None => roll_repulsor(weapon, ship.get_crew().get_gunnery(index), rng),
-        })
-        .sum::<u32>()
-    })
-    .sum()
+pub fn roll_battery_pool(ship: &Ship, rng: &mut dyn RngCore) -> InterceptPools {
+  let mut pools = InterceptPools::default();
+  for (index, weapon) in ship.weapons().iter().enumerate() {
+    if !ship.active_weapons[index] {
+      continue;
+    }
+    // Batteries intercept automatically and roll no check; repulsors deflect
+    // on a Gunner (capital) check.  Both are once-per-round and neither costs
+    // the crew an action, so both belong in this pass.
+    // Every mount of an entry of several rolls its own, while it is up.
+    for _ in 0..ship.live_mounts(index) {
+      match battery_intercept_dice(weapon) {
+        Some(dice) => pools.batteries += u32::from(roll_dice(dice, rng)),
+        None => pools.repulsors += roll_repulsor(weapon, ship.get_crew().get_gunnery(index), rng),
+      }
+    }
+  }
+  pools
 }
 
 // Helper function to determine which point defense weapon is most effective.
@@ -3015,6 +3133,11 @@ fn roll_dice_d3(rng: &mut dyn RngCore) -> u8 {
 /// arithmetic applied to the total.  The Fleet Battles rule prices it the same
 /// way ("double the amount taken from the pool", p. 113), which is a useful
 /// corroboration that the aggregate reading is the intended one.
+///
+/// This is the cost against batteries and gunners.  A repulsor is not point
+/// defence -- it deflects "missiles or torpedoes" (p. 33) on its own check --
+/// so its points stop a torpedo for one, as `Ship::take_interception` spends
+/// them.
 #[must_use]
 pub fn interception_cost(kind: WeaponType) -> u32 {
   if kind == WeaponType::Torpedo {
@@ -3261,7 +3384,7 @@ mod battery_tests {
   fn pool_is_zero_without_batteries() {
     let ship = ship_with(vec![Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 3)]);
     let mut rng = SmallRng::seed_from_u64(0xD1CE);
-    assert_eq!(roll_battery_pool(&ship, &mut rng), 0);
+    assert_eq!(roll_battery_pool(&ship, &mut rng).total(), 0);
   }
 
   /// A pool is a sum of dice, so it must land inside the range those dice can
@@ -3272,7 +3395,7 @@ mod battery_tests {
     for (grade, dice) in [(1u8, 2u32), (2, 4), (3, 6)] {
       let ship = ship_with(vec![battery(grade)]);
       let mut rng = SmallRng::seed_from_u64(0xD1CE);
-      let pool = roll_battery_pool(&ship, &mut rng);
+      let pool = roll_battery_pool(&ship, &mut rng).total();
       assert!(
         (dice..=dice * 6).contains(&pool),
         "Type {grade} rolled {pool}, outside {dice}D's range of {dice}..={}",
@@ -3287,7 +3410,7 @@ mod battery_tests {
   fn batteries_stack() {
     let ship = ship_with(vec![battery(3), battery(3)]);
     let mut rng = SmallRng::seed_from_u64(0xD1CE);
-    let pool = roll_battery_pool(&ship, &mut rng);
+    let pool = roll_battery_pool(&ship, &mut rng).total();
     assert!(
       (12..=72).contains(&pool),
       "two Type III batteries rolled {pool}, outside 12..=72"
@@ -3300,7 +3423,7 @@ mod battery_tests {
     let mut ship = ship_with(vec![battery(3), battery(3)]);
     ship.active_weapons[0] = false;
     let mut rng = SmallRng::seed_from_u64(0xD1CE);
-    let pool = roll_battery_pool(&ship, &mut rng);
+    let pool = roll_battery_pool(&ship, &mut rng).total();
     assert!((6..=36).contains(&pool), "one live Type III rolled {pool}, outside 6..=36");
   }
 
@@ -3309,9 +3432,9 @@ mod battery_tests {
   fn pool_drains_one_missile_at_a_time() {
     let mut ship = ship_with(vec![battery(1)]);
     ship.set_point_defense_pool(2);
-    assert!(ship.take_interception(interception_cost(WeaponType::Missile)));
-    assert!(ship.take_interception(interception_cost(WeaponType::Missile)));
-    assert!(!ship.take_interception(interception_cost(WeaponType::Missile)));
+    assert!(ship.take_interception(WeaponType::Missile));
+    assert!(ship.take_interception(WeaponType::Missile));
+    assert!(!ship.take_interception(WeaponType::Missile));
     assert_eq!(ship.point_defense_pool, 0);
   }
 
@@ -3325,9 +3448,9 @@ mod battery_tests {
     let mut ship = ship_with(vec![battery(1)]);
     ship.set_point_defense_pool(4);
     for _ in 0..2 {
-      assert!(ship.take_interception(interception_cost(WeaponType::Torpedo)));
+      assert!(ship.take_interception(WeaponType::Torpedo));
     }
-    assert!(!ship.take_interception(interception_cost(WeaponType::Torpedo)));
+    assert!(!ship.take_interception(WeaponType::Torpedo));
     assert_eq!(ship.point_defense_pool, 0);
   }
 
@@ -3337,9 +3460,66 @@ mod battery_tests {
   fn a_partial_pool_cannot_half_stop_a_torpedo() {
     let mut ship = ship_with(vec![battery(1)]);
     ship.set_point_defense_pool(1);
-    assert!(!ship.take_interception(interception_cost(WeaponType::Torpedo)));
+    assert!(!ship.take_interception(WeaponType::Torpedo));
     assert_eq!(ship.point_defense_pool, 1, "the failed attempt must not spend anything");
-    assert!(ship.take_interception(interception_cost(WeaponType::Missile)));
+    assert!(ship.take_interception(WeaponType::Missile));
+  }
+
+  /// A repulsor is not point defence, so it deflects a torpedo for one point
+  /// where batteries and gunners need two (High Guard pp. 33, 39).
+  #[test]
+  fn repulsors_deflect_torpedoes_at_full_rate() {
+    let mut ship = ship_with(vec![battery(1)]);
+    ship.set_repulsor_pool(3);
+    for _ in 0..3 {
+      assert!(ship.take_interception(WeaponType::Torpedo));
+    }
+    assert!(!ship.take_interception(WeaponType::Torpedo));
+    assert_eq!(ship.repulsor_pool, 0);
+  }
+
+  /// Repulsor points are worth more against torpedoes, so torpedoes draw on
+  /// them first and missiles draw on point defence first.
+  #[test]
+  fn repulsors_are_kept_for_torpedoes() {
+    let mut ship = ship_with(vec![battery(1)]);
+    ship.set_point_defense_pool(2);
+    ship.set_repulsor_pool(1);
+    assert!(ship.take_interception(WeaponType::Missile));
+    assert_eq!(ship.repulsor_pool, 1, "a missile spends point defence first");
+    assert!(ship.take_interception(WeaponType::Torpedo));
+    assert_eq!(ship.repulsor_pool, 0, "a torpedo spends a repulsor point first");
+    assert_eq!(ship.point_defense_pool, 1);
+    assert!(
+      !ship.take_interception(WeaponType::Torpedo),
+      "one point of point defence cannot stop a torpedo"
+    );
+    assert!(ship.take_interception(WeaponType::Missile));
+    assert!(!ship.take_interception(WeaponType::Missile));
+  }
+
+  /// Once point defence is spent, repulsors still stop missiles.
+  #[test]
+  fn repulsors_stop_missiles_when_point_defence_is_spent() {
+    let mut ship = ship_with(vec![battery(1)]);
+    ship.set_repulsor_pool(2);
+    assert!(ship.take_interception(WeaponType::Missile));
+    assert!(ship.take_interception(WeaponType::Missile));
+    assert!(!ship.take_interception(WeaponType::Missile));
+  }
+
+  /// A repulsor bay's deflections go in the repulsor pool, not the batteries'.
+  #[test]
+  fn repulsor_bays_fill_the_repulsor_pool() {
+    let mut ship = ship_with(vec![Weapon::single(WeaponType::Repulsor, WeaponMount::Bay(BaySize::Medium))]);
+    ship.get_crew_mut().add_gunnery(6);
+    let mut rng = SmallRng::seed_from_u64(0xD1CE);
+    let pools = (0..20).map(|_| roll_battery_pool(&ship, &mut rng)).collect::<Vec<_>>();
+    assert!(pools.iter().all(|p| p.batteries == 0));
+    assert!(
+      pools.iter().any(|p| p.repulsors > 0),
+      "a skill-6 gunner deflects something in 20 rounds"
+    );
   }
 
   /// A gun fires because someone fires it. An empty mount says so rather
@@ -3592,6 +3772,7 @@ mod battery_tests {
       name: "Screened".to_string(),
       displacement: 50_000,
       hull: 1_000_000,
+      power: 1_000_000,
       screens,
       ..Default::default()
     });
@@ -3600,6 +3781,86 @@ mod battery_tests {
       crew.add_screen_gunnery(*skill);
     }
     Ship::new("Screened".to_string(), Vec3::zero(), Vec3::zero(), &design, Some(crew), None)
+  }
+
+  /// A meson screen ship with a Virtual Gunner/`level` aboard and the given
+  /// live screen gunners.
+  fn ship_with_virtual_screens(level: u8, skills: &[u8]) -> Ship {
+    let design = Arc::new(ShipDesignTemplate {
+      name: "Screened".to_string(),
+      displacement: 50_000,
+      hull: 1_000_000,
+      power: 1_000_000,
+      computer: 100,
+      software: vec![crate::software::Software::new(SoftwareKind::VirtualGunner, level)],
+      screens: vec![ScreenType::Meson],
+      ..Default::default()
+    });
+    let mut crew = crate::crew::Crew::new();
+    for skill in skills {
+      crew.add_screen_gunnery(*skill);
+    }
+    Ship::new("Screened".to_string(), Vec3::zero(), Vec3::zero(), &design, Some(crew), None)
+  }
+
+  /// A Virtual Gunner pays a point of Bandwidth for every ten positions it
+  /// fills past the first ten (High Guard p. 76); crewed screens and point
+  /// defence batteries are not positions it fills.
+  #[test]
+  fn a_virtual_gunner_pays_for_the_positions_it_fills() {
+    let design = |screens: usize| {
+      Arc::new(ShipDesignTemplate {
+        name: "Screened".to_string(),
+        displacement: 50_000,
+        hull: 1_000_000,
+        computer: 100,
+        weapons: vec![Weapon::single(WeaponType::PointDefense, WeaponMount::Battery(3))],
+        software: vec![crate::software::Software::new(SoftwareKind::VirtualGunner, 2)],
+        screens: vec![ScreenType::Meson; screens],
+        ..Default::default()
+      })
+    };
+    let vg = crate::software::Software::new(SoftwareKind::VirtualGunner, 2);
+    let ship = |screens: usize, crewed: usize| {
+      let mut crew = crate::crew::Crew::new();
+      crew.add_gunnery(0);
+      for _ in 0..crewed {
+        crew.add_screen_gunnery(2);
+      }
+      Ship::new(
+        "Screened".to_string(),
+        Vec3::zero(),
+        Vec3::zero(),
+        &design(screens),
+        Some(crew),
+        None,
+      )
+    };
+    assert_eq!(ship(10, 0).bandwidth_cost(vg), 15, "the first ten are in the listed 15");
+    assert_eq!(ship(11, 0).bandwidth_cost(vg), 16, "or part of ten");
+    assert_eq!(ship(350, 0).bandwidth_cost(vg), 49);
+    assert_eq!(ship(359, 9).virtual_gunner_positions(), 350, "live gunners keep their screens");
+    assert_eq!(ship(359, 9).bandwidth_cost(vg), 49);
+  }
+
+  /// "One virtual gunner may replace the gunner crewing a turret, barbette,
+  /// bay or screen" (High Guard p. 76): an unmanned screen is angled at the
+  /// package's score, exactly as a live gunner of that skill would angle it,
+  /// and a live gunner keeps the station.
+  #[test]
+  fn a_virtual_gunner_crews_an_empty_screen() {
+    let pool = |ship: &Ship| {
+      let mut rng = SmallRng::seed_from_u64(0x76);
+      (0..40).map(|_| roll_screen_pool(ship, &mut rng)).collect::<Vec<_>>()
+    };
+    let virtual_two = pool(&ship_with_virtual_screens(2, &[]));
+    assert!(virtual_two.iter().all(|round| round[0].is_some()), "the screen is angled");
+    assert_eq!(virtual_two, pool(&ship_with_screens(vec![ScreenType::Meson], &[2])));
+    // A live skill-0 gunner stays at her screen, Virtual Gunner or no.
+    assert_eq!(
+      pool(&ship_with_virtual_screens(2, &[0])),
+      pool(&ship_with_screens(vec![ScreenType::Meson], &[0]))
+    );
   }
 
   /// Screens are strictly type-specific.
@@ -3642,6 +3903,28 @@ mod battery_tests {
     let pool = roll_screen_pool(&ship, &mut SmallRng::seed_from_u64(1));
     assert!(pool[0].is_some());
     assert_eq!(pool[1], None);
+  }
+
+  /// A screen without Power does nothing (High Guard p. 41), whether the
+  /// engineer switched it off or the plant cannot feed it.
+  #[test]
+  fn an_unpowered_screen_is_not_angled() {
+    let mut ship = ship_with_screens(vec![ScreenType::Meson], &[2]);
+    ship.offline.push(crate::ship::PowerSystem::Screens(ScreenType::Meson));
+    assert_eq!(roll_screen_pool(&ship, &mut SmallRng::seed_from_u64(1)), vec![None]);
+
+    let mut starved = (*ship.design).clone();
+    starved.power = 29;
+    starved.displacement = 100;
+    let ship = Ship::new(
+      "Starved".to_string(),
+      Vec3::zero(),
+      Vec3::zero(),
+      &Arc::new(starved),
+      Some(ship.get_crew().clone()),
+      None,
+    );
+    assert_eq!(roll_screen_pool(&ship, &mut SmallRng::seed_from_u64(1)), vec![None]);
   }
 
   fn screening(reduction: u32, screens: u32) -> Screening {
@@ -3802,6 +4085,7 @@ mod battery_tests {
       name: "Screened".to_string(),
       displacement: 50_000,
       hull: 1_000_000,
+      power: 1_000_000,
       armor: 10,
       screens: vec![ScreenType::NuclearDamper],
       ..Default::default()
@@ -4050,6 +4334,7 @@ mod battery_tests {
     let plain = Weapon::uniform(WeaponType::Pulse, WeaponMount::Turret, 3);
     let modified = Weapon {
       count: 1,
+      armoured: false,
       mount: WeaponMount::Turret,
       guns: (0..3)
         .map(|_| Gun::with_modifiers(WeaponType::Pulse, vec![WeaponModifier::LongRange, WeaponModifier::HighYield]))
@@ -4072,6 +4357,7 @@ mod battery_tests {
   fn mora_turret() -> Weapon {
     Weapon {
       count: 1,
+      armoured: false,
       mount: WeaponMount::Turret,
       guns: vec![
         Gun::with_modifiers(WeaponType::Pulse, vec![WeaponModifier::LongRange, WeaponModifier::HighYield]),
@@ -4172,6 +4458,7 @@ mod battery_tests {
     // A turret holding a laser and a sandcaster: it could do either.
     let turret = Weapon {
       count: 1,
+      armoured: false,
       mount: WeaponMount::Turret,
       guns: vec![Gun::new(WeaponType::Pulse), Gun::new(WeaponType::Sand)],
     };
@@ -4237,6 +4524,7 @@ mod battery_tests {
   fn attacking_leaves_the_sandcaster_available() {
     let ship = ship_with(vec![Weapon {
       count: 1,
+      armoured: false,
       mount: WeaponMount::Turret,
       guns: vec![Gun::new(WeaponType::Pulse), Gun::new(WeaponType::Sand)],
     }]);
@@ -6127,6 +6415,7 @@ mod tests {
         Weapon::single(WeaponType::Particle, WeaponMount::Barbette),
         Weapon {
           count: 1,
+          armoured: false,
           mount: WeaponMount::Turret,
           guns: vec![
             crate::ship::Gun::new(WeaponType::Missile),
@@ -6939,6 +7228,45 @@ mod spinal_tests {
     assert!(laser_terms.iter().all(|(name, value)| *name != "spinal range" || *value == 0));
   }
 
+  /// Advanced Fire Control sharpens the gunners' aim and nothing else: a salvo
+  /// is not a gunner's shot (CRB p. 173), and has Launch Solution instead.
+  #[test]
+  fn advanced_fire_control_is_for_guns_not_salvoes() {
+    let adv = |weapon: &Weapon| {
+      let mut fitted = (*design("A", 50_000, 0, vec![weapon.clone()])).clone();
+      fitted.computer = 100;
+      fitted.software = vec![
+        crate::software::Software::new(SoftwareKind::AdvancedFireControl, 2),
+        crate::software::Software::new(SoftwareKind::LaunchSolution, 3),
+      ];
+      let attacker = ship("A", &Arc::new(fitted), 0.0);
+      let defender = ship("D", &design("D", 50_000, 0, vec![]), 500_000.0);
+      let firing = weapon.firing_default().unwrap();
+      let profile = profile_for(firing.kind, firing.mount).unwrap();
+      let terms: HashMap<&str, i32> = attack_terms(
+        &AttackSituation {
+          hit: HitMods::default(),
+          attacker: &attacker,
+          defender: &defender,
+          firing: &firing,
+          profile: &profile,
+          range_band: Range::Short,
+          distance: Some(500_000),
+          called_shot: false,
+        },
+        0,
+        0,
+      )
+      .unwrap()
+      .into_iter()
+      .collect();
+      (terms["adv fire control"], terms["launch solution"])
+    };
+    assert_eq!(adv(&Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 3)), (2, 0));
+    assert_eq!(adv(&spinal(WeaponType::Meson, 1)), (2, 0));
+    assert_eq!(adv(&Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 3)), (0, 3));
+  }
+
   /// Orbital Bombardment: "DM-12 when attacking any target that can
   /// manoeuvre in space combat" (High Guard p. 30). Mass drivers carry it,
   /// in a bay or a spinal.
@@ -7268,6 +7596,34 @@ mod large_ship_tests {
       .collect()
   }
 
+  /// House rule: a missile's or torpedo's own attack roll scores no critical
+  /// on a ship over 2,000 tons, whatever launched it -- the size that shrugs
+  /// off turrets and barbettes; at or below that a medium bay's missiles
+  /// crit as the book has it. Sustained damage still does, from a missile as
+  /// from anything.
+  #[test]
+  fn missiles_and_torpedoes_score_no_critical_of_their_own_on_a_big_ship() {
+    let missile_bay = Weapon::single(WeaponType::Missile, WeaponMount::Bay(BaySize::Medium));
+    let meson_bay = Weapon::single(WeaponType::Meson, WeaponMount::Bay(BaySize::Medium));
+    let big = 1_000_000;
+    let always = |crits: Vec<usize>| !crits.is_empty() && crits.iter().all(|n| *n >= 1);
+    let never = |crits: Vec<usize>| !crits.is_empty() && crits.iter().all(|n| *n == 0);
+
+    let torpedo_bay = Weapon::single(WeaponType::Torpedo, WeaponMount::Bay(BaySize::Large));
+    assert!(never(crits_from(&missile_bay, 50_000, big)));
+    assert!(never(crits_from(&torpedo_bay, 50_000, big)));
+    assert!(never(crits_from(&torpedo_bay, 2_001, big)));
+    assert!(always(crits_from(&torpedo_bay, 2_000, big)));
+    assert!(never(crits_from(&missile_bay, 2_001, big)));
+    assert!(
+      always(crits_from(&missile_bay, 2_000, big)),
+      "exactly 2,000 tons is not over 2,000"
+    );
+    assert!(always(crits_from(&meson_bay, 50_000, big)), "a gun in the same bay still crits");
+    // A hull small enough that the salvo takes it past a tenth: sustained.
+    assert!(always(crits_from(&missile_bay, 50_000, 20)));
+  }
+
   /// Over 2,000 tons a turret's Effect 6 is no critical; exactly 2,000 is
   /// not over; a spinal crits anything; sustained damage crits at any size.
   #[test]
@@ -7295,6 +7651,74 @@ mod large_ship_tests {
     }
     // Sustained damage: a hull of 10 loses a tenth to any hit.
     assert!(always(crits_from(&turret, 3_000, 10)));
+  }
+
+  /// An armoured bulkhead takes a Severity off a critical to the space it
+  /// walls in, never below 1 (High Guard p. 43), and leaves the rest alone.
+  #[test]
+  fn a_bulkhead_lowers_the_critical_it_walls_in() {
+    let mut walled = (*design(6_000, 2_400, 100, vec![])).clone();
+    walled.armoured_bulkheads = vec![ShipSystem::Sensors];
+    let walled = Arc::new(walled);
+    let mut rng = StdRng::seed_from_u64(3);
+
+    let mut ship = ship("Walled", &walled, 0.0);
+    let effects = apply_crit(3, ShipSystem::Sensors, &mut ship, &mut rng);
+    assert_eq!(ship.crit_level[ShipSystem::Sensors as usize], 2);
+    assert!(
+      effects[0].rendered().contains("from severity 3 to 2"),
+      "{}",
+      effects[0].rendered()
+    );
+
+    // Not below 1, and a second critical still raises the damage there.
+    let mut ship = self::ship("Walled", &walled, 0.0);
+    apply_crit(1, ShipSystem::Sensors, &mut ship, &mut rng);
+    assert_eq!(ship.crit_level[ShipSystem::Sensors as usize], 1);
+    apply_crit(1, ShipSystem::Sensors, &mut ship, &mut rng);
+    assert_eq!(ship.crit_level[ShipSystem::Sensors as usize], 2);
+
+    // A space it does not wall in takes the full severity.
+    apply_crit(3, ShipSystem::Maneuver, &mut ship, &mut rng);
+    assert_eq!(ship.crit_level[ShipSystem::Maneuver as usize], 3);
+  }
+
+  /// Weapons are walled in mount by mount: a Severity 2 critical on an
+  /// armoured spinal is a DM-1 and the spinal fires on, while the same hit on
+  /// a bare one puts it out.
+  #[test]
+  fn an_armoured_spinal_survives_a_severity_two_critical() {
+    let spinal = Weapon::single(WeaponType::Meson, WeaponMount::Spinal { multiple: 2, tl: None });
+    let armoured = Weapon {
+      armoured: true,
+      ..spinal.clone()
+    };
+    let mut rng = StdRng::seed_from_u64(3);
+
+    let mut ship = ship("Walled", &design(50_000, 20_000, 100, vec![armoured.clone()]), 0.0);
+    let effects = apply_crit(2, ShipSystem::Weapon, &mut ship, &mut rng);
+    assert_eq!(ship.live_mounts(0), 1);
+    assert_eq!(ship.attack_dm, -1);
+    assert!(
+      effects[0].rendered().contains("armoured bulkhead holds"),
+      "{}",
+      effects[0].rendered()
+    );
+
+    // Sustained damage on top of it is not lowered: a Severity 1 critical
+    // raises the damage already there by one, and at 2 the spinal is out.
+    apply_crit(1, ShipSystem::Weapon, &mut ship, &mut rng);
+    assert_eq!(ship.live_mounts(0), 0);
+
+    let mut ship = self::ship("Bare", &design(50_000, 20_000, 100, vec![spinal]), 0.0);
+    apply_crit(2, ShipSystem::Weapon, &mut ship, &mut rng);
+    assert_eq!(ship.live_mounts(0), 0);
+
+    // At Severity 4 the armoured one goes as a bare one would at 3.
+    let mut ship = self::ship("Walled", &design(50_000, 20_000, 100, vec![armoured]), 0.0);
+    let effects = apply_crit(4, ShipSystem::Weapon, &mut ship, &mut rng);
+    assert_eq!(ship.live_mounts(0), 0);
+    assert!(effects[0].rendered().contains("severity 3"), "{}", effects[0].rendered());
   }
 
   /// A Weapons critical of severity 2 or more on a ship over 5,000 tons
@@ -7621,6 +8045,10 @@ mod large_ship_tests {
     );
     let shielded = Arc::new(ShipDesignTemplate {
       radiation_shielding: true,
+      drive_energy_efficient: 0,
+      armoured_bulkheads: vec![],
+      screen_energy_efficient: std::collections::BTreeMap::new(),
+      hull_configuration: None,
       ..(*design(100_000, 100_000, 1_000, vec![])).clone()
     });
     let mut defender = ship("D", &shielded, 2.0e6);

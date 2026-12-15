@@ -6,6 +6,7 @@ import {
   powerDemand,
   powerLines,
   powerSpare,
+  samePowerSystem,
   weaponMountPower,
 } from "lib/power";
 import {createWeapon} from "lib/weapon";
@@ -119,5 +120,40 @@ describe("ship features that draw power", () => {
     // 260 less 40 life support, 6 sensors, 16 guns and 120 drive leaves 78.
     expect(hologram.received).toBe(0);
     expect(isPowered(hologram)).toBe(false);
+  });
+});
+
+describe("screens, planetoids and efficient drives", () => {
+  const monitor = {
+    displacement: 50_000,
+    maneuver: 6,
+    jump: 0,
+    screens: [...Array(300).fill("Meson"), ...Array(9).fill("NuclearDamper")],
+    screen_energy_efficient: {Meson: 2},
+    drive_energy_efficient: 1,
+    hull_configuration: "BufferedPlanetoid",
+    features: [{name: "Launch tube", power: 500, kind: {LaunchTube: {craft_tons: 50}}}],
+  };
+  const big = ship({current_power: 100_000});
+
+  test("each kind of screen is a line, less 25% for each Energy Efficient advantage", () => {
+    const lines = powerLines(big, monitor, []);
+    expect(lines.find((l) => samePowerSystem(l.system, {Screens: "Meson"}))?.draw).toBe(4_500);
+    expect(lines.find((l) => samePowerSystem(l.system, {Screens: "NuclearDamper"}))?.label).toBe(
+      "Nuclear dampers x9"
+    );
+  });
+
+  test("a buffered planetoid runs basic systems on the 65% it can use", () => {
+    const lines = powerLines(big, monitor, []);
+    expect(lines.find((l) => l.system === "Basic")?.draw).toBe(6_500);
+  });
+
+  test("an Energy Efficient drive draws a quarter less, after the screens and the launch tube", () => {
+    const lines = powerLines(big, monitor, []);
+    const drive = lines.findIndex((l) => l.system === "Maneuver");
+    expect(lines[drive].draw).toBe(22_500);
+    expect(lines.findIndex((l) => l.label === "Launch tube")).toBeLessThan(drive);
+    expect(lines.findIndex((l) => samePowerSystem(l.system, {Screens: "Meson"}))).toBeLessThan(drive);
   });
 });

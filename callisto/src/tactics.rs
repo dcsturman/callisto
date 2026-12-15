@@ -1717,6 +1717,7 @@ mod tests {
     {
       let mut hunter = world.ships["Hunter"].write().unwrap();
       let mixed = Weapon {
+        armoured: false,
         mount: WeaponMount::Turret,
         guns: vec![
           crate::ship::Gun::new(WeaponType::Pulse),

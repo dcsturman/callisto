@@ -1,6 +1,7 @@
 {
   "name": "System Defense Boat",
   "displacement": 200,
+  "cost_mcr": 132.417,
   "hull": 88,
   "armor": 13,
   "maneuver": 9,
@@ -47,5 +48,10 @@
       "name": "Repair drones",
       "kind": "RepairDrones"
     }
-  ]
+  ],
+  "magazine": {
+    "missiles": 240,
+    "torpedoes": 0,
+    "sand": 0
+  }
 }

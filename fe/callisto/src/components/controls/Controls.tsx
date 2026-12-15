@@ -6,6 +6,8 @@ import {
 import { SCENARIO_BUILDER_PREFIX } from "components/scenarios/ScenarioManager";
 import { CornerPanel } from "lib/CornerPanel";
 import { SideView } from "components/controls/SideView";
+import { OpeningViewControl } from "components/controls/OpeningView";
+import { ReservesPanel } from "components/controls/ReservesPanel";
 import {
   applyColumns,
   applyScreenSize,
@@ -331,6 +333,13 @@ export function Controls() {
       {isReferee(roles, shipName) && Object.keys(shipTemplates).length > 0 && (
         <>
           <AddShip />
+          <hr />
+        </>
+      )}
+      {/* The ships held back for later. Only a referee is sent any. */}
+      {isReferee(roles, shipName) && (entities.reserves?.length ?? 0) > 0 && (
+        <>
+          <ReservesPanel />
           <hr />
         </>
       )}
@@ -730,6 +739,7 @@ export function ViewControls() {
         )}
       </div>
       <SideView />
+      <OpeningViewControl />
       {/* Collapsed by default: this is reference material, not a control, and
           the top-right corner has no room to spare. It exists at all because
           the flight keys were documented nowhere -- not in the tutorial, not

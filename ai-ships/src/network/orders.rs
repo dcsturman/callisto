@@ -123,18 +123,141 @@ pub enum Computer {
   Link,
 }
 
-/// What the computer should run: the design's loadout (as the ship comes up),
-/// less for a link, or Jump Control first when withdrawing.
-fn wanted_software(ship: &Ship, mode: Computer, withdrawing: bool) -> Vec<Software> {
+/// What a ship faces and can do this round, as far as its software cares.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct Situation {
+  /// An enemy gun can reach us now, or will a band closer.
+  pub guns_on_us: bool,
+  /// Our guns can reach an enemy now, or will a band closer.
+  pub gun_targets: bool,
+  /// We carry launchers and there is an enemy to launch at.
+  pub launching: bool,
+  /// Missiles are in flight at our side, or an enemy in sight carries
+  /// launchers.
+  pub missiles: bool,
+  /// Missiles are in flight at our side right now.
+  pub inbound: bool,
+  /// An enemy in sight carries a weapon one of our screens works against.
+  pub screen_threat: bool,
+  /// Other ships fight alongside this one.
+  pub company: bool,
+}
+
+/// Read a ship's situation off what its side can see.
+#[must_use]
+pub fn situation(ship: &Ship, view: &Observation) -> Situation {
+  use callisto::ship::{ScreenType, WeaponType};
+  let launcher =
+    |weapon: &callisto::ship::Weapon| weapon.has_kind(WeaponType::Missile) || weapon.has_kind(WeaponType::Torpedo);
+  let enemies = view.enemies();
+  // The band a contact is in from this ship, and the one inside it: software
+  // started now runs as the range closes.
+  let near = |contact: &crate::observation::Contact, band: callisto::ship::Range| {
+    let actual = callisto::tactics::band_at((ship.get_position() - contact.position).magnitude());
+    band == actual || (band as u8) + 1 == actual as u8
+  };
+  let bears = |odds: &[callisto::tactics::BandOdds], contact: &crate::observation::Contact| {
+    odds
+      .iter()
+      .any(|band| near(contact, band.band) && band.mounts > 0 && !band.missiles_only)
+  };
+  let engaged = |ours: bool| {
+    enemies.iter().any(|contact| {
+      view
+        .engagement(ship.get_name(), &contact.name)
+        .is_some_and(|engagement| bears(if ours { &engagement.we_hit } else { &engagement.they_hit }, contact))
+    })
+  };
+  let inbound = missiles_inbound(view) > 0;
+  let screens = &ship.design.screens;
+  let screen_threat = enemies.iter().any(|contact| {
+    contact.weapons.iter().any(|weapon| {
+      (weapon.has_kind(WeaponType::Meson) && screens.contains(&ScreenType::Meson))
+        || (weapon.has_kind(WeaponType::Fusion) && screens.contains(&ScreenType::NuclearDamper))
+    })
+  });
+  Situation {
+    guns_on_us: engaged(false),
+    gun_targets: engaged(true),
+    launching: !enemies.is_empty() && ship.weapons().iter().any(launcher),
+    missiles: inbound || enemies.iter().any(|contact| contact.weapons.iter().any(launcher)),
+    inbound,
+    screen_threat,
+    company: view.own.len() + view.allies.len() > 1,
+  }
+}
+
+/// The order software is started in, most pressing first: crew for the
+/// mounts and screens, then the dodge, then our own guns, then missiles
+/// each way, then the squadron. See `docs/naval_doctrine.md`.
+const SOFTWARE_PRIORITY: [SoftwareKind; 11] = [
+  SoftwareKind::VirtualGunner,
+  SoftwareKind::ScreenOptimiser,
+  SoftwareKind::Evade,
+  SoftwareKind::AdvancedFireControl,
+  SoftwareKind::FireControl,
+  SoftwareKind::ElectronicWarfare,
+  SoftwareKind::BroadSpectrumEw,
+  SoftwareKind::LaunchSolution,
+  SoftwareKind::PointDefence,
+  SoftwareKind::BattleNetwork,
+  SoftwareKind::AutoRepair,
+];
+
+/// Whether a package has work to do in this situation. A package the rule
+/// does not know is never pressing: it runs if there is room.
+fn relevant(ship: &Ship, kind: SoftwareKind, now: Situation) -> bool {
+  use callisto::ship::WeaponMount;
+  let crew = ship.get_crew();
+  let empty_screens = (0..ship.design.screens.len()).any(|index| !crew.has_screen_gunner(index));
+  match kind {
+    // A virtual gunner fills whatever is empty: a mount with something to
+    // shoot or swat, or a screen with something to stop.
+    SoftwareKind::VirtualGunner => {
+      let empty_mounts = ship
+        .weapons()
+        .iter()
+        .enumerate()
+        .any(|(index, weapon)| !matches!(weapon.mount, WeaponMount::Battery(_)) && !crew.has_gunner(index));
+      (empty_mounts && (now.gun_targets || now.launching || now.inbound)) || (empty_screens && now.screen_threat)
+    }
+    SoftwareKind::ScreenOptimiser => empty_screens && now.screen_threat,
+    SoftwareKind::Evade => now.guns_on_us,
+    SoftwareKind::AdvancedFireControl | SoftwareKind::FireControl => now.gun_targets,
+    SoftwareKind::ElectronicWarfare | SoftwareKind::BroadSpectrumEw => now.missiles,
+    SoftwareKind::LaunchSolution => now.launching,
+    SoftwareKind::PointDefence => now.company && now.inbound,
+    SoftwareKind::BattleNetwork => now.company,
+    _ => false,
+  }
+}
+
+/// What the computer should run. Packages with work to do this round are
+/// started first, in `SOFTWARE_PRIORITY` order, each if it still fits; what
+/// Bandwidth is left goes to the rest in the same order. Jump Control comes
+/// first of all when withdrawing, and is otherwise left off, as Anti-Hijack
+/// always is: it guards against boarders, who never come in a space fight
+/// (the ship starts with it off for the same reason; see Callisto's FAQ).
+fn wanted_software(ship: &Ship, now: Situation, mode: Computer, withdrawing: bool) -> Vec<Software> {
   let capacity = ship.processing();
-  let free: Vec<Software> = ship.software.iter().copied().filter(Software::always_running).collect();
+  let rank = |package: &Software| {
+    SOFTWARE_PRIORITY
+      .iter()
+      .position(|kind| *kind == package.kind)
+      .unwrap_or(SOFTWARE_PRIORITY.len())
+  };
   let mut paid: Vec<Software> = ship
     .software
     .iter()
     .copied()
-    .filter(|package| !package.always_running() && package.kind != SoftwareKind::JumpControl)
+    .filter(|package| {
+      !package.always_running() && !matches!(package.kind, SoftwareKind::JumpControl | SoftwareKind::AntiHijack)
+    })
     .collect();
-  let mut wanted = free;
+  // A stable sort: packages the rule does not rank keep the design's order.
+  paid.sort_by_key(|package| (!relevant(ship, package.kind, now), rank(package)));
+  let mut wanted: Vec<Software> = ship.software.iter().copied().filter(Software::always_running).collect();
   let mut used = 0;
   if withdrawing {
     if let Some(jump) = ship
@@ -149,7 +272,14 @@ fn wanted_software(ship: &Ship, mode: Computer, withdrawing: bool) -> Vec<Softwa
     }
   }
   let mut loaded: Vec<Software> = Vec::new();
-  for package in paid.drain(..) {
+  for package in paid {
+    // The optimiser angles screens a virtual gunner is not at; with one
+    // running there is nothing left for it to do.
+    if package.kind == SoftwareKind::ScreenOptimiser
+      && loaded.iter().any(|running| running.kind == SoftwareKind::VirtualGunner)
+    {
+      continue;
+    }
     let cost = ship.bandwidth_cost(package);
     if used + cost <= capacity {
       used += cost;
@@ -175,8 +305,8 @@ fn wanted_software(ship: &Ship, mode: Computer, withdrawing: bool) -> Vec<Softwa
 /// The software orders that bring the computer to what is wanted: stops for
 /// what should not run, starts for what should.
 #[must_use]
-pub fn software_orders(ship: &Ship, mode: Computer, withdrawing: bool) -> Vec<SoftwareOrder> {
-  let wanted = wanted_software(ship, mode, withdrawing);
+pub fn software_orders(ship: &Ship, view: &Observation, mode: Computer, withdrawing: bool) -> Vec<SoftwareOrder> {
+  let wanted = wanted_software(ship, situation(ship, view), mode, withdrawing);
   let running = &ship.software_running;
   let stops = running
     .iter()
@@ -269,12 +399,12 @@ pub fn shutdowns(ship: &Ship) -> Vec<PowerSystem> {
     .filter(|line| {
       matches!(
         line.system,
-        PowerSystem::Weapon(_) | PowerSystem::Sensors | PowerSystem::Maneuver
+        PowerSystem::Weapon(_) | PowerSystem::Screens(_) | PowerSystem::Sensors | PowerSystem::Maneuver
       )
     })
     .collect();
   order.sort_by_key(|line| match line.system {
-    PowerSystem::Weapon(_) => 0,
+    PowerSystem::Weapon(_) | PowerSystem::Screens(_) => 0,
     PowerSystem::Sensors => 1,
     _ => 2,
   });
@@ -364,10 +494,15 @@ pub fn restore(ship: &Ship) -> Vec<EngineerVerb> {
     .offline
     .iter()
     .copied()
-    .filter(|system| matches!(system, PowerSystem::Weapon(_) | PowerSystem::Sensors | PowerSystem::Maneuver))
+    .filter(|system| {
+      matches!(
+        system,
+        PowerSystem::Weapon(_) | PowerSystem::Screens(_) | PowerSystem::Sensors | PowerSystem::Maneuver
+      )
+    })
     .collect();
   offline.sort_by_key(|system| match system {
-    PowerSystem::Weapon(_) => 0,
+    PowerSystem::Weapon(_) | PowerSystem::Screens(_) => 0,
     PowerSystem::Maneuver => 1,
     _ => 2,
   });
@@ -383,4 +518,162 @@ pub fn restore(ship: &Ship) -> Vec<EngineerVerb> {
     },
   );
   verbs
+}
+
+#[cfg(test)]
+mod tests {
+  use std::sync::Arc;
+
+  use callisto::entity::Vec3;
+  use callisto::ship::{Ship, ShipDesignTemplate};
+  use callisto::software::{Software, SoftwareKind};
+  use cgmath::Zero;
+
+  use super::{wanted_software, Computer, Situation};
+
+  /// Anti-Hijack listed ahead of Evade must not crowd Evade out.
+  #[test]
+  fn a_fighting_ship_leaves_anti_hijack_off() {
+    let design = Arc::new(ShipDesignTemplate {
+      name: "Rider".to_string(),
+      displacement: 50_000,
+      hull: 27_500,
+      computer: 25,
+      software: vec![
+        Software::new(SoftwareKind::AntiHijack, 2),
+        Software::new(SoftwareKind::Evade, 2),
+        Software::new(SoftwareKind::BattleNetwork, 1),
+      ],
+      ..ShipDesignTemplate::default()
+    });
+    let ship = Ship::new("Rider".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+    let wanted = wanted_software(&ship, Situation::default(), Computer::Fight, false);
+    let kinds: Vec<SoftwareKind> = wanted.iter().map(|package| package.kind).collect();
+    assert!(!kinds.contains(&SoftwareKind::AntiHijack), "{kinds:?}");
+    assert!(kinds.contains(&SoftwareKind::Evade), "{kinds:?}");
+    assert!(kinds.contains(&SoftwareKind::BattleNetwork), "{kinds:?}");
+  }
+  /// A battle rider like the refitted Hadrian: screens left to a Virtual
+  /// Gunner, guns crewed, and more software than Bandwidth.
+  fn rider() -> Ship {
+    let mut crew = callisto::crew::Crew::new();
+    crew.add_gunnery(2);
+    crew.add_gunnery(2);
+    rider_crewed_by(crew)
+  }
+
+  fn rider_crewed_by(crew: callisto::crew::Crew) -> Ship {
+    use callisto::ship::{BaySize, ScreenType, Weapon, WeaponMount, WeaponType};
+    let design = Arc::new(ShipDesignTemplate {
+      name: "Rider".to_string(),
+      displacement: 50_000,
+      hull: 27_500,
+      computer: 100,
+      weapons: vec![
+        Weapon::single(WeaponType::Meson, WeaponMount::Bay(BaySize::Large)),
+        Weapon::single(WeaponType::Missile, WeaponMount::Bay(BaySize::Medium)),
+      ],
+      screens: vec![ScreenType::Meson; 350],
+      software: [
+        (SoftwareKind::AutoRepair, 2),
+        (SoftwareKind::LaunchSolution, 3),
+        (SoftwareKind::ElectronicWarfare, 2),
+        (SoftwareKind::BroadSpectrumEw, 0),
+        (SoftwareKind::ScreenOptimiser, 0),
+        (SoftwareKind::BattleNetwork, 1),
+        (SoftwareKind::AdvancedFireControl, 2),
+        (SoftwareKind::Evade, 2),
+        (SoftwareKind::VirtualGunner, 2),
+      ]
+      .into_iter()
+      .map(|(kind, level)| Software::new(kind, level))
+      .collect(),
+      ..ShipDesignTemplate::default()
+    });
+    Ship::new("Rider".to_string(), Vec3::zero(), Vec3::zero(), &design, Some(crew), None)
+  }
+
+  fn kinds(ship: &Ship, now: Situation) -> Vec<SoftwareKind> {
+    wanted_software(ship, now, Computer::Fight, false)
+      .iter()
+      .map(|package| package.kind)
+      .collect()
+  }
+
+  /// Facing mesons, the screens are crewed first, then the dodge and the
+  /// guns; missiles each way get what is left, which is nothing.
+  #[test]
+  fn against_mesons_the_screens_are_crewed_first() {
+    let now = Situation {
+      guns_on_us: true,
+      gun_targets: true,
+      launching: true,
+      missiles: true,
+      screen_threat: true,
+      company: true,
+      ..Situation::default()
+    };
+    assert_eq!(
+      kinds(&rider(), now),
+      [
+        SoftwareKind::VirtualGunner,
+        SoftwareKind::Evade,
+        SoftwareKind::AdvancedFireControl,
+        SoftwareKind::BattleNetwork,
+      ]
+    );
+  }
+
+  /// With no meson in sight the Virtual Gunner has nothing to do -- the guns
+  /// are crewed -- so its Bandwidth goes to missiles and jamming.
+  #[test]
+  fn without_mesons_the_bandwidth_goes_to_missiles() {
+    let now = Situation {
+      guns_on_us: true,
+      gun_targets: true,
+      launching: true,
+      missiles: true,
+      company: true,
+      ..Situation::default()
+    };
+    let wanted = kinds(&rider(), now);
+    assert_eq!(
+      wanted[..6],
+      [
+        SoftwareKind::Evade,
+        SoftwareKind::AdvancedFireControl,
+        SoftwareKind::ElectronicWarfare,
+        SoftwareKind::BroadSpectrumEw,
+        SoftwareKind::LaunchSolution,
+        SoftwareKind::BattleNetwork,
+      ]
+    );
+    assert!(!wanted.contains(&SoftwareKind::VirtualGunner), "{wanted:?}");
+  }
+
+  /// A Virtual Gunner that crews the guns is needed whenever they have
+  /// something to shoot, mesons or no.
+  #[test]
+  fn a_virtual_gunner_at_the_guns_runs_when_they_have_targets() {
+    let ship = rider_crewed_by(callisto::crew::Crew::new());
+    let now = Situation {
+      gun_targets: true,
+      ..Situation::default()
+    };
+    assert_eq!(kinds(&ship, now)[0], SoftwareKind::VirtualGunner);
+  }
+
+  /// The optimiser angles the screens when the Virtual Gunner cannot run.
+  #[test]
+  fn the_screen_optimiser_stands_in_when_the_virtual_gunner_does_not_fit() {
+    let mut ship = rider();
+    ship.current_computer = 40;
+    let now = Situation {
+      screen_threat: true,
+      ..Situation::default()
+    };
+    let wanted = kinds(&ship, now);
+    assert_eq!(wanted[0], SoftwareKind::ScreenOptimiser);
+    assert!(!wanted.contains(&SoftwareKind::VirtualGunner), "{wanted:?}");
+  }
 }

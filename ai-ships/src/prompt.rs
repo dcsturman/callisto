@@ -552,6 +552,7 @@ fn own_ship(out: &mut String, view: &Observation, ship: &Ship) {
     crew.get_leadership()
   );
   computer_line(out, ship);
+  screens_line(out, ship);
   let _ = writeln!(out, "- Damage: {}\n", crits(&ship.crit_level));
 }
 
@@ -671,6 +672,42 @@ fn jump_line(out: &mut String, ship: &Ship) {
     "cannot jump: inside a body's 100-diameter limit, or the drive is down".to_string()
   };
   let _ = writeln!(out, "- Jump: {jump}");
+}
+
+/// The ship's screens, and who is angling them. Nothing for a ship without.
+fn screens_line(out: &mut String, ship: &Ship) {
+  use callisto::ship::ScreenType;
+  use callisto::software::SoftwareKind;
+  let screens = &ship.design.screens;
+  if screens.is_empty() {
+    return;
+  }
+  let count = |kind: ScreenType| screens.iter().filter(|screen| **screen == kind).count();
+  let kinds: Vec<String> = [
+    (ScreenType::Meson, "meson screens (against meson weapons)"),
+    (
+      ScreenType::NuclearDamper,
+      "nuclear dampers (against nuclear missiles and fusion guns)",
+    ),
+  ]
+  .into_iter()
+  .filter(|(kind, _)| count(*kind) > 0)
+  .map(|(kind, what)| format!("{} {what}", count(kind)))
+  .collect();
+  let crewed = (0..screens.len())
+    .filter(|index| ship.get_crew().has_screen_gunner(*index))
+    .count();
+  let rest = screens.len() - crewed;
+  let others = if rest == 0 {
+    String::new()
+  } else if let Some(level) = ship.running_level(SoftwareKind::VirtualGunner) {
+    format!("; Virtual Gunner/{level} angles the other {rest}")
+  } else if ship.running_level(SoftwareKind::ScreenOptimiser).is_some() {
+    format!("; Screen Optimiser angles the other {rest} at skill 0")
+  } else {
+    format!("; the other {rest} are UNMANNED and do nothing until Virtual Gunner or Screen Optimiser runs")
+  };
+  let _ = writeln!(out, "- Screens: {}. {crewed} have screen gunners{others}.", kinds.join(", "));
 }
 
 /// The computer: its bandwidth, what runs, and what is aboard but off.

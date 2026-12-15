@@ -152,18 +152,21 @@ impl Server {
   pub fn with_ai(mut self, enabled: bool) -> Self {
     self.ai_enabled = enabled;
     if !enabled {
-      let to_people = |entities: &Entities| {
-        for ship in entities.ships.values() {
-          let mut ship = ship.write().unwrap_or_else(std::sync::PoisonError::into_inner);
-          ship.controller = Controller::Human;
-          ship.ai_report = None;
-          for craft in &mut ship.embarked {
-            craft.controller = Controller::Human;
-            craft.ai_report = None;
-          }
+      let to_people_one = |ship: &mut crate::ship::Ship| {
+        ship.controller = Controller::Human;
+        ship.ai_report = None;
+        for craft in &mut ship.embarked {
+          craft.controller = Controller::Human;
+          craft.ai_report = None;
         }
       };
-      to_people(&self.initial_scenario);
+      let to_people = |entities: &mut Entities| {
+        for ship in entities.ships.values() {
+          to_people_one(&mut ship.write().unwrap_or_else(std::sync::PoisonError::into_inner));
+        }
+        entities.reserves.iter_mut().for_each(to_people_one);
+      };
+      to_people(&mut self.initial_scenario);
       to_people(self.entities.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner));
     }
     self
@@ -184,16 +187,19 @@ impl Server {
         Controller::Human
       };
     };
-    let assign = |entities: &Entities| {
-      for ship in entities.ships.values() {
-        let mut ship = ship.write().unwrap_or_else(std::sync::PoisonError::into_inner);
-        assign_one(&mut ship);
-        for craft in &mut ship.embarked {
-          assign_one(craft);
-        }
-      }
+    let assign_with_craft = |ship: &mut crate::ship::Ship| {
+      assign_one(ship);
+      ship.embarked.iter_mut().for_each(assign_one);
     };
-    assign(&self.initial_scenario);
+    // Reserves too: the corsair the referee releases later is crewed as the
+    // new-game screen said.
+    let assign = |entities: &mut Entities| {
+      for ship in entities.ships.values() {
+        assign_with_craft(&mut ship.write().unwrap_or_else(std::sync::PoisonError::into_inner));
+      }
+      entities.reserves.iter_mut().for_each(assign_with_craft);
+    };
+    assign(&mut self.initial_scenario);
     assign(self.entities.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner));
     self
   }

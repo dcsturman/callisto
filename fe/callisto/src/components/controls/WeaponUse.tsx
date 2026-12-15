@@ -43,7 +43,7 @@ import {
   boostTargetEquals,
 } from "components/controls/Actions";
 import { ViewMode, hasRole } from "lib/view";
-import { PowerSystem } from "lib/power";
+import { PowerSystem, screensName } from "lib/power";
 import { SYSTEM_NAMES } from "components/controls/EngineerTasks";
 import { setCrewActions } from "lib/serverManager";
 import {
@@ -1369,6 +1369,9 @@ export function Actions(args: {
     }
     if ("Feature" in system) {
       return `ship feature ${system.Feature + 1}`;
+    }
+    if ("Screens" in system) {
+      return `the ${screensName(system.Screens).toLowerCase()}`;
     }
     const weapon = args.weapons[system.Weapon];
     return weapon == null ? `mount ${system.Weapon + 1}` : weaponToString(weapon);

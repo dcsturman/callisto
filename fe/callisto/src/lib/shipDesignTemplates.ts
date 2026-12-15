@@ -84,6 +84,12 @@ export interface ShipDesignTemplate {
   computer_fib?: boolean;
   /** Radiation shielding: the crew's radiation DM grows per 40% of hull lost, not 10% (HG p. 31). */
   radiation_shielding?: boolean;
+  /** Energy Efficient advantages on the manoeuvre drive: 25% less Power each. */
+  drive_energy_efficient?: number;
+  /** Energy Efficient advantages on each kind of screen: 25% less Power each. */
+  screen_energy_efficient?: {[kind: string]: number};
+  /** A planetoid hull, which can use only part of its tonnage (HG p. 11). */
+  hull_configuration?: "Planetoid" | "BufferedPlanetoid";
   /** The frozen watch: spare crew in low berths the captain can revive (HG p. 27). */
   frozen_watch?: number;
   tl: number;

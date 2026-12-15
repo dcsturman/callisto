@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use super::action::{ShipAction, ShipActionList};
 use super::computer::FlightPathResult;
 use super::crew::Crew;
-use super::entity::{Entities, MetaData};
+use super::entity::{Entities, MetaData, OpeningView};
 use super::planet::PlanetVisualEffect;
 use super::ship::{AiReport, Controller, ShipDesignTemplate, Team, Weapon, WeaponMount, WeaponType};
 use super::software::Software;
@@ -134,6 +134,11 @@ pub struct AddShipMsg {
   /// plot, as a scenario file's `aboard` does. Absent puts her in space.
   #[serde(default)]
   pub aboard: Option<String>,
+  /// Hold her in reserve, out of play until the referee releases her, or
+  /// bring a reserve back into play. Absent leaves her where she is: in play
+  /// for a new ship.
+  #[serde(default)]
+  pub reserve: Option<bool>,
 }
 
 /// Start or stop one software package.
@@ -921,6 +926,10 @@ pub enum RequestMsg {
   SetRole(ChangeRole),
   ModifyActions(ShipActionMsg),
   CaptainAction(CaptainActionMsg),
+  /// The referee bringing a ship held in reserve into play, now.
+  ReleaseReserve(String),
+  /// Set or clear where the camera starts when the scenario is opened.
+  SetOpeningView(Option<OpeningView>),
   /// A player saying their orders for this round are in, or taking it back.
   SetReady(bool),
   /// Stop the rounds advancing on their own, or let them go again: sent
@@ -1009,6 +1018,7 @@ mod tests {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     };
     let json = json!({
         "name": "ship1",
@@ -1043,6 +1053,7 @@ mod tests {
       orders: None,
       software: None,
       aboard: None,
+      reserve: None,
     };
     let json = json!({
         "name": "ship1",

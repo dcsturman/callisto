@@ -266,11 +266,39 @@ export const Ships = memo(function Ships() {
           undetected={undetected(ship)}
         />
       ))}
+      {(entities.reserves ?? []).map((ship) => (
+        <ReserveMarker key={`reserve-${ship.name}`} ship={ship} />
+      ))}
       <SquadronMarkers />
       <BoxSelect />
     </>
   );
 });
+
+/**
+ * Where a ship held in reserve will appear when released: a faint wire
+ * outline and her name, on the referee's screen only -- nobody else is sent
+ * her. Not selectable; she is not in play.
+ */
+function ReserveMarker(args: { ship: ShipType }) {
+  const { camera } = useThree();
+  const label = useRef<Group>(null);
+  const colour = teamLabelColor(args.ship.team);
+  useFrame(() => label.current?.lookAt(camera.position));
+  return (
+    <group position={scaleVector(args.ship.position, SCALE) as Vector3}>
+      <mesh>
+        <octahedronGeometry args={[0.3]} />
+        <meshBasicMaterial color={colour} wireframe={true} transparent={true} opacity={0.45} />
+      </mesh>
+      <group ref={label}>
+        <Text color={colour} fillOpacity={0.6} fontSize={0.2} position={[0, -0.4, 0]} anchorY="top">
+          {`${args.ship.name} (reserve)`}
+        </Text>
+      </group>
+    </group>
+  );
+}
 
 /** A squadron as its marker draws it. */
 interface MarkerSquadron {
