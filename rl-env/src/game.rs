@@ -205,6 +205,7 @@ pub const DEALT_CREDIT: f32 = 0.8;
 /// | Draw             | -1      | +1 if holding, else -1.1 | +0.6 if 25% dealt, else -1   | escape rule |
 /// | We fled          | -0.9    | -1.1                    | +0.6 if 25% dealt, else -0.6  | escape rule |
 /// | ...above half hull | -1.1  | -1.1                    | +0.6 if 25% dealt, else -1.1  | escape rule |
+/// | Draw above half hull | -1.1 | +1 if holding, else -1.1 | +0.6 if 25% dealt, else -1   | escape rule |
 /// | We were destroyed| -1      | -1 + stand credit if holding, else -1.1 | -1             | escape rule |
 ///
 /// Under Destroy, every loss but cowardice earns back [`DEALT_CREDIT`] times
@@ -243,6 +244,11 @@ pub fn terminal(goal: Goal, ending: Ending, tally: &Tally) -> f32 {
       Ending::EnemyDestroyed => 1.0,
       Ending::EnemyFled => 0.6,
       Ending::WeFled if coward => COWARDICE,
+      // Waiting out the clock with the hull to fight is running by another
+      // name: a side sent to destroy that never closes scores as a coward.
+      // Without it a loss put off to the last round is worth more than one
+      // fought, and a side facing a stronger holder stands off and draws.
+      Ending::Draw if tally.kept > COWARD_HULL => COWARDICE,
       Ending::WeFled => -0.9 + DEALT_CREDIT * tally.dealt,
       Ending::Draw | Ending::WeDestroyed => -1.0 + DEALT_CREDIT * tally.dealt,
     },

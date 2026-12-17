@@ -219,6 +219,10 @@ fn each_goal_scores_as_agreed() {
   assert!((terminal(Goal::Destroy, Ending::Draw, &fought) + 0.6).abs() < 1e-6);
   assert!((terminal(Goal::Destroy, Ending::WeFled, &fought) + 0.5).abs() < 1e-6);
   assert!((terminal(Goal::Destroy, Ending::WeFled, &Tally { kept: 0.8, ..fought }) + 1.1).abs() < 1e-6);
+  // Nor for a side that waits out the clock with more than half its hull:
+  // standing off is running by another name, whatever it dealt.
+  assert!((terminal(Goal::Destroy, Ending::Draw, &Tally { kept: 0.8, ..fought }) + 1.1).abs() < 1e-6);
+  assert!((terminal(Goal::Destroy, Ending::Draw, &Tally { kept: 0.8, ..none }) + 1.1).abs() < 1e-6);
   // Hold: a draw is good only while still holding; leaving the post, however
   // the game ends, is desertion; a stand fought out at the post earns back
   // some of the loss for the rounds held and the hull destroyed.
