@@ -811,8 +811,8 @@ pub fn incoming(world: &Entities, own: &Ship) -> Incoming {
 }
 
 /// How much of her drive a pilot closing on the enemy keeps back to dodge,
-/// with `chosen` the reserve her commander asked for, if any (house rule,
-/// "closing under fire", FAQ.md). With nothing coming she keeps nothing back
+/// with `chosen` the reserve her commander asked for, if any (see
+/// "a pilot closing under fire", FAQ.md). With nothing coming she keeps nothing back
 /// and closes with the whole drive. Under fire she keeps at least half the
 /// drive for the burn and dodges with the rest, a G for each attack coming;
 /// but if the fire would otherwise destroy her -- its expected damage is all
@@ -2192,7 +2192,7 @@ mod tests {
       .unwrap();
   }
 
-  /// Closing under fire (house rule): nothing coming, the whole drive burns;
+  /// Closing under fire: nothing coming, the whole drive burns;
   /// under fire, at least half of it still burns and the rest dodges, a G an
   /// attack; about to be destroyed, the dodge comes first.
   #[test]
