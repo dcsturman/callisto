@@ -50,8 +50,39 @@ impl Verb {
 /// The bands a helm may aim for. Distant is not one: nothing reaches it.
 pub const HELM_BANDS: [Range; 4] = [Range::Short, Range::Medium, Range::Long, Range::VeryLong];
 
-/// Dodge reserve choices: 0, 1 or 2 G.
-pub const DODGES: usize = 3;
+/// Dodge reserve choices: 0 to 9 G, the most any design's drive gives. The
+/// first three (0, 1, 2 G) were the head's only choices once and keep their
+/// places, so a network trained on them reads the same. A fast ship keeps
+/// back what her drive allows: a Thrust 8 fighter can dodge eight attacks a
+/// round, not two.
+pub const DODGES: usize = 10;
+
+/// The G a Dodge choice keeps back on a ship whose whole drive is `drive`:
+/// the choice itself, never more than the drive.
+#[must_use]
+pub fn dodge_g(choice: usize, drive: u8) -> u8 {
+  u8::try_from(choice).unwrap_or(u8::MAX).min(drive)
+}
+
+/// Which Dodge choices are open on a ship whose whole drive is `drive`:
+/// every reserve her drive can give.
+#[must_use]
+pub fn dodge_mask(drive: u8) -> [bool; DODGES] {
+  std::array::from_fn(|g| g <= usize::from(drive))
+}
+
+/// The Dodge choice that keeps back `g` on a ship whose whole drive is
+/// `drive`: `g` itself, cut to the drive and to the largest choice.
+#[must_use]
+pub fn dodge_choice(g: u8, drive: u8) -> usize {
+  usize::from(g.min(drive)).min(DODGES - 1)
+}
+
+/// A ship's whole drive: the G she can burn plus what her pilot holds back.
+#[must_use]
+pub fn whole_drive(ship: &Ship) -> u8 {
+  ship.max_acceleration() + ship.get_dodge_thrust() + u8::from(ship.get_assist_gunners())
+}
 
 const POSTURES: [Posture; 3] = [Posture::Silent, Posture::Passive, Posture::Active];
 
@@ -201,7 +232,7 @@ fn intent_of(choice: &Choice, picture: &Picture, helm: Helm, ship: &Ship, view: 
   let fire = pick_or_none(&picture.enemies, choice[Head::Fire as usize]);
   let index = |head: Head| usize::try_from(choice[head as usize]).unwrap_or(0).min(head.size() - 1);
   let leaving = index(Head::Jump) == 1 && orders::can_withdraw(ship);
-  let evade = u8::try_from(index(Head::Dodge)).ok();
+  let evade = Some(dodge_g(index(Head::Dodge), whole_drive(ship)));
 
   // One verb per sensor operator: the first's target is the lock head's,
   // the second's its own.
@@ -639,7 +670,11 @@ pub fn choice_of(intent: &Intent, ship: &Ship, picture: &Picture) -> Choice {
     .and_then(|posture| POSTURES.iter().position(|p| *p == posture))
     .unwrap_or_else(|| posture_of(ship));
   choice[Head::Posture as usize] = i64::try_from(posture).unwrap_or(0);
-  choice[Head::Dodge as usize] = i64::from(intent.evade.unwrap_or_else(|| ship.get_dodge_thrust())).min(2);
+  choice[Head::Dodge as usize] = i64::try_from(dodge_choice(
+    intent.evade.unwrap_or_else(|| ship.get_dodge_thrust()),
+    whole_drive(ship),
+  ))
+  .unwrap_or(0);
   choice[Head::Assist as usize] = i64::from(intent.assist_gunners.unwrap_or_else(|| ship.get_assist_gunners()));
   choice[Head::Jump as usize] = i64::from(intent.engineering.iter().any(|verb| matches!(verb, EngineerVerb::Jump)));
   choice[Head::Flight as usize] = match intent.flight {
@@ -934,5 +969,40 @@ mod defend_tests {
     };
     assert_eq!(choice_of(&half, &me, &picture)[Head::Defend as usize], 1);
     assert_eq!(choice_of(&Intent::default(), &me, &picture)[Head::Defend as usize], 0);
+  }
+}
+
+#[cfg(test)]
+mod dodge_tests {
+  use super::*;
+
+  /// A Thrust 8 fighter may keep back anything from 0 to 8 G; 9 is closed.
+  #[test]
+  fn a_ship_may_keep_back_any_g_her_drive_gives() {
+    assert_eq!(dodge_mask(8), [true, true, true, true, true, true, true, true, true, false]);
+    assert_eq!(
+      dodge_mask(0),
+      [true, false, false, false, false, false, false, false, false, false]
+    );
+    assert_eq!(dodge_mask(9), [true; DODGES]);
+    assert_eq!(dodge_g(5, 8), 5);
+    assert_eq!(dodge_g(9, 4), 4, "never more than the drive");
+  }
+
+  /// Reading an order back gives the choice that keeps that much, so a
+  /// rule-following crew's reserve and the network's speak the same.
+  #[test]
+  fn an_order_reads_back_as_its_choice() {
+    for drive in 0..=9 {
+      for choice in (0..DODGES).filter(|&c| dodge_mask(drive)[c]) {
+        assert_eq!(
+          dodge_choice(dodge_g(choice, drive), drive),
+          choice,
+          "drive {drive}, choice {choice}"
+        );
+      }
+    }
+    // An overloaded drive past 9 G still keeps back 9 at most.
+    assert_eq!(dodge_choice(11, 11), 9);
   }
 }

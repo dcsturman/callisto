@@ -102,9 +102,42 @@ def test_a_widened_network_keeps_off_point_defence():
 
     fresh = SideNet().state_dict()
     defend_at = sum(SIDE_HEAD_SIZES[h] for h in PLAIN[: PLAIN.index(DEFEND)])
-    saved = {k: (v[:defend_at] if k.startswith("plain.") else v) for k, v in fresh.items()}
+    saved = {k: (_old_layout(v)[: defend_at - 7] if k.startswith("plain.") else v) for k, v in fresh.items()}
     out = widened(saved, fresh)
     rows = slice(defend_at, defend_at + SIDE_HEAD_SIZES[DEFEND])
     assert torch.equal(out["plain.weight"][rows], torch.zeros_like(fresh["plain.weight"][rows]))
     assert out["plain.bias"][rows].tolist() == [3.0, 0.0, 0.0]
-    assert torch.equal(out["plain.bias"][:defend_at], fresh["plain.bias"][:defend_at])
+    assert torch.equal(out["plain.bias"][:DODGE_AT + 3], fresh["plain.bias"][:DODGE_AT + 3])
+
+
+# Where the dodge head starts in the plain layer, and how a layer looked
+# before it grew from three choices to ten: the same rows, less the seven new.
+def _dodge_at() -> int:
+    from callisto_rl._engine import SIDE_HEAD_SIZES
+    from callisto_rl.sidenet import DODGE, PLAIN
+
+    return sum(SIDE_HEAD_SIZES[h] for h in PLAIN[: PLAIN.index(DODGE)])
+
+
+DODGE_AT = _dodge_at()
+
+
+def _old_layout(v: torch.Tensor) -> torch.Tensor:
+    return torch.cat([v[: DODGE_AT + 3], v[DODGE_AT + 10 :]])
+
+
+def test_a_widened_network_dodges_as_it_did():
+    """A network trained when the dodge head had three choices (0, 1, 2 G)
+    keeps them, scores the seven new ones (3 to 9 G) below them with no
+    weight, and every head after it lines up as before."""
+    from callisto_rl.sidenet import GROWN_BIAS, widened
+
+    fresh = SideNet().state_dict()
+    saved = {k: (_old_layout(v) if k.startswith("plain.") else v) for k, v in fresh.items()}
+    out = widened(saved, fresh)
+    new = slice(DODGE_AT + 3, DODGE_AT + 10)
+    assert torch.equal(out["plain.weight"][new], torch.zeros_like(fresh["plain.weight"][new]))
+    assert out["plain.bias"][new].tolist() == [GROWN_BIAS] * 7
+    for key in ("plain.weight", "plain.bias"):
+        assert torch.equal(out[key][: DODGE_AT + 3], fresh[key][: DODGE_AT + 3])
+        assert torch.equal(out[key][DODGE_AT + 10 :], fresh[key][DODGE_AT + 10 :])

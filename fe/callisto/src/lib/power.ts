@@ -302,8 +302,12 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
     },
   ];
 
+  // A weapon on a Firmpoint -- every weapon on a hull under 100 tons --
+  // draws 25% less, rounding up (High Guard p. 26), as on the server.
+  const firmpoints = hull < 100;
   weapons.forEach((weapon, index) => {
-    const draw = weaponMountPower(weapon);
+    const full = weaponMountPower(weapon);
+    const draw = firmpoints ? Math.ceil((full * 3) / 4) : full;
     if (draw === 0) {
       return;
     }
@@ -363,7 +367,9 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
   lines.push({
     system: "Maneuver",
     label: `M-drive (thrust ${design.maneuver})`,
-    draw: Math.floor((per * design.maneuver * efficientPercent(design.drive_energy_efficient)) / 100),
+    // 10% of the hull per Thrust, rounded up, worked out whole: as
+    // `ShipDesignTemplate::drive_power` in the backend.
+    draw: Math.ceil((hull * design.maneuver * efficientPercent(design.drive_energy_efficient)) / 1000),
     received: 0,
     online: isOnline("Maneuver"),
     onDemand: false,

@@ -315,7 +315,9 @@ pub fn weapons_that_bear(ship: &Ship, range: Range) -> Vec<(usize, WeaponType)> 
         .filter(|kind| offensive(*kind))
         .filter_map(|kind| {
           let firing = weapon.firing(kind)?;
-          let profile = profile_for(kind, firing.mount)?.with_modifiers(kind, firing.modifiers);
+          let profile = profile_for(kind, firing.mount)?
+            .with_modifiers(kind, firing.modifiers)
+            .on_hull(ship.design.displacement);
           let reaches = profile.salvo.is_some() || profile.reaches(range);
           // A mount fires one kind of gun a round. Direct fire whenever it
           // reaches -- it lands this round, cannot be shot down, and a mixed
@@ -495,7 +497,9 @@ pub fn engagement(attacker: &Ship, defender: &Ship, gunnery: &dyn Fn(usize) -> i
       for (index, kind) in &bearing {
         let weapon = &attacker.weapons()[*index];
         let Some(firing) = weapon.firing(*kind) else { continue };
-        let Some(profile) = profile_for(*kind, firing.mount).map(|p| p.with_modifiers(*kind, firing.modifiers)) else {
+        let Some(profile) = profile_for(*kind, firing.mount)
+          .map(|p| p.with_modifiers(*kind, firing.modifiers).on_hull(attacker.design.displacement))
+        else {
           continue;
         };
         let situation = AttackSituation {
@@ -721,6 +725,109 @@ fn anything_in_reach(world: &Entities, own: &Ship) -> bool {
     .map(|ship| ship.read().unwrap())
     .filter(|ship| own.team.is_none() || ship.team != own.team)
     .any(|ship| !weapons_that_bear(own, band_between(own, &ship)).is_empty())
+}
+
+/// What is coming at a ship this round, as her pilot judges it: how many
+/// attacks will be rolled against her, and the hull they are expected to
+/// take if she does not dodge.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Incoming {
+  pub attacks: u32,
+  pub damage: f64,
+}
+
+/// The fire a ship can expect this round: the missiles that will reach her
+/// before it ends, and the guns of every enemy she has contact on that reach
+/// her where she is. A gunner she cannot see is assumed to have Gunnery 1,
+/// and a missile its smart DM of +1 and no lock; the small-craft DM and her
+/// Evade software count against both, since they are hers.
+///
+/// # Panics
+/// Panics if a ship's or missile's lock is poisoned.
+#[must_use]
+pub fn incoming(world: &Entities, own: &Ship) -> Incoming {
+  let name = own.get_name();
+  let armour = own.get_current_armor();
+  let evade = i32::from(own.running_level(SoftwareKind::Evade).unwrap_or(0));
+
+  // A salvo arrives this round if it can close the gap within the round at
+  // its full acceleration on top of its closing speed.
+  let missiles: u32 = world
+    .missiles
+    .values()
+    .map(|missile| missile.read().unwrap())
+    .filter(|missile| missile.target == name)
+    .filter(|missile| {
+      let gap = (own.get_position() - missile.get_position()).magnitude();
+      let closing =
+        (missile.get_velocity() - own.get_velocity()).dot((own.get_position() - missile.get_position()).normalize());
+      let reach = closing.max(0.0) * DELTA_TIME_F64
+        + 0.5 * crate::missile::MAX_MISSILE_ACCELERATION * DELTA_TIME_F64 * DELTA_TIME_F64;
+      gap <= reach
+    })
+    .map(|missile| u32::from(missile.count))
+    .sum();
+  let missile_hit = chance_of_success(1 + crate::combat::small_craft_dm(own.design.displacement) - evade);
+  let missile_damage = profile_for(WeaponType::Missile, &WeaponMount::Turret).map_or(0.0, |profile| {
+    missile_hit * expected_hit_damage(&dice_distribution(profile.damage_dice), 0, armour, 0, 1, 100)
+  });
+
+  let (guns, gun_damage) = world
+    .ships
+    .values()
+    .map(|ship| ship.read().unwrap())
+    .filter(|enemy| own.contacts.iter().any(|contact| contact == enemy.get_name()))
+    .filter(|enemy| own.team.is_none() || enemy.team != own.team)
+    .fold((0_u32, 0.0), |(guns, damage), enemy| {
+      let band = band_between(&enemy, own);
+      let direct: Vec<(usize, WeaponType)> = weapons_that_bear(&enemy, band)
+        .into_iter()
+        .filter(|(_, kind)| !matches!(kind, WeaponType::Missile | WeaponType::Torpedo))
+        .collect();
+      let shots: u32 = direct
+        .iter()
+        .map(|(index, kind)| {
+          let weapon = &enemy.weapons()[*index];
+          let count = weapon.guns.iter().filter(|gun| gun.kind == *kind).count();
+          u32::try_from(count).unwrap_or(u32::MAX) * u32::from(weapon.mounts())
+        })
+        .sum();
+      let odds = engagement(&enemy, own, &|_| 1, armour);
+      let expected: f64 = odds.iter().find(|odds| odds.band == band).map_or(0.0, |odds| {
+        odds
+          .by_mount
+          .iter()
+          .filter(|(index, _)| direct.iter().any(|(mount, _)| mount == index))
+          .map(|(_, damage)| damage)
+          .sum()
+      });
+      (guns + shots, damage + expected)
+    });
+
+  Incoming {
+    attacks: missiles + guns,
+    damage: f64::from(missiles) * missile_damage + gun_damage,
+  }
+}
+
+/// How much of her drive a pilot closing on the enemy keeps back to dodge,
+/// with `chosen` the reserve her commander asked for, if any (house rule,
+/// "closing under fire", FAQ.md). With nothing coming she keeps nothing back
+/// and closes with the whole drive. Under fire she keeps at least half the
+/// drive for the burn and dodges with the rest, a G for each attack coming;
+/// but if the fire would otherwise destroy her -- its expected damage is all
+/// the hull she has left -- the dodge comes first, a G for each attack, up to
+/// the whole drive. A commander's reserve is held within those limits: never
+/// more than the burn allows, never less than survival needs.
+#[must_use]
+pub fn closing_dodge(incoming: Incoming, hull: u32, drive: u8, chosen: Option<u8>) -> u8 {
+  if incoming.attacks == 0 {
+    return 0;
+  }
+  let wanted = u8::try_from(incoming.attacks).unwrap_or(u8::MAX).min(drive);
+  let dying = incoming.damage >= f64::from(hull);
+  let (floor, cap) = if dying { (wanted, drive) } else { (0, drive / 2) };
+  chosen.unwrap_or(wanted).clamp(floor, cap.max(floor))
 }
 
 /// Whether this helm order means running: burning straight away from a ship.
@@ -989,7 +1096,18 @@ fn helm_requests(world: &Entities, own: &Ship, ship_name: &str, intent: &Intent)
   // nothing in reach of her guns: she cannot fight this round, and every G
   // held back is a G not spent closing, or getting clear.
   let under_way = !matches!(intent.helm, Helm::Hold);
-  let run = !intent.keep_dodge && (running(world, own, &intent.helm) || (under_way && !anything_in_reach(world, own)));
+  let fleeing = running(world, own, &intent.helm);
+  let closing = !intent.keep_dodge && !fleeing && under_way && !anything_in_reach(world, own);
+  // Closing under fire: what she keeps back depends on what is coming
+  // (`closing_dodge`), not on whether her own guns reach yet.
+  let closing_reserve = closing
+    .then(|| closing_dodge(incoming(world, own), own.current_hull, drive, intent.evade))
+    .filter(|g| *g > 0);
+  let run = !intent.keep_dodge && closing_reserve.is_none() && (fleeing || closing);
+  let intent = &Intent {
+    evade: closing_reserve.or(intent.evade),
+    ..intent.clone()
+  };
   let reserve = if run {
     let mut pilot = SetPilotActions::new(ship_name);
     pilot.dodge_thrust = Some(0);
@@ -2072,6 +2190,52 @@ mod tests {
         count,
       )
       .unwrap();
+  }
+
+  /// Closing under fire (house rule): nothing coming, the whole drive burns;
+  /// under fire, at least half of it still burns and the rest dodges, a G an
+  /// attack; about to be destroyed, the dodge comes first.
+  #[test]
+  fn a_pilot_closing_under_fire_keeps_half_the_drive_to_burn() {
+    let fire = |attacks, damage| Incoming { attacks, damage };
+    assert_eq!(closing_dodge(Incoming::default(), 8, 8, None), 0, "nothing coming");
+    assert_eq!(closing_dodge(fire(3, 2.0), 8, 8, None), 3, "a G an attack");
+    assert_eq!(closing_dodge(fire(6, 2.0), 8, 8, None), 4, "half the drive still burns");
+    assert_eq!(closing_dodge(fire(6, 9.0), 8, 8, None), 6, "about to die: dodge first");
+    assert_eq!(closing_dodge(fire(12, 9.0), 8, 8, None), 8, "up to the whole drive");
+    // A commander's reserve, held within the same limits.
+    assert_eq!(closing_dodge(fire(6, 2.0), 8, 8, Some(7)), 4, "not more than the burn allows");
+    assert_eq!(closing_dodge(fire(6, 2.0), 8, 8, Some(1)), 1, "less, if she chooses");
+    assert_eq!(
+      closing_dodge(fire(6, 9.0), 8, 8, Some(1)),
+      6,
+      "but not less than survival needs"
+    );
+  }
+
+  /// The Quarry's guns that reach count against the Hunter, and so does a
+  /// salvo close enough to strike this round; far out, neither does.
+  #[tokio::test]
+  async fn only_the_fire_that_lands_this_round_is_incoming() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    let hunter = |world: &Entities| world.ships["Hunter"].read().unwrap().clone();
+    let guns = incoming(&world, &hunter(&world));
+    assert!(
+      guns.attacks > 0 && guns.damage > 0.0,
+      "the Quarry's guns reach at 5,000 km: {guns:?}"
+    );
+    missiles_at_hunter(&mut world, 6);
+    let near = incoming(&world, &hunter(&world));
+    assert_eq!(near.attacks, guns.attacks + 6, "and a salvo 5,000 km out lands this round");
+    assert!(near.damage > guns.damage);
+
+    let mut world = two_ships(60_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 6);
+    assert_eq!(
+      incoming(&world, &hunter(&world)).attacks,
+      0,
+      "60,000 km out, nothing reaches this round"
+    );
   }
 
   /// Left to the crews, laser turrets stay on the attack while nothing is

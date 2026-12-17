@@ -1,0 +1,45 @@
+{
+  "name": "Mantis Fighter",
+  "displacement": 10,
+  "cost_mcr": 12.78,
+  "hull": 5,
+  "armor": 11,
+  "maneuver": 9,
+  "jump": 0,
+  "power": 16,
+  "fuel": 1,
+  "crew": 1,
+  "sensors": "Military",
+  "computer": 10,
+  "weapons": [
+    {
+      "kind": "Pulse",
+      "mount": "FixedMount",
+      "modifiers": [
+        "HighYield",
+        "IntenseFocus"
+      ]
+    }
+  ],
+  "tl": 15,
+  "role": "Fighter",
+  "source": "Custom",
+  "software": [
+    {
+      "kind": "Evade",
+      "level": 1
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ]
+}

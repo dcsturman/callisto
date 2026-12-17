@@ -657,7 +657,7 @@ pub const fn ignores_primary_critical(target_tons: u32, mount: MountClass) -> bo
 
 /// The Hull points High Guard p. 10 gives a hull of `tons` before any
 /// configuration or reinforcement: one per 2.5 tons, per 2 from 25,000 and
-/// per 1.5 from 100,000, rounded down.
+/// per 1.5 from 100,000, rounded down as the book's printed designs round it.
 #[must_use]
 pub const fn base_hull_points(tons: u32) -> u32 {
   match tons {
@@ -667,19 +667,42 @@ pub const fn base_hull_points(tons: u32) -> u32 {
   }
 }
 
-/// The Hull figures High Guard would print for a hull of `tons`: the base
-/// (p. 10) under each legal combination of configuration (p. 11: dispersed
-/// -10%, planetoid +25%, buffered planetoid +50%) and reinforced or light
-/// (p. 12: +10%, -10%), rounded down. A design states no configuration, so a
-/// stated hull is checked against every one of them.
+/// The base Hull rounded up instead, as the design sheet the user's table
+/// builds with rounds it: a 16-ton hull has 7, not 6.
+#[must_use]
+pub fn base_hull_points_rounded_up(tons: u32) -> u32 {
+  let tons = u64::from(tons);
+  let points = match tons {
+    0..25_000 => (tons * 2).div_ceil(5),
+    25_000..100_000 => tons.div_ceil(2),
+    _ => (tons * 2).div_ceil(3),
+  };
+  u32::try_from(points).unwrap_or(u32::MAX)
+}
+
+/// The Hull figures a hull of `tons` may have: the base (p. 10) under each
+/// legal combination of configuration (p. 11: dispersed -10%, planetoid
+/// +25%, buffered planetoid +50%) and reinforced or light (p. 12: +10%,
+/// -10%), rounded down as High Guard's printed designs are (the Torpedo
+/// Boat's reinforced 70 tons is 30.8, printed 30) or rounded up at each step
+/// as the design sheet does (a reinforced 20-ton fighter is 8.8, so 9). A
+/// design states no configuration, so a stated hull is checked against every
+/// one of them.
 #[must_use]
 pub fn hull_points_options(tons: u32) -> Vec<u32> {
-  let base = u64::from(base_hull_points(tons));
+  let down = u64::from(base_hull_points(tons));
+  let up = u64::from(base_hull_points_rounded_up(tons));
   // Configuration times reinforcement, in percent.
-  [100, 110, 90, 99, 81, 125, 150, 165, 135]
-    .into_iter()
-    .map(|percent| u32::try_from(base * percent / 100).unwrap_or(u32::MAX))
-    .collect()
+  let percents = [100, 110, 90, 99, 81, 125, 150, 165, 135];
+  let mut options: Vec<u32> = percents
+    .iter()
+    .map(|percent| down * percent / 100)
+    .chain(percents.iter().map(|percent| (up * percent).div_ceil(100)))
+    .map(|points| u32::try_from(points).unwrap_or(u32::MAX))
+    .collect();
+  options.sort_unstable();
+  options.dedup();
+  options
 }
 
 /// Why a design's stated `hull` is not one High Guard's formula gives a
@@ -1466,6 +1489,14 @@ mod large_ship_tests {
     assert!(hull_points_options(50_000).contains(&31_250));
     assert!(hull_points_note(400, 160).is_none());
     assert!(hull_points_note(360, 160).is_some());
+    // The book rounds down, the design sheet up: both pass.
+    assert!(hull_points_note(70, 30).is_none(), "the Torpedo Boat, 30.8 printed 30");
+    assert!(hull_points_note(20, 9).is_none(), "a reinforced 20-ton fighter, 8.8 to 9");
+    assert!(
+      hull_points_note(16, 8).is_none(),
+      "16 tons: 6.4 up to 7, reinforced 7.7 up to 8"
+    );
+    assert!(hull_points_note(20, 15).is_some(), "but not anything at all: 14 is the most");
   }
 
   /// Every shipped design's hull is one the formula gives, apart from the

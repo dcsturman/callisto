@@ -1,0 +1,51 @@
+{
+  "name": "Trout Fighter",
+  "displacement": 20,
+  "cost_mcr": 25.03,
+  "hull": 9,
+  "armor": 15,
+  "maneuver": 9,
+  "jump": 0,
+  "power": 29,
+  "fuel": 1,
+  "crew": 1,
+  "sensors": "Improved",
+  "computer": 15,
+  "computer_fib": true,
+  "radiation_shielding": true,
+  "weapons": [
+    {
+      "kind": "Pulse",
+      "mount": "FixedMount",
+      "modifiers": [
+        "HighYield",
+        "IntenseFocus"
+      ]
+    }
+  ],
+  "tl": 15,
+  "role": "Fighter",
+  "source": "Custom",
+  "software": [
+    {
+      "kind": "Evade",
+      "level": 1
+    },
+    {
+      "kind": "FireControl",
+      "level": 1
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ]
+}

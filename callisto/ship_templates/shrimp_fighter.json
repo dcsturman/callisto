@@ -1,0 +1,45 @@
+{
+  "name": "Shrimp Fighter",
+  "displacement": 10,
+  "cost_mcr": 10.487,
+  "hull": 5,
+  "armor": 8,
+  "maneuver": 6,
+  "jump": 0,
+  "power": 13,
+  "fuel": 1,
+  "crew": 1,
+  "sensors": "Military",
+  "computer": 10,
+  "weapons": [
+    {
+      "kind": "Pulse",
+      "mount": "FixedMount",
+      "modifiers": [
+        "HighYield",
+        "IntenseFocus"
+      ]
+    }
+  ],
+  "tl": 12,
+  "role": "Fighter",
+  "source": "Custom",
+  "software": [
+    {
+      "kind": "Evade",
+      "level": 1
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ]
+}

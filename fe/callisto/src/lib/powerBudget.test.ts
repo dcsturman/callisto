@@ -41,6 +41,17 @@ describe("the power budget", () => {
     expect(weaponMountPower(weapons[1])).toBe(1);
   });
 
+  test("a small hull's drive draws its tenth per Thrust, rounded up", () => {
+    const fighter = {displacement: 16, maneuver: 8, jump: 0};
+    expect(drawOf(powerLines(ship({active_weapons: []}), fighter, []), "M-drive")).toBe(13);
+  });
+
+  test("a small craft's firmpoint weapon draws a quarter less, rounded up", () => {
+    const fighter = {displacement: 10, maneuver: 6, jump: 0};
+    const laser = [createWeapon("Pulse", "FixedMount")];
+    expect(drawOf(powerLines(ship({active_weapons: [true]}), fighter, laser), "Pulse")).toBe(3);
+  });
+
   test("energy efficient guns draw less, to a quarter, and inefficient ones more", () => {
     const pulse = (modifiers?: string[]) => ({mount: {Turret: 3}, guns: [0, 1, 2].map(() => ({kind: "Pulse", modifiers}))});
     expect(weaponMountPower(pulse())).toBe(13);
