@@ -1,0 +1,282 @@
+{
+  "metadata": {
+    "name": "Trout Fighter Duel",
+    "owner": "dcsturman@gmail.com",
+    "description": "Four Trout fighters a side (TL15, armour 15, Thrust 9, an intense-focus high-yield pulse laser each, pilot 3, sensors 1, gunnery 2), a mirror match at rest 40,000 km apart, at Very Long, with neither side starting in sensor contact."
+  },
+  "planets": [],
+  "ships": [
+    {
+      "name": "Trout 1",
+      "position": [
+        0.0,
+        -150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the enemy fighters."
+    },
+    {
+      "name": "Trout 2",
+      "position": [
+        0.0,
+        -50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the enemy fighters."
+    },
+    {
+      "name": "Trout 3",
+      "position": [
+        0.0,
+        50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the enemy fighters."
+    },
+    {
+      "name": "Trout 4",
+      "position": [
+        0.0,
+        150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the enemy fighters."
+    },
+    {
+      "name": "Pike 1",
+      "position": [
+        40000000.0,
+        -150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the enemy fighters."
+    },
+    {
+      "name": "Pike 2",
+      "position": [
+        40000000.0,
+        -50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the enemy fighters."
+    },
+    {
+      "name": "Pike 3",
+      "position": [
+        40000000.0,
+        50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the enemy fighters."
+    },
+    {
+      "name": "Pike 4",
+      "position": [
+        40000000.0,
+        150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the enemy fighters."
+    }
+  ]
+}

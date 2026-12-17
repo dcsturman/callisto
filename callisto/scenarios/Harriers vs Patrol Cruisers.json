@@ -1,0 +1,174 @@
+{
+  "metadata": {
+    "name": "Harriers vs Patrol Cruisers",
+    "owner": "dcsturman@gmail.com",
+    "description": "Two Harrier raiders refitted with triple missile turrets against two Type T patrol cruisers, at rest 40,000 km apart, at Very Long, with neither side starting in sensor contact."
+  },
+  "planets": [],
+  "ships": [
+    {
+      "name": "Harrier 1",
+      "position": [
+        0.0,
+        -250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Harrier (Triple Missile)",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 2,
+        "engineering_power": 2,
+        "engineering_maneuver": 2,
+        "mechanic": 2,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Harrier pair. Destroy the Fiery gunship."
+    },
+    {
+      "name": "Harrier 2",
+      "position": [
+        0.0,
+        250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Harrier (Triple Missile)",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 2,
+        "engineering_power": 2,
+        "engineering_maneuver": 2,
+        "mechanic": 2,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Harrier pair. Destroy the Fiery gunship."
+    },
+    {
+      "name": "Patrol Cruiser 1",
+      "position": [
+        40000000.0,
+        -250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Patrol Corvette - Type T",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 2,
+        "engineering_power": 2,
+        "engineering_maneuver": 2,
+        "mechanic": 2,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Type T patrol cruiser. Destroy the Harriers."
+    },
+    {
+      "name": "Patrol Cruiser 2",
+      "position": [
+        40000000.0,
+        250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Patrol Corvette - Type T",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 2,
+        "engineering_power": 2,
+        "engineering_maneuver": 2,
+        "mechanic": 2,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Type T patrol cruiser. Destroy the Harriers."
+    }
+  ]
+}

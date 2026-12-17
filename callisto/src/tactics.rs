@@ -193,6 +193,12 @@ pub struct Intent {
   /// on its own, so neither needs ordering.
   #[serde(default)]
   pub defend: Vec<usize>,
+  /// Put exactly the mounts in `defend` on point defence, and none if it is
+  /// empty. Unset, an empty `defend` leaves the choice to the crews
+  /// ([`crew_point_defence`]); a commander that decides point defence for
+  /// itself, as a network with a head for it does, sets this.
+  #[serde(default)]
+  pub defend_as_ordered: bool,
   /// Mounts to reload this round, by index, in the order spare gunners take
   /// them: launchers and sandcasters below their load. Once the spares are
   /// spoken for, a mount's own gunner reloads it, and it then neither fires
@@ -309,7 +315,9 @@ pub fn weapons_that_bear(ship: &Ship, range: Range) -> Vec<(usize, WeaponType)> 
         .filter(|kind| offensive(*kind))
         .filter_map(|kind| {
           let firing = weapon.firing(kind)?;
-          let profile = profile_for(kind, firing.mount)?.with_modifiers(kind, firing.modifiers);
+          let profile = profile_for(kind, firing.mount)?
+            .with_modifiers(kind, firing.modifiers)
+            .on_hull(ship.design.displacement);
           let reaches = profile.salvo.is_some() || profile.reaches(range);
           // A mount fires one kind of gun a round. Direct fire whenever it
           // reaches -- it lands this round, cannot be shot down, and a mixed
@@ -489,7 +497,9 @@ pub fn engagement(attacker: &Ship, defender: &Ship, gunnery: &dyn Fn(usize) -> i
       for (index, kind) in &bearing {
         let weapon = &attacker.weapons()[*index];
         let Some(firing) = weapon.firing(*kind) else { continue };
-        let Some(profile) = profile_for(*kind, firing.mount).map(|p| p.with_modifiers(*kind, firing.modifiers)) else {
+        let Some(profile) = profile_for(*kind, firing.mount)
+          .map(|p| p.with_modifiers(*kind, firing.modifiers).on_hull(attacker.design.displacement))
+        else {
           continue;
         };
         let situation = AttackSituation {
@@ -715,6 +725,109 @@ fn anything_in_reach(world: &Entities, own: &Ship) -> bool {
     .map(|ship| ship.read().unwrap())
     .filter(|ship| own.team.is_none() || ship.team != own.team)
     .any(|ship| !weapons_that_bear(own, band_between(own, &ship)).is_empty())
+}
+
+/// What is coming at a ship this round, as her pilot judges it: how many
+/// attacks will be rolled against her, and the hull they are expected to
+/// take if she does not dodge.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Incoming {
+  pub attacks: u32,
+  pub damage: f64,
+}
+
+/// The fire a ship can expect this round: the missiles that will reach her
+/// before it ends, and the guns of every enemy she has contact on that reach
+/// her where she is. A gunner she cannot see is assumed to have Gunnery 1,
+/// and a missile its smart DM of +1 and no lock; the small-craft DM and her
+/// Evade software count against both, since they are hers.
+///
+/// # Panics
+/// Panics if a ship's or missile's lock is poisoned.
+#[must_use]
+pub fn incoming(world: &Entities, own: &Ship) -> Incoming {
+  let name = own.get_name();
+  let armour = own.get_current_armor();
+  let evade = i32::from(own.running_level(SoftwareKind::Evade).unwrap_or(0));
+
+  // A salvo arrives this round if it can close the gap within the round at
+  // its full acceleration on top of its closing speed.
+  let missiles: u32 = world
+    .missiles
+    .values()
+    .map(|missile| missile.read().unwrap())
+    .filter(|missile| missile.target == name)
+    .filter(|missile| {
+      let gap = (own.get_position() - missile.get_position()).magnitude();
+      let closing =
+        (missile.get_velocity() - own.get_velocity()).dot((own.get_position() - missile.get_position()).normalize());
+      let reach = closing.max(0.0) * DELTA_TIME_F64
+        + 0.5 * crate::missile::MAX_MISSILE_ACCELERATION * DELTA_TIME_F64 * DELTA_TIME_F64;
+      gap <= reach
+    })
+    .map(|missile| u32::from(missile.count))
+    .sum();
+  let missile_hit = chance_of_success(1 + crate::combat::small_craft_dm(own.design.displacement) - evade);
+  let missile_damage = profile_for(WeaponType::Missile, &WeaponMount::Turret).map_or(0.0, |profile| {
+    missile_hit * expected_hit_damage(&dice_distribution(profile.damage_dice), 0, armour, 0, 1, 100)
+  });
+
+  let (guns, gun_damage) = world
+    .ships
+    .values()
+    .map(|ship| ship.read().unwrap())
+    .filter(|enemy| own.contacts.iter().any(|contact| contact == enemy.get_name()))
+    .filter(|enemy| own.team.is_none() || enemy.team != own.team)
+    .fold((0_u32, 0.0), |(guns, damage), enemy| {
+      let band = band_between(&enemy, own);
+      let direct: Vec<(usize, WeaponType)> = weapons_that_bear(&enemy, band)
+        .into_iter()
+        .filter(|(_, kind)| !matches!(kind, WeaponType::Missile | WeaponType::Torpedo))
+        .collect();
+      let shots: u32 = direct
+        .iter()
+        .map(|(index, kind)| {
+          let weapon = &enemy.weapons()[*index];
+          let count = weapon.guns.iter().filter(|gun| gun.kind == *kind).count();
+          u32::try_from(count).unwrap_or(u32::MAX) * u32::from(weapon.mounts())
+        })
+        .sum();
+      let odds = engagement(&enemy, own, &|_| 1, armour);
+      let expected: f64 = odds.iter().find(|odds| odds.band == band).map_or(0.0, |odds| {
+        odds
+          .by_mount
+          .iter()
+          .filter(|(index, _)| direct.iter().any(|(mount, _)| mount == index))
+          .map(|(_, damage)| damage)
+          .sum()
+      });
+      (guns + shots, damage + expected)
+    });
+
+  Incoming {
+    attacks: missiles + guns,
+    damage: f64::from(missiles) * missile_damage + gun_damage,
+  }
+}
+
+/// How much of her drive a pilot closing on the enemy keeps back to dodge,
+/// with `chosen` the reserve her commander asked for, if any (house rule,
+/// "closing under fire", FAQ.md). With nothing coming she keeps nothing back
+/// and closes with the whole drive. Under fire she keeps at least half the
+/// drive for the burn and dodges with the rest, a G for each attack coming;
+/// but if the fire would otherwise destroy her -- its expected damage is all
+/// the hull she has left -- the dodge comes first, a G for each attack, up to
+/// the whole drive. A commander's reserve is held within those limits: never
+/// more than the burn allows, never less than survival needs.
+#[must_use]
+pub fn closing_dodge(incoming: Incoming, hull: u32, drive: u8, chosen: Option<u8>) -> u8 {
+  if incoming.attacks == 0 {
+    return 0;
+  }
+  let wanted = u8::try_from(incoming.attacks).unwrap_or(u8::MAX).min(drive);
+  let dying = incoming.damage >= f64::from(hull);
+  let (floor, cap) = if dying { (wanted, drive) } else { (0, drive / 2) };
+  chosen.unwrap_or(wanted).clamp(floor, cap.max(floor))
 }
 
 /// Whether this helm order means running: burning straight away from a ship.
@@ -983,7 +1096,18 @@ fn helm_requests(world: &Entities, own: &Ship, ship_name: &str, intent: &Intent)
   // nothing in reach of her guns: she cannot fight this round, and every G
   // held back is a G not spent closing, or getting clear.
   let under_way = !matches!(intent.helm, Helm::Hold);
-  let run = !intent.keep_dodge && (running(world, own, &intent.helm) || (under_way && !anything_in_reach(world, own)));
+  let fleeing = running(world, own, &intent.helm);
+  let closing = !intent.keep_dodge && !fleeing && under_way && !anything_in_reach(world, own);
+  // Closing under fire: what she keeps back depends on what is coming
+  // (`closing_dodge`), not on whether her own guns reach yet.
+  let closing_reserve = closing
+    .then(|| closing_dodge(incoming(world, own), own.current_hull, drive, intent.evade))
+    .filter(|g| *g > 0);
+  let run = !intent.keep_dodge && closing_reserve.is_none() && (fleeing || closing);
+  let intent = &Intent {
+    evade: closing_reserve.or(intent.evade),
+    ..intent.clone()
+  };
   let reserve = if run {
     let mut pilot = SetPilotActions::new(ship_name);
     pilot.dodge_thrust = Some(0);
@@ -1059,18 +1183,7 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
   actions.extend(reload.iter().map(|&weapon_id| ShipAction::ReloadAction { weapon_id }));
   // Defence next: a mount on point defence is spoken for before any fire
   // order can claim it.
-  for &weapon_id in &intent.defend {
-    let can_defend = own
-      .weapons()
-      .get(weapon_id)
-      .is_some_and(|weapon| point_defense_score(weapon) > 0);
-    if can_defend && committed.insert(weapon_id) {
-      actions.push(ShipAction::PointDefenseAction {
-        weapon_id,
-        protecting: None,
-      });
-    }
-  }
+  actions.extend(defence_actions(world, &own, intent, &mut committed));
   for engage in &intent.fire {
     if !own.contacts.contains(&engage.target) {
       continue;
@@ -1140,6 +1253,35 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
   Ok(requests)
 }
 
+/// The point-defence orders for a round: the mounts `intent` names, or the
+/// crews' own choice ([`crew_point_defence`]) when it names none, does not
+/// say that none is meant, and the crews' rule is in force ([`set_crews_defend`]). Each mount taken is added to `committed`, so no
+/// fire order can claim it.
+fn defence_actions(
+  world: &Entities, own: &Ship, intent: &Intent, committed: &mut std::collections::HashSet<usize>,
+) -> Vec<ShipAction> {
+  let crews = CREWS_DEFEND.load(std::sync::atomic::Ordering::Relaxed);
+  let defend = if intent.defend.is_empty() && !intent.defend_as_ordered && crews {
+    crew_point_defence(world, own, intent)
+  } else {
+    intent.defend.clone()
+  };
+  defend
+    .into_iter()
+    .filter(|&weapon_id| {
+      own
+        .weapons()
+        .get(weapon_id)
+        .is_some_and(|weapon| point_defense_score(weapon) > 0)
+        && committed.insert(weapon_id)
+    })
+    .map(|weapon_id| ShipAction::PointDefenseAction {
+      weapon_id,
+      protecting: None,
+    })
+    .collect()
+}
+
 /// Whether mount `weapon_id`, firing `kind`, can be laid on `target` at all,
 /// beyond bearing on her: a spinal mount cannot attack a ship under 2,000
 /// tons that manoeuvred last round (High Guard p. 34), nor fire with its
@@ -1183,6 +1325,135 @@ fn engaged_mounts(world: &Entities, own: &Ship, intent: &Intent) -> Vec<(usize, 
     }
   }
   engaged
+}
+
+/// Whether the crews' point-defence rule ([`crew_point_defence`]) is in
+/// force in this process. On in the game; a training run that wants a
+/// network to learn point defence on its own, with nothing deciding it
+/// behind its back, turns it off for every ship.
+static CREWS_DEFEND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Turn the crews' point-defence rule on or off for every ship in this
+/// process. See [`CREWS_DEFEND`].
+pub fn set_crews_defend(on: bool) {
+  CREWS_DEFEND.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The chance a missile that is not shot down hits, as the crews reckon it
+/// when weighing point defence. They cannot see the firer's crew or software;
+/// a typical salvo rolls about 2D+1 against 8 (Smart, a lock, the target's
+/// Evade), which hits two times in three.
+const MISSILE_HIT_GUESS: f64 = 0.65;
+
+/// How many missiles one point-defence check is expected to stop, with
+/// `bonus` on the 2D roll: its Effect, and at least one on any success, as
+/// `combat::roll_point_defense_checks` counts them.
+fn expected_stops(bonus: i32) -> f64 {
+  dice_distribution(2)
+    .iter()
+    .enumerate()
+    .map(|(roll, chance)| {
+      let effect = i32::try_from(roll).unwrap_or(i32::MAX) + bonus - STANDARD_ROLL_THRESHOLD;
+      if effect >= 0 {
+        chance * f64::from(effect.max(1))
+      } else {
+        0.0
+      }
+    })
+    .sum()
+}
+
+/// Which laser turrets the crews put on point defence, when a commander
+/// leaves it to them.
+///
+/// Nothing while no missile is in flight at the ship. Otherwise each laser
+/// turret is weighed: the hull it would save by defending -- the missiles its
+/// check is expected to stop, as many as are still coming, at what a missile
+/// that gets through is expected to do against this ship's armour -- against
+/// the hull it would take off its target this round, as `engagement` reckons
+/// it. The turrets worth least on attack are considered first, so a turret
+/// with no target in reach, or one whose hits cannot get through the enemy's
+/// armour, defends before one doing real damage.
+///
+/// A salvo launched this round from Medium or closer arrives this round
+/// unseen, so it is not counted; the crews defend against what is already
+/// coming.
+///
+/// # Panics
+/// Panics if a ship's or missile's lock is poisoned.
+#[must_use]
+pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<usize> {
+  let name = own.get_name();
+  let inbound: u32 = world
+    .missiles
+    .values()
+    .map(|missile| missile.read().unwrap())
+    .filter(|missile| missile.target == name)
+    .map(|missile| u32::from(missile.count))
+    .sum();
+  if inbound == 0 {
+    return Vec::new();
+  }
+  let missile_damage = profile_for(WeaponType::Missile, &WeaponMount::Turret).map_or(0.0, |profile| {
+    MISSILE_HIT_GUESS
+      * expected_hit_damage(&dice_distribution(profile.damage_dice), 0, own.get_current_armor(), 0, 1, 100)
+  });
+
+  // What each mount would do on attack this round, against the target the
+  // fire orders would give it.
+  let gunnery = |index: usize| i32::from(own.get_crew().get_gunnery(index));
+  let mut attack: std::collections::HashMap<usize, f64> = std::collections::HashMap::new();
+  for engage in &intent.fire {
+    if !own.contacts.contains(&engage.target) {
+      continue;
+    }
+    let Some(target) = world.ships.get(&engage.target) else {
+      continue;
+    };
+    let target = target.read().unwrap();
+    let band = band_between(own, &target);
+    let odds = engagement(own, &target, &gunnery, target.get_current_armor());
+    let Some(here) = odds.iter().find(|odds| odds.band == band) else {
+      continue;
+    };
+    for (index, damage) in &here.by_mount {
+      let wanted = engage.weapons.is_empty() || engage.weapons.contains(index);
+      if wanted {
+        attack.entry(*index).or_insert(*damage);
+      }
+    }
+  }
+
+  let mut turrets: Vec<(usize, f64, f64)> = own
+    .weapons()
+    .iter()
+    .enumerate()
+    .filter(|(index, weapon)| {
+      let card = mount_card(weapon);
+      card.point_defence
+        && !card.battery
+        && own.active_weapons.get(*index).copied().unwrap_or(false)
+        && own.get_crew().has_gunner(*index)
+    })
+    .map(|(index, weapon)| {
+      let bonus = i32::from(point_defense_score(weapon)) - 1 + gunnery(index) + i32::from(own.crew_dm());
+      (index, attack.get(&index).copied().unwrap_or(0.0), expected_stops(bonus))
+    })
+    .collect();
+  turrets.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+
+  let mut coming = f64::from(inbound);
+  let mut defend = Vec::new();
+  for (index, on_attack, stops) in turrets {
+    if coming <= 0.0 {
+      break;
+    }
+    if stops.min(coming) * missile_damage > on_attack {
+      defend.push(index);
+      coming -= stops;
+    }
+  }
+  defend
 }
 
 /// Which mounts to reload this round, when a commander leaves it to tactics.
@@ -1896,6 +2167,158 @@ mod tests {
       "the pulse turret defends; the sandcaster (3) cannot, 9 does not exist"
     );
     assert_eq!(firing, vec![1, 2]);
+  }
+
+  /// The point-defence orders among a ship's requests, by mount.
+  fn defending(requests: &[RequestMsg]) -> Vec<usize> {
+    fire_actions(requests)
+      .iter()
+      .filter_map(|action| match action {
+        ShipAction::PointDefenseAction { weapon_id, .. } => Some(*weapon_id),
+        _ => None,
+      })
+      .collect()
+  }
+
+  /// `count` missiles in flight from the Quarry at the Hunter.
+  fn missiles_at_hunter(world: &mut Entities, count: u16) {
+    world
+      .launch_missile(
+        "Quarry",
+        "Hunter",
+        Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 1),
+        count,
+      )
+      .unwrap();
+  }
+
+  /// Closing under fire (house rule): nothing coming, the whole drive burns;
+  /// under fire, at least half of it still burns and the rest dodges, a G an
+  /// attack; about to be destroyed, the dodge comes first.
+  #[test]
+  fn a_pilot_closing_under_fire_keeps_half_the_drive_to_burn() {
+    let fire = |attacks, damage| Incoming { attacks, damage };
+    assert_eq!(closing_dodge(Incoming::default(), 8, 8, None), 0, "nothing coming");
+    assert_eq!(closing_dodge(fire(3, 2.0), 8, 8, None), 3, "a G an attack");
+    assert_eq!(closing_dodge(fire(6, 2.0), 8, 8, None), 4, "half the drive still burns");
+    assert_eq!(closing_dodge(fire(6, 9.0), 8, 8, None), 6, "about to die: dodge first");
+    assert_eq!(closing_dodge(fire(12, 9.0), 8, 8, None), 8, "up to the whole drive");
+    // A commander's reserve, held within the same limits.
+    assert_eq!(closing_dodge(fire(6, 2.0), 8, 8, Some(7)), 4, "not more than the burn allows");
+    assert_eq!(closing_dodge(fire(6, 2.0), 8, 8, Some(1)), 1, "less, if she chooses");
+    assert_eq!(
+      closing_dodge(fire(6, 9.0), 8, 8, Some(1)),
+      6,
+      "but not less than survival needs"
+    );
+  }
+
+  /// The Quarry's guns that reach count against the Hunter, and so does a
+  /// salvo close enough to strike this round; far out, neither does.
+  #[tokio::test]
+  async fn only_the_fire_that_lands_this_round_is_incoming() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    let hunter = |world: &Entities| world.ships["Hunter"].read().unwrap().clone();
+    let guns = incoming(&world, &hunter(&world));
+    assert!(
+      guns.attacks > 0 && guns.damage > 0.0,
+      "the Quarry's guns reach at 5,000 km: {guns:?}"
+    );
+    missiles_at_hunter(&mut world, 6);
+    let near = incoming(&world, &hunter(&world));
+    assert_eq!(near.attacks, guns.attacks + 6, "and a salvo 5,000 km out lands this round");
+    assert!(near.damage > guns.damage);
+
+    let mut world = two_ships(60_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 6);
+    assert_eq!(
+      incoming(&world, &hunter(&world)).attacks,
+      0,
+      "60,000 km out, nothing reaches this round"
+    );
+  }
+
+  /// Left to the crews, laser turrets stay on the attack while nothing is
+  /// coming, and go on point defence once missiles are in flight at the ship
+  /// and they have nothing better to do -- only as many as the salvo needs.
+  #[tokio::test]
+  async fn the_crews_put_idle_lasers_on_point_defence_against_what_is_coming() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    assert_eq!(
+      defending(&orders(&world, "Hunter", &Intent::default()).unwrap()),
+      Vec::<usize>::new(),
+      "no missiles, no point defence"
+    );
+
+    missiles_at_hunter(&mut world, 12);
+    assert_eq!(
+      defending(&orders(&world, "Hunter", &Intent::default()).unwrap()),
+      vec![0, 1, 2],
+      "a dozen missiles and nothing to shoot at: every pulse turret defends"
+    );
+
+    let mut world = two_ships(5_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 1);
+    assert_eq!(
+      defending(&orders(&world, "Hunter", &Intent::default()).unwrap()).len(),
+      1,
+      "one missile needs one turret"
+    );
+  }
+
+  /// A commander that decides point defence itself gets exactly what it
+  /// ordered, nothing at all included.
+  #[tokio::test]
+  async fn defend_as_ordered_leaves_the_crews_out_of_it() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 12);
+    let none = Intent {
+      defend_as_ordered: true,
+      ..Intent::default()
+    };
+    assert_eq!(defending(&orders(&world, "Hunter", &none).unwrap()), Vec::<usize>::new());
+    let one = Intent {
+      defend: vec![2],
+      defend_as_ordered: true,
+      ..Intent::default()
+    };
+    assert_eq!(defending(&orders(&world, "Hunter", &one).unwrap()), vec![2]);
+  }
+
+  /// A turret doing real damage keeps shooting when defending would save
+  /// less than it takes off the enemy; one that cannot hurt her defends.
+  #[tokio::test]
+  async fn a_turret_that_hurts_the_enemy_keeps_shooting_at_a_lone_missile() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 1);
+    let fire = Intent {
+      fire: vec![Engage {
+        target: "Quarry".to_string(),
+        ..Engage::default()
+      }],
+      ..Intent::default()
+    };
+    let hunter = hunter(&world);
+    let quarry = world.ships["Quarry"].read().unwrap().clone();
+    let gunnery = |index: usize| i32::from(hunter.get_crew().get_gunnery(index));
+    let odds = engagement(&hunter, &quarry, &gunnery, quarry.get_current_armor());
+    let medium = odds.iter().find(|odds| odds.band == Range::Medium).unwrap();
+    let on_attack = medium.by_mount.iter().find(|(index, _)| *index == 0).unwrap().1;
+    let bonus = i32::from(point_defense_score(&hunter.weapons()[0])) - 1 + gunnery(0);
+    let saved = expected_stops(bonus).min(1.0)
+      * MISSILE_HIT_GUESS
+      * expected_hit_damage(&dice_distribution(4), 0, hunter.get_current_armor(), 0, 1, 100);
+    let defended = defending(&orders(&world, "Hunter", &fire).unwrap());
+    assert_eq!(
+      defended.is_empty(),
+      saved <= on_attack,
+      "defends only if a lone missile is worth more ({saved:.2}) than the turret's shot ({on_attack:.2})"
+    );
+
+    // Armour the target past anything a pulse laser can do: now the turret
+    // is worth nothing on attack, and one defends.
+    world.ships["Quarry"].write().unwrap().current_armor = 40;
+    assert_eq!(defending(&orders(&world, "Hunter", &fire).unwrap()).len(), 1);
   }
 
   #[tokio::test]

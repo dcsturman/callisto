@@ -1,0 +1,132 @@
+{
+  "metadata": {
+    "name": "Harriers vs Fiery",
+    "owner": "dcsturman@gmail.com",
+    "description": "Two Harrier raiders refitted with triple missile turrets against one Fiery gunship refitted with a triple pulse laser turret and a triple sandcaster turret, at rest 8,000 km apart, at Medium, with neither side starting in sensor contact: stealthed Harriers against a louder but heavier-gunned, sand-carrying gun platform."
+  },
+  "planets": [],
+  "ships": [
+    {
+      "name": "Harrier 1",
+      "position": [
+        0.0,
+        -250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Harrier (Triple Missile)",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 2,
+        "engineering_power": 2,
+        "engineering_maneuver": 2,
+        "mechanic": 2,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Harrier pair. Destroy the Fiery gunship."
+    },
+    {
+      "name": "Harrier 2",
+      "position": [
+        0.0,
+        250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Harrier (Triple Missile)",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 2,
+        "engineering_power": 2,
+        "engineering_maneuver": 2,
+        "mechanic": 2,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Harrier pair. Destroy the Fiery gunship."
+    },
+    {
+      "name": "Fiery",
+      "position": [
+        8000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Gunship - Fiery (Refit)",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 2,
+        "engineering_power": 2,
+        "engineering_maneuver": 2,
+        "mechanic": 2,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Fiery gunship. Destroy both Harriers."
+    }
+  ]
+}

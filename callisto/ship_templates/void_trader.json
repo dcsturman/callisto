@@ -1,14 +1,14 @@
 {
   "name": "Void Trader",
   "displacement": 400,
-  "cost_mcr": 123.86,
+  "cost_mcr": 126.86,
   "hull": 160,
   "armor": 4,
   "maneuver": 2,
   "jump": 2,
   "power": 195,
   "fuel": 82,
-  "crew": 6,
+  "crew": 9,
   "sensors": "Military",
   "computer": 10,
   "weapons": [
@@ -25,22 +25,30 @@
       }
     },
     {
-      "kind": "Missile",
       "mount": {
-        "Turret": 2
-      }
-    },
-    {
-      "kind": "Sand",
-      "mount": {
-        "Turret": 1
-      }
+        "Turret": 3
+      },
+      "guns": [
+        {
+          "kind": "Missile"
+        },
+        {
+          "kind": "Missile"
+        },
+        {
+          "kind": "Sand"
+        }
+      ]
     }
   ],
-  "tl": 9,
+  "tl": 12,
   "role": "Trader",
   "source": "Custom",
   "software": [
+    {
+      "kind": "Evade",
+      "level": 1
+    },
     {
       "kind": "FireControl",
       "level": 1
@@ -61,5 +69,10 @@
       "kind": "Manoeuvre",
       "level": 0
     }
-  ]
+  ],
+  "magazine": {
+    "missiles": 12,
+    "torpedoes": 0,
+    "sand": 20
+  }
 }

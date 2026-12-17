@@ -16,7 +16,8 @@ use std::sync::Arc;
 
 use callisto::crew::{Crew, Engineer, Skills};
 use callisto::entity::{Entities, Entity, Vec3};
-use callisto::ship::{Goal, Post, ShipDesignTemplate, Team, WeaponType};
+use callisto::ship::{CounterMeasures, Goal, Gun, Magazine, Post, ShipDesignTemplate, Team, WeaponMount, WeaponType};
+use callisto::software::{Software, SoftwareKind};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 
@@ -30,6 +31,12 @@ pub enum Kind {
   /// Either, drawn game by game: capitals with their craft aboard when the
   /// design has berths, most of the time.
   Fleet,
+  /// Small ships, drawn from every armed design up to [`SKIRMISH_TONS`], the
+  /// sides roughly matched by price, each ship's fittings varied (see
+  /// [`vary`]), at any range from Medium to Distant. Drawn afresh for every
+  /// game (see [`Kind::redrawn`]), so the network meets thousands of
+  /// matchups and has to learn from what a ship is, not which ship it is.
+  Skirmish,
 }
 
 impl Kind {
@@ -41,6 +48,7 @@ impl Kind {
       "capital" => Some(Kind::Capital),
       "carrier" => Some(Kind::Carrier),
       "fleet" => Some(Kind::Fleet),
+      "skirmish" => Some(Kind::Skirmish),
       _ => None,
     }
   }
@@ -61,7 +69,15 @@ impl Kind {
       Kind::Capital => "gen:capital",
       Kind::Carrier => "gen:carrier",
       Kind::Fleet => "gen:fleet",
+      Kind::Skirmish => "gen:skirmish",
     }
+  }
+
+  /// Whether every game of this kind draws a new fight, from the game's own
+  /// seed, rather than replaying the one its pool entry names.
+  #[must_use]
+  pub fn redrawn(self) -> bool {
+    self == Kind::Skirmish
   }
 }
 
@@ -75,7 +91,7 @@ pub const CAPITALS: [&str; 4] = [
 /// The carriers among them, the craft they carry and how many berths they
 /// have for them.
 pub const CARRIERS: [(&str, &str, u32); 2] = [
-  ("Strike Carrier - Wind", "Light Fighter", 80),
+  ("Strike Carrier - Wind", "Mantis Fighter", 80),
   ("Planetoid Monitor - Jaellemo", "Heavy Fighter", 30),
 ];
 /// The escorts a side's screen is drawn from.
@@ -109,19 +125,27 @@ pub const HOLD_SHARE: f64 = 0.3;
 /// operator on anything over 1,000 tons, leadership on a capital.
 #[must_use]
 pub fn trained_crew(design: &ShipDesignTemplate) -> Crew {
+  crew_at(design, 2)
+}
+
+/// A crew for `design` at `skill` throughout, laid out as [`trained_crew`]
+/// lays it out: pilots one better on craft, the spare gunners, the second
+/// engineer and sensor operator over 1,000 tons, leadership on a capital.
+#[must_use]
+pub fn crew_at(design: &ShipDesignTemplate, skill: u8) -> Crew {
   let mut crew = Crew::new();
   let craft = design.displacement <= 100;
-  crew.set_skill(Skills::Pilot, if craft { 3 } else { 2 });
-  crew.add_sensor_operator(2);
+  crew.set_skill(Skills::Pilot, if craft { skill + 1 } else { skill });
+  crew.add_sensor_operator(skill);
   if design.displacement > 1_000 {
-    crew.add_sensor_operator(2);
+    crew.add_sensor_operator(skill);
   }
   let engineer = Engineer {
-    jump: 2,
-    power: 2,
-    maneuver: 2,
-    mechanic: 2,
-    remote_ops: 2,
+    jump: skill,
+    power: skill,
+    maneuver: skill,
+    mechanic: skill,
+    remote_ops: skill,
     ..Engineer::default()
   };
   crew.add_engineer(engineer.clone());
@@ -139,10 +163,10 @@ pub fn trained_crew(design: &ShipDesignTemplate) -> Crew {
     })
     .count();
   for _ in 0..design.weapons.len() + reloads {
-    crew.add_gunnery(2);
+    crew.add_gunnery(skill);
   }
   if design.displacement >= 10_000 {
-    crew.set_skill(Skills::Leadership, 2);
+    crew.set_skill(Skills::Leadership, skill);
   }
   crew
 }
@@ -172,7 +196,7 @@ fn draw(kind: Kind, rng: &mut SmallRng, team: Team) -> Draw {
     let carrier = match kind {
       Kind::Carrier => n == 0,
       Kind::Fleet => rng.gen_bool(0.7),
-      Kind::Capital => false,
+      Kind::Capital | Kind::Skirmish => false,
     };
     let design = if carrier {
       CARRIERS[rng.gen_range(0..CARRIERS.len())].0
@@ -210,6 +234,166 @@ fn place(rng: &mut SmallRng, fleet: &Fleet) -> Vec3 {
   fleet.centre + offset
 }
 
+/// The largest ship a skirmish draws, in tons: capitals are the other
+/// kinds' business.
+pub const SKIRMISH_TONS: u32 = 5_000;
+/// The smallest: craft fly from carriers, in the carrier fights.
+pub const SKIRMISH_LEAST_TONS: u32 = 100;
+/// The most ships a skirmish side fields.
+pub const SKIRMISH_SIDE: usize = 10;
+/// How far apart a skirmish opens, in metres: from inside Medium to past
+/// Very Long, drawn evenly on a log scale so close fights are as common as
+/// long ones.
+pub const SKIRMISH_APART: (f64, f64) = (3.0e6, 6.5e7);
+/// How far a skirmisher may sit from her side's middle, in metres.
+pub const SKIRMISH_SPREAD: f64 = 5.0e5;
+
+/// The designs a skirmish draws from: armed, and between
+/// [`SKIRMISH_LEAST_TONS`] and [`SKIRMISH_TONS`], in name order so a seed
+/// always draws the same fight.
+fn skirmishers<S: std::hash::BuildHasher>(
+  designs: &HashMap<String, Arc<ShipDesignTemplate>, S>,
+) -> Vec<Arc<ShipDesignTemplate>> {
+  let mut eligible: Vec<Arc<ShipDesignTemplate>> = designs
+    .values()
+    .filter(|design| {
+      (SKIRMISH_LEAST_TONS..=SKIRMISH_TONS).contains(&design.displacement)
+        && design.weapons.iter().any(|weapon| {
+          weapon
+            .kinds()
+            .iter()
+            .any(|kind| !matches!(kind, WeaponType::Sand | WeaponType::PointDefense))
+        })
+    })
+    .cloned()
+    .collect();
+  eligible.sort_by(|a, b| a.name.cmp(&b.name));
+  eligible
+}
+
+/// What a design costs, for matching sides: its price where the data sheet
+/// gives one, otherwise a quarter of a megacredit a ton.
+fn price(design: &ShipDesignTemplate) -> f64 {
+  design.cost_mcr.unwrap_or_else(|| f64::from(design.displacement) * 0.25)
+}
+
+/// One skirmish side: a squadron of one design, or a mix of up to three.
+/// `budget` is what the other side cost, or `None` for the first side,
+/// which draws one to six ships; the second buys ships until it has spent
+/// about that, give or take, so the sides are near enough even but not
+/// always.
+fn skirmish_side(
+  rng: &mut SmallRng, pool: &[Arc<ShipDesignTemplate>], budget: Option<f64>,
+) -> Vec<Arc<ShipDesignTemplate>> {
+  let kinds = if rng.gen_bool(0.5) { 1 } else { rng.gen_range(2..=3) };
+  let picks: Vec<Arc<ShipDesignTemplate>> =
+    (0..kinds).map(|_| Arc::clone(&pool[rng.gen_range(0..pool.len())])).collect();
+  let mut side = Vec::new();
+  match budget {
+    None => {
+      for n in 0..rng.gen_range(1..=6) {
+        side.push(Arc::clone(&picks[n % picks.len()]));
+      }
+    }
+    Some(budget) => {
+      let target = budget * rng.gen_range(-0.35_f64..=0.35).exp();
+      let mut spent = 0.0;
+      while side.is_empty() || (spent < target && side.len() < SKIRMISH_SIDE) {
+        let design = &picks[side.len() % picks.len()];
+        spent += price(design);
+        side.push(Arc::clone(design));
+      }
+    }
+  }
+  side
+}
+
+/// One ship's design, refitted at random: so the network sees each design
+/// with and without countermeasures, with more armour or less, at a higher
+/// or lower TL, with and without Evade, and with its turrets carrying other
+/// guns. Each change is drawn on its own; most ships keep most of their
+/// fittings. A turret given missiles or sand takes the usual load for them.
+#[must_use]
+pub fn vary(design: &ShipDesignTemplate, rng: &mut SmallRng) -> ShipDesignTemplate {
+  let mut varied = design.clone();
+  if rng.gen_bool(0.3) {
+    varied.countermeasures =
+      [None, Some(CounterMeasures::Standard), Some(CounterMeasures::Military)][rng.gen_range(0..3)];
+  }
+  if rng.gen_bool(0.3) {
+    varied.armor = varied.armor.saturating_add_signed(rng.gen_range(-2..=2));
+  }
+  if rng.gen_bool(0.25) {
+    varied.tl = varied.tl.saturating_add_signed(rng.gen_range(-2..=2)).clamp(7, 15);
+  }
+  if rng.gen_bool(0.25) {
+    varied.software.retain(|software| software.kind != SoftwareKind::Evade);
+    let level = rng.gen_range(0..=2);
+    if level > 0 {
+      varied.software.push(Software::new(SoftwareKind::Evade, level));
+    }
+  }
+  let mut rearmed = false;
+  for weapon in &mut varied.weapons {
+    if weapon.mount == WeaponMount::Turret && rng.gen_bool(0.15) {
+      const TURRET_GUNS: [WeaponType; 4] = [
+        WeaponType::Pulse,
+        WeaponType::Beam,
+        WeaponType::Missile,
+        WeaponType::Sand,
+      ];
+      for gun in &mut weapon.guns {
+        *gun = Gun::new(TURRET_GUNS[rng.gen_range(0..TURRET_GUNS.len())]);
+      }
+      rearmed = true;
+    }
+  }
+  if rearmed {
+    // The stated stock was for the old guns: take the usual load instead.
+    varied.magazine = Magazine::default();
+  }
+  varied
+}
+
+/// A skirmish for `seed`: see [`Kind::Skirmish`].
+fn skirmish<S: std::hash::BuildHasher>(
+  seed: u64, designs: &HashMap<String, Arc<ShipDesignTemplate>, S>, world: &mut Entities,
+) {
+  let mut rng = SmallRng::seed_from_u64(seed ^ 0x5348_4950_5341_4D50);
+  let pool = skirmishers(designs);
+  assert!(!pool.is_empty(), "no designs a skirmish can draw");
+  let blue = skirmish_side(&mut rng, &pool, None);
+  let red = skirmish_side(&mut rng, &pool, Some(blue.iter().map(|design| price(design)).sum()));
+  let apart = rng.gen_range(SKIRMISH_APART.0.ln()..=SKIRMISH_APART.1.ln()).exp();
+  let closing = rng.gen_range(0.0..=5_000.0);
+  let hold = rng.gen_bool(HOLD_SHARE);
+  let fleets = [
+    (Team::Blue, Vec3::new(0.0, 0.0, 0.0), Vec3::new(closing, 0.0, 0.0), false, blue),
+    (Team::Red, Vec3::new(apart, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0), hold, red),
+  ];
+  for (team, centre, velocity, hold, ships) in fleets {
+    for (n, base) in ships.iter().enumerate() {
+      let design = Arc::new(vary(base, &mut rng));
+      let skill = rng.gen_range(1..=3);
+      let name = format!("{team:?} {}", n + 1);
+      let at = centre
+        + Vec3::new(
+          rng.gen_range(-SKIRMISH_SPREAD..=SKIRMISH_SPREAD),
+          rng.gen_range(-SKIRMISH_SPREAD..=SKIRMISH_SPREAD),
+          rng.gen_range(-SKIRMISH_SPREAD / 4.0..=SKIRMISH_SPREAD / 4.0),
+        );
+      world.add_ship(name.clone(), at, velocity, &design, Some(crew_at(&design, skill)), None);
+      let mut ship = world.ships[&name].write().unwrap();
+      ship.team = Some(team);
+      ship.squadron = Some(format!("{team:?} Squadron"));
+      if hold {
+        ship.goal = Some(Goal::Hold);
+        ship.post = Some(Post::At([centre.x, centre.y, centre.z]));
+      }
+    }
+  }
+}
+
 /// A scenario of `kind` for `seed`, from `designs`.
 ///
 /// # Panics
@@ -219,9 +403,13 @@ fn place(rng: &mut SmallRng, fleet: &Fleet) -> Vec3 {
 pub fn generate<S: std::hash::BuildHasher>(
   kind: Kind, seed: u64, designs: &HashMap<String, Arc<ShipDesignTemplate>, S>,
 ) -> Entities {
-  let mut rng = SmallRng::seed_from_u64(seed ^ 0x6745_2301_CAFE_F00D);
   let mut world = Entities::default();
   world.metadata.name = format!("{} #{seed}", kind.name());
+  if kind == Kind::Skirmish {
+    skirmish(seed, designs, &mut world);
+    return world;
+  }
+  let mut rng = SmallRng::seed_from_u64(seed ^ 0x6745_2301_CAFE_F00D);
   let apart = rng.gen_range(APART.0..=APART.1);
   let closing = rng.gen_range(CLOSING.0..=CLOSING.1);
   let hold = rng.gen_bool(HOLD_SHARE);
@@ -390,6 +578,104 @@ mod tests {
       ai_ships::harness::sides(&again),
       ai_ships::harness::sides(&once),
       "the same seed, the same fleets"
+    );
+  }
+
+  /// A skirmish: two sides of small armed ships within the limits, opening
+  /// anywhere from Medium to past Very Long; the same seed draws the same
+  /// fight, and over many seeds the draws cover many designs, matchups and
+  /// ranges.
+  #[test]
+  fn a_skirmish_is_small_armed_ships_drawn_widely() {
+    let designs = designs();
+    let mut seen = std::collections::HashSet::new();
+    let mut closest = f64::INFINITY;
+    let mut furthest: f64 = 0.0;
+    for seed in 0..200 {
+      let world = generate(Kind::Skirmish, seed, &designs);
+      let sides = ai_ships::harness::sides(&world);
+      assert_eq!(sides.len(), 2, "{seed}");
+      for ships in sides.values() {
+        assert!((1..=SKIRMISH_SIDE).contains(&ships.len()), "{seed}: {} ships", ships.len());
+      }
+      for ship in world.ships.values() {
+        let ship = ship.read().unwrap();
+        assert!(
+          (SKIRMISH_LEAST_TONS..=SKIRMISH_TONS).contains(&ship.design.displacement),
+          "{seed}: {} at {} tons",
+          ship.design.name,
+          ship.design.displacement
+        );
+        assert!(!ship.design.weapons.is_empty(), "{seed}: {} is unarmed", ship.design.name);
+        seen.insert(ship.design.name.clone());
+      }
+      let at = |team| -> Vec<Vec3> {
+        world
+          .ships
+          .values()
+          .map(|ship| ship.read().unwrap())
+          .filter(|ship| ship.team == Some(team))
+          .map(|ship| ship.get_position())
+          .collect()
+      };
+      let (blue, red) = (at(Team::Blue), at(Team::Red));
+      let middle =
+        |ships: &[Vec3]| ships.iter().fold(Vec3::new(0.0, 0.0, 0.0), |sum, at| sum + at) / ships.len() as f64;
+      let apart = (middle(&blue) - middle(&red)).magnitude();
+      closest = closest.min(apart);
+      furthest = furthest.max(apart);
+    }
+    assert!(seen.len() >= 20, "only {} designs drawn", seen.len());
+    assert!(closest < 1.0e7, "never opened inside Medium: {closest} m");
+    assert!(furthest > 5.0e7, "never opened past Very Long: {furthest} m");
+    let again = generate(Kind::Skirmish, 7, &designs);
+    let once = generate(Kind::Skirmish, 7, &designs);
+    assert_eq!(
+      ai_ships::harness::sides(&again),
+      ai_ships::harness::sides(&once),
+      "the same seed, the same fight"
+    );
+  }
+
+  /// Varying a design changes its fittings now and then and keeps it whole:
+  /// over many draws some gain countermeasures, some change armour, TL or
+  /// Evade, and a turret given new guns takes the usual load.
+  #[test]
+  fn varied_designs_change_their_fittings() {
+    let designs = designs();
+    let base = &designs["Patrol Corvette - Type T"];
+    let mut rng = SmallRng::seed_from_u64(1);
+    let mut changed = [0; 5];
+    for _ in 0..400 {
+      let varied = vary(base, &mut rng);
+      assert_eq!(varied.name, base.name);
+      assert_eq!(varied.weapons.len(), base.weapons.len());
+      assert!((7..=15).contains(&varied.tl));
+      changed[0] += usize::from(varied.countermeasures != base.countermeasures);
+      changed[1] += usize::from(varied.armor != base.armor);
+      changed[2] += usize::from(varied.tl != base.tl);
+      let evade = |design: &ShipDesignTemplate| {
+        design
+          .software
+          .iter()
+          .find(|software| software.kind == SoftwareKind::Evade)
+          .map(|software| software.level)
+      };
+      changed[3] += usize::from(evade(&varied) != evade(base));
+      let rearmed = varied
+        .weapons
+        .iter()
+        .zip(&base.weapons)
+        .any(|(new, old)| new.guns.iter().map(|gun| gun.kind).ne(old.guns.iter().map(|gun| gun.kind)));
+      if rearmed {
+        changed[4] += 1;
+        assert!(varied.magazine.is_empty(), "the usual load for the new guns");
+      }
+    }
+    assert!(changed.iter().all(|&count| count > 20), "{changed:?}");
+    assert!(
+      changed.iter().all(|&count| count < 250),
+      "most ships keep their fittings: {changed:?}"
     );
   }
 

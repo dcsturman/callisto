@@ -79,42 +79,42 @@
       "position": [8.0e6, 3.0e6, 0],
       "velocity": [0, 0, 0],
       "plan": [[[0, 0, 0], 10000]],
-      "design": "Light Fighter"
+      "design": "Shrimp Fighter"
     },
     {
       "name": "F2",
       "position": [3.0e6, 8.0e6, 0],
       "velocity": [0, 0, 0],
       "plan": [[[0, 0, 0], 10000]],
-      "design": "Light Fighter"
+      "design": "Shrimp Fighter"
     },
     {
       "name": "F3",
       "position": [8.0e6, 3.0e6, 0],
       "velocity": [0, 0, 0],
       "plan": [[[0, 0, 0], 10000]],
-      "design": "Light Fighter"
+      "design": "Shrimp Fighter"
     },
     {
       "name": "F4",
       "position": [0, 4.9e6, 7.0e6],
       "velocity": [0, 0, 0],
       "plan": [[[0, 0, 0], 10000]],
-      "design": "Light Fighter"
+      "design": "Shrimp Fighter"
     },
     {
       "name": "F5",
       "position": [4.9e6, 0, 7.0e6],
       "velocity": [0, 0, 0],
       "plan": [[[0, 0, 0], 10000]],
-      "design": "Light Fighter"
+      "design": "Shrimp Fighter"
     },
     {
       "name": "F6",
       "position": [4.9e6, 7.0e6, 0],
       "velocity": [0, 0, 0],
       "plan": [[[0, 0, 0], 10000]],
-      "design": "Light Fighter"
+      "design": "Shrimp Fighter"
     }
   ]
 }

@@ -667,6 +667,8 @@ fn intent_of(order: &ShipOrder, view: &Observation, notes: &mut Vec<String>) -> 
     keep_dodge: false,
     fire,
     defend: order.defend.clone(),
+    // An empty list leaves point defence to the crews.
+    defend_as_ordered: false,
     // Reloading is left to tactics: spare gunners first, a mount's own gunner
     // only where it gives up nothing. Flight operations likewise: the crews
     // launch when the enemy is near and bring craft home when spent.

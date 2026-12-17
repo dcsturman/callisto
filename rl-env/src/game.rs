@@ -51,24 +51,37 @@ impl Scenario {
   /// have exactly two sides of at most [`MAX_SHIPS`] ships.
   pub async fn load(path: &str) -> Result<Self, String> {
     // A generated fight is named `gen:<kind>:<seed>` (see [`crate::generate`]).
-    let (entities, name) = if let Some((kind, seed)) = crate::generate::Kind::parse_entry(path) {
-      let designs = callisto::ship::get_ship_templates_snapshot();
-      (crate::generate::generate(kind, seed, &designs), path.to_string())
-    } else {
-      let entities = Entities::load_from_file_with_ship_templates(path, callisto::ship::get_ship_templates_snapshot())
-        .await
-        .map_err(|e| format!("{path}: {e}"))?;
-      let name = std::path::Path::new(path)
-        .file_stem()
-        .map_or_else(|| path.to_string(), |stem| stem.to_string_lossy().into_owned());
-      (entities, name)
-    };
+    if let Some((kind, seed)) = crate::generate::Kind::parse_entry(path) {
+      return Self::generated(path, kind, seed);
+    }
+    let entities = Entities::load_from_file_with_ship_templates(path, callisto::ship::get_ship_templates_snapshot())
+      .await
+      .map_err(|e| format!("{path}: {e}"))?;
+    let name = std::path::Path::new(path)
+      .file_stem()
+      .map_or_else(|| path.to_string(), |stem| stem.to_string_lossy().into_owned());
+    Self::from_entities(name, entities)
+  }
+
+  /// The fight a generated pool entry `name` draws for `seed`, from the
+  /// designs loaded. It keeps the entry's name, so a game can tell it is
+  /// generated and draw another (see [`Game::reset`]).
+  ///
+  /// # Errors
+  /// Returns an error if the fight does not have two sides within
+  /// [`MAX_SHIPS`] ships.
+  pub fn generated(name: &str, kind: crate::generate::Kind, seed: u64) -> Result<Self, String> {
+    let designs = callisto::ship::get_ship_templates_snapshot();
+    Self::from_entities(name.to_string(), crate::generate::generate(kind, seed, &designs))
+  }
+
+  fn from_entities(name: String, entities: Entities) -> Result<Self, String> {
     let found: Vec<(String, Vec<String>)> = sides(&entities).into_iter().collect();
     let [a, b]: [(String, Vec<String>); 2] = found
       .try_into()
-      .map_err(|found: Vec<_>| format!("{path}: {} sides, not two", found.len()))?;
+      .map_err(|found: Vec<_>| format!("{name}: {} sides, not two", found.len()))?;
     if let Some((side, ships)) = [&a, &b].into_iter().find(|(_, ships)| ships.len() > MAX_SHIPS) {
-      return Err(format!("{path}: side {side} has {} ships, more than {MAX_SHIPS}", ships.len()));
+      return Err(format!("{name}: side {side} has {} ships, more than {MAX_SHIPS}", ships.len()));
     }
     Ok(Scenario {
       name,
@@ -682,13 +695,27 @@ impl Game {
     [self.sides[0].goal, self.sides[1].goal]
   }
 
-  /// The same scenario and sides again, from the start, with a new seed.
+  /// The same scenario and sides again, from the start, with a new seed. A
+  /// kind of fight drawn afresh each game ([`crate::generate::Kind::redrawn`])
+  /// is drawn again.
+  ///
+  /// # Panics
+  /// Panics if a redrawn fight does not have two sides within [`MAX_SHIPS`].
   pub fn reset(&mut self, seed: u64) {
     let controls = [self.sides[0].control.clone(), self.sides[1].control.clone()];
     let stand_ins = self.stand_ins.clone();
     let (destroy, random) = self.goal_mix;
     let shaping = self.shaping;
-    *self = Game::varied(Arc::clone(&self.scenario), &controls, seed, self.max_rounds, self.variation)
+    // A kind of fight drawn afresh each game is drawn again here, from its
+    // entry's seed and this game's together.
+    let scenario = match crate::generate::Kind::parse_entry(&self.scenario.name) {
+      Some((kind, entry)) if kind.redrawn() => Arc::new(
+        Scenario::generated(&self.scenario.name, kind, entry ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+          .unwrap_or_else(|e| panic!("redrawing a generated fight: {e}")),
+      ),
+      _ => Arc::clone(&self.scenario),
+    };
+    *self = Game::varied(scenario, &controls, seed, self.max_rounds, self.variation)
       .with_goals(destroy, random)
       .with_shaping(shaping);
     for (side, stand_in) in stand_ins.into_iter().enumerate() {

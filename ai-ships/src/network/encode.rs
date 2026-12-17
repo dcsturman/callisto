@@ -236,7 +236,7 @@ pub fn encode_ship(ctx: &Context, me: &Ship, out: &mut [f32], mask: &mut [bool])
     row[12] = hull_size(friend.design.hull);
     row[13] = band_index(me, friend.get_position());
     row[14] = friend.contacts.len().min(MAX_SHIPS) as f32 / MAX_SHIPS as f32;
-    row[15] = f32::from(friend.get_dodge_thrust()) / 3.0;
+    row[15] = (f32::from(friend.get_dodge_thrust()) / 3.0).min(1.0);
     // Her orders last round: helm verb, withdrawing, following me.
     if let Some(last) = ctx.history.orders(friend.get_name()) {
       if let Some(verb) = last.verb {
@@ -268,7 +268,7 @@ fn encode_self(ctx: &Context, me: &Ship, row: &mut [f32], friends: usize, enemie
   row[2] = me.get_current_armor().min(20) as f32 / 20.0;
   row[3] = f32::from(me.max_acceleration()) / 10.0;
   row[4] = f32::from(me.design.maneuver) / 10.0;
-  row[5] = f32::from(me.get_dodge_thrust()) / 3.0;
+  row[5] = (f32::from(me.get_dodge_thrust()) / 3.0).min(1.0);
   row[6] = f32::from(u8::from(me.get_assist_gunners()));
   row[7 + posture_of(me)] = 1.0;
   row[10] = me.contacts.len().min(MAX_SHIPS) as f32 / MAX_SHIPS as f32;
@@ -508,8 +508,7 @@ fn masks(me: &Ship, view: &Observation, goal: Goal, friends: &[&Ship], enemies: 
   set(mask, Head::Fire, &contacts);
   set(mask, Head::Lock, &contacts);
   set(mask, Head::Posture, &[true; 3]);
-  let dodges: Vec<bool> = (0..action::DODGES).map(|g| g <= usize::from(me.max_acceleration())).collect();
-  set(mask, Head::Dodge, &dodges);
+  set(mask, Head::Dodge, &action::dodge_mask(action::whole_drive(me)));
   set(mask, Head::Assist, &[true, true]);
   set(
     mask,
@@ -535,6 +534,9 @@ fn masks(me: &Ship, view: &Observation, goal: Goal, friends: &[&Ship], enemies: 
   // The per-ship network does not run the deck: its flight head is closed
   // to all but "none", which leaves it to the crews' rules.
   set(mask, Head::Flight, &[true, false, false]);
+  // Nor point defence: its defend head is closed to all but "none", no
+  // turret on point defence, as it played when it was trained.
+  set(mask, Head::Defend, &[true, false, false]);
 }
 
 /// Open the choices `open` says in `head`, and the first one whatever, so a

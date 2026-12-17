@@ -8,7 +8,11 @@
 //! it takes more than one step, is [`crate::network::orders`]: a withdrawal by jump,
 //! the captain's boosts from a ranking, the computer's loadout, the sensor
 //! operators' verbs. Engineers repair in [`REPAIR_PRIORITY`] when nothing
-//! else needs them; point defence is left to the tactics layer.
+//! else needs them. Point defence is the defend head's: half or all of the
+//! laser turrets, or none. "None" leaves it to the crews' rule in the game,
+//! as for any commander; a training run turns that rule off
+//! (`callisto::tactics::set_crews_defend`), so there the network decides
+//! alone.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -46,8 +50,39 @@ impl Verb {
 /// The bands a helm may aim for. Distant is not one: nothing reaches it.
 pub const HELM_BANDS: [Range; 4] = [Range::Short, Range::Medium, Range::Long, Range::VeryLong];
 
-/// Dodge reserve choices: 0, 1 or 2 G.
-pub const DODGES: usize = 3;
+/// Dodge reserve choices: 0 to 9 G, the most any design's drive gives. The
+/// first three (0, 1, 2 G) were the head's only choices once and keep their
+/// places, so a network trained on them reads the same. A fast ship keeps
+/// back what her drive allows: a Thrust 8 fighter can dodge eight attacks a
+/// round, not two.
+pub const DODGES: usize = 10;
+
+/// The G a Dodge choice keeps back on a ship whose whole drive is `drive`:
+/// the choice itself, never more than the drive.
+#[must_use]
+pub fn dodge_g(choice: usize, drive: u8) -> u8 {
+  u8::try_from(choice).unwrap_or(u8::MAX).min(drive)
+}
+
+/// Which Dodge choices are open on a ship whose whole drive is `drive`:
+/// every reserve her drive can give.
+#[must_use]
+pub fn dodge_mask(drive: u8) -> [bool; DODGES] {
+  std::array::from_fn(|g| g <= usize::from(drive))
+}
+
+/// The Dodge choice that keeps back `g` on a ship whose whole drive is
+/// `drive`: `g` itself, cut to the drive and to the largest choice.
+#[must_use]
+pub fn dodge_choice(g: u8, drive: u8) -> usize {
+  usize::from(g.min(drive)).min(DODGES - 1)
+}
+
+/// A ship's whole drive: the G she can burn plus what her pilot holds back.
+#[must_use]
+pub fn whole_drive(ship: &Ship) -> u8 {
+  ship.max_acceleration() + ship.get_dodge_thrust() + u8::from(ship.get_assist_gunners())
+}
 
 const POSTURES: [Posture; 3] = [Posture::Silent, Posture::Passive, Posture::Active];
 
@@ -76,13 +111,18 @@ pub enum Head {
   /// Flight operations: none, launch (a carrier sends out her ready craft,
   /// the tubes' worth a round) or land (a craft goes home to her carrier).
   Flight,
+  /// Point defence: none, half the laser turrets that can defend (those
+  /// worth least on attack), or all of them. See [`defend_of`].
+  Defend,
 }
 
 /// The flight head's choices, in order.
 pub const FLIGHTS: usize = 3;
+/// The defend head's choices, in order: none, half, all.
+pub const DEFENCES: usize = 3;
 
 impl Head {
-  pub const ALL: [Head; 16] = [
+  pub const ALL: [Head; 17] = [
     Head::Verb,
     Head::HelmTarget,
     Head::Band,
@@ -99,6 +139,7 @@ impl Head {
     Head::Captain,
     Head::Computer,
     Head::Flight,
+    Head::Defend,
   ];
 
   /// How many choices the head has.
@@ -116,6 +157,7 @@ impl Head {
       Head::Sensor1 | Head::Sensor2 => orders::SENSOR_ORDERS.len(),
       Head::Captain => orders::RANKINGS.len(),
       Head::Flight => FLIGHTS,
+      Head::Defend => DEFENCES,
     }
   }
 
@@ -135,7 +177,7 @@ impl Head {
 /// The number of heads.
 pub const HEADS: usize = Head::ALL.len();
 /// One ship's mask: every head's choices, end to end.
-pub const MASK_LEN: usize = Head::Flight.offset() + Head::Flight.size();
+pub const MASK_LEN: usize = Head::Defend.offset() + Head::Defend.size();
 /// Each head's size, for the Python side's action space.
 pub const HEAD_SIZES: [usize; HEADS] = {
   let mut sizes = [0; HEADS];
@@ -190,7 +232,7 @@ fn intent_of(choice: &Choice, picture: &Picture, helm: Helm, ship: &Ship, view: 
   let fire = pick_or_none(&picture.enemies, choice[Head::Fire as usize]);
   let index = |head: Head| usize::try_from(choice[head as usize]).unwrap_or(0).min(head.size() - 1);
   let leaving = index(Head::Jump) == 1 && orders::can_withdraw(ship);
-  let evade = u8::try_from(index(Head::Dodge)).ok();
+  let evade = Some(dodge_g(index(Head::Dodge), whole_drive(ship)));
 
   // One verb per sensor operator: the first's target is the lock head's,
   // the second's its own.
@@ -219,6 +261,9 @@ fn intent_of(choice: &Choice, picture: &Picture, helm: Helm, ship: &Ship, view: 
   Intent {
     posture: Some(POSTURES[index(Head::Posture)]),
     flight: flight_of(index(Head::Flight), ship),
+    defend: defend_of(index(Head::Defend), ship, fire, view),
+    // "None" is the crews' call where their rule is in force.
+    defend_as_ordered: false,
     helm,
     evade,
     assist_gunners: Some(index(Head::Assist) == 1),
@@ -252,6 +297,68 @@ fn flight_of(choice: usize, ship: &Ship) -> Option<Flight> {
     2 => ship.carrier.clone().map(|carrier| Flight::Land { carrier }),
     _ => None,
   }
+}
+
+/// A ship's laser turrets that can be put on point defence, by index: a
+/// turret with lasers that is not a point-defence battery (which defends on
+/// its own), switched on and crewed -- the turrets the crews' own rule
+/// (`tactics::crew_point_defence`) would weigh.
+#[must_use]
+pub fn defenders(ship: &Ship) -> Vec<usize> {
+  ship
+    .weapons()
+    .iter()
+    .enumerate()
+    .filter(|(index, weapon)| {
+      let card = tactics::mount_card(weapon);
+      card.point_defence
+        && !card.battery
+        && ship.active_weapons.get(*index).copied().unwrap_or(false)
+        && ship.get_crew().has_gunner(*index)
+    })
+    .map(|(index, _)| index)
+    .collect()
+}
+
+/// The mounts a ship's defend choice puts on point defence: none (0), half
+/// of her [`defenders`] rounded up (1), or all of them (2).
+///
+/// "Half" takes the turrets worth least on attack this round: each is
+/// priced at the hull it would take off the fire target at the band she is
+/// at (`engagement(..).by_mount`, as the observation reckons it), nothing
+/// without a fire target or out of reach, and the cheapest go first, ties to
+/// the lowest index. So a turret that cannot reach or hurt the target
+/// defends before one doing real damage, as the crews' rule weighs them.
+fn defend_of(choice: usize, ship: &Ship, fire: Option<&str>, view: &Observation) -> Vec<usize> {
+  let mut turrets = defenders(ship);
+  let take = match choice {
+    1 => turrets.len().div_ceil(2),
+    2 => turrets.len(),
+    _ => 0,
+  };
+  if take < turrets.len() {
+    let name = ship.get_name();
+    let odds = fire.and_then(|target| {
+      let contact = view.contacts.iter().find(|contact| contact.name == target)?;
+      let band = tactics::band_at((contact.position - ship.get_position()).magnitude());
+      view
+        .engagement(name, target)
+        .and_then(|table| table.we_hit.iter().find(|odds| odds.band == band))
+    });
+    let worth = |mount: usize| {
+      odds.map_or(0.0, |odds| {
+        odds
+          .by_mount
+          .iter()
+          .find(|(index, _)| *index == mount)
+          .map_or(0.0, |(_, damage)| *damage)
+      })
+    };
+    turrets.sort_by(|a, b| worth(*a).total_cmp(&worth(*b)).then(a.cmp(b)));
+  }
+  turrets.truncate(take);
+  turrets.sort_unstable();
+  turrets
 }
 
 /// The ship at the head of a chain of follows, or `None` for a loop.
@@ -563,13 +670,24 @@ pub fn choice_of(intent: &Intent, ship: &Ship, picture: &Picture) -> Choice {
     .and_then(|posture| POSTURES.iter().position(|p| *p == posture))
     .unwrap_or_else(|| posture_of(ship));
   choice[Head::Posture as usize] = i64::try_from(posture).unwrap_or(0);
-  choice[Head::Dodge as usize] = i64::from(intent.evade.unwrap_or_else(|| ship.get_dodge_thrust())).min(2);
+  choice[Head::Dodge as usize] = i64::try_from(dodge_choice(
+    intent.evade.unwrap_or_else(|| ship.get_dodge_thrust()),
+    whole_drive(ship),
+  ))
+  .unwrap_or(0);
   choice[Head::Assist as usize] = i64::from(intent.assist_gunners.unwrap_or_else(|| ship.get_assist_gunners()));
   choice[Head::Jump as usize] = i64::from(intent.engineering.iter().any(|verb| matches!(verb, EngineerVerb::Jump)));
   choice[Head::Flight as usize] = match intent.flight {
     Some(Flight::Launch { .. }) => 1,
     Some(Flight::Land { .. }) => 2,
     Some(Flight::Hold) | None => 0,
+  };
+  choice[Head::Defend as usize] = if intent.defend.is_empty() {
+    0
+  } else if defenders(ship).iter().all(|mount| intent.defend.contains(mount)) {
+    2
+  } else {
+    1
   };
   choice
 }
@@ -740,5 +858,151 @@ mod flight_tests {
       })),
       2
     );
+  }
+}
+
+#[cfg(test)]
+mod defend_tests {
+  use super::*;
+  use crate::observation::observe;
+  use callisto::entity::{Entities, Vec3};
+  use callisto::ship::{ShipDesignTemplate, Team, Weapon, WeaponMount, WeaponType};
+  use cgmath::Zero;
+  use std::sync::Arc;
+
+  /// Laser turrets at 0, 2 and 3; a missile turret at 1, a laser barbette
+  /// at 4 (which cannot track a missile); a gunner at every mount but 3
+  /// when `short_handed`.
+  fn world(short_handed: bool) -> Entities {
+    let gunboat = Arc::new(ShipDesignTemplate {
+      name: "Gunboat".to_string(),
+      displacement: 400,
+      hull: 160,
+      maneuver: 4,
+      power: 400,
+      weapons: vec![
+        Weapon::single(WeaponType::Pulse, WeaponMount::Turret),
+        Weapon::single(WeaponType::Missile, WeaponMount::Turret),
+        Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 2),
+        Weapon::single(WeaponType::Pulse, WeaponMount::Turret),
+        Weapon::single(WeaponType::Beam, WeaponMount::Barbette),
+      ],
+      ..ShipDesignTemplate::default()
+    });
+    let mut world = Entities::default();
+    world.add_ship("Gunboat".to_string(), Vec3::zero(), Vec3::zero(), &gunboat, None, None);
+    world.add_ship(
+      "Raider".to_string(),
+      Vec3::new(5.0e6, 0.0, 0.0),
+      Vec3::zero(),
+      &gunboat,
+      None,
+      None,
+    );
+    for (name, team) in [("Gunboat", Team::Blue), ("Raider", Team::Red)] {
+      let mut ship = world.ships[name].write().unwrap();
+      ship.team = Some(team);
+      ship.active_weapons = vec![true; 5];
+      let gunners = if short_handed && name == "Gunboat" { 3 } else { 5 };
+      let mut crew = callisto::crew::Crew::new();
+      for _ in 0..gunners {
+        crew.add_gunnery(1);
+      }
+      *ship.get_crew_mut() = crew;
+    }
+    world.establish_initial_contacts();
+    world
+  }
+
+  fn gunboat(world: &Entities) -> Ship {
+    world.ships["Gunboat"].read().unwrap().clone()
+  }
+
+  #[test]
+  fn the_defenders_are_the_crewed_laser_turrets() {
+    assert_eq!(defenders(&gunboat(&world(false))), vec![0, 2, 3]);
+    assert_eq!(defenders(&gunboat(&world(true))), vec![0, 2], "no gunner at 3");
+    let world = world(false);
+    world.ships["Gunboat"].write().unwrap().active_weapons[2] = false;
+    assert_eq!(defenders(&gunboat(&world)), vec![0, 3], "2 is switched off");
+  }
+
+  /// None is none, all is every defender, and half is half rounded up: the
+  /// turrets worth least on the fire target, or the first ones without one.
+  #[test]
+  fn the_defend_head_becomes_point_defence() {
+    let world = world(false);
+    let me = gunboat(&world);
+    let mut view = observe(&world, &["Gunboat".to_string()]);
+    assert_eq!(defend_of(0, &me, Some("Raider"), &view), Vec::<usize>::new());
+    assert_eq!(defend_of(2, &me, Some("Raider"), &view), vec![0, 2, 3]);
+    assert_eq!(defend_of(1, &me, None, &view), vec![0, 2], "no target: the first two");
+
+    // Turret 0 does the most to the Raider and 3 the least: 3 and 2 defend.
+    for engagement in &mut view.engagements {
+      for odds in &mut engagement.we_hit {
+        odds.by_mount = vec![(0, 5.0), (1, 9.0), (2, 2.0), (3, 0.5), (4, 7.0)];
+      }
+    }
+    assert_eq!(defend_of(1, &me, Some("Raider"), &view), vec![2, 3]);
+  }
+
+  #[test]
+  fn the_network_decides_point_defence_alone() {
+    let world = world(false);
+    let me = gunboat(&world);
+    let view = observe(&world, &["Gunboat".to_string()]);
+    let picture = Picture::default();
+    let mut choice: Choice = [0; HEADS];
+    let intent = intent_of(&choice, &picture, Helm::Hold, &me, &view);
+    assert!(
+      !intent.defend_as_ordered && intent.defend.is_empty(),
+      "none leaves it to the crews, where their rule is in force"
+    );
+    choice[Head::Defend as usize] = 2;
+    let intent = intent_of(&choice, &picture, Helm::Hold, &me, &view);
+    assert_eq!(intent.defend, vec![0, 2, 3]);
+    assert_eq!(choice_of(&intent, &me, &picture)[Head::Defend as usize], 2);
+    let half = Intent {
+      defend: vec![0],
+      ..Intent::default()
+    };
+    assert_eq!(choice_of(&half, &me, &picture)[Head::Defend as usize], 1);
+    assert_eq!(choice_of(&Intent::default(), &me, &picture)[Head::Defend as usize], 0);
+  }
+}
+
+#[cfg(test)]
+mod dodge_tests {
+  use super::*;
+
+  /// A Thrust 8 fighter may keep back anything from 0 to 8 G; 9 is closed.
+  #[test]
+  fn a_ship_may_keep_back_any_g_her_drive_gives() {
+    assert_eq!(dodge_mask(8), [true, true, true, true, true, true, true, true, true, false]);
+    assert_eq!(
+      dodge_mask(0),
+      [true, false, false, false, false, false, false, false, false, false]
+    );
+    assert_eq!(dodge_mask(9), [true; DODGES]);
+    assert_eq!(dodge_g(5, 8), 5);
+    assert_eq!(dodge_g(9, 4), 4, "never more than the drive");
+  }
+
+  /// Reading an order back gives the choice that keeps that much, so a
+  /// rule-following crew's reserve and the network's speak the same.
+  #[test]
+  fn an_order_reads_back_as_its_choice() {
+    for drive in 0..=9 {
+      for choice in (0..DODGES).filter(|&c| dodge_mask(drive)[c]) {
+        assert_eq!(
+          dodge_choice(dodge_g(choice, drive), drive),
+          choice,
+          "drive {drive}, choice {choice}"
+        );
+      }
+    }
+    // An overloaded drive past 9 G still keeps back 9 at most.
+    assert_eq!(dodge_choice(11, 11), 9);
   }
 }

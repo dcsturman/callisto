@@ -1,0 +1,188 @@
+{
+  "metadata": {
+    "name": "Trout Fighters vs Patrol Corvette",
+    "owner": "dcsturman@gmail.com",
+    "description": "Four Trout fighters (TL15, armour 15, Thrust 9, an intense-focus high-yield pulse laser each) flown by fighter pilots against a Type T patrol corvette, at rest 40,000 km apart, at Very Long, with neither side starting in sensor contact."
+  },
+  "planets": [],
+  "ships": [
+    {
+      "name": "Trout 1",
+      "position": [
+        0.0,
+        -150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the patrol corvette."
+    },
+    {
+      "name": "Trout 2",
+      "position": [
+        0.0,
+        -50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the patrol corvette."
+    },
+    {
+      "name": "Trout 3",
+      "position": [
+        0.0,
+        50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the patrol corvette."
+    },
+    {
+      "name": "Trout 4",
+      "position": [
+        0.0,
+        150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Trout fighter flight. Destroy the patrol corvette."
+    },
+    {
+      "name": "Patrol Corvette",
+      "position": [
+        40000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Patrol Corvette - Type T",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 2,
+        "engineering_power": 2,
+        "engineering_maneuver": 2,
+        "mechanic": 2,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "orders": "Patrol corvette. Destroy the fighters."
+    }
+  ]
+}

@@ -140,6 +140,19 @@ pub(crate) struct AttackSituation<'a> {
   pub called_shot: bool,
 }
 
+/// House rule: the DM on every attack against a craft under 100 tons --
+/// -1 under 100, -2 under 50, -3 under 25 and -4 at 10 tons or less.
+#[must_use]
+pub fn small_craft_dm(tons: u32) -> i32 {
+  match tons {
+    0..=10 => -4,
+    11..25 => -3,
+    25..50 => -2,
+    50..100 => -1,
+    _ => 0,
+  }
+}
+
 /// The attack DM, term by term, exactly as [`attack`] counts it -- or `None`
 /// if the gun cannot reach.
 ///
@@ -149,7 +162,7 @@ pub(crate) struct AttackSituation<'a> {
 /// because spending it is a side effect of really being shot at.
 pub(crate) fn attack_terms(
   situation: &AttackSituation<'_>, evade_mod: i32, captain_mod: i32,
-) -> Option<[(&'static str, i32); 20]> {
+) -> Option<[(&'static str, i32); 21]> {
   let AttackSituation {
     hit,
     attacker,
@@ -239,6 +252,12 @@ pub(crate) fn attack_terms(
     0
   };
 
+  // House rule (see FAQ.md): a small craft is a small, agile target, and
+  // every attack on one is harder, missiles included. It stacks with the
+  // bay, torpedo and spinal DMs above, which are about a weapon laid for
+  // capital ships rather than about the target.
+  let small_craft_mod = small_craft_dm(tons);
+
   // Spinal Weapon Range Adjustments (High Guard p. 35): a spinal is aimed by
   // pointing the ship, so it struggles to lay on anything close, and more so
   // the bigger the ship.
@@ -276,6 +295,7 @@ pub(crate) fn attack_terms(
     ("range", range_mod),
     ("called shot", called_mod),
     ("small target", small_target_mod),
+    ("small craft", small_craft_mod),
     ("spinal range", spinal_range_mod),
     ("bombardment", bombardment_mod),
     ("sensor lock", lock_mod),
@@ -643,8 +663,10 @@ fn aim(
   // Damage, range, hit modifier and armour penetration all depend on how the
   // weapon is mounted, so everything below reads from the profile rather than
   // from the weapon type alone.
-  let Some(profile) = profile_for(firing.kind, firing.mount).map(|p| p.with_modifiers(firing.kind, firing.modifiers))
-  else {
+  let Some(profile) = profile_for(firing.kind, firing.mount).map(|p| {
+    p.with_modifiers(firing.kind, firing.modifiers)
+      .on_hull(attacker.design.displacement)
+  }) else {
     error!(
       "(Combat.attack) {} cannot be mounted as a {}, so {attacker_name} cannot fire it.",
       String::from(&firing.kind),
@@ -2342,7 +2364,7 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
       #[allow(clippy::cast_possible_truncation)]
       let range_band = find_range_band((target.get_position() - attacker.get_position()).magnitude() as u32);
       let Some(profile) =
-        profile_for(firing.kind, firing.mount).map(|p| p.with_modifiers(firing.kind, firing.modifiers))
+        profile_for(firing.kind, firing.mount).map(|p| p.with_modifiers(firing.kind, firing.modifiers).on_hull(attacker.design.displacement))
       else {
         error!(
           "(Combat.do_fire_actions) {} cannot mount {} as a {}.",
@@ -2472,10 +2494,11 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
       }
 
       match firing.kind {
-        WeaponType::Beam | WeaponType::Pulse => {
-          // Lasers are special as sand can be used against them.
+        // Lasers, particle beams, and fusion and plasma guns draw the
+        // defender's sand (High Guard pp. 29, 119; see FAQ.md).
+        kind if kind.sand_counters() => {
           debug!(
-            "(Combat.do_fire_actions) {} fires {} at {} with lasers.",
+            "(Combat.do_fire_actions) {} fires {} at {}, which sand can meet.",
             attacker.get_name(),
             String::from(&firing.kind),
             target.get_name()
@@ -5215,6 +5238,65 @@ mod tests {
     assert_eq!(small_target(5_000), 0, "a capital ship is what a bay is for");
   }
 
+  /// House rule: every attack on a small craft is harder, a turret's laser and
+  /// a missile alike, and the smaller the craft the harder.
+  #[test]
+  fn small_craft_are_harder_to_hit() {
+    for weapon in [
+      Weapon::single(WeaponType::Pulse, WeaponMount::Turret),
+      Weapon::single(WeaponType::Missile, WeaponMount::Turret),
+    ] {
+      let attacker_design = Arc::new(ShipDesignTemplate {
+        name: "Corvette".to_string(),
+        weapons: vec![weapon.clone()],
+        ..ShipDesignTemplate::default()
+      });
+      let attacker = Ship::new("Corvette".to_string(), Vec3::zero(), Vec3::zero(), &attacker_design, None, None);
+      let firing = weapon.firing_default().unwrap();
+      let profile = profile_for(firing.kind, firing.mount).unwrap();
+      let small_craft = |tons: u32| {
+        let design = Arc::new(ShipDesignTemplate {
+          name: "Target".to_string(),
+          displacement: tons,
+          ..ShipDesignTemplate::default()
+        });
+        let defender = Ship::new(
+          "Target".to_string(),
+          Vec3::new(1000.0, 0.0, 0.0),
+          Vec3::zero(),
+          &design,
+          None,
+          None,
+        );
+        let terms = attack_terms(
+          &AttackSituation {
+            hit: HitMods::default(),
+            attacker: &attacker,
+            defender: &defender,
+            firing: &firing,
+            profile: &profile,
+            range_band: Range::Short,
+            distance: None,
+            called_shot: false,
+          },
+          0,
+          0,
+        )
+        .unwrap();
+        terms.iter().find(|(name, _)| *name == "small craft").unwrap().1
+      };
+      assert_eq!(small_craft(100), 0, "{weapon:?}: 100 tons is not a small craft");
+      assert_eq!(small_craft(99), -1, "{weapon:?}");
+      assert_eq!(small_craft(50), -1, "{weapon:?}");
+      assert_eq!(small_craft(49), -2, "{weapon:?}");
+      assert_eq!(small_craft(25), -2, "{weapon:?}");
+      assert_eq!(small_craft(20), -3, "{weapon:?}: a Trout");
+      assert_eq!(small_craft(11), -3, "{weapon:?}");
+      assert_eq!(small_craft(10), -4, "{weapon:?}: a Light Fighter or a Shrimp");
+      assert_eq!(small_craft(6), -4, "{weapon:?}");
+    }
+  }
+
   #[test]
   fn a_called_shot_is_only_called_at_short_range() {
     let design = Arc::new(ShipDesignTemplate {
@@ -7064,6 +7146,38 @@ mod weapon_battery_tests {
       1,
       "{lines:?}"
     );
+  }
+
+  /// Sand meets particle beams and fusion and plasma guns as well as lasers
+  /// (High Guard pp. 29, 119), but not missiles or mesons.
+  #[test]
+  fn sand_meets_particle_fusion_and_plasma_fire_too() {
+    let draws_sand = |weapon: Weapon| {
+      let attacker = ship_with("Shooter", vec![weapon], 1, 0.0);
+      let target = ship_with("Target", vec![], 0, 1000.0);
+      let mut ships = HashMap::new();
+      ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
+      let mut sand_counts = HashMap::new();
+      sand_counts.insert("Target".to_string(), vec![SandCloud { modifier: 0, mount: 0 }]);
+      do_fire_actions(
+        &attacker,
+        &mut ships,
+        &mut sand_counts,
+        &[fire(0)],
+        &BoostMap::default(),
+        &mut StdRng::seed_from_u64(5),
+      );
+      sand_counts["Target"].is_empty()
+    };
+    assert!(draws_sand(Weapon::single(WeaponType::Particle, WeaponMount::Barbette)));
+    assert!(draws_sand(Weapon::single(WeaponType::Fusion, WeaponMount::Barbette)));
+    assert!(draws_sand(Weapon::single(WeaponType::Plasma, WeaponMount::Barbette)));
+    assert!(draws_sand(Weapon::uniform(WeaponType::Pulse, WeaponMount::Turret, 1)));
+    assert!(!draws_sand(Weapon::single(WeaponType::Railgun, WeaponMount::Barbette)));
+    assert!(!draws_sand(Weapon::single(
+      WeaponType::Meson,
+      WeaponMount::Bay(crate::ship::BaySize::Small)
+    )));
   }
 
   /// A sandcaster battery throws a cloud from every mount.

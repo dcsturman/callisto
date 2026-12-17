@@ -38,11 +38,24 @@ from ._engine import (
 from .policy import NEG, Heads
 
 # Head order, as the engine numbers them.
-VERB, HELM_TARGET, BAND, GUIDE, FIRE, LOCK, POSTURE, DODGE, ASSIST, JUMP, SENSOR1, SENSOR2, TARGET2, CAPTAIN, COMPUTER, FLIGHT = range(16)
+VERB, HELM_TARGET, BAND, GUIDE, FIRE, LOCK, POSTURE, DODGE, ASSIST, JUMP, SENSOR1, SENSOR2, TARGET2, CAPTAIN, COMPUTER, FLIGHT, DEFEND = range(17)
 HEADS = len(SIDE_HEAD_SIZES)
-assert HEADS == 16, SIDE_HEAD_SIZES
-# The flight head came last, so an older network's plain layer is a prefix of this one's.
-PLAIN = [VERB, BAND, POSTURE, DODGE, ASSIST, JUMP, SENSOR1, SENSOR2, CAPTAIN, COMPUTER, FLIGHT]
+assert HEADS == 17, SIDE_HEAD_SIZES
+# New heads come last (flight, then defend), so an older network's plain layer is a prefix of this one's.
+PLAIN = [VERB, BAND, POSTURE, DODGE, ASSIST, JUMP, SENSOR1, SENSOR2, CAPTAIN, COMPUTER, FLIGHT, DEFEND]
+# A head added since a network was trained starts with this lead on its first
+# choice, where zero rows alone would leave its open choices equally likely
+# when sampled. The defend head's first choice is "none": no point defence,
+# which is how a network played before it had the head.
+FIRST_CHOICE_LEAD = {DEFEND: 3.0}
+# Heads that have grown new choices at their end since a network was trained,
+# with the size they had: the dodge head went from 0, 1 or 2 G to any G from
+# 0 to 9. An old network's rows for such a head are kept, and the new choices
+# are given zero weight and this bias, below the old choices' typical scores:
+# the network plays as it did, and sampling still tries the new choices now
+# and then.
+GROWN = {DODGE: 3}
+GROWN_BIAS = -2.0
 AT_FOES = [HELM_TARGET, FIRE, LOCK, TARGET2]  # FIRE, LOCK, TARGET2 also have "none" first
 WITH_NONE = {FIRE, LOCK, TARGET2}
 
@@ -83,7 +96,11 @@ def widened(saved: dict, fresh: dict) -> dict:
       of a new head scores 0, so its open choices are equally likely while
       sampling, and the first ("none") wins a greedy pick. For the flight
       head "none" is the crews' own rules, so a widened network launches and
-      recovers as the crews do until training teaches it otherwise."""
+      recovers as the crews do until training teaches it otherwise.
+      A head in :data:`FIRST_CHOICE_LEAD` (the defend head) has its first
+      choice's bias set to that lead instead, so it is also the likely pick
+      when sampling: "none" about nine times in ten against two open
+      choices, and still explored."""
     out = dict(saved)
     for key, value in saved.items():
         want = fresh.get(key)
@@ -93,8 +110,44 @@ def widened(saved: dict, fresh: dict) -> dict:
             pad = torch.zeros(value.shape[0], want.shape[1] - value.shape[1], dtype=value.dtype, device=value.device)
             out[key] = torch.cat([value, pad], dim=1)
         elif key.startswith("plain.") and value.shape[0] < want.shape[0] and value.shape[1:] == want.shape[1:]:
-            pad = torch.zeros(want.shape[0] - value.shape[0], *value.shape[1:], dtype=value.dtype, device=value.device)
-            out[key] = torch.cat([value, pad], dim=0)
+            out[key] = _widened_plain(key, value, want.shape[0])
+    return out
+
+
+def _widened_plain(key: str, value: torch.Tensor, rows: int) -> torch.Tensor:
+    """The plain head layer's ``weight`` or ``bias``, saved with ``value``'s
+    rows, laid out for this build's ``rows``: a grown head (:data:`GROWN`)
+    keeps its old rows and gains its new choices after them, and a head the
+    saved layer stops before is added whole, at the end."""
+    # Every network saved with fewer plain rows than this build's predates
+    # every growth in GROWN: the dodge head grew after the defend head was
+    # added, and nothing has been added since. So a narrower layer has every
+    # grown head at its old size.
+    old_sizes = {head: GROWN.get(head, SIDE_HEAD_SIZES[head]) for head in PLAIN}
+
+    def zeros(n: int) -> torch.Tensor:
+        return torch.zeros(n, *value.shape[1:], dtype=value.dtype, device=value.device)
+
+    parts, at = [], 0
+    for head in PLAIN:
+        size = SIDE_HEAD_SIZES[head]
+        if at >= value.shape[0]:
+            new = zeros(size)
+            if key == "plain.bias" and head in FIRST_CHOICE_LEAD:
+                new[0] = FIRST_CHOICE_LEAD[head]
+            parts.append(new)
+            continue
+        old = old_sizes[head]
+        parts.append(value[at:at + old])
+        if size > old:
+            new = zeros(size - old)
+            if key == "plain.bias":
+                new[:] = GROWN_BIAS
+            parts.append(new)
+        at += old
+    assert at == value.shape[0], f"{key}: {value.shape[0]} saved rows do not fit this build's layout"
+    out = torch.cat(parts, dim=0)
+    assert out.shape[0] == rows, f"{key}: widened to {out.shape[0]} rows, want {rows}"
     return out
 
 

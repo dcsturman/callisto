@@ -1,0 +1,205 @@
+{
+  "name": "Treasure Ship - Martin II (Refit)",
+  "displacement": 1600,
+  "cost_mcr": 742.35,
+  "hull": 704,
+  "armor": 8,
+  "maneuver": 1,
+  "jump": 3,
+  "power": 570,
+  "fuel": 484,
+  "crew": 34,
+  "sensors": "Military",
+  "countermeasures": "Military",
+  "computer": 25,
+  "weapons": [
+    {
+      "kind": "Particle",
+      "mount": "Barbette",
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "HighYield"
+      ]
+    },
+    {
+      "kind": "Particle",
+      "mount": "Barbette",
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "HighYield"
+      ]
+    },
+    {
+      "kind": "Particle",
+      "mount": "Barbette",
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "HighYield"
+      ]
+    },
+    {
+      "kind": "Particle",
+      "mount": "Barbette",
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "HighYield"
+      ]
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 2
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 2
+      },
+      "modifiers": [
+        "EnergyEfficient",
+        "EnergyEfficient",
+        "EnergyEfficient"
+      ]
+    },
+    {
+      "kind": "Sand",
+      "mount": {
+        "Turret": 3
+      }
+    },
+    {
+      "kind": "Sand",
+      "mount": {
+        "Turret": 3
+      }
+    }
+  ],
+  "tl": 12,
+  "role": "Transport",
+  "source": "Pirates of Drinax 1 (the Imperial Treasure Ship Martin II, p. 63), rearmed at Tech-World with TL15 weapons; hull, sensors and the rest stay TL12",
+  "software": [
+    {
+      "kind": "Evade",
+      "level": 1
+    },
+    {
+      "kind": "FireControl",
+      "level": 3
+    },
+    {
+      "kind": "JumpControl",
+      "level": 3
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ],
+  "magazine": {
+    "missiles": 0,
+    "torpedoes": 0,
+    "sand": 40
+  }
+}

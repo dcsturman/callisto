@@ -259,6 +259,16 @@ Mongoose uses *Effect* both as a multiplier and as an addend, and a negative or
 zero multiplier is nonsense. Callisto floors Effect at 1 wherever it multiplies
 and uses it as rolled wherever it is added.
 
+#### Interpretation — sand meets particle beams and fusion and plasma guns as well as lasers
+The Core Rulebook's Disperse Sand reaction names only lasers: the gunner "can attempt to block laser attacks"
+and adds 1D plus the Effect to the armour "against that laser attack only" (CRB p. 171). High Guard says
+more, twice: sandcasters "protect ships from laser, energy and particle weapons" (p. 29), and its Fleet
+Battles rules have sand reduce "laser, energy (fusion and plasma guns) and particle beam" damage (p. 119).
+Callisto plays it to High Guard: Disperse Sand meets a laser, particle beam, fusion gun or plasma gun shot
+from any mount, a spinal included. It still adds 1D plus the Effect before armour and before the Damage
+Multiple, so against a barbette a cloud is worth three times its roll. Missiles, torpedoes, railguns, mass
+drivers, mesons and ion weapons are not affected.
+
 #### Change — a reaction may use a sandcaster in the same turret that attacked
 The action economy is one attack and one reaction per mount. Strictly read, a
 mixed turret that fires its laser could not then disperse sand. We allow it.
@@ -447,6 +457,60 @@ DM-4 when attacking targets of 100 tons or less. Missile and torpedo salvoes do
 not use these modifiers" (HG p. 31). It shows in a shot's breakdown as "small
 target", the same term as the torpedo's own DM-2; a torpedo bay is a salvo and
 takes only the torpedo's.
+
+#### Rule enforced — small craft carry their weapons on Firmpoints
+"Ships of less than 100 tons have Firmpoints instead of Hardpoints" (HG p. 26),
+and a weapon on a Firmpoint has its range cut: Medium or less to Adjacent, Long
+or more to Close, and it "may not have its range increased beyond Close by any
+means". Missiles and torpedoes are not limited. Its Power is "reduced by 25%
+(rounding up)", so a fighter's pulse laser draws 3 rather than 4. Every weapon
+on a hull under 100 tons counts, the one Firmpoint a craft may upgrade to a
+single turret included: the turret fires in all directions, but it is still on
+a Firmpoint.
+
+Interpretation: Callisto's closest band is Short (to 1,250 km), which holds
+both Close and Adjacent, so a Firmpoint gun reaches Short. The book's Close is
+10 km, far inside a six-minute round's movement; holding a fighter to that
+would leave it unable to fire at all. A fighter has to cross the enemy's
+missile and turret envelopes to reach Short, which is what the small-craft DM
+below and a pilot's dodge are for.
+
+#### House rule — closing under fire
+A pilot dodges by holding Thrust back from the burn, a G for each attack
+dodged. A ship closing on an enemy her own guns cannot yet reach used to keep
+nothing back; under the Firmpoint rule that left a fighter undodging for the
+whole run in to Short. Now a pilot who must close keeps enough Thrust to close,
+and dodges with the rest only when the fire coming in is worth it:
+
+1. Nothing can hit her this round (no salvo will land, no enemy gun reaches):
+   she burns everything and dodges nothing.
+2. She is under fire but not in danger: at least half the drive still burns,
+   and she holds back the rest, up to a G for each attack coming.
+3. She would otherwise be destroyed (the expected damage this round is all
+   the hull she has left): the dodge comes first, a G for each attack, up to
+   the whole drive.
+
+The fire coming in is the salvoes that can reach her before the round ends and
+the guns of every enemy she has contact on that reach her, with an unseen
+gunner taken as Gunnery 1. A commander who sets the dodge is held to the same
+limits: never more than the burn allows, never less than survival needs.
+
+#### House rule — small craft are harder to hit
+Every attack on a craft under 100 tons takes a DM for its size, whatever the
+weapon -- turret, barbette, bay, spinal, missile or torpedo:
+
+| Target | DM |
+|---|---|
+| Under 100 tons | -1 |
+| Under 50 tons | -2 |
+| Under 25 tons | -3 |
+| 10 tons or less | -4 |
+
+The book has no such DM for turrets or missiles, so a 20-ton fighter was as
+easy to hit as a 400-ton corvette. It stacks with the bay, torpedo and spinal
+DMs above, which are about a weapon laid for capital ships rather than about
+the target: a small bay firing at a 20-ton fighter takes -4 and -3. It shows in
+a shot's breakdown as "small craft".
 
 #### Rule enforced — called shots only at Short, and not with missiles
 "Ships at a range of Short or less may attempt to make called shots with
@@ -916,6 +980,12 @@ choose between flying and shooting. The jump drive draws only as the ship jumps
 that kind (`screen_energy_efficient` in a design), as for the drive. They are
 fed with the guns, ahead of the drive, and a screen without its Power is not
 angled at anything.
+
+**A gun's Energy Efficient advantages count.** Each takes 25% off that gun's
+Power, to no less than a quarter, and each Energy Inefficient disadvantage adds
+30% (HG p. 70). It is the gun's draw that changes, rounded down; a turret's own
+1 Power does not. A triple pulse laser turret with Energy Efficient twice draws
+7 rather than 13.
 
 **A planetoid runs its basic systems on the space it can use.** HG p. 16 charges
 "20% of the total tonnage of the hull", and p. 11 lets a planetoid use 80% of

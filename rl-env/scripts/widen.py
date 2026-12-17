@@ -2,11 +2,14 @@
 
     .venv/bin/python scripts/widen.py checkpoints/selfplay-3/final.zip checkpoints/selfplay-3/widened.zip
     .venv/bin/python scripts/widen.py checkpoints/side-20-9/final.pt checkpoints/widened-cap/final.pt
+    .venv/bin/python scripts/widen.py checkpoints/side-cap-1/final.pt checkpoints/side-cap-1-defend-wide/final.pt
 
 A per-side checkpoint (``"kind": "side"``) is widened by
 :func:`callisto_rl.sidenet.widened`: new inputs get zero weight and a new
 head's rows score zero, so the network plays as it did and a new head's open
-choices start equally likely. The file written loads in this build without
+choices start equally likely -- except a head in
+:data:`callisto_rl.sidenet.FIRST_CHOICE_LEAD` (the defend head), whose first
+choice ("none") gets a lead so that sampling also mostly plays as before. The file written loads in this build without
 further widening, and exports (`export_side.py`) with this build's layout.
 
 When the environment gains inputs or heads, an old checkpoint no longer fits.

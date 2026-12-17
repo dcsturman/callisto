@@ -215,11 +215,25 @@ const mountKey = (mount: WeaponMount): string => {
   return "Battery";
 };
 
+/**
+ * The share of its kind's Power a gun draws, in percent (High Guard p. 70):
+ * less 25% for each Energy Efficient advantage, to a quarter, and 30% more for
+ * each Energy Inefficient disadvantage.
+ */
+const gunPowerPercent = (modifiers: string[] | undefined): number => {
+  const count = (wanted: string) => (modifiers ?? []).filter((m) => m === wanted).length;
+  return efficientPercent(count("EnergyEfficient")) + 30 * count("EnergyInefficient");
+};
+
 /** What one mount draws with everything in it running. */
 export const weaponMountPower = (weapon: Weapon): number => {
   const key = mountKey(weapon.mount);
   const guns =
-    weaponGuns(weapon).reduce((total, gun) => total + (WEAPON_POWER[gun.kind]?.[key] ?? 0), 0) *
+    weaponGuns(weapon).reduce(
+      (total, gun) =>
+        total + Math.floor(((WEAPON_POWER[gun.kind]?.[key] ?? 0) * gunPowerPercent(gun.modifiers)) / 100),
+      0,
+    ) *
     (spinalOf(weapon.mount)?.multiple ?? 1);
   // A battery draws for every mount in it.
   return (guns + mountPower(weapon.mount)) * (weapon.count ?? 1);
@@ -288,8 +302,12 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
     },
   ];
 
+  // A weapon on a Firmpoint -- every weapon on a hull under 100 tons --
+  // draws 25% less, rounding up (High Guard p. 26), as on the server.
+  const firmpoints = hull < 100;
   weapons.forEach((weapon, index) => {
-    const draw = weaponMountPower(weapon);
+    const full = weaponMountPower(weapon);
+    const draw = firmpoints ? Math.ceil((full * 3) / 4) : full;
     if (draw === 0) {
       return;
     }
@@ -349,7 +367,9 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
   lines.push({
     system: "Maneuver",
     label: `M-drive (thrust ${design.maneuver})`,
-    draw: Math.floor((per * design.maneuver * efficientPercent(design.drive_energy_efficient)) / 100),
+    // 10% of the hull per Thrust, rounded up, worked out whole: as
+    // `ShipDesignTemplate::drive_power` in the backend.
+    draw: Math.ceil((hull * design.maneuver * efficientPercent(design.drive_energy_efficient)) / 1000),
     received: 0,
     online: isOnline("Maneuver"),
     onDemand: false,

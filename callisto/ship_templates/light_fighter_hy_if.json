@@ -1,0 +1,45 @@
+{
+  "name": "Light Fighter (HY, IF)",
+  "displacement": 10,
+  "cost_mcr": 9.982,
+  "hull": 4,
+  "armor": 2,
+  "maneuver": 6,
+  "jump": 0,
+  "power": 15,
+  "fuel": 1,
+  "crew": 1,
+  "sensors": "Improved",
+  "computer": 5,
+  "weapons": [
+    {
+      "kind": "Pulse",
+      "mount": "FixedMount",
+      "modifiers": [
+        "HighYield",
+        "IntenseFocus"
+      ]
+    }
+  ],
+  "tl": 12,
+  "role": "Fighter",
+  "source": "Custom",
+  "software": [
+    {
+      "kind": "FireControl",
+      "level": 1
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ]
+}

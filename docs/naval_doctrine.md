@@ -260,8 +260,10 @@ rules, not yet tested in a fight).
    are what runs out. The medium bay is the only repulsor worth considering:
    the small bay does half as much on the same hardpoint, and the large bay
    only as much as five small bays on five hardpoints.
-6. **Sand is dead weight on armour 15+** (**Open**). It only stops lasers,
-   which cannot hurt that armour anyway.
+6. **Sand is dead weight on armour 15+** (**Open**, to revisit). Written when
+   sand stopped only lasers, which cannot hurt that armour anyway. Sand now
+   meets particle beams and fusion and plasma guns too, and a barbette's
+   Damage Multiple triples what a cloud takes off, so this needs re-testing.
 7. **On a capital ship, lasers and missiles are for small craft** (**Open**).
    Use pulse lasers, not beam: they reach further and hit harder. Missile
    turrets carry far more missiles per ton than bays, but use far more
