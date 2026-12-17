@@ -1,0 +1,78 @@
+{
+  "name": "Gunship - Fiery (Refit)",
+  "displacement": 400,
+  "cost_mcr": 210.9,
+  "hull": 160,
+  "armor": 6,
+  "maneuver": 6,
+  "jump": 2,
+  "power": 525,
+  "fuel": 84,
+  "crew": 41,
+  "sensors": "Military",
+  "computer": 20,
+  "weapons": [
+    {
+      "kind": "Fusion",
+      "mount": {
+        "Bay": "Small"
+      }
+    },
+    {
+      "kind": "Particle",
+      "mount": "Barbette"
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "modifiers": [
+        "IntenseFocus",
+        "HighYield"
+      ]
+    },
+    {
+      "kind": "Sand",
+      "mount": {
+        "Turret": 3
+      }
+    }
+  ],
+  "tl": 12,
+  "role": "Gunship",
+  "source": "Ships of the Reach",
+  "software": [
+    {
+      "kind": "Evade",
+      "level": 2
+    },
+    {
+      "kind": "FireControl",
+      "level": 3
+    },
+    {
+      "kind": "JumpControl",
+      "level": 2
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ],
+  "features": [
+    {
+      "name": "Repair drones",
+      "kind": "RepairDrones"
+    }
+  ],
+  "magazine": {
+    "missiles": 0,
+    "torpedoes": 0,
+    "sand": 60
+  }
+}

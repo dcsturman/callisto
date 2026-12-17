@@ -341,6 +341,9 @@ fn side_net_logits<'py>(
 
 #[pymodule]
 fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
+  // Training lets the network learn point defence on its own: no crews' rule
+  // deciding it for any ship, the network's or its opponents'.
+  callisto::tactics::set_crews_defend(false);
   m.add_function(wrap_pyfunction!(side_net_logits, m)?)?;
   m.add_class::<Engine>()?;
   m.add_class::<SideEngine>()?;

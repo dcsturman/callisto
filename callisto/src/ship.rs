@@ -840,10 +840,9 @@ pub enum WeaponModifier {
   LongRange,
   /// Critical hits on this weapon are one Severity lower.
   Resilient,
-  /// Consumes 25% less Power.  Recorded but inert: Callisto does not model a
-  /// weapon's power draw in play.
+  /// Consumes 25% less Power, per advantage, to a quarter of the usual draw.
   EnergyEfficient,
-  /// Consumes 30% more Power.  Recorded but inert, as above.
+  /// Consumes 30% more Power, per disadvantage.
   EnergyInefficient,
   /// 10% less tonnage.  Recorded but inert: tonnage is not validated.
   SizeReduction,
@@ -885,6 +884,17 @@ pub struct Gun {
 }
 
 impl Gun {
+  /// The share of its kind's Power this gun draws, in percent (High Guard
+  /// p. 70): less 25% for each Energy Efficient advantage, to a quarter, and
+  /// 30% more for each Energy Inefficient disadvantage.
+  #[must_use]
+  pub fn power_percent(&self) -> u32 {
+    let count = |wanted: WeaponModifier| {
+      u32::try_from(self.modifiers.iter().filter(|m| **m == wanted).count()).unwrap_or(u32::MAX)
+    };
+    100 - 25 * count(WeaponModifier::EnergyEfficient).min(3) + 30 * count(WeaponModifier::EnergyInefficient)
+  }
+
   #[must_use]
   pub fn new(kind: WeaponType) -> Self {
     Gun {
@@ -4745,7 +4755,7 @@ pub fn weapon_mount_power(weapon: &Weapon) -> u32 {
   let guns: u32 = weapon
     .guns
     .iter()
-    .map(|gun| crate::rules_tables::weapon_power(gun.kind, class).unwrap_or(0))
+    .map(|gun| crate::rules_tables::weapon_power(gun.kind, class).unwrap_or(0) * gun.power_percent() / 100)
     .sum();
   // A spinal draws for every multiple of its Base Size (High Guard p. 35).
   let guns = guns * u32::from(weapon.mount.spinal_multiple().unwrap_or(1));
@@ -5053,6 +5063,19 @@ impl WeaponType {
   #[must_use]
   pub fn is_laser(&self) -> bool {
     matches!(self, WeaponType::Beam | WeaponType::Pulse)
+  }
+
+  /// Whether sand thrown at this weapon's shot thickens the armour against
+  /// it. The Core Rulebook's Disperse Sand names only lasers, but High Guard
+  /// has sandcasters "protect ships from laser, energy and particle weapons"
+  /// (p. 29), and Fleet Battles spells the energy weapons out as "fusion and
+  /// plasma guns" (p. 119). Callisto plays it to High Guard; see FAQ.md.
+  #[must_use]
+  pub fn sand_counters(&self) -> bool {
+    matches!(
+      self,
+      WeaponType::Beam | WeaponType::Pulse | WeaponType::Particle | WeaponType::Fusion | WeaponType::Plasma
+    )
   }
 
   // Range used to be a property of the weapon alone, but it is not: a railgun
@@ -7154,6 +7177,33 @@ mod tests {
     assert_eq!(lines[meson].draw, 4_500);
     assert_eq!(lines[meson].label, "Meson screens x300");
     assert!(ship.is_powered(PowerSystem::Screens(ScreenType::Meson)));
+  }
+
+  /// Energy Efficient takes 25% off each gun's draw, to a quarter, and Energy
+  /// Inefficient adds 30% (High Guard p. 70); the turret's own Power is not
+  /// the gun's and is unchanged.
+  #[test]
+  fn energy_efficient_guns_draw_less_power() {
+    let gun = |kind, modifiers: Vec<WeaponModifier>| Gun { kind, modifiers };
+    let ee = WeaponModifier::EnergyEfficient;
+    let turret = |modifiers: Vec<WeaponModifier>| Weapon {
+      mount: WeaponMount::Turret,
+      guns: (0..3).map(|_| gun(WeaponType::Pulse, modifiers.clone())).collect(),
+      count: 1,
+      armoured: false,
+    };
+    assert_eq!(weapon_mount_power(&turret(vec![])), 13);
+    assert_eq!(weapon_mount_power(&turret(vec![ee, ee, WeaponModifier::HighYield])), 7);
+    assert_eq!(weapon_mount_power(&turret(vec![ee; 5])), 4, "no lower than a quarter");
+    assert_eq!(weapon_mount_power(&turret(vec![WeaponModifier::EnergyInefficient])), 16);
+
+    let barbette = |modifiers| Weapon {
+      mount: WeaponMount::Barbette,
+      guns: vec![gun(WeaponType::Particle, modifiers)],
+      count: 1,
+      armoured: false,
+    };
+    assert_eq!(weapon_mount_power(&barbette(vec![ee, ee])), 7, "half of 15, rounded down");
   }
 
   /// Power times ten passed u32 for a station-sized hull (High Guard p. 64 runs

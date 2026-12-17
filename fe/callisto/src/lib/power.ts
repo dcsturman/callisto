@@ -215,11 +215,25 @@ const mountKey = (mount: WeaponMount): string => {
   return "Battery";
 };
 
+/**
+ * The share of its kind's Power a gun draws, in percent (High Guard p. 70):
+ * less 25% for each Energy Efficient advantage, to a quarter, and 30% more for
+ * each Energy Inefficient disadvantage.
+ */
+const gunPowerPercent = (modifiers: string[] | undefined): number => {
+  const count = (wanted: string) => (modifiers ?? []).filter((m) => m === wanted).length;
+  return efficientPercent(count("EnergyEfficient")) + 30 * count("EnergyInefficient");
+};
+
 /** What one mount draws with everything in it running. */
 export const weaponMountPower = (weapon: Weapon): number => {
   const key = mountKey(weapon.mount);
   const guns =
-    weaponGuns(weapon).reduce((total, gun) => total + (WEAPON_POWER[gun.kind]?.[key] ?? 0), 0) *
+    weaponGuns(weapon).reduce(
+      (total, gun) =>
+        total + Math.floor(((WEAPON_POWER[gun.kind]?.[key] ?? 0) * gunPowerPercent(gun.modifiers)) / 100),
+      0,
+    ) *
     (spinalOf(weapon.mount)?.multiple ?? 1);
   // A battery draws for every mount in it.
   return (guns + mountPower(weapon.mount)) * (weapon.count ?? 1);
