@@ -475,7 +475,7 @@ would leave it unable to fire at all. A fighter has to cross the enemy's
 missile and turret envelopes to reach Short, which is what the small-craft DM
 below and a pilot's dodge are for.
 
-#### House rule — closing under fire
+#### Decision — a pilot closing under fire keeps Thrust back to dodge
 A pilot dodges by holding Thrust back from the burn, a G for each attack
 dodged. A ship closing on an enemy her own guns cannot yet reach used to keep
 nothing back; under the Firmpoint rule that left a fighter undodging for the

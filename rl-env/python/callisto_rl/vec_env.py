@@ -46,14 +46,22 @@ SIDE_POOL = POOL + [
 GEN_POOL = [f"gen:{kind}:{seed}" for kind in ("capital", "carrier", "fleet") for seed in range(4)]
 #: The per-side network's pool from the capital-ship retrain on.
 CAPITAL_POOL = SIDE_POOL + GEN_POOL
-#: Skirmishes (``gen:skirmish``): small armed ships from every design, the
-#: sides matched roughly by price, their fittings varied, at any range, drawn
-#: afresh every game. Twelve entries, a third of the pool, so the network
-#: learns from what a ship is rather than which scenario it is in, and the
-#: scenario files and capital fights keep being trained.
-SKIRMISH_POOL = [f"gen:skirmish:{seed}" for seed in range(12)]
-#: The per-side network's pool from the point-defence retrain on.
-GENERAL_POOL = CAPITAL_POOL + SKIRMISH_POOL
+#: Skirmishes (``gen:skirmish``): armed ships up to 5,000 tons from every
+#: design, small craft among them, the sides bought to about the same price,
+#: their fittings varied, at any range, drawn afresh every game, so the
+#: network learns from what a ship is rather than which scenario it is in.
+SKIRMISH_POOL = [f"gen:skirmish:{seed}" for seed in range(24)]
+#: Fleet actions (``gen:battle``): capital ships from every capital design,
+#: a screen of escorts, a train of support ships and craft aboard, in
+#: squadrons, the sides bought to about the same price, drawn afresh every
+#: game as the skirmishes are.
+BATTLE_POOL = [f"gen:battle:{seed}" for seed in range(24)]
+#: The per-side network's pool from side-skirmish-1 on: the scenario files,
+#: there to measure goals against, and 24 entries each of skirmishes and
+#: fleet actions, so four games in five are fights never seen before. The
+#: fixed capital, carrier and fleet fights are left out: the fleet actions
+#: cover them with every capital design, refitted.
+GENERAL_POOL = SIDE_POOL + SKIRMISH_POOL + BATTLE_POOL
 
 
 def default_pool(names: Sequence[str] = POOL) -> list[str]:
