@@ -1,0 +1,316 @@
+{
+  "metadata": {
+    "name": "Minnow Fighters vs Trout v2 Fighters",
+    "owner": "dcsturman@gmail.com",
+    "description": "Five Minnow Fighters (16 tons, TL12, crystaliron armour 12, hull 8, Thrust 6, Evade/1, a high-yield, intense-focus pulse laser, MCr 12.2 each), MCr 61.0 in all, against four Trout v2 Fighters (16 tons, TL15, armour 15, hull 8, Thrust 8, Evade/1, MCr 15.47 each, MCr 61.9 in all), all flown by fighter pilots (pilot 3, sensors 1, gunnery 2), at rest 40,000 km apart, at Very Long, with neither side starting in sensor contact."
+  },
+  "planets": [],
+  "ships": [
+    {
+      "name": "Minnow 1",
+      "position": [
+        0,
+        -200000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Minnow Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Trouts."
+    },
+    {
+      "name": "Minnow 2",
+      "position": [
+        0,
+        -100000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Minnow Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Trouts."
+    },
+    {
+      "name": "Minnow 3",
+      "position": [
+        0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Minnow Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Trouts."
+    },
+    {
+      "name": "Minnow 4",
+      "position": [
+        0,
+        100000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Minnow Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Trouts."
+    },
+    {
+      "name": "Minnow 5",
+      "position": [
+        0,
+        200000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Minnow Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Trouts."
+    },
+    {
+      "name": "Trout v2 1",
+      "position": [
+        40000000.0,
+        -150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout v2",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    },
+    {
+      "name": "Trout v2 2",
+      "position": [
+        40000000.0,
+        -50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout v2",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    },
+    {
+      "name": "Trout v2 3",
+      "position": [
+        40000000.0,
+        50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout v2",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    },
+    {
+      "name": "Trout v2 4",
+      "position": [
+        40000000.0,
+        150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Trout v2",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    }
+  ]
+}

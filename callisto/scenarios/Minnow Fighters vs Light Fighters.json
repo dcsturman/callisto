@@ -1,0 +1,350 @@
+{
+  "metadata": {
+    "name": "Minnow Fighters vs Light Fighters",
+    "owner": "dcsturman@gmail.com",
+    "description": "Four Minnow Fighters (16 tons, TL12, crystaliron armour 12, hull 8, Thrust 6, Evade/1, a high-yield, intense-focus pulse laser, MCr 12.2 each) against six High Guard Light Fighters (10 tons, TL12, armour 2, hull 4, Thrust 6, Fire Control/1, MCr 9.432 each), all flown by fighter pilots (pilot 3, sensors 1, gunnery 2), at rest 40,000 km apart, at Very Long, with neither side starting in sensor contact."
+  },
+  "planets": [],
+  "ships": [
+    {
+      "name": "Minnow 1",
+      "position": [
+        0,
+        -150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Minnow Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Minnow 2",
+      "position": [
+        0,
+        -50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Minnow Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Minnow 3",
+      "position": [
+        0,
+        50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Minnow Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Minnow 4",
+      "position": [
+        0,
+        150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Minnow Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Light Fighter 1",
+      "position": [
+        40000000.0,
+        -250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    },
+    {
+      "name": "Light Fighter 2",
+      "position": [
+        40000000.0,
+        -150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    },
+    {
+      "name": "Light Fighter 3",
+      "position": [
+        40000000.0,
+        -50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    },
+    {
+      "name": "Light Fighter 4",
+      "position": [
+        40000000.0,
+        50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    },
+    {
+      "name": "Light Fighter 5",
+      "position": [
+        40000000.0,
+        150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    },
+    {
+      "name": "Light Fighter 6",
+      "position": [
+        40000000.0,
+        250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Minnows."
+    }
+  ]
+}

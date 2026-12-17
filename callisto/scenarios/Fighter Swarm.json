@@ -2,7 +2,7 @@
   "metadata": {
     "name": "Fighter Swarm",
     "owner": "dcsturman@gmail.com",
-    "description": "Twenty light fighters, four rows of five 250 km apart, against a Chrysanthemum destroyer escort and an armed Type C mercenary cruiser 1,000 km apart, 30,000 km away at rest. Few big ships against many small ones."
+    "description": "Twenty Shrimp fighters, four rows of five 250 km apart, against a Chrysanthemum destroyer escort and an armed Type C mercenary cruiser 1,000 km apart, 30,000 km away at rest. Few big ships against many small ones."
   },
   "planets": [],
   "ships": [
@@ -122,7 +122,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -156,7 +156,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -190,7 +190,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -224,7 +224,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -258,7 +258,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -292,7 +292,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -326,7 +326,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -360,7 +360,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -394,7 +394,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -428,7 +428,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -462,7 +462,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -496,7 +496,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -530,7 +530,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -564,7 +564,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -598,7 +598,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -632,7 +632,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -666,7 +666,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -700,7 +700,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -734,7 +734,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -768,7 +768,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {

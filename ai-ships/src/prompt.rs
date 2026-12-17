@@ -388,8 +388,9 @@ fn crits(crit_level: &[u8; 11]) -> String {
 }
 
 /// One mount as a gunner's card: `#0 barbette: 1x Particle (4D x3 per hit,
-/// reaches Very Long, to-hit +0, radiation)`.
-fn mount_line(mount: usize, weapon: &Weapon, gunner: Option<u8>) -> String {
+/// reaches Very Long, to-hit +0, radiation)`, on a hull of `tons` -- a small
+/// craft's guns sit on Firmpoints and reach no further than Short.
+fn mount_line(mount: usize, weapon: &Weapon, gunner: Option<u8>, tons: u32) -> String {
   let card = mount_card(weapon);
   let kinds: Vec<String> = weapon.guns.iter().map(|gun| format!("{:?}", gun.kind)).collect();
   let guns = if weapon.is_uniform() {
@@ -399,6 +400,7 @@ fn mount_line(mount: usize, weapon: &Weapon, gunner: Option<u8>) -> String {
   };
   let mut facts: Vec<String> = Vec::new();
   if let Some((kind, profile)) = &card.attack {
+    let profile = profile.on_hull(tons);
     let dice = if card.multiple > 1 {
       format!("{}D x{} per hit", profile.damage_dice, card.multiple)
     } else {
@@ -464,7 +466,14 @@ fn weapon_list(ship: &Ship) -> String {
     .weapons()
     .iter()
     .enumerate()
-    .map(|(mount, weapon)| mount_line(mount, weapon, Some(ship.get_crew().get_gunnery(mount))))
+    .map(|(mount, weapon)| {
+      mount_line(
+        mount,
+        weapon,
+        Some(ship.get_crew().get_gunnery(mount)),
+        ship.design.displacement,
+      )
+    })
     .collect::<Vec<_>>()
     .join("; ")
 }
@@ -930,7 +939,7 @@ fn contact_block(out: &mut String, view: &Observation, contact: &Contact) {
     .weapons
     .iter()
     .enumerate()
-    .map(|(mount, weapon)| mount_line(mount, weapon, None))
+    .map(|(mount, weapon)| mount_line(mount, weapon, None, contact.displacement))
     .collect();
   let _ = writeln!(out, "- Weapons: {}", weapons.join("; "));
   let _ = writeln!(

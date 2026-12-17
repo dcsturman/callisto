@@ -2,7 +2,7 @@
   "metadata": {
     "name": "Aslan Border Clash",
     "owner": "dcsturman@gmail.com",
-    "description": "An Aslan raiding squadron, two Halaheike pocket warships and four Ekawsiykua escorts with eight light fighters formed up 2,000 km ahead, meets an Imperial force of two Chrysanthemum destroyer escorts, four Dragon system defence boats and four Type T patrol corvettes. Open space; the battle lines start 30,000 km apart, at rest, in line abreast. For training a network on fights larger than eight ships a side."
+    "description": "An Aslan raiding squadron, two Halaheike pocket warships and four Ekawsiykua escorts with eight Shrimp fighters formed up 2,000 km ahead, meets an Imperial force of two Chrysanthemum destroyer escorts, four Dragon system defence boats and four Type T patrol corvettes. Open space; the battle lines start 30,000 km apart, at rest, in line abreast. For training a network on fights larger than eight ships a side."
   },
   "planets": [],
   "ships": [
@@ -312,7 +312,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -346,7 +346,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -380,7 +380,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -414,7 +414,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -448,7 +448,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -482,7 +482,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -516,7 +516,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -550,7 +550,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Shrimp Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {

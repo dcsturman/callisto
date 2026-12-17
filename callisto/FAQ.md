@@ -458,6 +458,60 @@ not use these modifiers" (HG p. 31). It shows in a shot's breakdown as "small
 target", the same term as the torpedo's own DM-2; a torpedo bay is a salvo and
 takes only the torpedo's.
 
+#### Rule enforced — small craft carry their weapons on Firmpoints
+"Ships of less than 100 tons have Firmpoints instead of Hardpoints" (HG p. 26),
+and a weapon on a Firmpoint has its range cut: Medium or less to Adjacent, Long
+or more to Close, and it "may not have its range increased beyond Close by any
+means". Missiles and torpedoes are not limited. Its Power is "reduced by 25%
+(rounding up)", so a fighter's pulse laser draws 3 rather than 4. Every weapon
+on a hull under 100 tons counts, the one Firmpoint a craft may upgrade to a
+single turret included: the turret fires in all directions, but it is still on
+a Firmpoint.
+
+Interpretation: Callisto's closest band is Short (to 1,250 km), which holds
+both Close and Adjacent, so a Firmpoint gun reaches Short. The book's Close is
+10 km, far inside a six-minute round's movement; holding a fighter to that
+would leave it unable to fire at all. A fighter has to cross the enemy's
+missile and turret envelopes to reach Short, which is what the small-craft DM
+below and a pilot's dodge are for.
+
+#### House rule — closing under fire
+A pilot dodges by holding Thrust back from the burn, a G for each attack
+dodged. A ship closing on an enemy her own guns cannot yet reach used to keep
+nothing back; under the Firmpoint rule that left a fighter undodging for the
+whole run in to Short. Now a pilot who must close keeps enough Thrust to close,
+and dodges with the rest only when the fire coming in is worth it:
+
+1. Nothing can hit her this round (no salvo will land, no enemy gun reaches):
+   she burns everything and dodges nothing.
+2. She is under fire but not in danger: at least half the drive still burns,
+   and she holds back the rest, up to a G for each attack coming.
+3. She would otherwise be destroyed (the expected damage this round is all
+   the hull she has left): the dodge comes first, a G for each attack, up to
+   the whole drive.
+
+The fire coming in is the salvoes that can reach her before the round ends and
+the guns of every enemy she has contact on that reach her, with an unseen
+gunner taken as Gunnery 1. A commander who sets the dodge is held to the same
+limits: never more than the burn allows, never less than survival needs.
+
+#### House rule — small craft are harder to hit
+Every attack on a craft under 100 tons takes a DM for its size, whatever the
+weapon -- turret, barbette, bay, spinal, missile or torpedo:
+
+| Target | DM |
+|---|---|
+| Under 100 tons | -1 |
+| Under 50 tons | -2 |
+| Under 25 tons | -3 |
+| 10 tons or less | -4 |
+
+The book has no such DM for turrets or missiles, so a 20-ton fighter was as
+easy to hit as a 400-ton corvette. It stacks with the bay, torpedo and spinal
+DMs above, which are about a weapon laid for capital ships rather than about
+the target: a small bay firing at a 20-ton fighter takes -4 and -3. It shows in
+a shot's breakdown as "small craft".
+
 #### Rule enforced — called shots only at Short, and not with missiles
 "Ships at a range of Short or less may attempt to make called shots with
 direct-fire weapons (not missiles or torpedoes)" (CRB p. 169). The server holds

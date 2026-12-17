@@ -1752,6 +1752,20 @@ impl WeaponProfile {
       .unwrap_or(1)
   }
 
+  /// The profile as mounted on a hull of `tons`. Under 100 tons every weapon
+  /// sits on a Firmpoint (High Guard p. 26), which cuts a gun's reach to
+  /// Close or Adjacent, "may not have its range increased beyond Close by any
+  /// means" -- so this comes after [`with_modifiers`](Self::with_modifiers)
+  /// -- and leaves missiles and torpedoes alone. Callisto's closest band is
+  /// Short, which holds Close and Adjacent, so a firmpoint gun reaches Short.
+  #[must_use]
+  pub fn on_hull(mut self, tons: u32) -> Self {
+    if on_firmpoints(tons) && self.salvo.is_none() {
+      self.max_range = self.max_range.map(|_| Range::Short);
+    }
+    self
+  }
+
   /// Whether this weapon may be fired at `range`.
   #[must_use]
   pub fn reaches(&self, range: Range) -> bool {
@@ -1767,6 +1781,14 @@ pub enum Sensors {
   Military,
   Improved,
   Advanced,
+}
+
+/// Whether a hull of `tons` carries its weapons on Firmpoints rather than
+/// Hardpoints: "Ships of less than 100 tons have Firmpoints" (High Guard
+/// p. 26).
+#[must_use]
+pub const fn on_firmpoints(tons: u32) -> bool {
+  tons < 100
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, FromRepr)]
@@ -3494,6 +3516,13 @@ impl Ship {
     for (index, weapon) in self.weapons().iter().enumerate() {
       // A battery draws for the mounts it has left, not the ones it lost.
       let draw = weapon_mount_power(weapon) / u32::from(weapon.mounts()) * u32::from(self.live_mounts(index).max(1));
+      // A weapon on a Firmpoint draws "25% (rounding up)" less (High Guard
+      // p. 26), which a small craft's design counts on.
+      let draw = if on_firmpoints(self.design.displacement) {
+        (draw * 3).div_ceil(4)
+      } else {
+        draw
+      };
       if draw == 0 {
         continue;
       }
@@ -4793,10 +4822,15 @@ impl ShipDesignTemplate {
     100 - 25 * u32::from(self.drive_energy_efficient.min(3))
   }
 
-  /// Power the manoeuvre drive draws at a Thrust.
+  /// Power the manoeuvre drive draws at a Thrust: 10% of the hull per
+  /// Thrust, rounded up, as a design sheet rounds it. Worked out whole, not
+  /// as a tenth of the hull first: that truncated a 16-ton fighter's tenth to
+  /// 1, drew 8 for Thrust 8 where it needs 12.8, and
+  /// [`thrust_from_power`](Self::thrust_from_power) then gave her Thrust 5.
   #[must_use]
   pub fn drive_power(&self, thrust: u8) -> u32 {
-    self.displacement / 10 * u32::from(thrust) * self.drive_power_percent() / 100
+    let tenths = u64::from(self.displacement) * u64::from(thrust) * u64::from(self.drive_power_percent());
+    u32::try_from(tenths.div_ceil(1_000)).unwrap_or(u32::MAX)
   }
 
   /// The tonnage the ship can use: all of it, but for a planetoid's.
@@ -7208,6 +7242,62 @@ mod tests {
 
   /// Power times ten passed u32 for a station-sized hull (High Guard p. 64 runs
   /// to a billion tons) and wrapped, or panicked in a debug build.
+  /// High Guard p. 26: a gun on a Firmpoint reaches Close at most, which in
+  /// Callisto's bands is Short, whatever raised its range; a launcher is left
+  /// alone, and a hull of 100 tons has Hardpoints.
+  #[test]
+  fn a_small_crafts_guns_reach_only_short() {
+    let pulse = crate::rules_tables::profile_for(WeaponType::Pulse, &WeaponMount::FixedMount)
+      .unwrap()
+      .with_modifiers(WeaponType::Pulse, &[WeaponModifier::LongRange]);
+    assert_eq!(pulse.max_range, Some(Range::VeryLong), "Long Range adds a band");
+    assert_eq!(pulse.on_hull(16).max_range, Some(Range::Short), "not past Close by any means");
+    assert_eq!(pulse.on_hull(100).max_range, Some(Range::VeryLong), "100 tons has Hardpoints");
+    let missile = crate::rules_tables::profile_for(WeaponType::Missile, &WeaponMount::FixedMount).unwrap();
+    assert_eq!(missile.on_hull(16), missile, "missiles are not limited");
+  }
+
+  /// A Firmpoint weapon draws 25% less, rounding up: a fighter's pulse laser
+  /// 3 where it would draw 4.
+  #[test]
+  fn a_small_crafts_weapons_draw_a_quarter_less() {
+    let laser = Weapon::single(WeaponType::Pulse, WeaponMount::FixedMount);
+    let draw = |tons: u32| {
+      let design = Arc::new(ShipDesignTemplate {
+        name: "Fighter".to_string(),
+        displacement: tons,
+        hull: 4,
+        power: 100,
+        maneuver: 6,
+        weapons: vec![laser.clone()],
+        ..ShipDesignTemplate::default()
+      });
+      let ship = Ship::new("Fighter".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+      ship
+        .power_lines()
+        .iter()
+        .find(|line| line.system == PowerSystem::Weapon(0))
+        .map(|line| line.draw)
+    };
+    assert_eq!(draw(10), Some(3));
+    assert_eq!(draw(100), Some(4));
+  }
+
+  #[test]
+  fn a_small_hull_drive_draws_what_its_thrust_needs() {
+    let fighter = ShipDesignTemplate {
+      displacement: 16,
+      hull: 8,
+      maneuver: 8,
+      ..ShipDesignTemplate::default()
+    };
+    assert_eq!(fighter.drive_power(8), 13, "12.8, rounded up");
+    assert_eq!(fighter.drive_power(6), 10, "9.6, rounded up");
+    for thrust in 1..=8 {
+      assert_eq!(fighter.thrust_from_power(fighter.drive_power(thrust)), thrust);
+    }
+  }
+
   #[test]
   fn thrust_from_power_at_station_scale() {
     let station = ShipDesignTemplate {

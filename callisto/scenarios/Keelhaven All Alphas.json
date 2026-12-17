@@ -3,7 +3,7 @@
     "rounds": 60,
     "name": "Keelhaven All Alphas",
     "owner": "dcsturman@gmail.com",
-    "description": "Oroth II, \"Keelhaven\", is the subsector's naval depot, 600,000 km out from the gas giant Oroth. An Imperial strike force has jumped in to take it: the Wind-class carrier Sirocco and her eighty light fighters, two Valiant light cruisers and six escorts, coming in from the jump limit 100,000 km out and under way. Keelhaven is held by the Hadrian-class battle rider Cleon, the planetoid monitor Keelhaven Bastion and eighty heavy fighters, while twenty-five system defence boats lie dark at the outer moon Oroth V.\n\nRed holds Keelhaven for 60 rounds; Blue must break the defence. Capital ships, spinal mounts and 196 hulls, 110 of them fighters in their carriers' berths until launched. (Test variant: every capital ship is refitted -- the Cleon as a Hadrian Variant Alpha, Keelhaven Bastion as a Jaellemo Variant Alpha, the two Valiants as Valiant Variant Alphas, and the Sirocco as a Wind Variant Alpha.)"
+    "description": "Oroth II, \"Keelhaven\", is the subsector's naval depot, 600,000 km out from the gas giant Oroth. An Imperial strike force has jumped in to take it: the Wind-class carrier Sirocco and her eighty Mantis fighters, two Valiant light cruisers and six escorts, coming in from the jump limit 100,000 km out and under way. Keelhaven is held by the Hadrian-class battle rider Cleon, the planetoid monitor Keelhaven Bastion and eighty heavy fighters, while twenty-five system defence boats lie dark at the outer moon Oroth V.\n\nRed holds Keelhaven for 60 rounds; Blue must break the defence. Capital ships, spinal mounts and 196 hulls, 110 of them fighters in their carriers' berths until launched. (Test variant: every capital ship is refitted -- the Cleon as a Hadrian Variant Alpha, Keelhaven Bastion as a Jaellemo Variant Alpha, the two Valiants as Valiant Variant Alphas, and the Sirocco as a Wind Variant Alpha.)"
   },
   "planets": [
     {
@@ -688,7 +688,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -728,7 +728,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -768,7 +768,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -808,7 +808,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -848,7 +848,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -888,7 +888,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -928,7 +928,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -968,7 +968,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1008,7 +1008,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1048,7 +1048,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1088,7 +1088,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1128,7 +1128,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1168,7 +1168,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1208,7 +1208,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1248,7 +1248,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1288,7 +1288,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1328,7 +1328,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1368,7 +1368,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1408,7 +1408,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1448,7 +1448,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1488,7 +1488,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1528,7 +1528,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1568,7 +1568,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1608,7 +1608,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1648,7 +1648,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1688,7 +1688,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1728,7 +1728,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1768,7 +1768,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1808,7 +1808,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -1848,7 +1848,7 @@
           2
         ]
       },
-      "orders": "The Bastion's fighters. Keep the enemy's light fighters off her and strike at anything that reaches Keelhaven.",
+      "orders": "The Bastion's fighters. Keep the enemy's Mantis fighters off her and strike at anything that reaches Keelhaven.",
       "aboard": "Keelhaven Bastion"
     },
     {
@@ -6241,7 +6241,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6279,7 +6279,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6317,7 +6317,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6355,7 +6355,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6393,7 +6393,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6431,7 +6431,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6469,7 +6469,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6507,7 +6507,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6545,7 +6545,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6583,7 +6583,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6621,7 +6621,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6659,7 +6659,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6697,7 +6697,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6735,7 +6735,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6773,7 +6773,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6811,7 +6811,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6849,7 +6849,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6887,7 +6887,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6925,7 +6925,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -6963,7 +6963,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 1",
       "goal": "destroy",
@@ -7001,7 +7001,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7039,7 +7039,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7077,7 +7077,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7115,7 +7115,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7153,7 +7153,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7191,7 +7191,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7229,7 +7229,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7267,7 +7267,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7305,7 +7305,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7343,7 +7343,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7381,7 +7381,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7419,7 +7419,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7457,7 +7457,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7495,7 +7495,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7533,7 +7533,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7571,7 +7571,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7609,7 +7609,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7647,7 +7647,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7685,7 +7685,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7723,7 +7723,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 2",
       "goal": "destroy",
@@ -7761,7 +7761,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -7799,7 +7799,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -7837,7 +7837,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -7875,7 +7875,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -7913,7 +7913,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -7951,7 +7951,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -7989,7 +7989,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8027,7 +8027,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8065,7 +8065,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8103,7 +8103,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8141,7 +8141,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8179,7 +8179,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8217,7 +8217,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8255,7 +8255,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8293,7 +8293,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8331,7 +8331,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8369,7 +8369,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8407,7 +8407,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8445,7 +8445,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8483,7 +8483,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 3",
       "goal": "destroy",
@@ -8521,7 +8521,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8559,7 +8559,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8597,7 +8597,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8635,7 +8635,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8673,7 +8673,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8711,7 +8711,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8749,7 +8749,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8787,7 +8787,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8825,7 +8825,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8863,7 +8863,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8901,7 +8901,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8939,7 +8939,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -8977,7 +8977,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -9015,7 +9015,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -9053,7 +9053,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -9091,7 +9091,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -9129,7 +9129,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -9167,7 +9167,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -9205,7 +9205,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",
@@ -9243,7 +9243,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "squadron": "Wind Wing 4",
       "goal": "destroy",

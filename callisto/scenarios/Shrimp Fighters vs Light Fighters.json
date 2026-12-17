@@ -1,0 +1,554 @@
+{
+  "metadata": {
+    "name": "Shrimp Fighters vs Light Fighters",
+    "owner": "dcsturman@gmail.com",
+    "description": "Eight Shrimp Fighters (10 tons, TL12, crystaliron armour 8, hull 5, Thrust 6, Evade/1, Military sensors, a high-yield, intense-focus pulse laser, MCr 10.487 each) against eight High Guard Light Fighters (10 tons, TL12, armour 2, hull 4, Thrust 6, Fire Control/1, MCr 9.432 each), all flown by fighter pilots (pilot 3, sensors 1, gunnery 2), at rest 40,000 km apart, at Very Long, with neither side starting in sensor contact."
+  },
+  "planets": [],
+  "ships": [
+    {
+      "name": "Shrimp 1",
+      "position": [
+        0,
+        -350000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Shrimp Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Shrimp 2",
+      "position": [
+        0,
+        -250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Shrimp Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Shrimp 3",
+      "position": [
+        0,
+        -150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Shrimp Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Shrimp 4",
+      "position": [
+        0,
+        -50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Shrimp Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Shrimp 5",
+      "position": [
+        0,
+        50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Shrimp Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Shrimp 6",
+      "position": [
+        0,
+        150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Shrimp Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Shrimp 7",
+      "position": [
+        0,
+        250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Shrimp Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Shrimp 8",
+      "position": [
+        0,
+        350000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Shrimp Fighter",
+      "team": "Blue",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the light fighters."
+    },
+    {
+      "name": "Light Fighter 1",
+      "position": [
+        40000000.0,
+        -350000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Shrimps."
+    },
+    {
+      "name": "Light Fighter 2",
+      "position": [
+        40000000.0,
+        -250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Shrimps."
+    },
+    {
+      "name": "Light Fighter 3",
+      "position": [
+        40000000.0,
+        -150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Shrimps."
+    },
+    {
+      "name": "Light Fighter 4",
+      "position": [
+        40000000.0,
+        -50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Shrimps."
+    },
+    {
+      "name": "Light Fighter 5",
+      "position": [
+        40000000.0,
+        50000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Shrimps."
+    },
+    {
+      "name": "Light Fighter 6",
+      "position": [
+        40000000.0,
+        150000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Shrimps."
+    },
+    {
+      "name": "Light Fighter 7",
+      "position": [
+        40000000.0,
+        250000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Shrimps."
+    },
+    {
+      "name": "Light Fighter 8",
+      "position": [
+        40000000.0,
+        350000.0,
+        0.0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "plan": [
+        [
+          [
+            0,
+            0,
+            0
+          ],
+          50000
+        ]
+      ],
+      "design": "Light Fighter",
+      "team": "Red",
+      "goal": "destroy",
+      "crew": {
+        "pilot": 3,
+        "sensors": 1,
+        "gunnery": [
+          2
+        ]
+      },
+      "orders": "Fighter flight. Destroy the Shrimps."
+    }
+  ]
+}

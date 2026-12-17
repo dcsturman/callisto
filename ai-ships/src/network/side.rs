@@ -314,7 +314,7 @@ fn own_token(ctx: &SideContext, me: &Ship, frame: Frame, row: &mut [f32]) {
   row[10] = me.get_current_armor().min(20) as f32 / 20.0;
   row[11] = f32::from(me.max_acceleration()) / 10.0;
   row[12] = f32::from(me.design.maneuver) / 10.0;
-  row[13] = f32::from(me.get_dodge_thrust()) / 3.0;
+  row[13] = (f32::from(me.get_dodge_thrust()) / 3.0).min(1.0);
   row[14] = f32::from(u8::from(me.get_assist_gunners()));
   row[15 + posture_of(me)] = 1.0;
   row[18] = me.contacts.len().min(MAX_SHIPS) as f32 / MAX_SHIPS as f32;
@@ -683,8 +683,7 @@ fn ship_mask(view: &Observation, goal: Goal, me: &Ship, index: usize, own: &[&Sh
   set(mask, Head::Fire, &contacts);
   set(mask, Head::Lock, &contacts);
   set(mask, Head::Posture, &[true; 3]);
-  let dodges: Vec<bool> = (0..action::DODGES).map(|g| g <= usize::from(me.max_acceleration())).collect();
-  set(mask, Head::Dodge, &dodges);
+  set(mask, Head::Dodge, &action::dodge_mask(action::whole_drive(me)));
   set(mask, Head::Assist, &[true, true]);
   set(
     mask,

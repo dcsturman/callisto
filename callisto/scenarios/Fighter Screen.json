@@ -2,7 +2,7 @@
   "metadata": {
     "name": "Fighter Screen",
     "owner": "dcsturman@gmail.com",
-    "description": "Two mirror forces in open space: each a Kinunir colonial cruiser standing in for a carrier, with fifteen light fighters formed up 2,000 km ahead of her, five abreast in three rows. The fighter screens start 20,000 km apart, at rest, inside Long range. For training a network on fights larger than eight ships a side."
+    "description": "Two mirror forces in open space: each a Kinunir colonial cruiser standing in for a carrier, with fifteen Mantis fighters formed up 2,000 km ahead of her, five abreast in three rows. The fighter screens start 20,000 km apart, at rest, inside Long range. For training a network on fights larger than eight ships a side."
   },
   "planets": [],
   "ships": [
@@ -71,7 +71,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -105,7 +105,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -139,7 +139,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -173,7 +173,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -207,7 +207,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -241,7 +241,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -275,7 +275,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -309,7 +309,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -343,7 +343,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -377,7 +377,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -411,7 +411,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -445,7 +445,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -479,7 +479,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -513,7 +513,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -547,7 +547,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -624,7 +624,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -658,7 +658,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -692,7 +692,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -726,7 +726,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -760,7 +760,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -794,7 +794,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -828,7 +828,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -862,7 +862,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -896,7 +896,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -930,7 +930,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -964,7 +964,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -998,7 +998,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -1032,7 +1032,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -1066,7 +1066,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -1100,7 +1100,7 @@
           50000
         ]
       ],
-      "design": "Light Fighter",
+      "design": "Mantis Fighter",
       "team": "Red",
       "goal": "destroy",
       "crew": {

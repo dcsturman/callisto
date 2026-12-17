@@ -91,7 +91,7 @@ pub const CAPITALS: [&str; 4] = [
 /// The carriers among them, the craft they carry and how many berths they
 /// have for them.
 pub const CARRIERS: [(&str, &str, u32); 2] = [
-  ("Strike Carrier - Wind", "Light Fighter", 80),
+  ("Strike Carrier - Wind", "Mantis Fighter", 80),
   ("Planetoid Monitor - Jaellemo", "Heavy Fighter", 30),
 ];
 /// The escorts a side's screen is drawn from.

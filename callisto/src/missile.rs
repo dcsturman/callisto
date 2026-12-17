@@ -12,7 +12,7 @@ use crate::ship::{Ship, Weapon, WeaponMount, WeaponType};
 use crate::{debug, error, info};
 
 // Temporary until missiles have actual acceleration built in
-const MAX_MISSILE_ACCELERATION: f64 = 10.0 * G;
+pub(crate) const MAX_MISSILE_ACCELERATION: f64 = 10.0 * G;
 pub const DEFAULT_BURN: i32 = 10;
 pub const IMPACT_DISTANCE: f64 = 250_000.0;
 
