@@ -1,0 +1,65 @@
+{
+  "name": "Harrier (Triple Missile)",
+  "displacement": 200,
+  "cost_mcr": 321.24875,
+  "hull": 80,
+  "armor": 4,
+  "maneuver": 6,
+  "jump": 2,
+  "power": 260,
+  "fuel": 42,
+  "crew": 11,
+  "sensors": "Advanced",
+  "countermeasures": "Military",
+  "stealth": "Advanced",
+  "computer": 20,
+  "weapons": [
+    {
+      "kind": "Particle",
+      "mount": "Barbette"
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Turret": 3
+      }
+    }
+  ],
+  "tl": 15,
+  "role": "Raider",
+  "source": "Custom",
+  "software": [
+    {
+      "kind": "Evade",
+      "level": 1
+    },
+    {
+      "kind": "FireControl",
+      "level": 2
+    },
+    {
+      "kind": "JumpControl",
+      "level": 2
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ],
+  "features": [
+    {
+      "name": "Holographic hull",
+      "power": 100,
+      "kind": "HolographicHull"
+    }
+  ],
+  "magazine": {
+    "missiles": 36,
+    "torpedoes": 0,
+    "sand": 0
+  }
+}

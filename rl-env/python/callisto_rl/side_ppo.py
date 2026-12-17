@@ -30,7 +30,7 @@ from ._engine import SideEngine
 from .ppo import WINS
 from .selfplay import Mix, Opponent
 from .sidenet import HEADS, SideNet
-from .vec_env import CAPITAL_POOL, DESIGNS, default_pool, outcome_for
+from .vec_env import DESIGNS, GENERAL_POOL, default_pool, outcome_for
 
 VIEWS = 5  # own, foes, side, pairs, masks
 
@@ -269,7 +269,7 @@ class Player(threading.Thread):
 
     def _run(self) -> None:
         s = self.s
-        scenarios = list(s.scenarios or default_pool(CAPITAL_POOL))
+        scenarios = list(s.scenarios or default_pool(GENERAL_POOL))
         groups = [self._group(scenarios, k) for k in range(max(1, s.groups))]
         # While one group's engine steps on this thread (it lets go of
         # Python's lock), the next group's orders are chosen on a helper

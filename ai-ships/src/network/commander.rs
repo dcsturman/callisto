@@ -112,9 +112,14 @@ fn rationale(intent: &Intent) -> String {
     Some(Flight::Land { carrier }) => format!(", going home to {carrier}"),
     Some(Flight::Hold) | None => String::new(),
   };
+  let defending = match intent.defend.len() {
+    0 => String::new(),
+    1 => ", one turret on point defence".to_string(),
+    n => format!(", {n} turrets on point defence"),
+  };
   let lead = if withdrawing { "Withdrawing to jump: " } else { "" };
   format!(
-    "{lead}{}{fire}{dodge}{jamming}{flight}.",
+    "{lead}{}{fire}{dodge}{jamming}{flight}{defending}.",
     if withdrawing { helm } else { capitalise(&helm) }
   )
 }
@@ -143,6 +148,7 @@ fn label(head: Head, choice: usize, picture: &Picture) -> String {
     Head::Captain => format!("{:?}", orders::RANKINGS[choice]),
     Head::Computer => ["fight", "link"][choice].to_string(),
     Head::Flight => ["none", "launch", "land"][choice].to_string(),
+    Head::Defend => ["none", "half", "all"][choice].to_string(),
   }
 }
 
@@ -511,7 +517,8 @@ fn cached<T>(
 }
 
 /// The per-side network the service plays with, built in: side-cap-1
-/// (`rl-env/checkpoints/side-cap-1`, exported by `scripts/export_side.py`).
+/// widened for the defend head (`rl-env/checkpoints/side-cap-1-defend-wide`,
+/// exported by `scripts/export_side.py`), which keeps it off point defence.
 /// Replace the file to change it; its layout must match this build's.
 pub const BUILT_IN: &[u8] = include_bytes!("../../networks/side.cside");
 

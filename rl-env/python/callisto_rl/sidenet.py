@@ -38,11 +38,16 @@ from ._engine import (
 from .policy import NEG, Heads
 
 # Head order, as the engine numbers them.
-VERB, HELM_TARGET, BAND, GUIDE, FIRE, LOCK, POSTURE, DODGE, ASSIST, JUMP, SENSOR1, SENSOR2, TARGET2, CAPTAIN, COMPUTER, FLIGHT = range(16)
+VERB, HELM_TARGET, BAND, GUIDE, FIRE, LOCK, POSTURE, DODGE, ASSIST, JUMP, SENSOR1, SENSOR2, TARGET2, CAPTAIN, COMPUTER, FLIGHT, DEFEND = range(17)
 HEADS = len(SIDE_HEAD_SIZES)
-assert HEADS == 16, SIDE_HEAD_SIZES
-# The flight head came last, so an older network's plain layer is a prefix of this one's.
-PLAIN = [VERB, BAND, POSTURE, DODGE, ASSIST, JUMP, SENSOR1, SENSOR2, CAPTAIN, COMPUTER, FLIGHT]
+assert HEADS == 17, SIDE_HEAD_SIZES
+# New heads come last (flight, then defend), so an older network's plain layer is a prefix of this one's.
+PLAIN = [VERB, BAND, POSTURE, DODGE, ASSIST, JUMP, SENSOR1, SENSOR2, CAPTAIN, COMPUTER, FLIGHT, DEFEND]
+# A head added since a network was trained starts with this lead on its first
+# choice, where zero rows alone would leave its open choices equally likely
+# when sampled. The defend head's first choice is "none": no point defence,
+# which is how a network played before it had the head.
+FIRST_CHOICE_LEAD = {DEFEND: 3.0}
 AT_FOES = [HELM_TARGET, FIRE, LOCK, TARGET2]  # FIRE, LOCK, TARGET2 also have "none" first
 WITH_NONE = {FIRE, LOCK, TARGET2}
 
@@ -83,7 +88,11 @@ def widened(saved: dict, fresh: dict) -> dict:
       of a new head scores 0, so its open choices are equally likely while
       sampling, and the first ("none") wins a greedy pick. For the flight
       head "none" is the crews' own rules, so a widened network launches and
-      recovers as the crews do until training teaches it otherwise."""
+      recovers as the crews do until training teaches it otherwise.
+      A head in :data:`FIRST_CHOICE_LEAD` (the defend head) has its first
+      choice's bias set to that lead instead, so it is also the likely pick
+      when sampling: "none" about nine times in ten against two open
+      choices, and still explored."""
     out = dict(saved)
     for key, value in saved.items():
         want = fresh.get(key)
@@ -95,6 +104,12 @@ def widened(saved: dict, fresh: dict) -> dict:
         elif key.startswith("plain.") and value.shape[0] < want.shape[0] and value.shape[1:] == want.shape[1:]:
             pad = torch.zeros(want.shape[0] - value.shape[0], *value.shape[1:], dtype=value.dtype, device=value.device)
             out[key] = torch.cat([value, pad], dim=0)
+            if key == "plain.bias":
+                at = 0
+                for head in PLAIN:
+                    if head in FIRST_CHOICE_LEAD and at >= value.shape[0]:
+                        out[key][at] = FIRST_CHOICE_LEAD[head]
+                    at += SIDE_HEAD_SIZES[head]
     return out
 
 

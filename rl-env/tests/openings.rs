@@ -113,3 +113,44 @@ fn a_battle_looks_the_same_whichever_way_it_faces() {
     );
   }
 }
+
+/// A skirmish is drawn afresh for every game: resetting a game with another
+/// seed puts other ships on the plot, while a scenario file keeps its ships.
+#[test]
+fn a_skirmish_is_drawn_afresh_each_game() {
+  scenario();
+  let entry = "gen:skirmish:5";
+  let (kind, seed) = callisto_rl::generate::Kind::parse_entry(entry).unwrap();
+  let skirmish = Arc::new(Scenario::generated(entry, kind, seed).unwrap());
+  let agents = [Control::Agent, Control::Agent];
+  let mut game = Game::varied(Arc::clone(&skirmish), &agents, 1, 40, 0.0);
+  let fleet = |game: &Game| -> Vec<String> {
+    let mut designs: Vec<String> = [0, 1]
+      .iter()
+      .flat_map(|&side| {
+        game
+          .view(side)
+          .own
+          .iter()
+          .map(|ship| ship.design.name.clone())
+          .collect::<Vec<_>>()
+      })
+      .collect();
+    designs.sort();
+    designs
+  };
+  let first = fleet(&game);
+  let mut other = false;
+  for seed in 2..12 {
+    game.reset(seed);
+    assert_eq!(game.scenario().name, entry, "the game keeps its pool entry");
+    other |= fleet(&game) != first;
+  }
+  assert!(other, "ten resets drew the same fight every time");
+
+  let file = scenario();
+  let mut game = Game::varied(Arc::clone(&file), &agents, 1, 40, 0.0);
+  let ships = fleet(&game);
+  game.reset(2);
+  assert_eq!(fleet(&game), ships, "a scenario file keeps its ships");
+}

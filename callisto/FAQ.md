@@ -259,6 +259,16 @@ Mongoose uses *Effect* both as a multiplier and as an addend, and a negative or
 zero multiplier is nonsense. Callisto floors Effect at 1 wherever it multiplies
 and uses it as rolled wherever it is added.
 
+#### Interpretation — sand meets particle beams and fusion and plasma guns as well as lasers
+The Core Rulebook's Disperse Sand reaction names only lasers: the gunner "can attempt to block laser attacks"
+and adds 1D plus the Effect to the armour "against that laser attack only" (CRB p. 171). High Guard says
+more, twice: sandcasters "protect ships from laser, energy and particle weapons" (p. 29), and its Fleet
+Battles rules have sand reduce "laser, energy (fusion and plasma guns) and particle beam" damage (p. 119).
+Callisto plays it to High Guard: Disperse Sand meets a laser, particle beam, fusion gun or plasma gun shot
+from any mount, a spinal included. It still adds 1D plus the Effect before armour and before the Damage
+Multiple, so against a barbette a cloud is worth three times its roll. Missiles, torpedoes, railguns, mass
+drivers, mesons and ion weapons are not affected.
+
 #### Change — a reaction may use a sandcaster in the same turret that attacked
 The action economy is one attack and one reaction per mount. Strictly read, a
 mixed turret that fires its laser could not then disperse sand. We allow it.
@@ -916,6 +926,12 @@ choose between flying and shooting. The jump drive draws only as the ship jumps
 that kind (`screen_energy_efficient` in a design), as for the drive. They are
 fed with the guns, ahead of the drive, and a screen without its Power is not
 angled at anything.
+
+**A gun's Energy Efficient advantages count.** Each takes 25% off that gun's
+Power, to no less than a quarter, and each Energy Inefficient disadvantage adds
+30% (HG p. 70). It is the gun's draw that changes, rounded down; a turret's own
+1 Power does not. A triple pulse laser turret with Energy Efficient twice draws
+7 rather than 13.
 
 **A planetoid runs its basic systems on the space it can use.** HG p. 16 charges
 "20% of the total tonnage of the hull", and p. 11 lets a planetoid use 80% of

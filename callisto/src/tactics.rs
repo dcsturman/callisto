@@ -193,6 +193,12 @@ pub struct Intent {
   /// on its own, so neither needs ordering.
   #[serde(default)]
   pub defend: Vec<usize>,
+  /// Put exactly the mounts in `defend` on point defence, and none if it is
+  /// empty. Unset, an empty `defend` leaves the choice to the crews
+  /// ([`crew_point_defence`]); a commander that decides point defence for
+  /// itself, as a network with a head for it does, sets this.
+  #[serde(default)]
+  pub defend_as_ordered: bool,
   /// Mounts to reload this round, by index, in the order spare gunners take
   /// them: launchers and sandcasters below their load. Once the spares are
   /// spoken for, a mount's own gunner reloads it, and it then neither fires
@@ -1059,18 +1065,7 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
   actions.extend(reload.iter().map(|&weapon_id| ShipAction::ReloadAction { weapon_id }));
   // Defence next: a mount on point defence is spoken for before any fire
   // order can claim it.
-  for &weapon_id in &intent.defend {
-    let can_defend = own
-      .weapons()
-      .get(weapon_id)
-      .is_some_and(|weapon| point_defense_score(weapon) > 0);
-    if can_defend && committed.insert(weapon_id) {
-      actions.push(ShipAction::PointDefenseAction {
-        weapon_id,
-        protecting: None,
-      });
-    }
-  }
+  actions.extend(defence_actions(world, &own, intent, &mut committed));
   for engage in &intent.fire {
     if !own.contacts.contains(&engage.target) {
       continue;
@@ -1140,6 +1135,35 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
   Ok(requests)
 }
 
+/// The point-defence orders for a round: the mounts `intent` names, or the
+/// crews' own choice ([`crew_point_defence`]) when it names none, does not
+/// say that none is meant, and the crews' rule is in force ([`set_crews_defend`]). Each mount taken is added to `committed`, so no
+/// fire order can claim it.
+fn defence_actions(
+  world: &Entities, own: &Ship, intent: &Intent, committed: &mut std::collections::HashSet<usize>,
+) -> Vec<ShipAction> {
+  let crews = CREWS_DEFEND.load(std::sync::atomic::Ordering::Relaxed);
+  let defend = if intent.defend.is_empty() && !intent.defend_as_ordered && crews {
+    crew_point_defence(world, own, intent)
+  } else {
+    intent.defend.clone()
+  };
+  defend
+    .into_iter()
+    .filter(|&weapon_id| {
+      own
+        .weapons()
+        .get(weapon_id)
+        .is_some_and(|weapon| point_defense_score(weapon) > 0)
+        && committed.insert(weapon_id)
+    })
+    .map(|weapon_id| ShipAction::PointDefenseAction {
+      weapon_id,
+      protecting: None,
+    })
+    .collect()
+}
+
 /// Whether mount `weapon_id`, firing `kind`, can be laid on `target` at all,
 /// beyond bearing on her: a spinal mount cannot attack a ship under 2,000
 /// tons that manoeuvred last round (High Guard p. 34), nor fire with its
@@ -1183,6 +1207,135 @@ fn engaged_mounts(world: &Entities, own: &Ship, intent: &Intent) -> Vec<(usize, 
     }
   }
   engaged
+}
+
+/// Whether the crews' point-defence rule ([`crew_point_defence`]) is in
+/// force in this process. On in the game; a training run that wants a
+/// network to learn point defence on its own, with nothing deciding it
+/// behind its back, turns it off for every ship.
+static CREWS_DEFEND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Turn the crews' point-defence rule on or off for every ship in this
+/// process. See [`CREWS_DEFEND`].
+pub fn set_crews_defend(on: bool) {
+  CREWS_DEFEND.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The chance a missile that is not shot down hits, as the crews reckon it
+/// when weighing point defence. They cannot see the firer's crew or software;
+/// a typical salvo rolls about 2D+1 against 8 (Smart, a lock, the target's
+/// Evade), which hits two times in three.
+const MISSILE_HIT_GUESS: f64 = 0.65;
+
+/// How many missiles one point-defence check is expected to stop, with
+/// `bonus` on the 2D roll: its Effect, and at least one on any success, as
+/// `combat::roll_point_defense_checks` counts them.
+fn expected_stops(bonus: i32) -> f64 {
+  dice_distribution(2)
+    .iter()
+    .enumerate()
+    .map(|(roll, chance)| {
+      let effect = i32::try_from(roll).unwrap_or(i32::MAX) + bonus - STANDARD_ROLL_THRESHOLD;
+      if effect >= 0 {
+        chance * f64::from(effect.max(1))
+      } else {
+        0.0
+      }
+    })
+    .sum()
+}
+
+/// Which laser turrets the crews put on point defence, when a commander
+/// leaves it to them.
+///
+/// Nothing while no missile is in flight at the ship. Otherwise each laser
+/// turret is weighed: the hull it would save by defending -- the missiles its
+/// check is expected to stop, as many as are still coming, at what a missile
+/// that gets through is expected to do against this ship's armour -- against
+/// the hull it would take off its target this round, as `engagement` reckons
+/// it. The turrets worth least on attack are considered first, so a turret
+/// with no target in reach, or one whose hits cannot get through the enemy's
+/// armour, defends before one doing real damage.
+///
+/// A salvo launched this round from Medium or closer arrives this round
+/// unseen, so it is not counted; the crews defend against what is already
+/// coming.
+///
+/// # Panics
+/// Panics if a ship's or missile's lock is poisoned.
+#[must_use]
+pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<usize> {
+  let name = own.get_name();
+  let inbound: u32 = world
+    .missiles
+    .values()
+    .map(|missile| missile.read().unwrap())
+    .filter(|missile| missile.target == name)
+    .map(|missile| u32::from(missile.count))
+    .sum();
+  if inbound == 0 {
+    return Vec::new();
+  }
+  let missile_damage = profile_for(WeaponType::Missile, &WeaponMount::Turret).map_or(0.0, |profile| {
+    MISSILE_HIT_GUESS
+      * expected_hit_damage(&dice_distribution(profile.damage_dice), 0, own.get_current_armor(), 0, 1, 100)
+  });
+
+  // What each mount would do on attack this round, against the target the
+  // fire orders would give it.
+  let gunnery = |index: usize| i32::from(own.get_crew().get_gunnery(index));
+  let mut attack: std::collections::HashMap<usize, f64> = std::collections::HashMap::new();
+  for engage in &intent.fire {
+    if !own.contacts.contains(&engage.target) {
+      continue;
+    }
+    let Some(target) = world.ships.get(&engage.target) else {
+      continue;
+    };
+    let target = target.read().unwrap();
+    let band = band_between(own, &target);
+    let odds = engagement(own, &target, &gunnery, target.get_current_armor());
+    let Some(here) = odds.iter().find(|odds| odds.band == band) else {
+      continue;
+    };
+    for (index, damage) in &here.by_mount {
+      let wanted = engage.weapons.is_empty() || engage.weapons.contains(index);
+      if wanted {
+        attack.entry(*index).or_insert(*damage);
+      }
+    }
+  }
+
+  let mut turrets: Vec<(usize, f64, f64)> = own
+    .weapons()
+    .iter()
+    .enumerate()
+    .filter(|(index, weapon)| {
+      let card = mount_card(weapon);
+      card.point_defence
+        && !card.battery
+        && own.active_weapons.get(*index).copied().unwrap_or(false)
+        && own.get_crew().has_gunner(*index)
+    })
+    .map(|(index, weapon)| {
+      let bonus = i32::from(point_defense_score(weapon)) - 1 + gunnery(index) + i32::from(own.crew_dm());
+      (index, attack.get(&index).copied().unwrap_or(0.0), expected_stops(bonus))
+    })
+    .collect();
+  turrets.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+
+  let mut coming = f64::from(inbound);
+  let mut defend = Vec::new();
+  for (index, on_attack, stops) in turrets {
+    if coming <= 0.0 {
+      break;
+    }
+    if stops.min(coming) * missile_damage > on_attack {
+      defend.push(index);
+      coming -= stops;
+    }
+  }
+  defend
 }
 
 /// Which mounts to reload this round, when a commander leaves it to tactics.
@@ -1896,6 +2049,112 @@ mod tests {
       "the pulse turret defends; the sandcaster (3) cannot, 9 does not exist"
     );
     assert_eq!(firing, vec![1, 2]);
+  }
+
+  /// The point-defence orders among a ship's requests, by mount.
+  fn defending(requests: &[RequestMsg]) -> Vec<usize> {
+    fire_actions(requests)
+      .iter()
+      .filter_map(|action| match action {
+        ShipAction::PointDefenseAction { weapon_id, .. } => Some(*weapon_id),
+        _ => None,
+      })
+      .collect()
+  }
+
+  /// `count` missiles in flight from the Quarry at the Hunter.
+  fn missiles_at_hunter(world: &mut Entities, count: u16) {
+    world
+      .launch_missile(
+        "Quarry",
+        "Hunter",
+        Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 1),
+        count,
+      )
+      .unwrap();
+  }
+
+  /// Left to the crews, laser turrets stay on the attack while nothing is
+  /// coming, and go on point defence once missiles are in flight at the ship
+  /// and they have nothing better to do -- only as many as the salvo needs.
+  #[tokio::test]
+  async fn the_crews_put_idle_lasers_on_point_defence_against_what_is_coming() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    assert_eq!(
+      defending(&orders(&world, "Hunter", &Intent::default()).unwrap()),
+      Vec::<usize>::new(),
+      "no missiles, no point defence"
+    );
+
+    missiles_at_hunter(&mut world, 12);
+    assert_eq!(
+      defending(&orders(&world, "Hunter", &Intent::default()).unwrap()),
+      vec![0, 1, 2],
+      "a dozen missiles and nothing to shoot at: every pulse turret defends"
+    );
+
+    let mut world = two_ships(5_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 1);
+    assert_eq!(
+      defending(&orders(&world, "Hunter", &Intent::default()).unwrap()).len(),
+      1,
+      "one missile needs one turret"
+    );
+  }
+
+  /// A commander that decides point defence itself gets exactly what it
+  /// ordered, nothing at all included.
+  #[tokio::test]
+  async fn defend_as_ordered_leaves_the_crews_out_of_it() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 12);
+    let none = Intent {
+      defend_as_ordered: true,
+      ..Intent::default()
+    };
+    assert_eq!(defending(&orders(&world, "Hunter", &none).unwrap()), Vec::<usize>::new());
+    let one = Intent {
+      defend: vec![2],
+      defend_as_ordered: true,
+      ..Intent::default()
+    };
+    assert_eq!(defending(&orders(&world, "Hunter", &one).unwrap()), vec![2]);
+  }
+
+  /// A turret doing real damage keeps shooting when defending would save
+  /// less than it takes off the enemy; one that cannot hurt her defends.
+  #[tokio::test]
+  async fn a_turret_that_hurts_the_enemy_keeps_shooting_at_a_lone_missile() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 1);
+    let fire = Intent {
+      fire: vec![Engage {
+        target: "Quarry".to_string(),
+        ..Engage::default()
+      }],
+      ..Intent::default()
+    };
+    let hunter = hunter(&world);
+    let quarry = world.ships["Quarry"].read().unwrap().clone();
+    let gunnery = |index: usize| i32::from(hunter.get_crew().get_gunnery(index));
+    let odds = engagement(&hunter, &quarry, &gunnery, quarry.get_current_armor());
+    let medium = odds.iter().find(|odds| odds.band == Range::Medium).unwrap();
+    let on_attack = medium.by_mount.iter().find(|(index, _)| *index == 0).unwrap().1;
+    let bonus = i32::from(point_defense_score(&hunter.weapons()[0])) - 1 + gunnery(0);
+    let saved = expected_stops(bonus).min(1.0)
+      * MISSILE_HIT_GUESS
+      * expected_hit_damage(&dice_distribution(4), 0, hunter.get_current_armor(), 0, 1, 100);
+    let defended = defending(&orders(&world, "Hunter", &fire).unwrap());
+    assert_eq!(
+      defended.is_empty(),
+      saved <= on_attack,
+      "defends only if a lone missile is worth more ({saved:.2}) than the turret's shot ({on_attack:.2})"
+    );
+
+    // Armour the target past anything a pulse laser can do: now the turret
+    // is worth nothing on attack, and one defends.
+    world.ships["Quarry"].write().unwrap().current_armor = 40;
+    assert_eq!(defending(&orders(&world, "Hunter", &fire).unwrap()).len(), 1);
   }
 
   #[tokio::test]

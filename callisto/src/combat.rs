@@ -2472,10 +2472,11 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
       }
 
       match firing.kind {
-        WeaponType::Beam | WeaponType::Pulse => {
-          // Lasers are special as sand can be used against them.
+        // Lasers, particle beams, and fusion and plasma guns draw the
+        // defender's sand (High Guard pp. 29, 119; see FAQ.md).
+        kind if kind.sand_counters() => {
           debug!(
-            "(Combat.do_fire_actions) {} fires {} at {} with lasers.",
+            "(Combat.do_fire_actions) {} fires {} at {}, which sand can meet.",
             attacker.get_name(),
             String::from(&firing.kind),
             target.get_name()
@@ -7064,6 +7065,38 @@ mod weapon_battery_tests {
       1,
       "{lines:?}"
     );
+  }
+
+  /// Sand meets particle beams and fusion and plasma guns as well as lasers
+  /// (High Guard pp. 29, 119), but not missiles or mesons.
+  #[test]
+  fn sand_meets_particle_fusion_and_plasma_fire_too() {
+    let draws_sand = |weapon: Weapon| {
+      let attacker = ship_with("Shooter", vec![weapon], 1, 0.0);
+      let target = ship_with("Target", vec![], 0, 1000.0);
+      let mut ships = HashMap::new();
+      ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
+      let mut sand_counts = HashMap::new();
+      sand_counts.insert("Target".to_string(), vec![SandCloud { modifier: 0, mount: 0 }]);
+      do_fire_actions(
+        &attacker,
+        &mut ships,
+        &mut sand_counts,
+        &[fire(0)],
+        &BoostMap::default(),
+        &mut StdRng::seed_from_u64(5),
+      );
+      sand_counts["Target"].is_empty()
+    };
+    assert!(draws_sand(Weapon::single(WeaponType::Particle, WeaponMount::Barbette)));
+    assert!(draws_sand(Weapon::single(WeaponType::Fusion, WeaponMount::Barbette)));
+    assert!(draws_sand(Weapon::single(WeaponType::Plasma, WeaponMount::Barbette)));
+    assert!(draws_sand(Weapon::uniform(WeaponType::Pulse, WeaponMount::Turret, 1)));
+    assert!(!draws_sand(Weapon::single(WeaponType::Railgun, WeaponMount::Barbette)));
+    assert!(!draws_sand(Weapon::single(
+      WeaponType::Meson,
+      WeaponMount::Bay(crate::ship::BaySize::Small)
+    )));
   }
 
   /// A sandcaster battery throws a cloud from every mount.

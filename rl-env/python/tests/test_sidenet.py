@@ -91,3 +91,20 @@ def test_an_older_network_ignores_the_post_until_trained():
         told, _ = model(own, foes, side, pairs, masks)
         blank, _ = model(blank_own, foes, blank_side, pairs, masks)
     assert torch.allclose(told, blank)
+
+
+def test_a_widened_network_keeps_off_point_defence():
+    """A network trained before the defend head loads with that head's
+    first choice, "none", well ahead: a greedy pick never defends, and a
+    sampled one mostly does not, so it plays as it did before."""
+    from callisto_rl._engine import SIDE_HEAD_SIZES
+    from callisto_rl.sidenet import DEFEND, PLAIN, widened
+
+    fresh = SideNet().state_dict()
+    defend_at = sum(SIDE_HEAD_SIZES[h] for h in PLAIN[: PLAIN.index(DEFEND)])
+    saved = {k: (v[:defend_at] if k.startswith("plain.") else v) for k, v in fresh.items()}
+    out = widened(saved, fresh)
+    rows = slice(defend_at, defend_at + SIDE_HEAD_SIZES[DEFEND])
+    assert torch.equal(out["plain.weight"][rows], torch.zeros_like(fresh["plain.weight"][rows]))
+    assert out["plain.bias"][rows].tolist() == [3.0, 0.0, 0.0]
+    assert torch.equal(out["plain.bias"][:defend_at], fresh["plain.bias"][:defend_at])

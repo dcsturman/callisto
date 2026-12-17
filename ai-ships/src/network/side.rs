@@ -713,6 +713,10 @@ fn ship_mask(view: &Observation, goal: Goal, me: &Ship, index: usize, own: &[&Sh
   let launch = !me.embarked.is_empty() && !me.pinned && !leaving && !tactics::ready_craft(me).is_empty();
   let land = !me.pinned && carrier_of(view, me).is_some();
   set(mask, Head::Flight, &[true, launch, land]);
+  // Point defence: half or all of her laser turrets, for a ship that has one
+  // that can defend; "none" always.
+  let defends = !action::defenders(me).is_empty();
+  set(mask, Head::Defend, &[true, defends, defends]);
 }
 
 /// An absent ship's mask: only the first choice of every head.
@@ -921,7 +925,7 @@ mod reload_tests {
 /// put against itself and against the P.F. Sloan, both ways, at a spread of
 /// ranges, and the side's whole encoding -- own, foe, side and pair features
 /// and the masks -- is fingerprinted against a file last written for the
-/// step-12 layout (the capital-ship and carrier inputs and the flight head).
+/// layout with the defend head (point defence: none, half, all).
 ///
 /// Run with `UPDATE_SIDE_FINGERPRINTS=1` to rewrite the file, which should
 /// only ever happen alongside a retrain.
@@ -1084,6 +1088,11 @@ mod capital_tests {
       let j = self.tokens.foes.iter().position(|name| name == foe).expect("a foe");
       &self.pairs[(i * FOES + j) * PAIR_FEATS..(i * FOES + j + 1) * PAIR_FEATS]
     }
+    fn defend(&self, ship: &str) -> [bool; 3] {
+      let i = self.tokens.own.iter().position(|name| name == ship).expect("a token");
+      let at = i * MASK_LEN + offset(Head::Defend);
+      [self.masks[at], self.masks[at + 1], self.masks[at + 2]]
+    }
     fn flight(&self, ship: &str) -> [bool; 3] {
       let i = self.tokens.own.iter().position(|name| name == ship).expect("a token");
       let at = i * MASK_LEN + offset(Head::Flight);
@@ -1242,6 +1251,16 @@ mod capital_tests {
     assert_eq!(row[12], 1.0, "her stores are full");
     assert_eq!(encoded.flight("Mother"), [true, true, false]);
     assert_eq!(encoded.side[SIDE_CAPITAL_AT], 2.0 / 3.0, "two hulls aboard of three");
+  }
+
+  /// The defend head opens half and all only to a ship with a laser turret
+  /// to put on point defence: the Monitor's beam turret, not the carrier's
+  /// missile turret.
+  #[test]
+  fn only_a_ship_with_laser_turrets_may_defend() {
+    let world = deck();
+    assert_eq!(encode(&world, &["Mother"]).defend("Mother"), [true, false, false]);
+    assert_eq!(encode(&world, &["Raider"]).defend("Raider"), [true, true, true]);
   }
 
   #[test]

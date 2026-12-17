@@ -535,6 +535,9 @@ fn masks(me: &Ship, view: &Observation, goal: Goal, friends: &[&Ship], enemies: 
   // The per-ship network does not run the deck: its flight head is closed
   // to all but "none", which leaves it to the crews' rules.
   set(mask, Head::Flight, &[true, false, false]);
+  // Nor point defence: its defend head is closed to all but "none", no
+  // turret on point defence, as it played when it was trained.
+  set(mask, Head::Defend, &[true, false, false]);
 }
 
 /// Open the choices `open` says in `head`, and the first one whatever, so a

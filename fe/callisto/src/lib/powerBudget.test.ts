@@ -41,6 +41,14 @@ describe("the power budget", () => {
     expect(weaponMountPower(weapons[1])).toBe(1);
   });
 
+  test("energy efficient guns draw less, to a quarter, and inefficient ones more", () => {
+    const pulse = (modifiers?: string[]) => ({mount: {Turret: 3}, guns: [0, 1, 2].map(() => ({kind: "Pulse", modifiers}))});
+    expect(weaponMountPower(pulse())).toBe(13);
+    expect(weaponMountPower(pulse(["EnergyEfficient", "EnergyEfficient", "HighYield"]))).toBe(7);
+    expect(weaponMountPower(pulse(Array(5).fill("EnergyEfficient")))).toBe(4);
+    expect(weaponMountPower(pulse(["EnergyInefficient"]))).toBe(16);
+  });
+
   test("the jump drive is shown but not counted until the ship jumps", () => {
     const lines = powerLines(ship(), design, weapons);
     expect(lines.some((line) => line.onDemand)).toBe(true);

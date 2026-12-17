@@ -1,7 +1,7 @@
 {
   "name": "Void Trader",
   "displacement": 400,
-  "cost_mcr": 123.86,
+  "cost_mcr": 124.16,
   "hull": 160,
   "armor": 4,
   "maneuver": 2,
@@ -25,16 +25,20 @@
       }
     },
     {
-      "kind": "Missile",
       "mount": {
-        "Turret": 2
-      }
-    },
-    {
-      "kind": "Sand",
-      "mount": {
-        "Turret": 1
-      }
+        "Turret": 3
+      },
+      "guns": [
+        {
+          "kind": "Missile"
+        },
+        {
+          "kind": "Missile"
+        },
+        {
+          "kind": "Sand"
+        }
+      ]
     }
   ],
   "tl": 9,
