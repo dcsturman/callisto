@@ -103,6 +103,13 @@ class Settings:
     #: Let the learning rate fall in a straight line to this fraction of
     #: itself by the end of the run (1.0 keeps it constant).
     final_lr_fraction: float = 1.0
+    #: For the first this many decisions, learn only the value head: the
+    #: policy and the layers it shares with the value are held still, so the
+    #: network plays as it was while its value estimates catch up with a new
+    #: pool or new rules. side-skirmish-1, started without this, lost its
+    #: fighter play within its first million decisions. 0 learns everything
+    #: from the start.
+    critic_warmup: int = 0
     #: Where learning runs: an NVIDIA GPU, else the Mac's, else the cpu.
     device: str = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     #: The games, split into this many groups of `games / groups`, each its
@@ -402,6 +409,7 @@ class Learner:
             old_lp = old_lp.sum(1, keepdim=True)
         adv, returns = adv.reshape(n).to(d), returns.reshape(n).to(d)
         stats = collections.defaultdict(list)
+        warming = self.decisions < s.critic_warmup
         self.net.train()
         for _ in range(s.epochs):
             order = torch.randperm(n, device=d)
@@ -421,9 +429,14 @@ class Learner:
                 # Per ship too: summed over a side, twenty ships' entropy
                 # outweighs everything else the loss says.
                 el = -(entropy * weight).sum() / count if per_ship else -entropy.sum(1).mean()
-                loss = pg + s.entropy * el + s.value * vl
+                loss = s.value * vl if warming else pg + s.entropy * el + s.value * vl
                 self.optimizer.zero_grad()
                 loss.backward()
+                if warming:
+                    # Only the value head moves; Adam skips what has no grad.
+                    for name, param in self.net.named_parameters():
+                        if not name.startswith("value."):
+                            param.grad = None
                 torch.nn.utils.clip_grad_norm_(self.net.parameters(), s.max_grad_norm)
                 self.optimizer.step()
                 with torch.no_grad():
@@ -441,6 +454,7 @@ class Learner:
         out = {f"train/{k}": float(np.mean(v)) for k, v in stats.items()}
         out["train/explained_variance"] = float(explained)
         out["train/stale_share"] = stale_share
+        out["train/warming"] = float(warming)
         return out
 
     def record(self, batch: dict) -> dict[str, float]:
@@ -449,6 +463,7 @@ class Learner:
         by_opponent = collections.defaultdict(list)
         by_side = collections.defaultdict(list)
         by_goal = collections.defaultdict(list)
+        by_kind = collections.defaultdict(list)
         # Whether Hold games ended with the side still at its post, by
         # scenario: a Hold side that runs can still show a positive return
         # from the fighting on the way, so goal/hold alone does not say.
@@ -461,6 +476,15 @@ class Learner:
             if r["opponent"] not in ("self", "past") and not r["opponent"].startswith("teacher"):
                 by_side[f"{r['scenario']}/{r['side']}"].append(r["outcome"] in WINS)
             by_goal[r["goal"]].append(r["return"] > 0)
+            # Each kind of fight against each kind of opponent, so a skill
+            # slipping in one kind of fight shows while the run goes on.
+            kind = ":".join(r["scenario"].split(":")[:2]) if r["scenario"].startswith("gen:") else "files"
+            who = (
+                "self"
+                if r["opponent"] in ("self", "past")
+                else "teacher" if r["opponent"].startswith("teacher") else "baseline"
+            )
+            by_kind[f"kind/{kind}/vs_{who}"].append(r["outcome"] in WINS)
         for opponent, outcomes in by_opponent.items():
             counts = collections.Counter(outcomes)
             for outcome in ("won", "drove off", "draw", "fled", "lost"):
@@ -468,6 +492,8 @@ class Learner:
             out[f"vs_{opponent}/win_rate"] = sum(counts[w] for w in WINS) / len(outcomes)
         for key, wins in by_side.items():
             out[f"win_rate/{key}"] = sum(wins) / len(wins)
+        for key, wins in by_kind.items():
+            out[key] = sum(wins) / len(wins)
         for goal, met in by_goal.items():
             out[f"goal/{goal}"] = sum(met) / len(met)
         for key, at_post in held.items():
