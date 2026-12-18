@@ -1,6 +1,7 @@
 //! How varied the generated training fights are:
 //! `cargo run --release --example generator_stats -- <kind> [fights]`
-//! with `<kind>` one of skirmish, capital, carrier, fleet, battle.
+//! with `<kind>` one of skirmish, capital, carrier, fleet, battle, dogfight,
+//! escort, strike.
 //!
 //! Draws that many fights (5,000 unless told) and prints how many were
 //! different, how often each design flew, how big and how even the sides

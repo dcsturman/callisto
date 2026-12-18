@@ -198,3 +198,42 @@ trained, exported and loaded in the AI service.
 - Keelhaven and the generated fights: better than the crews' heuristic
   (`--side Blue=network --side Red=close` and the reverse), with carriers
   launching.
+
+## Run: side-fighters-1 (fighters, and the capital fights back)
+
+side-skirmish-1 (the skirmish and fleet-action pool, from side-cap-2-defend)
+lost to side-cap-2-defend on Fighter Screen (9–28 over 40 games) and on the
+Keelhaven fights (70–90 over 160). Its fighters went dark and stopped
+attacking, and its capital ships fired at enemy fighters they could barely
+hit. A sweep of its checkpoints showed the fighter play gone within the first
+million decisions, and never settled after. This run:
+
+- puts the fixed capital, carrier and fleet fights back (`GEN_POOL`) and adds
+  three fighter fights drawn afresh each game (`gen:dogfight`, `gen:escort`,
+  `gen:strike`, eight entries each), so fighters are in about half the games;
+- learns only the value head for the first 3M decisions (`--critic-warmup`),
+  so the policy starts as side-cap-2-defend plays rather than being pulled
+  about by value estimates made for another pool;
+- adds side-cap-2-defend as a teacher;
+- logs win rates by kind of fight and opponent (`kind/<kind>/vs_<who>`), and
+  `scripts/eval_checkpoints.py` scores checkpoints as they come home against
+  side-cap-2-defend on small, fighter and capital scenarios.
+
+```
+cd rl-env
+UPLOAD="checkpoints/side-cap-2-defend/final.pt checkpoints/side-20-9/side_120017863_decisions.pt checkpoints/side-20-8/final.pt" \
+BRANCH=canary scripts/cloud_train.sh <ip> <port> side-fighters-1 10 \
+  --init-from checkpoints/side-cap-2-defend/final.pt --steps 120000000 --games 512 --rollout 8 --groups 2 --threads 28 \
+  --critic-warmup 3000000 \
+  --teachers "0.15=pt~:checkpoints/side-cap-2-defend/final.pt,0.10=pt~:checkpoints/side-20-9/side_120017863_decisions.pt,0.05=pt~:checkpoints/side-20-8/final.pt" \
+  --baselines-start 0.12 --baselines-end 0.12 --baselines close,hold,charger,kiter --hold-bonus 0.005 \
+  --destroy-goals 1.0 --random-goals 0 --firepower-bonus 0.2 --random-starts 0.3 --max-rounds 60 \
+  --learning-rate 0.00015 --final-lr-fraction 0.0 --entropy 0.01 --wandb > /dev/null 2>&1 & disown
+
+.venv/bin/python scripts/eval_checkpoints.py checkpoints/side-fighters-1 \
+  --against checkpoints/side-cap-2-defend/final.cside --watch
+```
+
+A smoke run on the Mac (400,000 decisions, 240 games × rollout 8, warm-up
+200,000) held the policy still through the warm-up (approx KL 0) and then
+learned, with every kind of fight logged.
