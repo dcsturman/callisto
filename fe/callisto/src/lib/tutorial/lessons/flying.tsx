@@ -47,9 +47,11 @@ export const flying: Lesson = {
               <b>Evade</b> and <b>Assist Gunner</b> spend thrust on dodging fire or steadying the guns, which
               leaves less for moving.
             </li>
-            <li><b>Set Accel</b> burns in a direction you type, in G.</li>
-            <li><b>Full Stop</b> plots a course that brings you to a halt.</li>
-            <li><b>Navigation</b> plots a course to a ship or planet.</li>
+            <li>
+              The <b>Helm</b>: choose a <b>Target</b>, slide to what to do about it (<b>Navigate</b> to it, burn{" "}
+              <b>Toward</b> or <b>Away</b> from it, <b>Stop</b>, or a <b>Manual</b> burn), adjust the figures,
+              and the computer proposes a course. <b>Assign</b> makes it so.
+            </li>
           </ul>
         </>
       ),
@@ -60,13 +62,14 @@ export const flying: Lesson = {
       target: ["nav-target"],
       body: (
         <p>
-          Choosing a Nav Target fills in where it is and how it is moving. The computer then plots a course that
-          meets it and matches its speed, within your ship&apos;s thrust.
+          With the slider on <b>Navigate</b>, choosing a Target fills in where it is and how it is moving, and the
+          computer plots a course that meets it and matches its speed, within your ship&apos;s thrust. Change a
+          figure and press <b>Compute</b> to plot again.
         </p>
       ),
       task: (
         <>
-          In Navigation, choose <em>Beowulf</em> as the Nav Target and press <b>Compute</b>.
+          On the Helm, choose <em>Beowulf</em> as the Target.
         </>
       ),
       done: (now) => now.ui.proposedPlan != null,
@@ -89,7 +92,7 @@ export const flying: Lesson = {
       ),
       task: (
         <>
-          Press <b>Assign Plan</b> to give it to Killer.
+          Press <b>Assign</b> to give it to Killer.
         </>
       ),
       done: (now, start) => planOf(now.entities, "Killer") !== planOf(start.entities, "Killer"),
@@ -114,7 +117,7 @@ export const flying: Lesson = {
     {
       id: "standoff",
       title: "Stopping short",
-      target: ["nav-target", "direction-to"],
+      target: ["nav-target", "pilot-mode"],
       body: (
         <>
           <p>
@@ -122,10 +125,9 @@ export const flying: Lesson = {
             <b>Standoff</b> box sets how far short of the target the course ends, in km.
           </p>
           <p>
-            And to run away: <b>Direction to</b>, under Set Accel, shows which way any ship or planet lies from
-            you, and how far. Its <b>Away</b> button fills Set Accel with a burn straight away from it at full
-            thrust (<b>Toward</b>, straight at it); press <b>Set</b> to make it so. Unlike the navigation
-            computer, it looks only at where things are now, not at how they are moving.
+            And to run away: slide to <b>Away</b>. The computer proposes a burn straight away from the Target at
+            full thrust (<b>Toward</b>, straight at it), kept up until you change it; the <b>Thrust</b> box sets
+            how hard. Unlike Navigate, it looks only at where the Target is now, not at how it is moving.
           </p>
         </>
       ),
@@ -133,11 +135,11 @@ export const flying: Lesson = {
     {
       id: "stop",
       title: "Full stop",
-      target: ["full-stop"],
+      target: ["pilot-mode"],
       body: <p>Killer matched Beowulf&apos;s speed, so she is still drifting with her. To stop dead:</p>,
       task: (
         <>
-          Press <b>Full Stop</b>, then <b>Assign Plan</b>.
+          Slide the Helm to <b>Stop</b>, then press <b>Assign</b>.
         </>
       ),
       done: (now, start) => planOf(now.entities, "Killer") !== planOf(start.entities, "Killer"),

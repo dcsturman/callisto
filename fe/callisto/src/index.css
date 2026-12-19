@@ -785,6 +785,50 @@ select.control-input,
     color: #ffc94d;
 }
 
+/* The helm's mode slider: a range with a labelled stop for each mode, the
+   labels spread edge to edge so each sits under its stop, and clickable. */
+.helm-mode {
+    margin: 6px 0 4px 0;
+}
+
+.helm-mode input[type="range"] {
+    width: 100%;
+    margin: 0;
+    accent-color: #4d9fff;
+}
+
+.helm-mode-stops {
+    display: flex;
+    justify-content: space-between;
+    gap: 2px;
+}
+
+.helm-mode-stop {
+    background: none;
+    border: none;
+    color: inherit;
+    padding: 2px 0;
+    font-size: var(--font-sm);
+    opacity: 0.6;
+    cursor: pointer;
+}
+
+.helm-mode-stop-on {
+    opacity: 1;
+    font-weight: 700;
+    color: #7db8ff;
+}
+
+.helm-mode-stop:focus-visible {
+    outline: 1px solid #7db8ff;
+}
+
+.helm-note {
+    margin: 2px 0 6px 0;
+    font-size: var(--font-sm);
+    opacity: 0.7;
+}
+
 .course-banner-danger {
     color: #ff6b5e;
 }

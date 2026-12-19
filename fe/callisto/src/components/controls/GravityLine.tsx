@@ -1,5 +1,6 @@
 import * as React from "react";
 import {GravityReport} from "lib/gravity";
+import {CourseGravity} from "lib/flightPath";
 
 /**
  * What gravity is costing the ship: the body pulling on her, the burn her
@@ -20,6 +21,29 @@ export function GravityLine(args: {report: GravityReport}) {
   return (
     <p className={`course-banner course-banner-${tone}`} data-testid="gravity-line">
       <span className="course-banner-headline">{headline}:</span> {detail}
+    </p>
+  );
+}
+
+/**
+ * What gravity does to a proposed course: how much of the drive holding
+ * against the pull takes, and so what the course was planned with. Red when
+ * the course runs into a body.
+ */
+export function CourseGravityLine(args: {gravity: CourseGravity}) {
+  const {strongest_pull, planned_thrust, thrust, impact} = args.gravity;
+  if (impact != null) {
+    return (
+      <p className="course-banner course-banner-danger" data-testid="course-gravity">
+        <span className="course-banner-headline">Collision course:</span> this course runs into {impact}.
+      </p>
+    );
+  }
+  const tone = planned_thrust < thrust / 2 ? "warn" : "quiet";
+  return (
+    <p className={`course-banner course-banner-${tone}`} data-testid="course-gravity">
+      <span className="course-banner-headline">Gravity:</span> planned at {planned_thrust.toFixed(2)} of{" "}
+      {thrust.toFixed(2)} G; up to {strongest_pull.toFixed(2)} G goes to holding against the pull.
     </p>
   );
 }

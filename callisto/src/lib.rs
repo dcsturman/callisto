@@ -18,6 +18,7 @@ pub mod entity;
 pub mod flight;
 pub mod game_log;
 pub mod gravity;
+pub mod helm;
 pub mod missile;
 pub mod payloads;
 pub mod planet;

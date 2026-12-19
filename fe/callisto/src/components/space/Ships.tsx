@@ -14,7 +14,7 @@ import { FontLoader, Font } from "three/examples/jsm/loaders/FontLoader";
 
 import { Text } from "@react-three/drei";
 import { Line } from "lib/Util";
-import { nextTurnSegments } from "lib/nextTurn";
+import { IMPACT_COLOR, nextTurnSegments } from "lib/nextTurn";
 
 import {
   SCALE,
@@ -646,7 +646,7 @@ export function Route(args: { plan: FlightPath }) {
             key={index}
             start={addVector(start, scaleVector(oldPoint, SCALE))}
             end={addVector(start, scaleVector(point, SCALE))}
-            color={"orange"}
+            color={args.plan.gravity?.impact != null && index === path.length - 1 ? IMPACT_COLOR : "orange"}
           />
         );
       })}

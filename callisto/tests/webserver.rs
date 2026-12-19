@@ -51,8 +51,9 @@ use callisto::{debug, error};
 use callisto::action::ShipAction;
 use callisto::entity::{Entity, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
 use callisto::payloads::{
-  AddPlanetMsg, AddShipMsg, ComputePathMsg, CreateScenarioMsg, EffectMsg, JoinScenarioMsg, LoginMsg, RequestMsg,
-  ResponseMsg, SaveScenarioMsg, SetPilotActions, SetPlanMsg, EMPTY_FIRE_ACTIONS_MSG,
+  AddPlanetMsg, AddShipMsg, CourseOrder, CourseTarget, CreateScenarioMsg, EffectMsg, JoinScenarioMsg, LoginMsg,
+  PlotCourseMsg, RequestMsg, ResponseMsg, SaveScenarioMsg, SetPilotActions, SetPlanMsg, TargetOverrides,
+  EMPTY_FIRE_ACTIONS_MSG,
 };
 
 use callisto::crew::{Crew, Skills};
@@ -1627,7 +1628,7 @@ async fn integration_set_acceleration() {
  * Test that will compute a simple path and return it, checking if the simple computation is correct.
  */
 #[tokio::test]
-async fn integration_compute_path_basic() {
+async fn integration_plot_course_basic() {
   let port = get_next_port();
   let _server = spawn_test_server(port).await;
 
@@ -1664,18 +1665,18 @@ async fn integration_compute_path_basic() {
 
   let message = rpc(
     &mut stream,
-    RequestMsg::ComputePath(ComputePathMsg {
-      entity_name: "ship1".to_string(),
-      end_pos: [58_842_000.0, 0.0, 0.0].into(),
-      end_vel: [0.0, 0.0, 0.0].into(),
-      standoff_distance: 0.0,
-      target_velocity: None,
-      target_acceleration: None,
+    RequestMsg::PlotCourse(PlotCourseMsg {
+      ship: "ship1".to_string(),
+      target: Some(CourseTarget::Point([58_842_000.0, 0.0, 0.0].into())),
+      order: CourseOrder::Navigate {
+        standoff: Some(0.0),
+        overrides: TargetOverrides::default(),
+      },
     }),
   )
   .await;
 
-  if let ResponseMsg::FlightPath(plan) = message {
+  if let ResponseMsg::Course(plan) = message {
     assert_eq!(plan.path.len(), 10);
     assert_eq!(plan.path[0], Vec3::zero());
     // Position tolerance is absolute, and these coordinates are ~1e6-1e7 m, so 1e-5
@@ -1700,11 +1701,11 @@ async fn integration_compute_path_basic() {
       epsilon = 1e-3
     );
     assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-5);
-    let (a, t) = plan.plan.0.into();
+    let (a, t) = plan.course.plan.0.into();
     assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-5);
     assert_eq!(t, 1414);
 
-    if let Some(accel) = plan.plan.1 {
+    if let Some(accel) = plan.course.plan.1 {
       let (a, _t) = accel.into();
       assert_ulps_eq!(
         a,
@@ -1730,7 +1731,7 @@ async fn integration_compute_path_basic() {
  * Test that will compute a path with standoff value
  */
 #[test_log::test(tokio::test)]
-async fn integration_compute_path_with_standoff() {
+async fn integration_plot_course_with_standoff() {
   let port = get_next_port();
   let _server = spawn_test_server(port).await;
 
@@ -1769,18 +1770,18 @@ async fn integration_compute_path_with_standoff() {
   // Compute path with standoff
   let message = rpc(
     &mut stream,
-    RequestMsg::ComputePath(ComputePathMsg {
-      entity_name: "ship1".to_string(),
-      end_pos: [58_842_000.0, 0.0, 0.0].into(),
-      end_vel: [0.0, 0.0, 0.0].into(),
-      standoff_distance: 60000.0,
-      target_velocity: None,
-      target_acceleration: None,
+    RequestMsg::PlotCourse(PlotCourseMsg {
+      ship: "ship1".to_string(),
+      target: Some(CourseTarget::Point([58_842_000.0, 0.0, 0.0].into())),
+      order: CourseOrder::Navigate {
+        standoff: Some(60000.0),
+        overrides: TargetOverrides::default(),
+      },
     }),
   )
   .await;
 
-  if let ResponseMsg::FlightPath(plan) = message {
+  if let ResponseMsg::Course(plan) = message {
     assert_eq!(plan.path.len(), 10);
     assert_eq!(plan.path[0], Vec3::zero());
     // Position tolerance is absolute, and these coordinates are ~1e6-1e7 m, so 1e-5
@@ -1806,11 +1807,11 @@ async fn integration_compute_path_with_standoff() {
     );
     assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-7);
 
-    let (a, t) = plan.plan.0.into();
+    let (a, t) = plan.course.plan.0.into();
     assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-5);
     assert_eq!(t, 1413);
 
-    if let Some(accel) = plan.plan.1 {
+    if let Some(accel) = plan.course.plan.1 {
       let (a, _t) = accel.into();
       assert_ulps_eq!(
         a,
@@ -1888,13 +1889,13 @@ async fn integration_malformed_requests() {
   // Test invalid compute path request
   let message = rpc(
     &mut stream,
-    RequestMsg::ComputePath(ComputePathMsg {
-      entity_name: "nonexistent_ship".to_string(),
-      end_pos: [0.0, 0.0, 0.0].into(),
-      end_vel: [0.0, 0.0, 0.0].into(),
-      standoff_distance: 0.0,
-      target_velocity: None,
-      target_acceleration: None,
+    RequestMsg::PlotCourse(PlotCourseMsg {
+      ship: "nonexistent_ship".to_string(),
+      target: Some(CourseTarget::Point([0.0, 0.0, 0.0].into())),
+      order: CourseOrder::Navigate {
+        standoff: Some(0.0),
+        overrides: TargetOverrides::default(),
+      },
     }),
   )
   .await;

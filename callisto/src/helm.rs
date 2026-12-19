@@ -1,0 +1,326 @@
+//! The helm: what the pilot asks of the navigation computer, turned into a
+//! course to look at before it is assigned.
+//!
+//! Each order on the helm's mode slider (see [`CourseOrder`]) becomes a plan
+//! and the route it flies, worked out here on the server: the target is taken
+//! from the world as the pilot's sensors know it, and every course is flown
+//! through the planets' gravity (see [`crate::gravity`]) so the pilot sees
+//! what the ship will really do, collision included. Nothing is flown until
+//! the plan is assigned.
+
+use cgmath::{InnerSpace, Zero};
+
+use crate::entity::{Entities, Entity, Vec3, G};
+use crate::gravity::{held_burn, plot_course_among, Body};
+use crate::payloads::{CourseMsg, CourseOrder, CourseTarget, CourseTargetState, PlotCourseMsg};
+use crate::ship::Ship;
+
+/// How far short of a ship a Navigate course ends unless the pilot says
+/// otherwise, in metres.
+pub const SHIP_STANDOFF: f64 = 10_000.0;
+
+/// How far from a planet's centre a Navigate course to it ends unless the
+/// pilot says otherwise, as a multiple of its radius: a tenth of its radius
+/// above the surface.
+pub const PLANET_STANDOFF: f64 = 1.1;
+
+/// The target as the pilot's ship knows it.
+struct Known {
+  position: Vec3,
+  velocity: Vec3,
+  /// What the target is burning, where her sensors can tell.
+  acceleration: Option<Vec3>,
+  /// The default standoff for this kind of target.
+  standoff: f64,
+  /// A point does not move, so a course to it need not match its motion.
+  moves: bool,
+}
+
+/// Where `target` is and how it moves, as `ship` knows it. A ship she has no
+/// contact on is followed on its track, but what it is burning is unknown.
+fn know(entities: &Entities, ship: &Ship, target: &CourseTarget) -> Result<Known, String> {
+  match target {
+    CourseTarget::Point(position) => Ok(Known {
+      position: *position,
+      velocity: Vec3::zero(),
+      acceleration: None,
+      standoff: 0.0,
+      moves: false,
+    }),
+    CourseTarget::Entity(name) if name == ship.get_name() => Err(format!("{name} cannot plot a course to herself.")),
+    CourseTarget::Entity(name) => {
+      if let Some(planet) = entities.planets.get(name) {
+        let planet = planet.read().unwrap();
+        return Ok(Known {
+          position: planet.get_position(),
+          velocity: planet.get_velocity(),
+          acceleration: None,
+          standoff: planet.radius * PLANET_STANDOFF,
+          moves: true,
+        });
+      }
+      let other = entities
+        .ships
+        .get(name)
+        .ok_or_else(|| format!("No ship or planet called '{name}' to plot a course to."))?
+        .read()
+        .unwrap();
+      Ok(Known {
+        position: other.get_position(),
+        velocity: other.get_velocity(),
+        acceleration: ship.detects(&other).then(|| other.plan.0 .0),
+        standoff: SHIP_STANDOFF,
+        moves: true,
+      })
+    }
+  }
+}
+
+/// Plot the course `msg` asks for.
+///
+/// # Errors
+/// If the ship or the target does not exist, or the order needs a target and
+/// has none.
+///
+/// # Panics
+/// If the lock on a ship or planet cannot be obtained.
+pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, String> {
+  let ship = entities
+    .ships
+    .get(&msg.ship)
+    .ok_or_else(|| format!("Cannot plot a course for unknown ship named '{}'", msg.ship))?
+    .read()
+    .unwrap();
+  let (start, velocity) = (ship.get_position(), ship.get_velocity());
+  let thrust = G * f64::from(ship.max_acceleration());
+  let bodies: Vec<Body> = entities.bodies_now();
+  let target = msg.target.as_ref().map(|target| know(entities, &ship, target)).transpose()?;
+  let needs_target = || target.as_ref().ok_or_else(|| "This order needs a target.".to_string());
+  // A held burn at the thrust asked for, or what the drive has left after
+  // the pilot's evasion and help for the gunners.
+  let burn = |thrust_g: Option<f64>, sign: f64, toward: &Known| {
+    let spare = f64::from(ship.max_acceleration())
+      - f64::from(ship.get_dodge_thrust())
+      - if ship.get_assist_gunners() { 1.0 } else { 0.0 };
+    let along = (toward.position - start).normalize_to(sign * thrust_g.unwrap_or(spare.max(0.0)) * G);
+    held_burn(&bodies, start, velocity, along, thrust)
+  };
+
+  let ((course, gravity), state) = match &msg.order {
+    CourseOrder::Navigate { standoff, overrides } => {
+      let known = needs_target()?;
+      let position = overrides.position.unwrap_or(known.position);
+      let target_velocity = overrides.velocity.unwrap_or(known.velocity);
+      let acceleration = overrides.acceleration.or(known.acceleration);
+      let standoff = standoff.unwrap_or(known.standoff);
+      let end = if standoff > 0.0 && (position - start).magnitude() > standoff {
+        position - (position - start).normalize_to(standoff)
+      } else {
+        position
+      };
+      let moving = known.moves || overrides.velocity.is_some();
+      let plotted = plot_course_among(
+        &bodies,
+        start,
+        velocity,
+        thrust,
+        end,
+        target_velocity,
+        moving.then_some(target_velocity),
+        acceleration,
+      );
+      let state = CourseTargetState {
+        position,
+        velocity: target_velocity,
+        acceleration,
+        standoff,
+      };
+      (plotted, Some(state))
+    }
+    CourseOrder::Toward { thrust: thrust_g } => (burn(*thrust_g, 1.0, needs_target()?), None),
+    CourseOrder::Away { thrust: thrust_g } => (burn(*thrust_g, -1.0, needs_target()?), None),
+    CourseOrder::Stop => (
+      plot_course_among(&bodies, start, velocity, thrust, start, Vec3::zero(), None, None),
+      None,
+    ),
+    CourseOrder::Manual { acceleration } => (held_burn(&bodies, start, velocity, *acceleration, thrust), None),
+  };
+
+  Ok(CourseMsg {
+    ship: msg.ship.clone(),
+    course,
+    gravity,
+    target: state,
+  })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::payloads::TargetOverrides;
+  use crate::ship::ShipDesignTemplate;
+  use cgmath::assert_relative_eq;
+  use std::sync::Arc;
+
+  /// Two ships 10,000 km apart, the second moving, and a 6,000 km world
+  /// pulling 1 G at its surface well clear of both.
+  fn world() -> Entities {
+    let mut entities = Entities::new();
+    let design = Arc::new(ShipDesignTemplate {
+      maneuver: 2,
+      ..Default::default()
+    });
+    entities.add_ship("Hunter".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+    entities.add_ship(
+      "Quarry".to_string(),
+      Vec3::new(1.0e7, 0.0, 0.0),
+      Vec3::new(0.0, 1000.0, 0.0),
+      &design,
+      None,
+      None,
+    );
+    let radius = 6.0e6;
+    // 14,000 km above the world, which pulls 0.09 G there.
+    entities.add_ship(
+      "Lander".to_string(),
+      Vec3::new(0.0, 0.0, 8.0e7),
+      Vec3::zero(),
+      &design,
+      None,
+      None,
+    );
+    entities
+      .add_planet(
+        "World".to_string(),
+        Vec3::new(0.0, 0.0, 1.0e8),
+        "blue".to_string(),
+        None,
+        radius,
+        G * radius * radius / 6.673e-11,
+        vec![],
+      )
+      .unwrap();
+    entities
+  }
+
+  fn ask(entities: &Entities, target: Option<CourseTarget>, order: CourseOrder) -> Result<CourseMsg, String> {
+    ask_for("Hunter", entities, target, order)
+  }
+
+  fn ask_for(
+    ship: &str, entities: &Entities, target: Option<CourseTarget>, order: CourseOrder,
+  ) -> Result<CourseMsg, String> {
+    plot(
+      entities,
+      &PlotCourseMsg {
+        ship: ship.to_string(),
+        target,
+        order,
+      },
+    )
+  }
+
+  #[test]
+  fn navigate_meets_a_ship_short_of_her_and_says_what_it_took_her_for() {
+    let entities = world();
+    let course = ask(
+      &entities,
+      Some(CourseTarget::Entity("Quarry".to_string())),
+      CourseOrder::Navigate {
+        standoff: None,
+        overrides: TargetOverrides::default(),
+      },
+    )
+    .unwrap();
+    let state = course.target.clone().unwrap();
+    assert_eq!(state.position, Vec3::new(1.0e7, 0.0, 0.0));
+    assert_eq!(state.velocity, Vec3::new(0.0, 1000.0, 0.0));
+    assert_relative_eq!(state.standoff, SHIP_STANDOFF);
+    // No contact, so what the Quarry is burning is not known.
+    assert_eq!(state.acceleration, None);
+    assert_relative_eq!(course.end_velocity, state.velocity, epsilon = 10.0);
+    assert!(course.gravity.is_none());
+
+    // The pilot's own figures replace the computer's.
+    let course = ask(
+      &entities,
+      Some(CourseTarget::Entity("Quarry".to_string())),
+      CourseOrder::Navigate {
+        standoff: Some(0.0),
+        overrides: TargetOverrides {
+          velocity: Some(Vec3::zero()),
+          ..TargetOverrides::default()
+        },
+      },
+    )
+    .unwrap();
+    assert_eq!(course.target.as_ref().unwrap().velocity, Vec3::zero());
+    assert_relative_eq!(*course.path.last().unwrap(), Vec3::new(1.0e7, 0.0, 0.0), epsilon = 20_000.0);
+  }
+
+  #[test]
+  fn toward_and_away_hold_a_burn_along_the_line_to_the_target() {
+    let entities = world();
+    let quarry = Some(CourseTarget::Entity("Quarry".to_string()));
+    let toward = ask(&entities, quarry.clone(), CourseOrder::Toward { thrust: None }).unwrap();
+    assert_relative_eq!(toward.plan.0 .0, Vec3::new(2.0 * G, 0.0, 0.0), epsilon = 1e-9);
+    let away = ask(&entities, quarry, CourseOrder::Away { thrust: Some(1.0) }).unwrap();
+    assert_relative_eq!(away.plan.0 .0, Vec3::new(-G, 0.0, 0.0), epsilon = 1e-9);
+    assert!(away.path.last().unwrap().x < 0.0);
+  }
+
+  #[test]
+  fn stop_and_manual_need_no_target_and_the_others_do() {
+    let entities = world();
+    let stop = ask(&entities, None, CourseOrder::Stop).unwrap();
+    assert_eq!(stop.end_velocity, Vec3::zero());
+    let manual = ask(
+      &entities,
+      None,
+      CourseOrder::Manual {
+        acceleration: Vec3::new(0.0, G, 0.0),
+      },
+    )
+    .unwrap();
+    assert_eq!(manual.plan.0 .0, Vec3::new(0.0, G, 0.0));
+    assert!(ask(&entities, None, CourseOrder::Toward { thrust: None }).is_err());
+    assert!(ask(
+      &entities,
+      Some(CourseTarget::Entity("Hunter".to_string())),
+      CourseOrder::Toward { thrust: None }
+    )
+    .is_err());
+  }
+
+  #[test]
+  fn a_course_into_a_planet_says_so() {
+    let entities = world();
+    let to_world = || Some(CourseTarget::Entity("World".to_string()));
+    let course = ask_for("Lander", &entities, to_world(), CourseOrder::Toward { thrust: None }).unwrap();
+    // 14,000 km to the surface at 2 G: inside five turns.
+    let gravity = course.gravity.clone().unwrap();
+    assert_eq!(gravity.impact.as_deref(), Some("World"));
+    let world_centre = Vec3::new(0.0, 0.0, 1.0e8);
+    assert_relative_eq!(
+      (*course.path.last().unwrap() - world_centre).magnitude(),
+      6.0e6,
+      max_relative = 1e-6
+    );
+    // Navigate stops a tenth of a radius above it.
+    let course = ask_for(
+      "Lander",
+      &entities,
+      to_world(),
+      CourseOrder::Navigate {
+        standoff: None,
+        overrides: TargetOverrides::default(),
+      },
+    )
+    .unwrap();
+    assert_relative_eq!(course.target.as_ref().unwrap().standoff, 6.6e6);
+    let gravity = course.gravity.expect("the world pulls on the way in");
+    assert!(gravity.impact.is_none(), "{gravity:?}");
+    // The Hunter, 100,000 km off, is clear of it.
+    assert!(ask(&entities, None, CourseOrder::Stop).unwrap().gravity.is_none());
+  }
+}

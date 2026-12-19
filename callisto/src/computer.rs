@@ -400,59 +400,65 @@ impl FlightTimeSearch<'_> {
   }
 }
 
+/// The pieces a plan is flown in for drawing: each leg cut at turn
+/// boundaries, so the path has a point at the end of every turn and one where
+/// the burn changes. Each piece is an acceleration and how long to hold it.
+pub(crate) fn path_pieces(a_1: &Vec3, a_2: &Vec3, t_1: f64, t_2: f64) -> Vec<(Vec3, f64)> {
+  let mut pieces = Vec::new();
+  let mut left_over_time = 0.;
+  for (accel, duration) in [(a_1, t_1), (a_2, t_2)] {
+    // Clock to advance through everything.
+    let mut time = 0.0;
+
+    while approx::relative_ne!(time - duration, 0.0, epsilon = 1e-4) && time < duration {
+      // Time step to use at the current acceleration.
+      // By default is the time for a turn `DELTA_TIME_F64` but when we don't
+      // have enough time left in this acceleration period, we reduce it.
+      let mut step: f64 = DELTA_TIME_F64;
+
+      // If we have left over time from the last acceleration period, use that up first to keep us
+      // on DELTA_TIME boundaries.
+      if left_over_time > 0. {
+        step = left_over_time;
+        left_over_time = 0.;
+      }
+      // If we don't have enough time left in this acceleration period, reduce the time step.
+      // Save the rest of the time in left_over_time so that we are always having an ending on a DELTA_TIME boundary.
+      if time + step > duration {
+        step = duration - time;
+        left_over_time = (DELTA_TIME_F64 - step).max(0.);
+      }
+      pieces.push((*accel, step));
+      time += step;
+    }
+  }
+  pieces
+}
+
 /// Fly a plan and report where it goes and how fast it ends up.
 ///
 /// Free of the solver's own frame, so a plan worked out somewhere convenient
 /// can be replayed from where the ship really is. Accelerations and durations
 /// do not care about the frame; a path drawn on the screen does.
 fn build_path_from(start_pos: Vec3, start_vel: Vec3, a_1: &Vec3, a_2: &Vec3, t_1: f64, t_2: f64) -> (Vec<Vec3>, Vec3) {
-  {
-    // Now that we've solved for acceleration lets create a path and end velocity
-    let mut path = Vec::new();
-    let mut vel = start_vel;
-    let mut pos = start_pos;
+  // Every path starts with the starting position
+  let mut path = vec![start_pos];
+  let mut vel = start_vel;
+  let mut pos = start_pos;
+  for (accel, step) in path_pieces(a_1, a_2, t_1, t_2) {
+    let new_pos = pos + vel * step + accel * step * step / 2.0;
+    let new_vel = vel + accel * step;
 
-    let mut left_over_time = 0.;
-    // Every path starts with the starting position
-    path.push(pos);
-    for (accel, duration) in [(a_1, t_1), (a_2, t_2)] {
-      // Clock to advance through everything.
-      let mut time = 0.0;
+    info!(
+      "(compute_path)\tAccelerate from {:0.0?} at {:0.1?} m/s^2 for {:0.0?}s. New Pos: {:0.0?}, New Vel: {:0.0?}",
+      pos, accel, step, new_pos, new_vel
+    );
 
-      while approx::relative_ne!(time - duration, 0.0, epsilon = 1e-4) && time < duration {
-        // Time step to use at the current acceleration.
-        // By default is the time for a turn `DELTA_TIME_F64` but when we don't
-        // have enough time left in this acceleration period, we reduce it.
-        let mut step: f64 = DELTA_TIME_F64;
-
-        // If we have left over time from the last acceleration period, use that up first to keep us
-        // on DELTA_TIME boundaries.
-        if left_over_time > 0. {
-          step = left_over_time;
-          left_over_time = 0.;
-        }
-        // If we don't have enough time left in this acceleration period, reduce the time step.
-        // Save the rest of the time in left_over_time so that we are always having an ending on a DELTA_TIME boundary.
-        if time + step > duration {
-          step = duration - time;
-          left_over_time = (DELTA_TIME_F64 - step).max(0.);
-        }
-        let new_pos = pos + vel * step + accel * step * step / 2.0;
-        let new_vel = vel + accel * step;
-
-        info!(
-          "(compute_path)\tAccelerate from {:0.0?} at {:0.1?} m/s^2 for {:0.0?}s. New Pos: {:0.0?}, New Vel: {:0.0?}",
-          pos, accel, step, new_pos, new_vel
-        );
-
-        path.push(new_pos);
-        pos = new_pos;
-        vel = new_vel;
-        time += step;
-      }
-    }
-    (path, vel)
+    path.push(new_pos);
+    pos = new_pos;
+    vel = new_vel;
   }
+  (path, vel)
 }
 
 /// How far ahead the shadowing burn aims: one turn.

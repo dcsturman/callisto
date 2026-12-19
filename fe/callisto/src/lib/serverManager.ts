@@ -53,7 +53,7 @@ import {
 import { ViewMode, parseRoles } from "lib/view";
 import { Acceleration, Controller, defaultEntityList } from "lib/entities";
 import { ShipDesignTemplates } from "lib/shipDesignTemplates";
-import { FlightPath } from "lib/flightPath";
+import { CourseOrder, CourseTarget, FlightPath } from "lib/flightPath";
 import { Team } from "lib/teams";
 import { resetState as resetServerState } from "state/store";
 
@@ -214,9 +214,9 @@ const handleMessage = (event: MessageEvent) => {
     return;
   }
 
-  if ("FlightPath" in json) {
-    const response = json.FlightPath;
-    handleFlightPath(response);
+  if ("Course" in json) {
+    const response = json.Course;
+    handleCourse(response);
     return;
   }
 
@@ -622,59 +622,27 @@ export function captainAction(shipName: string) {
   socket.send(JSON.stringify(payload));
 }
 
-export function computeFlightPath(
-  entity_name: string | null,
-  end_pos: [number, number, number],
-  end_vel: [number, number, number],
-  target_vel: [number, number, number] | null = null,
-  target_accel: [number, number, number] | null = null,
-  standoff: number | null = null,
-) {
-  if (entity_name == null) {
-    store.dispatch(setProposedPlan(null));
-    return;
-  }
-
+/**
+ * Ask the navigation computer for a course (see `CourseOrder`). The answer
+ * comes back as the proposed plan; nothing is flown until it is assigned.
+ */
+export function plotCourse(ship: string, target: CourseTarget | null, order: CourseOrder) {
   // A ship that jumped out or was destroyed is no longer in the scenario, and
   // the server answers a course request for it with an error. Asking at all is
   // the bug: the console has nothing left to fly.
-  if (!store.getState().server.entities.ships.some((ship) => ship.name === entity_name)) {
+  if (!store.getState().server.entities.ships.some((entry) => entry.name === ship)) {
     store.dispatch(setProposedPlan(null));
-    console.warn(`(computeFlightPath) ${entity_name} is no longer in the scenario; no course plotted.`);
+    console.warn(`(plotCourse) ${ship} is no longer in the scenario; no course plotted.`);
     return;
   }
+  const payload = { PlotCourse: target == null ? { ship, order } : { ship, target, order } };
+  console.log("(plotCourse) Sending course request: " + JSON.stringify(payload));
+  socket.send(JSON.stringify(payload));
+}
 
-  // If there is a target acceleration, convert it to m/s^2 from G's
-  if (target_accel != null) {
-    target_accel = [
-      target_accel[0] * G,
-      target_accel[1] * G,
-      target_accel[2] * G,
-    ];
-  }
-
-  const payload = {
-    ComputePath: {
-      entity_name: entity_name,
-      end_pos: end_pos,
-      end_vel: end_vel,
-      target_velocity: target_vel,
-      target_acceleration: target_accel,
-      standoff_distance: standoff,
-    },
-  };
-
-  console.log(
-    "(computeFlightPath) Sending flight path request: " +
-      JSON.stringify(payload),
-  );
-  socket.send(
-    JSON.stringify(payload, (key, value) => {
-      if (value !== null) {
-        return value;
-      }
-    }),
-  );
+/** Drop the proposed course: a new round, or another ship at the helm. */
+export function clearCourse() {
+  store.dispatch(setProposedPlan(null));
 }
 
 /**
@@ -1020,7 +988,7 @@ function handleEntities(json: object) {
   }
 }
 
-function handleFlightPath(json: object) {
+function handleCourse(json: object) {
   const path = json as FlightPath;
 
   // Convert all accelerations in FlightPath from m/s^2 to G's

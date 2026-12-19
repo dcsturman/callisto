@@ -19,12 +19,14 @@
 //! deep space is flown exactly as it was before gravity.
 
 use cgmath::{InnerSpace, Zero};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 
-use crate::entity::{Entity, Vec3, G};
+use crate::computer::{path_pieces, plot_course, FlightPathResult, PathMode};
+use crate::entity::{Entity, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
 use crate::payloads::Vec3asVec;
 use crate::planet::Planet;
+use crate::ship::{AccelPair, FlightPlan};
 
 /// The Gravitational Constant, in m^3 / (kg s^2).
 const G_CONST: f64 = 6.673e-11;
@@ -224,6 +226,26 @@ fn burn(planned: Vec3, pull: Vec3, limit: Option<f64>) -> (Vec3, f64) {
   }
 }
 
+/// How far through a step, from 0 to 1, a ship moving from `before` to
+/// `after` meets `body`'s surface, the step starting `start` seconds into the
+/// flight and lasting `step`: found by halving, the step being short.
+fn surface_crossing(before: Vec3, after: Vec3, body: &Body, start: f64, step: f64) -> f64 {
+  let height = |fraction: f64| {
+    let at = before + (after - before) * fraction;
+    (at - body.position_at(start + step * fraction)).magnitude() - body.radius
+  };
+  let (mut outside, mut inside) = (0.0, 1.0);
+  for _ in 0..40 {
+    let middle = f64::midpoint(outside, inside);
+    if height(middle) > 0.0 {
+      outside = middle;
+    } else {
+      inside = middle;
+    }
+  }
+  inside
+}
+
 /// Fly a ship from `position` and `velocity` through `legs`, each a planned
 /// acceleration in m/s^2 and how many seconds to hold it, among `bodies`.
 ///
@@ -254,6 +276,7 @@ pub fn fly(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64)]
       let pull_after = field(bodies, next, time + step);
       let (accel_after, short_after) = burn(planned, pull_after, limit);
       flown.velocity += (accel + accel_after) / 2.0 * step;
+      let before = flown.position;
       flown.position = next;
       flown.shortfall = flown.shortfall.max(short).max(short_after);
       flown.strongest_pull = flown.strongest_pull.max(pull.magnitude()).max(pull_after.magnitude());
@@ -269,9 +292,12 @@ pub fn fly(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64)]
           flown.closest = Some((body.name.clone(), height));
         }
         if height <= 0.0 {
+          // She went in during the step: put her where she met the surface.
+          let fraction = surface_crossing(before, next, body, time - step, step);
+          flown.position = before + (next - before) * fraction;
           flown.impact = Some(Impact {
             body: body.name.clone(),
-            after: time,
+            after: time - step + step * fraction,
           });
           return flown;
         }
@@ -279,6 +305,159 @@ pub fn fly(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64)]
     }
   }
   flown
+}
+
+/// What gravity did to a plotted course, for the pilot to see.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CourseGravity {
+  /// The strongest pull, in G, the course flies through.
+  pub strongest_pull: f64,
+  /// The thrust, in G, the course was planned with: her drive less what
+  /// holding against that pull takes.
+  pub planned_thrust: f64,
+  /// Her drive's thrust, in G.
+  pub thrust: f64,
+  /// The body the course runs into, if it does: the path stops there.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub impact: Option<String>,
+}
+
+/// A plotted course flown among the bodies.
+struct FlownCourse {
+  path: Vec<Vec3>,
+  end_velocity: Vec3,
+  strongest_pull: f64,
+  impact: Option<String>,
+}
+
+/// The bodies as they will be `time` seconds on.
+fn later(bodies: &[Body], time: f64) -> Vec<Body> {
+  bodies
+    .iter()
+    .map(|body| Body {
+      position: body.position_at(time),
+      ..body.clone()
+    })
+    .collect()
+}
+
+/// Fly `course` among `bodies` on a drive of `thrust` m/s^2, in the same
+/// pieces its path is drawn in, stopping at a surface.
+fn fly_course(bodies: &[Body], start: Vec3, velocity: Vec3, course: &FlightPathResult, thrust: f64) -> FlownCourse {
+  let (a_1, t_1) = (course.plan.0 .0, course.plan.0 .1);
+  let (a_2, t_2) = course.plan.1.as_ref().map_or((Vec3::zero(), 0), |second| (second.0, second.1));
+  #[allow(clippy::cast_precision_loss)]
+  let pieces = path_pieces(&a_1, &a_2, t_1 as f64, t_2 as f64);
+  fly_pieces(bodies, start, velocity, &pieces, thrust)
+}
+
+/// Fly `pieces`, each an acceleration and how long to hold it, among
+/// `bodies` on a drive of `thrust` m/s^2, with a point on the path at the end
+/// of each piece, stopping at a surface.
+fn fly_pieces(bodies: &[Body], start: Vec3, velocity: Vec3, pieces: &[(Vec3, f64)], thrust: f64) -> FlownCourse {
+  let mut flown = FlownCourse {
+    path: vec![start],
+    end_velocity: velocity,
+    strongest_pull: 0.0,
+    impact: None,
+  };
+  let (mut position, mut time) = (start, 0.0);
+  for &(accel, step) in pieces {
+    let piece = fly(
+      &later(bodies, time),
+      position,
+      flown.end_velocity,
+      &[(accel, step)],
+      Some(thrust),
+    );
+    position = piece.position;
+    flown.end_velocity = piece.velocity;
+    flown.strongest_pull = flown.strongest_pull.max(piece.strongest_pull);
+    flown.path.push(position);
+    time += step;
+    if let Some(impact) = piece.impact {
+      flown.impact = Some(impact.body);
+      break;
+    }
+  }
+  flown
+}
+
+/// How many turns ahead a held burn is drawn.
+pub const HELD_BURN_TURNS: u32 = 5;
+
+/// A burn of `accel` m/s^2 held from now on, for a ship with `thrust` m/s^2
+/// of drive among `bodies`: the plan, and the route it flies over the next
+/// [`HELD_BURN_TURNS`] turns, stopping at a surface. As with a plotted
+/// course, gravity's part is reported only where a body pulls on the way.
+#[must_use]
+pub fn held_burn(
+  bodies: &[Body], start_pos: Vec3, start_vel: Vec3, accel: Vec3, thrust: f64,
+) -> (FlightPathResult, Option<CourseGravity>) {
+  let pieces: Vec<(Vec3, f64)> = (0..HELD_BURN_TURNS).map(|_| (accel, DELTA_TIME_F64)).collect();
+  let flown = fly_pieces(bodies, start_pos, start_vel, &pieces, thrust);
+  let gravity = (flown.strongest_pull >= FIELD_FLOOR || flown.impact.is_some()).then(|| CourseGravity {
+    strongest_pull: flown.strongest_pull / G,
+    planned_thrust: accel.magnitude() / G,
+    thrust: thrust / G,
+    impact: flown.impact.clone(),
+  });
+  let course = FlightPathResult {
+    path: flown.path,
+    end_velocity: flown.end_velocity,
+    plan: FlightPlan::new(AccelPair(accel, DEFAULT_ACCEL_DURATION), None),
+    mode: PathMode::default(),
+  };
+  (course, gravity)
+}
+
+/// Plot a course among `bodies` for a ship with `thrust` m/s^2 of drive.
+///
+/// Out of reach of every body this is [`plot_course`] unchanged. Near one,
+/// the course is planned with what her drive has left once it holds her
+/// against the strongest pull on the way, then flown among the bodies as the
+/// turn will fly it: if that meets a stronger pull than was allowed for, it
+/// is planned again with less. The path is the course as flown, and stops at
+/// a surface if it meets one.
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn plot_course_among(
+  bodies: &[Body], start_pos: Vec3, start_vel: Vec3, thrust: f64, end_pos: Vec3, end_vel: Vec3,
+  target_vel: Option<Vec3>, target_accel: Option<Vec3>,
+) -> (FlightPathResult, Option<CourseGravity>) {
+  let plot = |budget| plot_course(start_pos, start_vel, budget, end_pos, end_vel, target_vel, target_accel);
+  let mut budget = thrust;
+  let mut course = plot(budget);
+  #[allow(clippy::cast_precision_loss)]
+  let duration = course.plan.iter().map(|leg| leg.1 as f64).sum::<f64>();
+  if !within_reach(bodies, start_pos, start_vel.magnitude(), thrust, duration.max(DELTA_TIME_F64)) {
+    return (course, None);
+  }
+  let mut flown = fly_course(bodies, start_pos, start_vel, &course, thrust);
+  // A drive that cannot hold her still plans something: the flown path then
+  // shows her falling.
+  let least = (thrust * 0.01).max(1e-3);
+  for _ in 0..4 {
+    let left = (thrust - flown.strongest_pull).max(least);
+    if left >= budget - 1e-9 {
+      break;
+    }
+    budget = left;
+    course = plot(budget);
+    flown = fly_course(bodies, start_pos, start_vel, &course, thrust);
+  }
+  if flown.strongest_pull < FIELD_FLOOR && flown.impact.is_none() {
+    return (course, None);
+  }
+  course.path = flown.path;
+  course.end_velocity = flown.end_velocity;
+  let gravity = CourseGravity {
+    strongest_pull: flown.strongest_pull / G,
+    planned_thrust: budget / G,
+    thrust: thrust / G,
+    impact: flown.impact,
+  };
+  (course, Some(gravity))
 }
 
 #[cfg(test)]
@@ -399,6 +578,109 @@ mod tests {
     // Out of reach there is nothing to report.
     let far = Vec3::new(1.01 * world.reach(), 0.0, 0.0);
     assert!(GravityReport::at(&[world], far, Some(G)).is_none());
+  }
+
+  #[test]
+  fn a_course_far_from_every_body_is_plotted_as_before() {
+    let far = Vec3::new(1.0e9, 0.0, 0.0);
+    let end = far + Vec3::new(5.0e6, 2.0e6, 0.0);
+    let plain = plot_course(far, Vec3::zero(), 2.0 * G, end, Vec3::zero(), None, None);
+    let (course, gravity) = plot_course_among(&[world()], far, Vec3::zero(), 2.0 * G, end, Vec3::zero(), None, None);
+    assert_eq!(course, plain);
+    assert!(gravity.is_none());
+  }
+
+  #[test]
+  fn a_course_near_a_world_is_planned_with_the_thrust_left_and_flown_to_its_end() {
+    let world = world();
+    let start = Vec3::new(1.5 * world.radius, 0.0, 0.0);
+    let end = start + Vec3::new(0.0, 3.0e6, 0.0);
+    let thrust = 2.0 * G;
+    let (course, gravity) = plot_course_among(
+      std::slice::from_ref(&world),
+      start,
+      Vec3::zero(),
+      thrust,
+      end,
+      Vec3::zero(),
+      None,
+      None,
+    );
+    let gravity = gravity.expect("the world pulls on the course");
+    assert!(gravity.strongest_pull > 0.4, "{gravity:?}");
+    assert!(gravity.planned_thrust <= 2.0 - gravity.strongest_pull + 1e-6, "{gravity:?}");
+    assert!(gravity.impact.is_none());
+    // Every burn is within what the drive has left, so she flies it as planned.
+    for leg in course.plan.iter() {
+      assert!(leg.0.magnitude() <= gravity.planned_thrust * G + 1e-6, "{leg:?}");
+    }
+    // And she ends where the same plan ends in empty space: the drive takes
+    // the pull out entirely. (Neither is exactly at `end`, as the plan's
+    // burns are in whole seconds.)
+    #[allow(clippy::cast_precision_loss)]
+    let legs: Vec<(Vec3, f64)> = course.plan.iter().map(|leg| (leg.0, leg.1 as f64)).collect();
+    let in_empty_space = fly(&[], start, Vec3::zero(), &legs, Some(thrust)).position;
+    let arrived = *course.path.last().unwrap();
+    assert!(
+      (arrived - in_empty_space).magnitude() < 1.0,
+      "{:.1} m apart",
+      (arrived - in_empty_space).magnitude()
+    );
+    assert!(
+      (arrived - end).magnitude() < 20_000.0,
+      "she ends {:.0} m off",
+      (arrived - end).magnitude()
+    );
+  }
+
+  #[test]
+  fn a_course_into_a_world_stops_at_its_surface() {
+    let world = world();
+    let start = Vec3::new(1.2 * world.radius, 0.0, 0.0);
+    let (course, gravity) = plot_course_among(
+      std::slice::from_ref(&world),
+      start,
+      Vec3::zero(),
+      3.0 * G,
+      Vec3::zero(),
+      Vec3::zero(),
+      None,
+      None,
+    );
+    assert_eq!(gravity.unwrap().impact.as_deref(), Some("World"));
+    let last = course.path.last().unwrap().magnitude();
+    assert_relative_eq!(last, world.radius, max_relative = 1e-3);
+  }
+
+  #[test]
+  fn a_held_burn_is_drawn_for_turns_ahead_and_stops_at_a_surface() {
+    let world = world();
+    // Far out, a held burn is plain kinematics, five turns of it.
+    let far = Vec3::new(1.0e9, 0.0, 0.0);
+    let accel = Vec3::new(0.0, G, 0.0);
+    let (course, gravity) = held_burn(std::slice::from_ref(&world), far, Vec3::zero(), accel, 2.0 * G);
+    assert!(gravity.is_none());
+    assert_eq!(course.path.len(), 1 + HELD_BURN_TURNS as usize);
+    let time = f64::from(HELD_BURN_TURNS) * TURN;
+    assert_relative_eq!(
+      *course.path.last().unwrap(),
+      far + accel * time * time / 2.0,
+      max_relative = 1e-9
+    );
+    assert_eq!(course.plan.0 .0, accel);
+
+    // Burning straight at the world from close in ends on its surface.
+    let near = Vec3::new(1.2 * world.radius, 0.0, 0.0);
+    let (course, gravity) = held_burn(
+      std::slice::from_ref(&world),
+      near,
+      Vec3::zero(),
+      Vec3::new(-G, 0.0, 0.0),
+      2.0 * G,
+    );
+    assert_eq!(gravity.unwrap().impact.as_deref(), Some("World"));
+    assert!(course.path.len() <= 1 + HELD_BURN_TURNS as usize);
+    assert_relative_eq!(course.path.last().unwrap().magnitude(), world.radius, max_relative = 1e-6);
   }
 
   #[test]

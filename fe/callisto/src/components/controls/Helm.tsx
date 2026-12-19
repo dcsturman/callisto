@@ -1,0 +1,341 @@
+import * as React from "react";
+import { useEffect, useMemo, useState } from "react";
+import { FaCompass } from "react-icons/fa";
+
+import { Acceleration, Entity, Ship } from "lib/entities";
+import { EntitySelector, EntitySelectorType } from "lib/EntitySelector";
+import { CourseMode, CourseOrder, CourseTarget } from "lib/flightPath";
+import { describeCourse } from "lib/courseMode";
+import { isUndetected } from "lib/contacts";
+import { G, POSITION_SCALE } from "lib/universal";
+import { plotCourse, setPlan } from "lib/serverManager";
+import { useAppSelector } from "state/hooks";
+import { entitiesSelector } from "state/serverSlice";
+import { SectionTag } from "components/controls/SectionTag";
+import { CourseGravityLine } from "components/controls/GravityLine";
+
+/** The stops on the helm's mode slider, in order. Orbit comes later. */
+export const HELM_MODES = ["Navigate", "Toward", "Away", "Stop", "Manual"] as const;
+export type HelmMode = (typeof HELM_MODES)[number];
+
+const MODE_HELP: Record<HelmMode, string> = {
+  Navigate: "Meet the target and match its motion, stopping short of it.",
+  Toward: "Burn straight at the target as it is now, and keep burning.",
+  Away: "Burn straight away from the target as it is now, and keep burning.",
+  Stop: "Come to a stop where you are.",
+  Manual: "Burn in the direction you give, and keep burning.",
+};
+
+type Triple = [string, string, string];
+const ZERO: Triple = ["0", "0", "0"];
+
+/** What the pilot has typed, as text so a half-typed number is not lost. */
+interface Boxes {
+  position: Triple; // km
+  velocity: Triple; // m/s
+  acceleration: Triple; // G
+  standoff: string; // km
+  thrust: string; // G
+  manual: Triple; // G
+}
+
+type NavigateField = "position" | "velocity" | "acceleration" | "standoff";
+
+const toNumbers = (triple: Triple, scale = 1): [number, number, number] =>
+  triple.map((value) => (Number(value) || 0) * scale) as [number, number, number];
+const toText = (values: [number, number, number], scale = 1, digits = 3): Triple =>
+  values.map((value) => Number((value / scale).toFixed(digits)).toString()) as Triple;
+
+/**
+ * The helm: choose a target, slide to what to do about it, adjust the figures,
+ * compute, and assign the course if it is what you want.
+ *
+ * Every course is worked out by the server, gravity and collisions included;
+ * picking a target or a mode computes one straight away, and Compute does so
+ * again after the figures are changed.
+ */
+export function Helm(args: { ship: Ship }) {
+  const { ship } = args;
+  const entities = useAppSelector(entitiesSelector);
+  const proposed = useAppSelector((state) => state.ui.proposedPlan);
+  const course = proposed != null && (proposed.ship == null || proposed.ship === ship.name) ? proposed : null;
+
+  const [target, setTarget] = useState<string | null>(null);
+  const [mode, setMode] = useState<HelmMode>("Navigate");
+  const [boxes, setBoxes] = useState<Boxes>({
+    position: ZERO,
+    velocity: ZERO,
+    acceleration: ZERO,
+    standoff: "0",
+    thrust: "",
+    manual: ZERO,
+  });
+  // The Navigate figures the pilot has changed: only these replace what the
+  // computer would use, so the rest follow the target as it moves.
+  const [edited, setEdited] = useState<Set<NavigateField>>(new Set());
+
+  const spare = Math.max(0, ship.current_maneuver - ship.dodge_thrust - (ship.assist_gunners ? 1 : 0));
+  const entity = useMemo(
+    () => [...entities.ships, ...entities.planets].find((candidate) => candidate.name === target) ?? null,
+    [entities, target],
+  );
+  const blip = useMemo(() => {
+    const other = entities.ships.find((candidate) => candidate.name === target);
+    return other != null && isUndetected(ship, other);
+  }, [entities.ships, target, ship]);
+
+  const courseTarget = (): CourseTarget | null =>
+    target != null ? { Entity: target } : { Point: toNumbers(boxes.position, POSITION_SCALE) };
+
+  function order(forMode: HelmMode, withEdits: boolean): CourseOrder {
+    switch (forMode) {
+      case "Navigate": {
+        const overrides: NonNullable<Extract<CourseOrder, { Navigate: unknown }>["Navigate"]["overrides"]> = {};
+        if (withEdits && edited.has("position") && target != null) {
+          overrides.position = toNumbers(boxes.position, POSITION_SCALE);
+        }
+        if (withEdits && edited.has("velocity")) overrides.velocity = toNumbers(boxes.velocity);
+        if (withEdits && edited.has("acceleration")) overrides.acceleration = toNumbers(boxes.acceleration, G);
+        const standoff =
+          withEdits && edited.has("standoff") ? (Number(boxes.standoff) || 0) * POSITION_SCALE : undefined;
+        return { Navigate: { standoff, overrides } };
+      }
+      case "Toward":
+      case "Away": {
+        const thrust = withEdits && boxes.thrust !== "" ? Number(boxes.thrust) || 0 : undefined;
+        return forMode === "Toward" ? { Toward: { thrust } } : { Away: { thrust } };
+      }
+      case "Stop":
+        return "Stop";
+      case "Manual":
+        return { Manual: { acceleration: toNumbers(boxes.manual, G) } };
+    }
+  }
+
+  function compute(forMode: HelmMode = mode, withEdits = true) {
+    const needsTarget = forMode === "Navigate" || forMode === "Toward" || forMode === "Away";
+    plotCourse(ship.name, needsTarget ? courseTarget() : null, order(forMode, withEdits));
+  }
+
+  // A new target or mode starts afresh from the computer's own figures and
+  // computes straight away, as does the target moving while nothing is edited.
+  const where = entity == null ? null : `${entity.position.join(",")}|${entity.velocity.join(",")}`;
+  useEffect(() => {
+    if (mode === "Manual" || ((mode === "Toward" || mode === "Away" || mode === "Navigate") && target == null)) {
+      return;
+    }
+    compute(mode, edited.size > 0);
+    // `compute` reads the boxes; only a change of target, mode or the target's
+    // motion should trigger a new course here.
+  }, [ship.name, target, mode, where]);
+
+  // Fill the Navigate boxes with the computer's figures, leaving the pilot's own.
+  useEffect(() => {
+    const state = course?.target;
+    if (state == null) return;
+    setBoxes((now) => ({
+      ...now,
+      position: edited.has("position") ? now.position : toText(state.position, POSITION_SCALE, 0),
+      velocity: edited.has("velocity") ? now.velocity : toText(state.velocity, 1, 1),
+      acceleration: edited.has("acceleration") ? now.acceleration : toText(state.acceleration ?? [0, 0, 0], G, 2),
+      standoff: edited.has("standoff") ? now.standoff : Math.round(state.standoff / POSITION_SCALE).toString(),
+    }));
+  }, [course, edited]);
+
+  function chooseTarget(choice: Entity | null) {
+    setEdited(new Set());
+    setTarget(choice?.name ?? null);
+  }
+
+  function chooseMode(next: HelmMode) {
+    setEdited(new Set());
+    setMode(next);
+  }
+
+  function edit(field: NavigateField | "thrust" | "manual", value: Triple | string) {
+    setBoxes((now) => ({ ...now, [field]: value }));
+    if (field !== "thrust" && field !== "manual") setEdited((now) => new Set(now).add(field));
+  }
+
+  const tripleBoxes = (field: "position" | "velocity" | "acceleration" | "manual", label: string) => (
+    <label className="control-label">
+      {label}
+      <div style={{ display: "flex" }} className="coordinate-input">
+        {(["x", "y", "z"] as const).map((axis, index) => (
+          <input
+            key={axis}
+            className="control-input"
+            name={`${field}-${axis}`}
+            aria-label={`${label} ${axis}`}
+            type="text"
+            value={boxes[field][index]}
+            onChange={(event) => {
+              const next = [...boxes[field]] as Triple;
+              next[index] = event.target.value;
+              edit(field, next);
+            }}
+          />
+        ))}
+      </div>
+    </label>
+  );
+
+  const pointOnly = target == null && (mode === "Navigate" || mode === "Toward" || mode === "Away");
+
+  return (
+    <div className="helm">
+      <SectionTag icon={<FaCompass />}>Helm</SectionTag>
+      <label className="control-label" style={{ display: "flex" }} data-tutorial="nav-target">
+        Target:
+        <EntitySelector
+          filter={[EntitySelectorType.Ship, EntitySelectorType.Planet]}
+          current={target}
+          setChoice={chooseTarget}
+          exclude={ship.name}
+          observer={ship}
+          allowUndetected
+          aria-label="Target"
+        />
+      </label>
+      {target == null && <p className="helm-note">No target: a point in space.</p>}
+
+      <div className="helm-mode" data-tutorial="pilot-mode">
+        <input
+          type="range"
+          min={0}
+          max={HELM_MODES.length - 1}
+          step={1}
+          value={HELM_MODES.indexOf(mode)}
+          aria-label="Helm mode"
+          aria-valuetext={mode}
+          onChange={(event) => chooseMode(HELM_MODES[Number(event.target.value)])}
+        />
+        <div className="helm-mode-stops">
+          {HELM_MODES.map((stop) => (
+            <button
+              key={stop}
+              type="button"
+              className={stop === mode ? "helm-mode-stop helm-mode-stop-on" : "helm-mode-stop"}
+              aria-pressed={stop === mode}
+              onClick={() => chooseMode(stop)}>
+              {stop}
+            </button>
+          ))}
+        </div>
+        <p className="helm-note">{MODE_HELP[mode]}</p>
+      </div>
+
+      <form
+        className="target-entry-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          compute();
+        }}>
+        {mode === "Navigate" && (
+          <div className="target-details-div">
+            {tripleBoxes("position", "Target Position (km)")}
+            {tripleBoxes("velocity", "Target Velocity (m/s)")}
+            {tripleBoxes("acceleration", "Target Accel (G's)")}
+            <label className="control-label">
+              Standoff (km)
+              <div className="coordinate-input">
+                <input
+                  className="control-input standoff-input"
+                  name="standoff"
+                  aria-label="Standoff (km)"
+                  type="text"
+                  value={boxes.standoff}
+                  onChange={(event) => edit("standoff", event.target.value)}
+                />
+              </div>
+            </label>
+          </div>
+        )}
+        {pointOnly && mode !== "Navigate" && tripleBoxes("position", "Point (km)")}
+        {(mode === "Toward" || mode === "Away") && (
+          <label className="control-label">
+            Thrust (G)
+            <input
+              className="control-input"
+              name="thrust"
+              aria-label="Thrust (G)"
+              type="text"
+              placeholder={spare.toString()}
+              value={boxes.thrust}
+              onChange={(event) => edit("thrust", event.target.value)}
+            />
+          </label>
+        )}
+        {mode === "Manual" && tripleBoxes("manual", "Accel (G's)")}
+        <input className="control-input control-button blue-button" type="submit" value="Compute" />
+      </form>
+
+      {course != null && (
+        <div id="proposed-plan-region" data-tutorial="proposed-plan">
+          <h2 className="control-form">Proposed Course</h2>
+          {course.target != null && target != null && (
+            <CourseBanner mode={course.mode} target={target} blip={blip} />
+          )}
+          {course.gravity != null && <CourseGravityLine gravity={course.gravity} />}
+          <NavigationPlan plan={course.plan} />
+          <button
+            className="control-input control-button blue-button"
+            onClick={() => setPlan(ship.name, course.plan)}>
+            Assign
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function NavigationPlan(args: {plan: [Acceleration, Acceleration | null]}) {
+  function prettyPrintAccel(accel: Acceleration) {
+    // explicitly round down acceleration so if user is copy/pasting they
+    // don't get an "acceleration too high" error.
+    const ax = accel[0][0].toFixed(2).padStart(5, " ");
+    const ay = accel[0][1].toFixed(2).padStart(6, " ");
+    const az = accel[0][2].toFixed(2).padStart(6, " ");
+    const time = accel[1].toFixed(0).padStart(4, " ");
+    const s = `${time}s @ (${ax},${ay},${az})`;
+    return s;
+  }
+
+  const accel0 = args.plan[0];
+  const accel1 = args.plan[1];
+
+  return (
+    <>
+      <div key={"accel-0"}>
+        <pre className="plan-accel-text">{prettyPrintAccel(accel0)}</pre>
+      </div>
+      {accel1 && (
+        <div key={"accel-1"}>
+          <pre className="plan-accel-text">{prettyPrintAccel(accel1)}</pre>
+        </div>
+      )}
+    </>
+  );
+}
+
+
+/**
+ * Tells the pilot which rung of the navigation ladder their course came from.
+ *
+ * Inline rather than a modal: a fleeing target gets re-plotted every turn, and
+ * a dialog to dismiss every turn would be worse than the error it replaces. An
+ * intercept reads quietly; the other two are worth a second look.
+ */
+export function CourseBanner(args: {
+  mode: CourseMode | undefined;
+  target: string | null;
+  blip: boolean;
+}) {
+  const {headline, detail} = describeCourse(args.mode, args.target, args.blip);
+  const tone = (args.mode ?? "Intercept") === "Intercept" ? "quiet" : "warn";
+  return (
+    <p className={`course-banner course-banner-${tone}`}>
+      <span className="course-banner-headline">{headline}</span> {detail}
+    </p>
+  );
+}

@@ -583,7 +583,7 @@ async fn test_set_acceleration() {
  * Test that will compute a simple path and return it, checking if the simple computation is correct.
  */
 #[test(tokio::test)]
-async fn test_compute_path_basic() {
+async fn test_plot_course_basic() {
   let authenticator = setup_authenticator();
   let server = setup_test_with_server(authenticator).await;
 
@@ -591,8 +591,8 @@ async fn test_compute_path_basic() {
   let response = server.add_ship(serde_json::from_str(ship).unwrap()).unwrap();
   assert_eq!(response, "Add ship action executed");
 
-  let path_request = r#"{"entity_name":"ship1","end_pos":[29430000,0,0],"end_vel":[0,0,0],"standoff_distance" : 0}"#;
-  let plan = server.compute_path(&serde_json::from_str(path_request).unwrap()).unwrap();
+  let path_request = r#"{"ship":"ship1","target":{"Point":[29430000,0,0]},"order":{"Navigate":{"standoff":0}}}"#;
+  let plan = server.plot_course(&serde_json::from_str(path_request).unwrap()).unwrap();
 
   assert_eq!(plan.path.len(), 8);
   assert_eq!(plan.path[0], Vec3::zero());
@@ -615,11 +615,11 @@ async fn test_compute_path_basic() {
     epsilon = 1e-4
   );
   assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-7);
-  let (a, t) = plan.plan.0.into();
+  let (a, t) = plan.course.plan.0.into();
   assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-7);
   assert_eq!(t, 1000);
 
-  if let Some(accel) = plan.plan.1 {
+  if let Some(accel) = plan.course.plan.1 {
     let (a, _t) = accel.into();
     assert_ulps_eq!(
       a,
@@ -637,7 +637,7 @@ async fn test_compute_path_basic() {
 }
 
 #[test(tokio::test)]
-async fn test_compute_path_with_standoff() {
+async fn test_plot_course_with_standoff() {
   let authenticator = setup_authenticator();
   let server = setup_test_with_server(authenticator).await;
 
@@ -646,9 +646,9 @@ async fn test_compute_path_with_standoff() {
   assert_eq!(response, "Add ship action executed");
 
   let plan = server
-    .compute_path(
+    .plot_course(
       &serde_json::from_str(
-        r#"{"entity_name":"ship1","end_pos":[58842000,0,0],"end_vel":[0,0,0],"standoff_distance" : 60000}"#,
+        r#"{"ship":"ship1","target":{"Point":[58842000,0,0]},"order":{"Navigate":{"standoff":60000}}}"#,
       )
       .unwrap(),
     )
@@ -675,11 +675,11 @@ async fn test_compute_path_with_standoff() {
     epsilon = 1e-4
   );
   assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-5);
-  let (a, t) = plan.plan.0.into();
+  let (a, t) = plan.course.plan.0.into();
   assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-5);
   assert_eq!(t, 1413);
 
-  if let Some(accel) = plan.plan.1 {
+  if let Some(accel) = plan.course.plan.1 {
     let (a, _t) = accel.into();
     assert_ulps_eq!(
       a,
