@@ -170,7 +170,6 @@
       "color": "#4a7fa5",
       "radius": 6441000.0,
       "mass": 6.0361e+24,
-      "gravity_radius_025": 12817428.164807478,
       "visual_effects": [
         "Continents",
         "AnimatedClouds",

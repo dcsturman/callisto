@@ -785,6 +785,10 @@ select.control-input,
     color: #ffc94d;
 }
 
+.course-banner-danger {
+    color: #ff6b5e;
+}
+
 .course-banner-headline {
     font-weight: 700;
     letter-spacing: 0.03em;

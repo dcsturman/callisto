@@ -3,6 +3,8 @@ import { Weapon } from "lib/weapon";
 import { Team } from "lib/teams";
 export { availablePower } from "lib/power";
 import { PowerSystem } from "lib/power";
+import { GravityReport } from "lib/gravity";
+import { NextTurn } from "lib/nextTurn";
 import {Software} from "lib/software";
 import {Magazine} from "lib/magazine";
 
@@ -592,6 +594,13 @@ export interface EntityList {
   departed?: Departure[];
   /** Ships the referee is holding back. Sent to the referee only; absent when none. */
   reserves?: Ship[];
+  /**
+   * What gravity is doing to each ship near a body, by her name. Worked out by
+   * the server as it sends the world; absent when no ship feels a pull.
+   */
+  gravity?: Record<string, GravityReport>;
+  /** Where each ship will be at the end of next turn, by her name, as the server flies it. */
+  next_turn?: Record<string, NextTurn>;
 }
 
 export const defaultEntityList = () => {

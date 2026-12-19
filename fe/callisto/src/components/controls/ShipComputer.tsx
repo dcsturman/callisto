@@ -3,6 +3,7 @@ import { DirectionTo } from "components/controls/DirectionTo";
 import {useState, useEffect, useMemo} from "react";
 import {DEFAULT_ACCEL_DURATION, POSITION_SCALE} from "lib/universal";
 import {Ship, Acceleration, Entity} from "lib/entities";
+import {GravityLine} from "components/controls/GravityLine";
 
 import {setPlan, setCrewActions, setShipEmissions} from "lib/serverManager";
 import {isUndetected, sameSide} from "lib/contacts";
@@ -30,6 +31,8 @@ type PilotStationProps = {
 export const PilotStation: React.FC<PilotStationProps> = ({ship}) => {
   const entities = useAppSelector(entitiesSelector);
   const proposedPlan = useAppSelector((state) => state.ui.proposedPlan);
+  // What the planets' pull costs her, as the server works it out.
+  const gravity = entities.gravity?.[ship.name];
 
   const initNavigationTargetState = useMemo(() => {
     return {
@@ -290,6 +293,7 @@ export const PilotStation: React.FC<PilotStationProps> = ({ship}) => {
   // Current version tries to stop at the current position.
   return (
     <div className="pilot-station">
+      {gravity && <GravityLine report={gravity} />}
       {pilotActions()}
       <>
           {accelerationManager()}

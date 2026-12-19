@@ -23,6 +23,7 @@ use futures::stream::{self, StreamExt};
 use crate::computer::MAX_ACCEL_WIGGLE_ROOM;
 use crate::crew::Crew;
 use crate::entity::{Entity, UpdateAction, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME, DELTA_TIME_F64, G};
+use crate::gravity::{self, Body};
 use crate::payloads::Vec3asVec;
 use crate::{debug, error, info, warn};
 use crate::{list_local_or_cloud_dir, read_local_or_cloud_file, MAX_CONCURRENT_DIR_FILE_READS};
@@ -3531,7 +3532,8 @@ impl Ship {
         label: String::from(weapon),
         draw,
         received: 0,
-        online: self.is_online(PowerSystem::Weapon(index)) && self.active_weapons[index],
+        // A ship fresh off the wire has no switch list yet: her guns are on.
+        online: self.is_online(PowerSystem::Weapon(index)) && self.active_weapons.get(index).copied().unwrap_or(true),
         on_demand: false,
       });
     }
@@ -4441,6 +4443,19 @@ impl Entity for Ship {
   }
 
   fn update(&mut self) -> Option<UpdateAction> {
+    self.update_among(&[])
+  }
+}
+
+impl Ship {
+  /// Move the ship through a round among `bodies`, as they are when the
+  /// round starts.
+  ///
+  /// Out of reach of every body she flies her plan as written. Within reach
+  /// she flies it through the pull (see [`crate::gravity`]): a ship that can
+  /// burn holds her course as far as her drive allows, one that cannot
+  /// falls, and either is lost if she meets a surface.
+  pub fn update_among(&mut self, bodies: &[Body]) -> Option<UpdateAction> {
     debug!("(Ship.update) Updating ship {:?}", self.name);
 
     // If our ship is blown up, just return that effect (no need to do anything else)
@@ -4452,6 +4467,10 @@ impl Entity for Ship {
     // Evasive action is thrust held back to dodge with (CRB p. 171), so a
     // ship dodging is not holding still even if she burns nothing.
     let evading = self.dodge_thrust > 0;
+    let (start_position, start_velocity) = (self.position, self.velocity);
+    // What she planned to burn this round, a leg at a time, for flying it
+    // again among the bodies if any is close enough to matter.
+    let mut legs: Vec<(Vec3, f64)> = Vec::new();
     // A ship pinned by a flight operation spends no Thrust (HG p. 61): she
     // coasts, keeping her plan for when the deck is clear.
     if self.pinned || self.plan.empty() || !self.can_accelerate() {
@@ -4481,6 +4500,7 @@ impl Entity for Ship {
         thrust_spent |= duration > 0 && accel.magnitude() > 0.0;
         #[allow(clippy::cast_precision_loss)]
         let duration: f64 = duration as f64;
+        legs.push((accel, duration));
         self.velocity += accel * duration;
         self.position += (old_velocity + self.velocity) / 2.0 * duration;
         left_over = (left_over - duration).max(0.);
@@ -4505,6 +4525,21 @@ impl Entity for Ship {
           "(Ship.update) {} cruises at {:0.3?} m/s for time {} to position {:0.0?}",
           self.name, self.velocity, left_over, self.position
         );
+      }
+    }
+
+    let limit = self.can_accelerate().then(|| f64::from(self.max_acceleration()) * G);
+    let hardest = legs.iter().map(|(accel, _)| accel.magnitude()).fold(0.0, f64::max);
+    if gravity::within_reach(bodies, start_position, start_velocity.magnitude(), hardest, DELTA_TIME_F64) {
+      let planned: f64 = legs.iter().map(|(_, duration)| duration).sum();
+      legs.push((Vec3::zero(), (DELTA_TIME_F64 - planned).max(0.0)));
+      let flown = gravity::fly(bodies, start_position, start_velocity, &legs, limit);
+      self.position = flown.position;
+      self.velocity = flown.velocity;
+      if let Some(impact) = flown.impact {
+        debug!("(Ship.update) {} crashed into {}.", self.name, impact.body);
+        self.current_hull = 0;
+        return Some(UpdateAction::ShipCrashed { body: impact.body });
       }
     }
 

@@ -16,6 +16,18 @@ use test_log::test;
 use assert_json_diff::assert_json_eq;
 use serde_json::json;
 
+/// An entities value as a client receives it, less what the server works out
+/// for display as it sends it (the gravity on each ship, and where each will
+/// be next turn): those have their own tests, and these compare game state.
+fn sent_state<T: serde::Serialize>(entities: &T) -> serde_json::Value {
+  let mut value = serde_json::to_value(entities).unwrap();
+  if let Some(map) = value.as_object_mut() {
+    map.remove("gravity");
+    map.remove("next_turn");
+  }
+  value
+}
+
 use crate::authentication::Authenticator;
 use crate::authentication::MockAuthenticator;
 use crate::entity::G;
@@ -144,7 +156,7 @@ async fn test_add_ship() {
         }],
         "missiles":[],"planets":[],"actions":[]});
 
-  assert_json_eq!(entities, compare);
+  assert_json_eq!(sent_state(&entities), compare);
 }
 
 /*
@@ -218,7 +230,7 @@ async fn test_add_planet_ship() {
           "planets":[],
           "actions":[]});
 
-  assert_json_eq!(entities, compare);
+  assert_json_eq!(sent_state(&entities), compare);
 
   let planet = r#"{"name":"planet1","position":[0,0,0],"color":"red","radius":1.5e6,"mass":3e24}"#;
   let response = server.add_planet(serde_json::from_str(planet).unwrap()).unwrap();
@@ -284,7 +296,7 @@ async fn test_add_planet_ship() {
        "software_running": software_running_of("Buccaneer")
       }]});
 
-  assert_json_eq!(result, compare);
+  assert_json_eq!(sent_state(&result), compare);
 
   let planet =
     r#"{"name":"planet2","position":[1000000,0,0],"primary":"planet1", "color":"red","radius":1.5e6,"mass":1e23}"#;
@@ -354,7 +366,7 @@ async fn test_add_planet_ship() {
        "software_running": software_running_of("Buccaneer")
       }]});
 
-  assert_json_eq!(&start, &compare);
+  assert_json_eq!(sent_state(&start), &compare);
 }
 
 /*
@@ -501,7 +513,10 @@ async fn test_update_missile() {
             }],
              "missiles":[],"planets":[],"actions":[["ship1", [{"FireAction" :{"weapon_id": 1, "target": "ship2"}}]]]});
 
-  assert_json_eq!(serde_json::from_str::<Entities>(entities.as_str()).unwrap(), compare);
+  assert_json_eq!(
+    sent_state(&serde_json::from_str::<Entities>(entities.as_str()).unwrap()),
+    compare
+  );
 }
 
 /*
@@ -1106,7 +1121,10 @@ async fn test_big_fight() {
       {"FireAction" : {"weapon_id": 2, "target": "ship1"}},
       {"FireAction" :{"weapon_id": 3, "target": "ship1"}},
   ]]]});
-  assert_json_eq!(serde_json::from_str::<Entities>(entities.as_str()).unwrap(), compare);
+  assert_json_eq!(
+    sent_state(&serde_json::from_str::<Entities>(entities.as_str()).unwrap()),
+    compare
+  );
 }
 
 #[test(tokio::test)]
@@ -1235,7 +1253,10 @@ async fn test_fight_with_crew() {
       {"FireAction" : {"weapon_id": 2, "target": "ship1"}},
       {"FireAction" : {"weapon_id": 3, "target": "ship1"}},
   ]]]});
-  assert_json_eq!(serde_json::from_str::<Entities>(entities.as_str()).unwrap(), compare);
+  assert_json_eq!(
+    sent_state(&serde_json::from_str::<Entities>(entities.as_str()).unwrap()),
+    compare
+  );
 }
 
 #[test(tokio::test)]

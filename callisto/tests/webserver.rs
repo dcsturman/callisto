@@ -14,6 +14,18 @@ use std::path::PathBuf;
 use assert_json_diff::assert_json_eq;
 use futures_util::{SinkExt, StreamExt};
 
+/// An entities value as a client receives it, less what the server works out
+/// for display as it sends it (the gravity on each ship, and where each will
+/// be next turn): those have their own tests, and these compare game state.
+fn sent_state<T: serde::Serialize>(entities: &T) -> serde_json::Value {
+  let mut value = serde_json::to_value(entities).unwrap();
+  if let Some(map) = value.as_object_mut() {
+    map.remove("gravity");
+    map.remove("next_turn");
+  }
+  value
+}
+
 use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
 use tokio::time::{sleep, timeout, Duration};
@@ -873,7 +885,7 @@ async fn integration_add_ship() {
         "planets":[],
         "actions":[]});
 
-    assert_json_eq!(entities, compare);
+    assert_json_eq!(sent_state(&entities), compare);
   }
   send_quit(&mut stream).await;
 }
@@ -997,7 +1009,7 @@ async fn integration_add_planet_ship() {
           "planets":[],
           "actions":[]});
 
-    assert_json_eq!(entities, compare);
+    assert_json_eq!(sent_state(&entities), compare);
   } else {
     panic!("Improper response to entities request received.");
   }
@@ -1078,7 +1090,7 @@ async fn integration_add_planet_ship() {
          "software_running": software_running_of("Buccaneer")
         }]});
 
-    assert_json_eq!(entities, compare);
+    assert_json_eq!(sent_state(&entities), compare);
   } else {
     panic!("Improper response to entities request received.");
   }
@@ -1161,7 +1173,7 @@ async fn integration_add_planet_ship() {
      "software_running": software_running_of("Buccaneer")
     }]});
 
-    assert_json_eq!(&entities, &compare);
+    assert_json_eq!(sent_state(&entities), &compare);
   } else {
     panic!("Improper response to entities request received.");
   }
@@ -1393,7 +1405,7 @@ async fn integration_update_missile() {
             }],
             "missiles":[],"planets":[],"actions":[["ship1", [{"FireAction":{"weapon_id":1,"target":"ship2"}}]]]});
 
-    assert_json_eq!(entities, compare);
+    assert_json_eq!(sent_state(&entities), compare);
   } else {
     panic!("Improper response to entities request received.");
   }

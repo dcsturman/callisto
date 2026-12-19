@@ -20,8 +20,9 @@ use crate::combat::{
   HitMods, InterceptPools, STANDARD_ROLL_THRESHOLD,
 };
 use crate::crew::Crew;
+use crate::gravity::{Body, GravityReport, NextTurn};
 use crate::missile::Missile;
-use crate::planet::{Planet, PlanetVisualEffect};
+use crate::planet::{GravityWells, Planet, PlanetVisualEffect};
 use crate::read_local_or_cloud_file;
 use crate::rules_tables::{
   countermeasures_mod, detection_modifier_terms, detection_modifiers, jam_operators, Emissions, SENSOR_QUALITY_MOD,
@@ -70,9 +71,18 @@ pub trait Entity: Debug + PartialEq + Serialize + Send + Sync {
 
 #[derive(Serialize, Deserialize, Debug)]
 pub enum UpdateAction {
-  ShipImpact { ship: String, missile: String },
-  ExhaustedMissile { name: String },
+  ShipImpact {
+    ship: String,
+    missile: String,
+  },
+  ExhaustedMissile {
+    name: String,
+  },
   ShipDestroyed,
+  /// The ship flew into a body.
+  ShipCrashed {
+    body: String,
+  },
 }
 
 #[serde_as]
@@ -554,7 +564,6 @@ impl Entities {
     // Scenario *files* are still validated strictly, in `parse_bytes_...`.
     dest.prune_orphaned_missiles();
     dest.fixup_pointers()?;
-    dest.reset_gravity_wells();
     Ok(())
   }
 
@@ -630,7 +639,6 @@ impl Entities {
     entities.filename = file_name.rsplit('/').next().unwrap_or(file_name).to_string();
 
     entities.fixup_pointers()?;
-    entities.reset_gravity_wells();
 
     // Fix all the initial current values in the ship based on the design.
     // This does limit our ability to load wounded ships into a scenario.  If we need
@@ -933,7 +941,6 @@ impl Entities {
       planet.mass = mass;
       planet.dependency = dependency;
       planet.visual_effects = visual_effects;
-      planet.reset_gravity_wells();
       let updated_velocity = if planet.primary_ptr.is_some() {
         planet.calculate_rotational_velocity()?
       } else {
@@ -1459,6 +1466,14 @@ impl Entities {
       planet.write().unwrap().update();
     }
 
+    // The bodies as the round starts, for the ships to fly among: the
+    // planets have just been moved to where the round ends.
+    let bodies: Vec<Body> = self
+      .planets
+      .values()
+      .map(|planet| Body::at_turn_start(&planet.read().unwrap(), DELTA_TIME_F64))
+      .collect();
+
     let mut cleanup_missile_list = Vec::<String>::new();
     // Missiles each ship's point defence stops, by the ship and the kind of
     // weapon: reported as one line apiece after the pass, not one a missile,
@@ -1596,8 +1611,8 @@ impl Entities {
             cleanup_missile_list.push(name.clone());
             Some(vec![EffectMsg::ExhaustedMissile { position: missile_pos }])
           }
-          UpdateAction::ShipDestroyed => {
-            panic!("(Entity.update_all) Unexpected ShipDestroyed update during missile updates.")
+          update @ (UpdateAction::ShipDestroyed | UpdateAction::ShipCrashed { .. }) => {
+            panic!("(Entity.update_all) Unexpected {update:?} during missile updates.")
           }
         }
       })
@@ -1623,7 +1638,7 @@ impl Entities {
         .values_mut()
         .filter_map(|ship| {
           let mut ship = ship.write().unwrap();
-          let update = ship.update();
+          let update = ship.update_among(&bodies);
           // Missile attacks are done by this point so clear this up for the next round.
           ship.clear_point_defense();
           // Ion suppression is measured in rounds and the ship has now had its
@@ -1634,12 +1649,16 @@ impl Entities {
           let pos = ship.get_position();
 
           match update? {
-            UpdateAction::ShipDestroyed => {
+            update @ (UpdateAction::ShipDestroyed | UpdateAction::ShipCrashed { .. }) => {
               debug!("(Entity.update_all) Ship {} destroyed at position {:?}.", name, pos);
               cleanup_ships_list.push(name.to_string());
+              let lost = match update {
+                UpdateAction::ShipCrashed { body } => format!("%s crashed into {body}."),
+                _ => "%s destroyed.".to_string(),
+              };
               let mut effects = vec![
                 EffectMsg::ShipDestroyed { position: pos },
-                EffectMsg::about(name, MessageCategory::Destruction, "%s destroyed.".to_string()),
+                EffectMsg::about(name, MessageCategory::Destruction, lost),
               ];
               // The carrier's loss is her craft's loss: everything in her
               // berths goes with her.
@@ -3385,15 +3404,69 @@ impl Entities {
     }
   }
 
-  /// Reset the gravity wells for all planets.
+  /// The planets as bodies that pull, where they are now.
   ///
   /// # Panics
-  /// Panics if the lock cannot be obtained to write to a planet.
-  pub fn reset_gravity_wells(&mut self) {
-    for planet in self.planets.values() {
-      let mut planet = planet.write().unwrap();
-      planet.reset_gravity_wells();
-    }
+  /// Panics if the lock cannot be obtained to read a planet.
+  fn bodies_now(&self) -> Vec<Body> {
+    self
+      .planets
+      .values()
+      .map(|planet| Body::at_turn_start(&planet.read().unwrap(), 0.0))
+      .collect()
+  }
+
+  /// What gravity is doing to each ship near a body, by her name: worked out
+  /// as the world is sent, for her crew to see, and never stored.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to read a ship.
+  fn gravity_reports(&self, bodies: &[Body]) -> std::collections::BTreeMap<String, GravityReport> {
+    self
+      .ships
+      .values()
+      .filter_map(|ship| {
+        let ship = ship.read().unwrap();
+        let thrust = ship.can_accelerate().then(|| f64::from(ship.max_acceleration()) * G);
+        GravityReport::at(bodies, ship.get_position(), thrust).map(|report| (ship.get_name().to_string(), report))
+      })
+      .collect()
+  }
+
+  /// Where each ship will be at the end of next turn, by her name: the turn
+  /// flown on copies of her, with the bodies and without, so what a client
+  /// draws is what the turn will do. Never stored.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to read a ship.
+  fn next_turns(&self, bodies: &[Body]) -> std::collections::BTreeMap<String, NextTurn> {
+    self
+      .ships
+      .values()
+      .filter_map(|ship| {
+        let ship = ship.read().unwrap();
+        if ship.current_hull == 0 {
+          return None;
+        }
+        let at = ship.get_position();
+        let mut planned = ship.clone();
+        planned.update_among(&[]);
+        let mut flown = ship.clone();
+        let impact = match flown.update_among(bodies) {
+          Some(UpdateAction::ShipCrashed { body }) => Some(body),
+          _ => None,
+        };
+        Some((
+          ship.get_name().to_string(),
+          NextTurn {
+            coast: ship.get_velocity() * DELTA_TIME_F64,
+            planned: planned.get_position() - at,
+            flown: flown.get_position() - at,
+            impact,
+          },
+        ))
+      })
+      .collect()
   }
 
   /// Its easier to assume actions will stay the same round to round.
@@ -4271,13 +4344,34 @@ impl Serialize for Entities {
       round: u32,
       ships: Vec<Ship>,
       missiles: Vec<Missile>,
-      planets: Vec<Planet>,
+      planets: Vec<WirePlanet>,
       actions: ShipActionList,
       #[serde(skip_serializing_if = "<[Departure]>::is_empty")]
       departed: &'a [Departure],
       #[serde(skip_serializing_if = "<[Ship]>::is_empty")]
       reserves: &'a [Ship],
+      /// What gravity is doing to each ship near a body, by her name.
+      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+      gravity: std::collections::BTreeMap<String, GravityReport>,
+
+      /// Where each ship will be at the end of next turn, by her name.
+      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+      next_turn: std::collections::BTreeMap<String, NextTurn>,
     }
+
+    /// A planet with the rings a client draws round it, which are worked out
+    /// here from its mass rather than kept with it.
+    #[derive(Serialize)]
+    struct WirePlanet {
+      #[serde(flatten)]
+      planet: Planet,
+      #[serde(flatten)]
+      wells: GravityWells,
+    }
+
+    let bodies = self.bodies_now();
+    let gravity = self.gravity_reports(&bodies);
+    let next_turn = self.next_turns(&bodies);
 
     let mut entities = Entities {
       metadata: &self.metadata,
@@ -4304,9 +4398,15 @@ impl Serialize for Entities {
       planets: self
         .planets
         .values()
-        .map(|p| p.read().unwrap().clone())
-        .collect::<Vec<Planet>>(),
+        .map(|p| {
+          let planet = p.read().unwrap().clone();
+          let wells = planet.gravity_wells();
+          WirePlanet { planet, wells }
+        })
+        .collect::<Vec<WirePlanet>>(),
       actions: self.actions.clone(),
+      gravity,
+      next_turn,
     };
 
     //The following sort_by is not necessary and adds inefficiency BUT ensures we serialize each item in the same order
@@ -4315,7 +4415,9 @@ impl Serialize for Entities {
     entities
       .missiles
       .sort_by(|a, b| a.get_name().partial_cmp(b.get_name()).unwrap());
-    entities.planets.sort_by(|a, b| a.get_name().partial_cmp(b.get_name()).unwrap());
+    entities
+      .planets
+      .sort_by(|a, b| a.planet.get_name().partial_cmp(b.planet.get_name()).unwrap());
     entities.actions.sort_by_key(|a| a.0.clone());
 
     entities.serialize(serializer)
@@ -4439,6 +4541,19 @@ mod tests {
   use cgmath::{Vector2, Zero};
   use rand::rngs::{mock::StepRng, SmallRng};
   use rand::SeedableRng;
+
+  /// An entities value as a client receives it, less what the server works out
+  /// for display as it sends it (the gravity on each ship, and where each will
+  /// be next turn): those have their own tests, and these compare game state.
+  fn sent_state<T: serde::Serialize>(entities: &T) -> serde_json::Value {
+    let mut value = serde_json::to_value(entities).unwrap();
+    if let Some(map) = value.as_object_mut() {
+      map.remove("gravity");
+      map.remove("next_turn");
+    }
+    value
+  }
+
   use serde_json::json;
   use std::fs;
   use std::time::{SystemTime, UNIX_EPOCH};
@@ -5185,7 +5300,7 @@ mod tests {
         "gravity_radius_2":18_446_331.779_326_223,"gravity_radius_1":26_087_052.578_356_97,"gravity_radius_05":36_892_663.558_652_446,"gravity_radius_025":52_174_105.156_713_94}
      ]});
 
-    assert_json_eq!(&entities, &cmp);
+    assert_json_eq!(sent_state(&entities), &cmp);
 
     Ok(())
   }
@@ -7629,6 +7744,62 @@ mod tests {
     dragon.contacts = vec!["Quarry".to_string()];
     drop(dragon);
     entities
+  }
+
+  /// What goes out to clients shows each ship's next turn as it will be
+  /// flown: a ship whose drive holds her against a world's pull goes where
+  /// her plan says, one without a pilot falls toward it, and one that will
+  /// hit it says so.
+  #[test]
+  fn next_turn_shows_the_pull_a_drive_cannot_cancel_and_a_coming_crash() {
+    let mut entities = Entities::new();
+    // 6,000 km across and pulling 1 G at its surface.
+    let radius = 6.0e6;
+    let mass = G * radius * radius / 6.673e-11;
+    entities
+      .add_planet(
+        "World".to_string(),
+        Vec3::zero(),
+        "blue".to_string(),
+        None,
+        radius,
+        mass,
+        vec![],
+      )
+      .unwrap();
+    let design = Arc::new(ShipDesignTemplate {
+      maneuver: 2,
+      ..Default::default()
+    });
+    let high = Vec3::new(radius + 2_000_000.0, 0.0, 0.0);
+    let low = Vec3::new(radius + 300_000.0, 0.0, 0.0);
+    entities.add_ship("Held".to_string(), high, Vec3::zero(), &design, None, None);
+    entities.add_ship("Falling".to_string(), high, Vec3::zero(), &design, None, None);
+    entities.add_ship("Doomed".to_string(), low, Vec3::zero(), &design, None, None);
+    for name in ["Falling", "Doomed"] {
+      entities.ships[name].write().unwrap().disable_station(BridgeStation::Pilot);
+    }
+
+    let sent = serde_json::to_value(&entities).unwrap();
+    let next = |name: &str, what: &str| -> Vec3 {
+      let point: Vec<f64> = serde_json::from_value(sent["next_turn"][name][what].clone()).unwrap();
+      Vec3::new(point[0], point[1], point[2])
+    };
+
+    // Her drive holds her where she is.
+    assert_relative_eq!(next("Held", "flown"), next("Held", "planned"), epsilon = 1.0);
+    assert_eq!(sent["next_turn"]["Held"].get("impact"), None);
+    // Without a pilot she falls toward the world, a long way in a turn.
+    let fall = next("Falling", "flown") - next("Falling", "planned");
+    assert!(fall.x < -100_000.0, "she falls {fall:?}");
+    // 300 km up she hits the surface before the turn is out.
+    assert_eq!(sent["next_turn"]["Doomed"]["impact"], "World");
+    assert_relative_eq!((low + next("Doomed", "flown")).magnitude(), radius, max_relative = 1e-3);
+    // And the panel line names the world for all three.
+    for name in ["Held", "Falling", "Doomed"] {
+      assert_eq!(sent["gravity"][name]["body"], "World");
+    }
+    assert_relative_eq!(sent["gravity"]["Falling"]["burn"].as_f64().unwrap(), 0.0);
   }
 
   /// Disabled is out for the round it was hit in and the whole of the next,

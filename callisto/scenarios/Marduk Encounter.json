@@ -280,7 +280,6 @@
       "color": "lightblue",
       "radius": 4000000.0,
       "mass": 1e+24,
-      "gravity_radius_025": 5217410.515671394,
       "visual_effects": [
         "Continents",
         "AnimatedClouds"

@@ -96,18 +96,20 @@ pub struct Planet {
   #[derivative(PartialEq = "ignore")]
   pub dependency: u32,
 
-  #[derivative(PartialEq = "ignore")]
-  pub gravity_radius_2: Option<f64>,
-  #[derivative(PartialEq = "ignore")]
-  pub gravity_radius_1: Option<f64>,
-  #[derivative(PartialEq = "ignore")]
-  pub gravity_radius_05: Option<f64>,
-  #[derivative(PartialEq = "ignore")]
-  pub gravity_radius_025: Option<f64>,
-
   // Set of visual effects to apply to this planet. Empty if no effects.
   #[serde(default)]
   pub visual_effects: Vec<PlanetVisualEffect>,
+}
+
+/// How far from a planet's centre it pulls at 2, 1, 1/2 and 1/4 G: the rings
+/// a client draws round it. `None` where that is under the surface.
+#[skip_serializing_none]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct GravityWells {
+  pub gravity_radius_2: Option<f64>,
+  pub gravity_radius_1: Option<f64>,
+  pub gravity_radius_05: Option<f64>,
+  pub gravity_radius_025: Option<f64>,
 }
 
 fn gravity_radius(power: f64, mass: f64) -> f64 {
@@ -144,35 +146,26 @@ impl Planet {
       primary,
       primary_ptr: primary_ptr.clone(),
       dependency,
-      gravity_radius_2: None,
-      gravity_radius_1: None,
-      gravity_radius_05: None,
-      gravity_radius_025: None,
       visual_effects: Vec::new(),
     };
 
-    p.reset_gravity_wells();
     if primary_ptr.is_some() {
       p.velocity = p.calculate_rotational_velocity().unwrap();
     }
     p
   }
 
-  pub fn reset_gravity_wells(&mut self) {
-    // Names intentionally similar but clear to author
-    let gravity_radius_2 = above_surface_or_none(self.radius, gravity_radius(2.0, self.mass));
-    let gravity_radius_1 = above_surface_or_none(self.radius, gravity_radius(1.0, self.mass));
-    let gravity_radius_05 = above_surface_or_none(self.radius, gravity_radius(0.5, self.mass));
-    let gravity_radius_025 = above_surface_or_none(self.radius, gravity_radius(0.25, self.mass));
-
-    debug!(
-      "(planet.reset_gravity_wells) Planet {} has gravity wells {:?}, {:?}, {:?}, {:?}",
-      self.name, gravity_radius_2, gravity_radius_1, gravity_radius_05, gravity_radius_025
-    );
-    self.gravity_radius_2 = gravity_radius_2;
-    self.gravity_radius_1 = gravity_radius_1;
-    self.gravity_radius_05 = gravity_radius_05;
-    self.gravity_radius_025 = gravity_radius_025;
+  /// The rings drawn round the planet, worked out from its mass. Sent to
+  /// clients with the world and never stored, so a scenario file has none.
+  #[must_use]
+  pub fn gravity_wells(&self) -> GravityWells {
+    let ring = |power| above_surface_or_none(self.radius, gravity_radius(power, self.mass));
+    GravityWells {
+      gravity_radius_2: ring(2.0),
+      gravity_radius_1: ring(1.0),
+      gravity_radius_05: ring(0.5),
+      gravity_radius_025: ring(0.25),
+    }
   }
 
   /// Get the visual effects as a bitmask for efficient checking
