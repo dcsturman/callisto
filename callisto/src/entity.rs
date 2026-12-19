@@ -22,7 +22,7 @@ use crate::combat::{
 use crate::cover;
 use crate::crew::Crew;
 use crate::gravity::{
-  avoid, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
+  self, avoid, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
 use crate::missile::Missile;
 use crate::planet::{GravityWells, Planet, PlanetVisualEffect};
@@ -282,8 +282,17 @@ pub(crate) fn detection_terms(observer: &Ship, target: &Ship, emissions: Emissio
     target.design.stealth,
   ));
   terms.extend(emissions.detection_terms());
+  if target.landed.is_some() {
+    terms.push(("landed", LANDED_DM));
+  }
   terms
 }
+
+/// The detection DM for a ship down on a planet's surface, lost against the
+/// ground's own heat and clutter. A house rule: Traveller has none, but a
+/// grounded ship with her power down should be very hard to find, and a
+/// stealthy one next to impossible (see FAQ.md).
+pub(crate) const LANDED_DM: i16 = -4;
 
 /// The line for a contact lost because a planet or moon came between.
 fn hidden_by_effect(observer: &str, target: &str, body: &str) -> EffectMsg {
@@ -1671,8 +1680,9 @@ impl Entities {
       )
     }));
 
-    // Ships ordered into orbit are flown onto it, or left to fall round.
-    self.fly_orbits(&bodies);
+    // Ships whose plans have come to setting down are set down, if they
+    // have been brought to a stop just above the ground.
+    effects.extend(self.set_down(&bodies));
     // The flight computers look ahead before anyone flies, and take the helm
     // of any ship about to fly into a planet.
     effects.extend(self.guard_ships(&bodies));
@@ -3460,6 +3470,31 @@ impl Entities {
     }
   }
 
+  /// Whether `name` may be ordered to land on `body`: it must be a planet,
+  /// and she must be streamlined with a drive that beats its surface pull.
+  ///
+  /// # Errors
+  /// Why she cannot land there.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to read a ship or planet.
+  pub fn check_can_land(&self, name: &str, body: &str) -> Result<(), String> {
+    let ship = self
+      .ships
+      .get(name)
+      .ok_or_else(|| format!("No ship called '{name}'."))?
+      .read()
+      .unwrap();
+    let bodies = self.bodies_now();
+    let body = bodies
+      .iter()
+      .find(|candidate| candidate.name == body)
+      .ok_or_else(|| format!("{body} is not a planet: a ship can only land on a planet."))?;
+    let thrust = G * f64::from(ship.max_acceleration());
+    gravity::cannot_land(body, ship.design.streamlined, thrust)
+      .map_or(Ok(()), |reason| Err(format!("{name} cannot land: {reason}")))
+  }
+
   /// Whether the safeties let `name` take `plan`: with them on, her computer
   /// will not take a plan that flies her into a planet within
   /// [`ASSIGN_LOOKAHEAD`] turns -- unless the plan she has would too, when the
@@ -3587,40 +3622,70 @@ impl Entities {
     (kept, effects)
   }
 
-  /// Each ship with an orbit order: on her orbit, she has no burn and falls
-  /// round; off it, once any course she is flying is done, she is given the
-  /// course onto it from where she is. An order for a body no longer there
-  /// lapses.
+  /// Each ship whose plan has come to setting her down: one stopped just
+  /// above the body is set down on it. One that is not (her course drifted,
+  /// or the body is gone) is not: the setting down is struck from her plan,
+  /// and her pilot is told.
   ///
   /// # Panics
   /// Panics if the lock cannot be obtained to write a ship.
-  fn fly_orbits(&self, bodies: &[Body]) {
+  fn set_down(&self, bodies: &[Body]) -> Vec<EffectMsg> {
+    let mut effects = Vec::new();
     for ship in self.ships.values() {
       let mut ship = ship.write().unwrap();
-      let Some(order) = ship.orbit.clone() else {
+      let Some(name) = ship.plan.setting_down().map(str::to_string) else {
         continue;
       };
-      if !bodies.iter().any(|body| body.name == order.body) {
-        ship.orbit = None;
-        continue;
-      }
-      // A course onto the orbit is flown to its end: it arrives on the circle
-      // at the orbit's speed. Plotting it afresh each turn from where she has
-      // got to would chase a point that moves with her, and never arrive.
-      if !ship.plan.empty() {
-        continue;
-      }
-      let thrust = G * f64::from(ship.max_acceleration());
-      let plan = order
-        .course(bodies, ship.get_position(), ship.get_velocity(), thrust)
-        .map_or_else(FlightPlan::default, |course| course.plan);
-      if let Err(error) = ship.set_flight_plan(&plan) {
-        warn!(
-          "(Entities.fly_orbits) {} could not take her orbit course: {error}",
-          ship.get_name()
-        );
-      }
+      let landed = bodies
+        .iter()
+        .find(|body| body.name == name)
+        .and_then(|body| Some((body, gravity::touchdown(body, ship.get_position(), ship.get_velocity())?)));
+      let line = if let Some((body, landed)) = landed {
+        ship.set_position(body.position + landed.at);
+        ship.set_velocity(body.velocity);
+        ship.landed = Some(landed);
+        ship.plan = FlightPlan::default();
+        format!("%s has landed on {name}.")
+      } else {
+        ship.plan.skip_first();
+        format!("%s could not set down on {name}: she is not stopped just above the ground.")
+      };
+      effects.push(EffectMsg::about(ship.get_name(), MessageCategory::Info, line));
     }
+    effects
+  }
+
+  /// The bodies as each coming turn starts, the next turn first: the planets
+  /// moved on copies exactly as the turns will move them, so a plan worked
+  /// out among these is flown to the same place when the turns are played.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to read a planet.
+  pub(crate) fn bodies_ahead(&self) -> impl Iterator<Item = Vec<Body>> {
+    // Copies of the planets, each going round the copy of its primary.
+    let names: Vec<String> = self.planets.keys().cloned().collect();
+    let copies: HashMap<String, Arc<RwLock<Planet>>> = self
+      .planets
+      .iter()
+      .map(|(name, planet)| (name.clone(), Arc::new(RwLock::new(planet.read().unwrap().clone()))))
+      .collect();
+    for planet in copies.values() {
+      let mut planet = planet.write().unwrap();
+      planet.primary_ptr = planet.primary.as_ref().and_then(|primary| copies.get(primary).cloned());
+    }
+    // Moved in the order the turn moves them: a primary before what goes
+    // round it.
+    let mut order: Vec<Arc<RwLock<Planet>>> = copies.values().cloned().collect();
+    order.sort_by_key(|planet| planet.read().unwrap().dependency);
+    std::iter::repeat_with(move || {
+      for planet in &order {
+        planet.write().unwrap().update();
+      }
+      names
+        .iter()
+        .map(|name| Body::at_turn_start(&copies[name].read().unwrap(), DELTA_TIME_F64))
+        .collect()
+    })
   }
 
   /// Before the ships fly: any whose plan would carry her into a body within
@@ -3696,12 +3761,15 @@ impl Entities {
         let ship = ship.read().unwrap();
         let thrust = ship.can_accelerate().then(|| f64::from(ship.max_acceleration()) * G);
         let mut report = GravityReport::at(bodies, ship.get_position(), thrust)?;
-        report.in_orbit = ship.orbit.as_ref().is_some_and(|order| {
-          bodies
+        // A ship whose plan leaves the pull to act is falling, and so is
+        // one who cannot burn: neither is making any counter-burn.
+        if ship.plan.grav_comp_off() || thrust.is_none() {
+          report.burn = 0.0;
+          report.falling = bodies
             .iter()
-            .find(|body| body.name == order.body)
-            .is_some_and(|body| order.holds(body, ship.get_position(), ship.get_velocity()))
-        });
+            .find(|body| body.name == report.body)
+            .map(|body| gravity::FallPath::round(body, ship.get_position(), ship.get_velocity()));
+        }
         Some((ship.get_name().to_string(), report))
       })
       .collect()
@@ -5067,13 +5135,13 @@ mod tests {
     let acceleration2 = Vec3::new(2.0, 1.0, -2.0) * G;
     let acceleration3 = Vec3::new(-1.0, -1.0, -0.0) * G;
     entities
-      .set_flight_plan("Ship1", &FlightPlan((acceleration1, 50000).into(), None))
+      .set_flight_plan("Ship1", &FlightPlan::new((acceleration1, 50000).into(), None))
       .unwrap();
     entities
-      .set_flight_plan("Ship2", &FlightPlan((acceleration2, 50000).into(), None))
+      .set_flight_plan("Ship2", &FlightPlan::new((acceleration2, 50000).into(), None))
       .unwrap();
     entities
-      .set_flight_plan("Ship3", &FlightPlan((acceleration3, 50000).into(), None))
+      .set_flight_plan("Ship3", &FlightPlan::new((acceleration3, 50000).into(), None))
       .unwrap();
 
     // Update the entities a few times
@@ -5618,6 +5686,7 @@ mod tests {
       stealth: None,
       countermeasures: None,
       computer: 1,
+      streamlined: false,
       crew_skills: None,
       weapons: vec![],
       screens: vec![],
@@ -5993,9 +6062,9 @@ mod tests {
     // Verify that the flight plan was set correctly
     if let Some(ship) = entities.ships.get("TestShip") {
       let ship_plan = &ship.read().unwrap().plan;
-      assert_eq!(ship_plan.0 .0, acceleration, "Acceleration should match");
-      assert_eq!(ship_plan.0 .1, duration, "Duration should match");
-      assert!(ship_plan.1.is_none(), "Second acceleration should be None");
+      assert_eq!(ship_plan.first().0, acceleration, "Acceleration should match");
+      assert_eq!(ship_plan.first().1, duration, "Duration should match");
+      assert!(ship_plan.second().is_none(), "Second acceleration should be None");
     } else {
       panic!("TestShip not found in entities");
     }
@@ -8142,39 +8211,308 @@ mod tests {
       assert!(entities.ships.contains_key("Diver"), "she crashed: {said:?}");
     }
     let diver = entities.ships["Diver"].read().unwrap();
-    assert_ne!(diver.plan.0 .0, Vec3::new(-2.0 * G, 0.0, 0.0), "her plan was changed");
+    assert_ne!(diver.plan.first().0, Vec3::new(-2.0 * G, 0.0, 0.0), "her plan was changed");
     assert!((diver.get_position().magnitude()) > 6.0e6);
   }
 
   /// A ship ordered into orbit is flown onto it and then falls round it,
   /// turn after turn, without crashing or drifting off it.
+  /// An Earth going round its Sun, with a ship of `thrust` G `height` metres
+  /// above it, moving as the world does but for `drift` m/s.
+  fn beside_a_world_going_round_its_sun(thrust: u8, height: f64, drift: Vec3) -> Entities {
+    let mut entities = Entities::new();
+    let radius = 6.371e6;
+    let sun = Vec3::new(-1.496e11, 0.0, 0.0);
+    entities
+      .add_planet("Sun".to_string(), sun, "yellow".to_string(), None, 6.96e8, 1.989e30, vec![])
+      .unwrap();
+    entities
+      .add_planet(
+        "World".to_string(),
+        Vec3::zero(),
+        "blue".to_string(),
+        Some("Sun".to_string()),
+        radius,
+        5.972e24,
+        vec![],
+      )
+      .unwrap();
+    entities.fixup_pointers().unwrap();
+    let moving = entities.planets["World"].read().unwrap().get_velocity();
+    assert!(moving.magnitude() > 29_000.0, "the world goes round its sun: {moving:?}");
+    let design = Arc::new(ShipDesignTemplate {
+      maneuver: thrust,
+      streamlined: true,
+      ..Default::default()
+    });
+    entities.add_ship(
+      "Diver".to_string(),
+      Vec3::new(radius + height, 0.0, 0.0),
+      moving + drift,
+      &design,
+      None,
+      None,
+    );
+    entities
+  }
+
+  /// Give "Diver" the plan her computer works out to orbit "World"
+  /// `altitude` metres up, as Compute and Assign would.
+  fn plan_an_orbit(entities: &Entities, altitude: f64) -> (gravity::OrbitOrder, gravity::OrbitRoute) {
+    let order = gravity::OrbitOrder {
+      body: "World".to_string(),
+      altitude,
+    };
+    let mut diver = entities.ships["Diver"].write().unwrap();
+    let thrust = G * f64::from(diver.max_acceleration());
+    let route = order
+      .route(entities.bodies_ahead(), diver.get_position(), diver.get_velocity(), thrust)
+      .expect("the world is there to orbit");
+    diver.set_flight_plan(&route.plan).unwrap();
+    (order, route)
+  }
+
+  /// Give "Diver" the plan that lands her on "World", as Compute and Assign
+  /// would: the course to a stop above it, then the setting down.
+  fn plan_a_landing(entities: &Entities) {
+    let bodies = entities.bodies_now();
+    let world = bodies.iter().find(|body| body.name == "World").unwrap();
+    let mut diver = entities.ships["Diver"].write().unwrap();
+    let thrust = G * f64::from(diver.max_acceleration());
+    let (mut course, _) = gravity::landing_course(&bodies, world, diver.get_position(), diver.get_velocity(), thrust);
+    course.plan.push(crate::ship::Operation::SetDown {
+      body: "World".to_string(),
+    });
+    diver.set_flight_plan(&course.plan).unwrap();
+  }
+
+  /// Play turns until "Diver" has flown the plan `route` gave her and `more`
+  /// turns beyond. She must not be lost, nothing must be said about her (her
+  /// computer never has to take the helm), and she must fly her plan to
+  /// where the computer said it would take her.
+  fn fly_the_route(entities: &mut Entities, route: &gravity::OrbitRoute, more: usize) {
+    let mut rng = SmallRng::seed_from_u64(1);
+    for turn in 0..route.path.len() - 1 + more {
+      let snapshot = entities.ship_deep_copy();
+      let said = lines(&entities.update_all(&snapshot, &BoostMap::default(), &mut rng));
+      assert!(entities.ships.contains_key("Diver"), "she was lost on turn {turn}: {said:?}");
+      assert!(said.is_empty(), "turn {turn}: {said:?}");
+      // A fall onto an orbit is not a crash to be warned of.
+      let warnings = entities.collision_warnings(&entities.bodies_now());
+      assert!(warnings.is_empty(), "turn {turn}: {warnings:?}");
+      if let Some(planned) = route.path.get(turn + 1) {
+        let off = (entities.ships["Diver"].read().unwrap().get_position() - planned).magnitude();
+        assert!(off < 1000.0, "turn {turn}: {off:.0} m off her planned route");
+      }
+    }
+  }
+
+  /// A ship given the plan onto an orbit flies it as written, ends on the
+  /// orbit, and stays there falling round the world with her drive idle.
   #[test]
-  fn a_ship_ordered_into_orbit_settles_onto_it_and_stays() {
+  fn a_ship_flies_her_plan_onto_an_orbit_and_stays_there() {
+    let mut entities = diving_at_a_world(false);
+    entities.ships["Diver"]
+      .write()
+      .unwrap()
+      .set_position(Vec3::new(6.0e6 + 1.4e7, 0.0, 0.0));
+    let (order, route) = plan_an_orbit(&entities, 2.0e6);
+    let arrives = route.on_orbit_after.expect("the plan reaches the orbit");
+    assert!(arrives < 12.0 * DELTA_TIME_F64, "only after {arrives} s");
+    // Everything she will do is in her plan, and it ends in a fall with no end.
+    assert_eq!(route.plan.operations().last(), Some(&crate::ship::Operation::drive_idle(None)));
+    fly_the_route(&mut entities, &route, 30);
+    let diver = entities.ships["Diver"].read().unwrap();
+    let bodies = entities.bodies_now();
+    assert!(order.holds(&bodies[0], diver.get_position(), diver.get_velocity()));
+    assert_relative_eq!(diver.get_position().magnitude(), 8.0e6, max_relative = 0.02);
+    assert_eq!(diver.plan.operations(), [crate::ship::Operation::drive_idle(None)]);
+    drop(diver);
+    // Held by a flight operation she spends no thrust, but she was spending
+    // none: she goes on falling round, and stays on her orbit.
+    {
+      let mut diver = entities.ships["Diver"].write().unwrap();
+      diver.pinned = true;
+      for _ in 0..10 {
+        assert!(diver.update_among(&bodies).is_none());
+      }
+      assert!(order.holds(&bodies[0], diver.get_position(), diver.get_velocity()));
+      diver.pinned = false;
+    }
+    // Her crew see the path she falls along, and no counter-burn.
+    let sent = serde_json::to_value(&entities).unwrap();
+    let report = &sent["gravity"]["Diver"];
+    assert_relative_eq!(report["burn"].as_f64().unwrap(), 0.0);
+    for end in ["low", "high"] {
+      let height = report["falling"][end].as_f64().unwrap();
+      assert!((height - 2.0e6).abs() < 0.02 * 8.0e6, "{end} {height}");
+    }
+  }
+
+  /// A world that goes round its sun curves away from a straight line, and
+  /// leaves behind a ship that does not move with it. A plan onto an orbit
+  /// round it is still flown as written and ends on the orbit, whether she
+  /// starts beside the world, low over it, or far behind and losing ground:
+  /// even a ship whose drive barely beats the pull at the orbit's height.
+  #[test]
+  fn a_plan_onto_an_orbit_holds_round_a_world_that_goes_round_its_sun() {
+    let cases = [
+      ("beside the world", 1, 1.4172e7, Vec3::zero(), 30.0),
+      ("left behind", 1, 1.4172e7, Vec3::new(0.0, 0.0, -27_700.0), 55.0),
+      ("low over it", 1, 2.0e6, Vec3::zero(), 30.0),
+      ("a strong drive", 4, 1.4172e7, Vec3::zero(), 6.0),
+    ];
+    for (case, thrust, height, drift, turns) in cases {
+      let mut entities = beside_a_world_going_round_its_sun(thrust, height, drift);
+      let (order, route) = plan_an_orbit(&entities, 6.37e5);
+      let arrives = route
+        .on_orbit_after
+        .unwrap_or_else(|| panic!("{case}: the plan reaches the orbit"));
+      assert!(arrives <= turns * DELTA_TIME_F64, "{case}: only after {arrives} s");
+      fly_the_route(&mut entities, &route, 60);
+      let diver = entities.ships["Diver"].read().unwrap();
+      let bodies = entities.bodies_now();
+      let world = bodies.iter().find(|body| body.name == "World").unwrap();
+      assert!(
+        order.holds(world, diver.get_position(), diver.get_velocity()),
+        "{case}: {:.0} km up",
+        ((diver.get_position() - world.position).magnitude() - world.radius) / 1000.0
+      );
+    }
+  }
+
+  /// A landing is a plan too: the course to a stop above the world, then
+  /// the setting down. Flown beside a world that goes round its sun, it
+  /// puts her on the ground, where she rides with the world.
+  #[test]
+  fn a_plan_to_land_sets_her_down_on_a_world_that_goes_round_its_sun() {
+    let mut entities = beside_a_world_going_round_its_sun(2, 1.4e7, Vec3::zero());
+    plan_a_landing(&entities);
+    let mut rng = SmallRng::seed_from_u64(1);
+    let mut landed_after = None;
+    for turn in 0..20 {
+      let snapshot = entities.ship_deep_copy();
+      let said = lines(&entities.update_all(&snapshot, &BoostMap::default(), &mut rng));
+      assert!(entities.ships.contains_key("Diver"), "she crashed: {said:?}");
+      if said.iter().any(|line| line.contains("landed on World")) {
+        landed_after.get_or_insert(turn);
+      }
+      if landed_after.is_some() {
+        let world = entities.planets["World"].read().unwrap();
+        let diver = entities.ships["Diver"].read().unwrap();
+        assert!(diver.landed.is_some());
+        let up = (diver.get_position() - world.get_position()).magnitude() - world.radius;
+        assert!((0.0..1000.0).contains(&up), "{up} m up on turn {turn}");
+      }
+    }
+    assert!(landed_after.is_some_and(|turn| turn < 12), "{landed_after:?}");
+  }
+
+  /// A plan that comes to setting her down when she is nowhere near the
+  /// ground does not land her: the setting down is struck, and she is told.
+  #[test]
+  fn a_ship_not_stopped_above_the_ground_is_not_set_down() {
+    let mut entities = diving_at_a_world(false);
+    entities.ships["Diver"].write().unwrap().plan = FlightPlan::of([crate::ship::Operation::SetDown {
+      body: "World".to_string(),
+    }]);
+    let snapshot = entities.ship_deep_copy();
+    let said = lines(&entities.update_all(&snapshot, &BoostMap::default(), &mut SmallRng::seed_from_u64(1)));
+    assert!(said.iter().any(|line| line.contains("could not set down on World")), "{said:?}");
+    let diver = entities.ships["Diver"].read().unwrap();
+    assert!(diver.landed.is_none() && diver.plan.empty());
+  }
+
+  /// A streamlined ship ordered to land is brought to a stop above the world
+  /// and set down; she then rests there, moving with it, until a plan lifts
+  /// her off.
+  #[test]
+  fn a_ship_ordered_to_land_stops_above_the_ground_sets_down_and_lifts_off() {
     let mut entities = diving_at_a_world(false);
     {
       let mut diver = entities.ships["Diver"].write().unwrap();
+      diver.design = Arc::new(ShipDesignTemplate {
+        maneuver: 2,
+        streamlined: true,
+        ..Default::default()
+      });
       diver.set_position(Vec3::new(6.0e6 + 1.4e7, 0.0, 0.0));
       diver.set_flight_plan(&FlightPlan::default()).unwrap();
-      diver.orbit = Some(crate::gravity::OrbitOrder {
-        body: "World".to_string(),
-        altitude: 2.0e6,
-      });
     }
+    entities.check_can_land("Diver", "World").unwrap();
+    plan_a_landing(&entities);
     let mut rng = SmallRng::seed_from_u64(1);
-    let mut on_orbit = Vec::new();
-    for _ in 0..30 {
+    let mut landed_after = None;
+    for turn in 0..20 {
+      let snapshot = entities.ship_deep_copy();
+      let said = lines(&entities.update_all(&snapshot, &BoostMap::default(), &mut rng));
+      assert!(entities.ships.contains_key("Diver"), "she crashed: {said:?}");
+      assert!(
+        !said.iter().any(|line| line.contains("took the helm")),
+        "the guard fought the landing on turn {turn}: {said:?}"
+      );
+      let warnings = entities.collision_warnings(&entities.bodies_now());
+      assert!(warnings.is_empty(), "a landing is not a crash, turn {turn}: {warnings:?}");
+      if said.iter().any(|line| line.contains("landed on World")) {
+        landed_after = Some(turn);
+        break;
+      }
+    }
+    let turn = landed_after.expect("she lands");
+    assert!(turn < 15, "only after {turn} turns");
+    for _ in 0..3 {
       let snapshot = entities.ship_deep_copy();
       entities.update_all(&snapshot, &BoostMap::default(), &mut rng);
-      assert!(entities.ships.contains_key("Diver"), "she crashed");
-      let sent = serde_json::to_value(&entities).unwrap();
-      on_orbit.push(sent["gravity"]["Diver"]["in_orbit"] == true);
+      let diver = entities.ships["Diver"].read().unwrap();
+      assert_eq!(diver.landed.as_ref().map(|landed| landed.body.as_str()), Some("World"));
+      assert_relative_eq!(diver.get_position().magnitude(), 6.0e6 + 100.0, max_relative = 1e-9);
+      assert_eq!(diver.get_velocity(), Vec3::zero());
     }
-    // In orbit within a dozen turns, and still in it at the end.
-    let first = on_orbit.iter().position(|&on| on).expect("she reaches her orbit");
-    assert!(first < 12, "only after {first} turns: {on_orbit:?}");
-    assert!(on_orbit[on_orbit.len() - 5..].iter().all(|&on| on), "{on_orbit:?}");
+    // A plan straight up lifts her off.
+    entities.ships["Diver"]
+      .write()
+      .unwrap()
+      .set_flight_plan(&FlightPlan::new((Vec3::new(2.0 * G, 0.0, 0.0), 360).into(), None))
+      .unwrap();
+    let snapshot = entities.ship_deep_copy();
+    entities.update_all(&snapshot, &BoostMap::default(), &mut rng);
     let diver = entities.ships["Diver"].read().unwrap();
-    assert_relative_eq!(diver.get_position().magnitude(), 8.0e6, max_relative = 0.02);
+    assert!(diver.landed.is_none(), "she lifted off");
+    assert!(diver.get_position().magnitude() > 6.0e6 + 1.0e5, "{:?}", diver.get_position());
+  }
+
+  /// Only a streamlined hull with a drive that beats the pull at the surface
+  /// can land.
+  #[test]
+  fn only_a_streamlined_ship_strong_enough_can_land() {
+    let entities = diving_at_a_world(false);
+    let refused = entities.check_can_land("Diver", "World").unwrap_err();
+    assert!(refused.contains("streamlined"), "{refused}");
+    entities.ships["Diver"].write().unwrap().design = Arc::new(ShipDesignTemplate {
+      maneuver: 1,
+      streamlined: true,
+      ..Default::default()
+    });
+    let refused = entities.check_can_land("Diver", "World").unwrap_err();
+    assert!(refused.contains("pull of 1.0 G"), "{refused}");
+    assert!(entities.check_can_land("Diver", "Nowhere").is_err());
+  }
+
+  /// A ship down on a planet is harder to find.
+  #[test]
+  fn a_landed_ship_is_harder_to_detect() {
+    let entities = diving_at_a_world(false);
+    let mut diver = entities.ships["Diver"].read().unwrap().clone();
+    let observer = diver.clone();
+    let quiet = emissions_of(&diver, false);
+    assert!(!detection_terms(&observer, &diver, quiet)
+      .iter()
+      .any(|(name, _)| *name == "landed"));
+    diver.landed = Some(crate::gravity::Landed {
+      body: "World".to_string(),
+      at: Vec3::new(6.0e6 + 100.0, 0.0, 0.0),
+    });
+    assert!(detection_terms(&observer, &diver, quiet).contains(&("landed", LANDED_DM)));
   }
 
   /// What goes out to clients warns of the coming crash, and when.

@@ -10,6 +10,7 @@
   "crew": 13,
   "sensors": "Civilian",
   "computer": 20,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Pulse",

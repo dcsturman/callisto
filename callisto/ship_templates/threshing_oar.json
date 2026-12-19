@@ -12,6 +12,7 @@
   "sensors": "Civilian",
   "stealth": "Basic",
   "computer": 10,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Pulse",

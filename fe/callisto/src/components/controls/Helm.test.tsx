@@ -17,7 +17,7 @@ vi.mock("lib/serverManager", () => ({
 // leaves the store with no `actions` reducer.
 import { store } from "state/store";
 import { Helm, HELM_MODES } from "components/controls/Helm";
-import { setEntities } from "state/serverSlice";
+import { setEntities, setTemplates } from "state/serverSlice";
 import { setProposedPlan } from "state/uiSlice";
 import { Ship } from "lib/entities";
 import { G } from "lib/universal";
@@ -31,7 +31,7 @@ const killer = {
   team: "Blue",
   position: [0, 0, 0],
   velocity: [0, 0, 0],
-  plan: [[[0, 0, 0], 0], null],
+  plan: [[[0, 0, 0], 0]],
   current_hull: 40,
   current_maneuver: 6,
   dodge_thrust: 0,
@@ -88,6 +88,7 @@ describe("the helm", () => {
       "Toward",
       "Away",
       "Orbit",
+      "Land",
       "Stop",
       "Manual",
     ]);
@@ -116,17 +117,17 @@ describe("the helm", () => {
   });
 
   it("assigns the course it was shown", () => {
-    const plan = [[[1, 0, 0], 360], null] as const;
+    const plan = [[[1, 0, 0], 360]] as const;
     act(() => {
       store.dispatch(setProposedPlan({ ship: "Killer", path: [[0, 0, 0]], end_velocity: [0, 0, 0], plan: plan as never }));
     });
     const assign = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Assign")!;
     act(() => assign.click());
-    expect(sent.plans).toEqual([["Killer", plan, undefined]]);
+    expect(sent.plans).toEqual([["Killer", plan]]);
   });
 
   it("will not assign a course into a planet while the safeties are on", () => {
-    const plan = [[[-1, 0, 0], 360], null] as const;
+    const plan = [[[-1, 0, 0], 360]] as const;
     act(() => {
       store.dispatch(
         setProposedPlan({
@@ -143,7 +144,7 @@ describe("the helm", () => {
     expect(assign.disabled).toBe(true);
   });
 
-  it("orbits a planet, and assigns the orbit with its course", () => {
+  it("orbits a planet with a plan that holds every burn and fall, and assigns only that", () => {
     act(() => {
       store.dispatch(
         setEntities({
@@ -164,14 +165,75 @@ describe("the helm", () => {
     sent.courses.length = 0;
     act(() => stop("Orbit").click());
     expect(sent.courses).toEqual([["Killer", { Entity: "Earth" }, { Orbit: { altitude: undefined } }]]);
-    const plan = [[[1, 0, 0], 360], null] as const;
-    const orbit = { body: "Earth", altitude: 637_100 };
+    // The plan that comes back is her whole way onto the orbit.
+    const plan = [
+      { GravCompOff: { acceleration: [0, 0, 1], seconds: 321 } },
+      { GravCompOff: { acceleration: [0, 0, 0], seconds: 7472 } },
+      { GravCompOff: { acceleration: [0, 0, -1], seconds: 172 } },
+      { GravCompOff: { acceleration: [0, 0, 0] } },
+    ];
     act(() => {
       store.dispatch(
-        setProposedPlan({ ship: "Killer", path: [[0, 0, 0]], end_velocity: [0, 0, 0], plan: plan as never, orbit }),
+        setProposedPlan({
+          ship: "Killer",
+          path: [[0, 0, 0]],
+          end_velocity: [0, 0, 0],
+          plan: plan as never,
+          on_orbit_after: 8280,
+        }),
       );
     });
+    // Every burn and idle stretch is shown, and nothing is added after the last.
+    const lines = Array.from(container.querySelectorAll("#proposed-plan-region .plan-accel-text")).map(
+      (line) => line.textContent,
+    );
+    expect(lines).toEqual([
+      " 321s @ ( 0.00,  0.00,  1.00) grav-comp off",
+      "7472s drive idle, grav-comp off",
+      " 172s @ ( 0.00,  0.00, -1.00) grav-comp off",
+      "then drive idle, grav-comp off",
+    ]);
+    expect(container.textContent).toContain("On orbit in 23 turns");
     act(() => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Assign")!.click());
-    expect(sent.plans).toEqual([["Killer", plan, orbit]]);
+    // The plan is all that is assigned: the ship keeps no orbit order.
+    expect(sent.plans).toEqual([["Killer", plan]]);
+  });
+
+  it("lands a streamlined ship on a planet with a plan that ends by setting her down", () => {
+    act(() => {
+      store.dispatch(
+        setEntities({
+          ships: [killer],
+          missiles: [],
+          planets: [{ name: "Earth", position: [1e7, 0, 0], velocity: [0, 0, 0], radius: 6.371e6, mass: 5.97e24 } as never],
+          metadata: { name: "test", description: "" },
+          filename: "",
+        }),
+      );
+    });
+    act(() => {
+      const select = container.querySelector<HTMLSelectElement>('select[aria-label="Target"]')!;
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+      setter.call(select, Array.from(select.options).find((o) => o.text.includes("Earth"))!.value);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    sent.courses.length = 0;
+    act(() => stop("Land").click());
+    expect(container.textContent).toContain("Only a streamlined hull can land.");
+    expect(sent.courses).toEqual([["Killer", { Entity: "Earth" }, "Land"]]);
+    act(() => {
+      store.dispatch(setTemplates({ Harrier: { name: "Harrier", streamlined: true } as never }));
+    });
+    expect(container.textContent).not.toContain("Only a streamlined hull can land.");
+    // The plan ends by setting her down: that is all a landing is.
+    const plan = [[[1, 0, 0], 360], { SetDown: { body: "Earth" } }];
+    act(() => {
+      store.dispatch(
+        setProposedPlan({ ship: "Killer", path: [[0, 0, 0]], end_velocity: [0, 0, 0], plan: plan as never }),
+      );
+    });
+    expect(container.textContent).toContain("then sets down on Earth");
+    act(() => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Assign")!.click());
+    expect(sent.plans).toEqual([["Killer", plan]]);
   });
 });

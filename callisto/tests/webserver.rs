@@ -1598,8 +1598,8 @@ async fn integration_set_acceleration() {
   if let ResponseMsg::EntityResponse(entities) = entities {
     let ship = entities.ships.get("ship1").unwrap().read().unwrap();
     let flight_plan = &ship.plan;
-    assert_eq!(flight_plan.0 .0, [0.0, 0.0, 0.0].into());
-    assert_eq!(flight_plan.0 .1, DEFAULT_ACCEL_DURATION);
+    assert_eq!(flight_plan.first().0, [0.0, 0.0, 0.0].into());
+    assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
     assert!(!flight_plan.has_second());
   }
 
@@ -1608,7 +1608,6 @@ async fn integration_set_acceleration() {
     RequestMsg::SetPlan(SetPlanMsg {
       name: "ship1".to_string(),
       plan: vec![([1.0, 2.0, 2.0].into(), 50000)].into(),
-      orbit: None,
     }),
   )
   .await;
@@ -1618,8 +1617,8 @@ async fn integration_set_acceleration() {
   if let ResponseMsg::EntityResponse(entities) = entities {
     let ship = entities.ships.get("ship1").unwrap().read().unwrap();
     let flight_plan = &ship.plan;
-    assert_eq!(flight_plan.0 .0, [1.0, 2.0, 2.0].into());
-    assert_eq!(flight_plan.0 .1, DEFAULT_ACCEL_DURATION);
+    assert_eq!(flight_plan.first().0, [1.0, 2.0, 2.0].into());
+    assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
     assert!(!flight_plan.has_second());
   }
 
@@ -1703,11 +1702,11 @@ async fn integration_plot_course_basic() {
       epsilon = 1e-3
     );
     assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-5);
-    let (a, t) = plan.course.plan.0.into();
+    let (a, t) = plan.course.plan.first().into();
     assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-5);
     assert_eq!(t, 1414);
 
-    if let Some(accel) = plan.course.plan.1 {
+    if let Some(accel) = plan.course.plan.second() {
       let (a, _t) = accel.into();
       assert_ulps_eq!(
         a,
@@ -1809,11 +1808,11 @@ async fn integration_plot_course_with_standoff() {
     );
     assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-7);
 
-    let (a, t) = plan.course.plan.0.into();
+    let (a, t) = plan.course.plan.first().into();
     assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-5);
     assert_eq!(t, 1413);
 
-    if let Some(accel) = plan.course.plan.1 {
+    if let Some(accel) = plan.course.plan.second() {
       let (a, _t) = accel.into();
       assert_ulps_eq!(
         a,
@@ -1916,7 +1915,6 @@ async fn integration_malformed_requests() {
     RequestMsg::SetPlan(SetPlanMsg {
       name: "nonexistent_ship".to_string(),
       plan: vec![([f64::NAN, 0.0, 0.0].into(), 1000)].into(),
-      orbit: None,
     }),
   )
   .await;
@@ -1989,7 +1987,6 @@ async fn integration_bad_requests() {
   let msg = RequestMsg::SetPlan(SetPlanMsg {
     name: "ship1".to_string(),
     plan: vec![([1.0, 2.0, 2.0].into(), 50000)].into(),
-    orbit: None,
   });
   let response = rpc(&mut stream, msg).await;
   assert!(matches!(response, ResponseMsg::Error(_)));

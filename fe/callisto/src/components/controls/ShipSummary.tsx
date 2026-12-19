@@ -1,4 +1,5 @@
 import * as React from "react";
+import {accelerationOf} from "lib/plan";
 import { useAppSelector } from "state/hooks";
 import { entitiesSelector, templatesSelector } from "state/serverSlice";
 import { Ship } from "lib/entities";
@@ -79,7 +80,7 @@ export function ShipSummary() {
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((ship: Ship) => {
       const maxHull = templates[ship.design]?.hull ?? null;
-      const [ax, ay, az] = ship.plan[0][0];
+      const [ax, ay, az] = accelerationOf(ship.plan[0]);
       const thrust = Math.sqrt(ax * ax + ay * ay + az * az);
       return {
         name: ship.name,

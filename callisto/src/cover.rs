@@ -60,6 +60,7 @@ mod tests {
       name: "Moon".to_string(),
       position: Vec3::zero(),
       velocity: Vec3::zero(),
+      accel: Vec3::zero(),
       mu: 4.9e12,
       radius: 1.7e6,
     }

@@ -354,7 +354,7 @@ fn own_token(ctx: &SideContext, me: &Ship, frame: Frame, row: &mut [f32]) {
   } else {
     (me.aboard().missiles as f32 / full as f32).min(1.0)
   };
-  let burn = me.plan.0 .0;
+  let burn = me.plan.first().0;
   row[43] = (burn.magnitude() / (10.0 * G)).min(1.0) as f32;
   row[44..47].copy_from_slice(&direction(frame.turned(burn)));
   let inbound: Vec<_> = view.missiles.iter().filter(|missile| missile.target == name).collect();

@@ -651,7 +651,7 @@ pub fn detection(observer: &Ship, target: &Ship) -> Vec<DetectionOdds> {
 /// her velocity (FAQ, "a course can be plotted toward a ship with no
 /// contact").
 fn rendezvous(own: &Ship, target: &Ship, distance: f64, thrust: f64) -> FlightPlan {
-  let burn = own.detects(target).then_some(target.plan.0 .0);
+  let burn = own.detects(target).then_some(target.plan.first().0);
   rendezvous_with(own, target, distance, thrust, burn)
 }
 
@@ -945,8 +945,8 @@ fn follow_plan(
         accel
       }
     };
-    let first = (scale(course.0 .0), course.0 .1);
-    let second = course.1.as_ref().map(|leg| (scale(leg.0), leg.1));
+    let first = (scale(course.first().0), course.first().1);
+    let second = course.second().as_ref().map(|leg| (scale(leg.0), leg.1));
     return Ok(FlightPlan::new(first.into(), second.map(Into::into)));
   }
   // Out of station: close on her in her own frame. She is burning, and a
@@ -957,7 +957,7 @@ fn follow_plan(
   // still: fly her burn, plus a rendezvous with a point beside her made with
   // the thrust left over. The guide is held a G below the slowest of her
   // squadron, so there is always some.
-  let burn = course.0 .0;
+  let burn = course.first().0;
   // Exactly what is left over, so the plan is one she can fly: planning
   // with more than she has undershoots every round, and she never closes.
   let spare = (thrust - burn.magnitude()).max(G / 100.0);
@@ -986,11 +986,15 @@ fn follow_plan(
   let round = DELTA_TIME_F64;
   // Leg durations are seconds, far inside f64's exact range.
   #[allow(clippy::cast_precision_loss)]
-  let first_time = (correction.0 .1 as f64).min(round);
+  let first_time = (correction.first().1 as f64).min(round);
   #[allow(clippy::cast_precision_loss)]
-  let second_time = correction.1.as_ref().map_or(0.0, |leg| (leg.1 as f64).min(round - first_time));
-  let nudge =
-    (correction.0 .0 * first_time + correction.1.as_ref().map_or(Vec3::zero(), |leg| leg.0) * second_time) / round;
+  let second_time = correction
+    .second()
+    .as_ref()
+    .map_or(0.0, |leg| (leg.1 as f64).min(round - first_time));
+  let nudge = (correction.first().0 * first_time
+    + correction.second().as_ref().map_or(Vec3::zero(), |leg| leg.0) * second_time)
+    / round;
   let scale = |accel: Vec3| {
     if accel.magnitude() > thrust && accel.magnitude() > 0.0 {
       accel * (thrust / accel.magnitude())
@@ -1001,9 +1005,9 @@ fn follow_plan(
   // If the guide turns this round -- her first leg ends inside it -- turn
   // with her: a follower still flying her old burn after she has turned is
   // off by twice her thrust for the rest of the round.
-  match &course.1 {
-    Some(then) if course.0 .1 < DELTA_TIME_ROUND => Ok(FlightPlan::new(
-      (scale(burn + nudge), course.0 .1).into(),
+  match &course.second() {
+    Some(then) if course.first().1 < DELTA_TIME_ROUND => Ok(FlightPlan::new(
+      (scale(burn + nudge), course.first().1).into(),
       Some((scale(then.0 + nudge), DEFAULT_ACCEL_DURATION).into()),
     )),
     // The nudge for this round only, then the guide's burn: if no fresh
@@ -1011,7 +1015,7 @@ fn follow_plan(
     // with her guide rather than nudging for ever.
     _ => Ok(FlightPlan::new(
       (scale(burn + nudge), DELTA_TIME_ROUND).into(),
-      Some((scale(burn), course.0 .1.saturating_sub(DELTA_TIME_ROUND).max(1)).into()),
+      Some((scale(burn), course.first().1.saturating_sub(DELTA_TIME_ROUND).max(1)).into()),
     )),
   }
 }
@@ -1133,7 +1137,6 @@ fn helm_requests(world: &Entities, own: &Ship, ship_name: &str, intent: &Intent)
     requests.push(RequestMsg::SetPlan(SetPlanMsg {
       name: ship_name.to_string(),
       plan,
-      orbit: None,
     }));
   }
   requests.extend(software_requests(own, ship_name, &intent.software));
@@ -1704,7 +1707,7 @@ fn flight_actions(world: &Entities, own: &Ship, flight: Option<&Flight>) -> Vec<
       .filter(|home| {
         let home = home.read().unwrap();
         on_the_approach(own, &home)
-          && home.plan.0 .0.magnitude() <= LANDING_CARRIER_G * G
+          && home.plan.first().0.magnitude() <= LANDING_CARRIER_G * G
           && wing_landing_now(world, carrier, &home).as_ref() == Some(&wing_key(own))
       })
       .map(|_| ShipAction::Land {
@@ -2513,7 +2516,7 @@ mod tests {
       ..Intent::default()
     };
     let plan = plan_of(&orders(&world, "Hunter", &intent).unwrap());
-    let burn = plan.0 .0;
+    let burn = plan.first().0;
     let drive = G * f64::from(hunter(&world).max_acceleration());
     assert!(burn.magnitude() <= drive * 1.001, "{burn:?} exceeds {drive}");
     assert!(burn.x > 0.0, "the first burn closes on a target out along +x: {burn:?}");
@@ -2539,7 +2542,11 @@ mod tests {
     };
     let plan = plan_of(&orders(&world, "Hunter", &intent).unwrap());
     let drive = G * f64::from(hunter(&world).max_acceleration());
-    assert!((plan.0 .0 - Vec3::new(-drive, 0.0, 0.0)).magnitude() < 1e-6, "{:?}", plan.0 .0);
+    assert!(
+      (plan.first().0 - Vec3::new(-drive, 0.0, 0.0)).magnitude() < 1e-6,
+      "{:?}",
+      plan.first().0
+    );
   }
 
   /// Opening the range uses the whole drive: the dodge reserve and the gunner
@@ -2564,7 +2571,7 @@ mod tests {
     match &orders(&world, "Hunter", &intent).unwrap()[..] {
       [RequestMsg::SetPilotActions(pilot), RequestMsg::SetPlan(plan)] => {
         assert_eq!((pilot.dodge_thrust, pilot.assist_gunners), (Some(0), Some(false)));
-        let burn = plan.plan.0 .0.magnitude() / G;
+        let burn = plan.plan.first().0.magnitude() / G;
         assert!((burn - f64::from(held + 2)).abs() < 1e-6, "burns {burn} G, held back {held} G");
       }
       other => panic!("expected a release then a plan, got {other:?}"),
@@ -2627,7 +2634,7 @@ mod tests {
       })
       .collect();
     assert_eq!(pilots, vec![Some(drive)], "one pilot order, keeping the dodge");
-    let burn = plan_of(&requests).0 .0.magnitude();
+    let burn = plan_of(&requests).first().0.magnitude();
     assert!(burn < 1e-9, "no thrust left to burn, burns {burn}");
   }
 
@@ -2655,7 +2662,7 @@ mod tests {
     match &orders(&world, "Hunter", &intent).unwrap()[..] {
       [RequestMsg::SetPilotActions(pilot), RequestMsg::SetPlan(plan), ..] => {
         assert_eq!((pilot.dodge_thrust, pilot.assist_gunners), (Some(0), Some(false)));
-        let burn = plan.plan.0 .0.magnitude() / G;
+        let burn = plan.plan.first().0.magnitude() / G;
         assert!((burn - f64::from(drive)).abs() < 1e-6, "burns {burn} G of {drive}");
       }
       other => panic!("expected a release then a plan, got {other:?}"),
@@ -2684,7 +2691,7 @@ mod tests {
       panic!("expected the reserve then a plan, got {requests:?}");
     };
     assert_eq!((pilot.dodge_thrust, pilot.assist_gunners), (Some(drive - 2), Some(true)));
-    let burn = plan.plan.0 .0.magnitude() / G;
+    let burn = plan.plan.first().0.magnitude() / G;
     assert!((burn - 1.0).abs() < 1e-6, "one G left for the burn, burns {burn}");
     let mut hunter = world.ships["Hunter"].write().unwrap();
     hunter.set_pilot_actions(pilot.dodge_thrust, pilot.assist_gunners).unwrap();
@@ -2732,7 +2739,7 @@ mod tests {
       ..Intent::default()
     };
     let plan = plan_of(&orders(&world, "Hunter", &intent).unwrap());
-    assert!(plan.1.is_some(), "a rendezvous has a braking leg: {plan:?}");
+    assert!(plan.second().is_some(), "a rendezvous has a braking leg: {plan:?}");
   }
 
   /// With contact, the course allows for her burn; without it, a blip's burn
@@ -2838,9 +2845,9 @@ mod tests {
     // The guide sits still at the origin: this round the wing burns toward
     // her (+x), and then flies the guide's own course -- here, none -- until
     // the next round's order. Braking is decided round by round.
-    assert!(wing.0 .0.x > 0.0, "{wing:?}");
-    assert_eq!(wing.0 .1, DELTA_TIME_ROUND, "{wing:?}");
-    assert!(wing.1.as_ref().is_some_and(|leg| leg.0.magnitude() < 1e-9), "{wing:?}");
+    assert!(wing.first().0.x > 0.0, "{wing:?}");
+    assert_eq!(wing.first().1, DELTA_TIME_ROUND, "{wing:?}");
+    assert!(wing.second().as_ref().is_some_and(|leg| leg.0.magnitude() < 1e-9), "{wing:?}");
   }
 
   /// Fly a plan for one round: each leg for as much of the round as it lasts,
@@ -2849,8 +2856,7 @@ mod tests {
     let mut left = DELTA_TIME_F64;
     let mut position = ship.get_position();
     let mut velocity = ship.get_velocity();
-    let legs = std::iter::once(&plan.0).chain(plan.1.as_ref());
-    for leg in legs {
+    for leg in plan.iter() {
       #[allow(clippy::cast_precision_loss)]
       let t = (leg.1 as f64).min(left);
       position += velocity * t + leg.0 * (0.5 * t * t);
@@ -2960,7 +2966,7 @@ mod tests {
       ..Intent::default()
     };
     let plan = plan_of(&orders(&world, "Hunter", &intent).unwrap());
-    assert!((plan.0 .0.magnitude() - G).abs() < 1e-6, "{:?}", plan.0 .0);
+    assert!((plan.first().0.magnitude() - G).abs() < 1e-6, "{:?}", plan.first().0);
   }
 
   #[tokio::test]
@@ -2974,7 +2980,7 @@ mod tests {
     };
     let plan = plan_of(&orders(&world, "Hunter", &intent).unwrap());
     let drive = G * f64::from(hunter(&world).max_acceleration());
-    assert!((plan.0 .0 - Vec3::new(-drive, 0.0, 0.0)).magnitude() < 1e-6);
+    assert!((plan.first().0 - Vec3::new(-drive, 0.0, 0.0)).magnitude() < 1e-6);
   }
 
   /// Going quiet hides a ship; firing gives it away; only a stealthy hull can
@@ -3457,7 +3463,7 @@ mod flight_tests {
     let requests = orders(&world, "Fighter 1", &intent).unwrap();
     assert!(has_plan(&requests), "she plots a course home: {requests:?}");
     assert!(!lands(&requests), "too far to land this round: {requests:?}");
-    assert!(plan_of(&requests).0 .0.magnitude() > G, "she burns for home: {requests:?}");
+    assert!(plan_of(&requests).first().0.magnitude() > G, "she burns for home: {requests:?}");
 
     // Within Short and matched: coast and land.
     world.ships["Fighter 1"]
@@ -3466,7 +3472,7 @@ mod flight_tests {
       .set_position(Vec3::new(0.0, 800.0 * KM, 0.0));
     let requests = orders(&world, "Fighter 1", &intent).unwrap();
     assert!(lands(&requests), "{requests:?}");
-    assert_eq!(plan_of(&requests).0 .0, Vec3::zero(), "she coasts in: {requests:?}");
+    assert_eq!(plan_of(&requests).first().0, Vec3::zero(), "she coasts in: {requests:?}");
     let home = Some(Flight::Land {
       carrier: "Carrier".to_string(),
     });

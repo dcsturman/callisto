@@ -24,7 +24,7 @@ const ship = {
   name: "HMS Executor",
   position: [0, 0, 0],
   velocity: [0, 0, 0],
-  plan: [[[0, 0, 0], 50000], null],
+  plan: [[[0, 0, 0], 50000]],
   design: "HMS Executor",
   current_hull: 80,
   current_armor: 2,

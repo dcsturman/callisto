@@ -58,6 +58,8 @@ export interface ShipDesignTemplate {
   stealth: string | null;
   countermeasures: string | null;
   computer: number;
+  /** A streamlined hull, able to land on a planet. Absent means not. */
+  streamlined?: boolean;
   /**
    * The crew this ship flies with, for a design that is one particular ship
    * rather than a class -- HMS Executor is one hull with one crew.

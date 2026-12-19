@@ -1,4 +1,5 @@
 import * as React from "react";
+import {accelerationOf} from "lib/plan";
 import { useEffect, useMemo, useCallback, useState } from "react";
 import {
   SaveScenarioDialog,
@@ -523,7 +524,7 @@ export function Controls() {
             </div>
             <div id="current-plan-heading">
               <h2 className="control-form">Current Plan (s @ G&apos;s)</h2>
-              <NavigationPlan plan={computerShip.plan} />
+              <NavigationPlan plan={computerShip.plan} holding={entities.gravity?.[computerShip.name]?.body} />
             </div>
             {((computerShip.crit_level &&
               computerShip.crit_level.some((c) => c > 0)) ||
@@ -819,7 +820,7 @@ export function EntityInfoWindow(args: { entity: Entity }) {
   } else if ("plan" in args.entity) {
     // If its a Ship
     isShip = true;
-    ship_next_accel = (args.entity as Ship).plan[0][0];
+    ship_next_accel = accelerationOf((args.entity as Ship).plan[0]);
     design = "(" + (args.entity as Ship).design + " class)";
   }
 

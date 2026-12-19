@@ -2,27 +2,29 @@ import * as React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { FaCompass } from "react-icons/fa";
 
-import { Acceleration, Entity, Ship } from "lib/entities";
+import { Entity, Ship } from "lib/entities";
+import { describeOperation, endsGravCompOff, FlightPlan, landsOn } from "lib/plan";
 import { EntitySelector, EntitySelectorType } from "lib/EntitySelector";
 import { CourseMode, CourseOrder, CourseTarget } from "lib/flightPath";
 import { describeCourse } from "lib/courseMode";
 import { isUndetected } from "lib/contacts";
-import { G, POSITION_SCALE } from "lib/universal";
+import { G, POSITION_SCALE, TURN_IN_SECONDS } from "lib/universal";
 import { plotCourse, setPlan } from "lib/serverManager";
 import { useAppSelector } from "state/hooks";
-import { entitiesSelector } from "state/serverSlice";
+import { entitiesSelector, templatesSelector } from "state/serverSlice";
 import { SectionTag } from "components/controls/SectionTag";
 import { CourseGravityLine } from "components/controls/GravityLine";
 
 /** The stops on the helm's mode slider, in order. */
-export const HELM_MODES = ["Navigate", "Toward", "Away", "Orbit", "Stop", "Manual"] as const;
+export const HELM_MODES = ["Navigate", "Toward", "Away", "Orbit", "Land", "Stop", "Manual"] as const;
 export type HelmMode = (typeof HELM_MODES)[number];
 
 const MODE_HELP: Record<HelmMode, string> = {
   Navigate: "Meet the target and match its motion, stopping short of it.",
   Toward: "Burn straight at the target as it is now, and keep burning.",
   Away: "Burn straight away from the target as it is now, and keep burning.",
-  Orbit: "Go into a circular orbit round the target planet, and fall round it with the drive idle.",
+  Orbit: "Work out her whole way into a circular orbit round the target planet: every step goes in the plan, with grav-comp off so the planet's pull bends her path, and it ends with her going round, drive idle.",
+  Land: "Come to a stop just above the target planet, straight below you, and set down: the plan ends by setting her down. Streamlined hulls only.",
   Stop: "Come to a stop where you are.",
   Manual: "Burn in the direction you give, and keep burning.",
 };
@@ -59,6 +61,8 @@ const toText = (values: [number, number, number], scale = 1, digits = 3): Triple
 export function Helm(args: { ship: Ship }) {
   const { ship } = args;
   const entities = useAppSelector(entitiesSelector);
+  const templates = useAppSelector(templatesSelector);
+  const streamlined = templates[ship.design]?.streamlined === true;
   const proposed = useAppSelector((state) => state.ui.proposedPlan);
   const course = proposed != null && (proposed.ship == null || proposed.ship === ship.name) ? proposed : null;
 
@@ -113,6 +117,8 @@ export function Helm(args: { ship: Ship }) {
         const altitude = withEdits && boxes.altitude !== "" ? (Number(boxes.altitude) || 0) * POSITION_SCALE : undefined;
         return { Orbit: { altitude } };
       }
+      case "Land":
+        return "Land";
       case "Stop":
         return "Stop";
       case "Manual":
@@ -121,7 +127,7 @@ export function Helm(args: { ship: Ship }) {
   }
 
   function compute(forMode: HelmMode = mode, withEdits = true) {
-    const needsTarget = forMode === "Navigate" || forMode === "Toward" || forMode === "Away" || forMode === "Orbit";
+    const needsTarget = forMode === "Navigate" || forMode === "Toward" || forMode === "Away" || forMode === "Orbit" || forMode === "Land";
     plotCourse(ship.name, needsTarget ? courseTarget() : null, order(forMode, withEdits));
   }
 
@@ -129,7 +135,7 @@ export function Helm(args: { ship: Ship }) {
   // computes straight away, as does the target moving while nothing is edited.
   const where = entity == null ? null : `${entity.position.join(",")}|${entity.velocity.join(",")}`;
   useEffect(() => {
-    if (mode === "Manual" || (mode !== "Stop" && target == null) || (mode === "Orbit" && planet == null)) {
+    if (mode === "Manual" || (mode !== "Stop" && target == null) || ((mode === "Orbit" || mode === "Land") && planet == null)) {
       return;
     }
     compute(mode, edited.size > 0);
@@ -292,6 +298,10 @@ export function Helm(args: { ship: Ship }) {
             />
           </label>
         )}
+        {mode === "Land" && planet == null && <p className="helm-note">Land needs a planet as its target.</p>}
+        {mode === "Land" && planet != null && !streamlined && (
+          <p className="helm-note">Only a streamlined hull can land.</p>
+        )}
         {mode === "Manual" && tripleBoxes("manual", "Accel (G's)")}
         <input className="control-input control-button blue-button" type="submit" value="Compute" />
       </form>
@@ -318,11 +328,18 @@ export function Helm(args: { ship: Ship }) {
               )}
             </p>
           )}
-          <NavigationPlan plan={course.plan} />
+          {course.on_orbit_after != null && (
+            <p className="helm-note" data-testid="on-orbit-after">
+              On orbit in {Math.max(1, Math.ceil(course.on_orbit_after / TURN_IN_SECONDS))} turns: every burn and
+              fall is in the plan below.
+            </p>
+          )}
+          <NavigationPlan plan={course.plan} holding={course.gravity != null ? (planet?.name ?? entities.gravity?.[ship.name]?.body) : undefined}
+          />
           <button
             className="control-input control-button blue-button"
             disabled={impact != null && !ship.safeties_off}
-            onClick={() => setPlan(ship.name, course.plan, course.orbit)}>
+            onClick={() => setPlan(ship.name, course.plan)}>
             Assign
           </button>
         </div>
@@ -331,35 +348,38 @@ export function Helm(args: { ship: Ship }) {
   );
 }
 
-export function NavigationPlan(args: {plan: [Acceleration, Acceleration | null]}) {
-  function prettyPrintAccel(accel: Acceleration) {
-    // explicitly round down acceleration so if user is copy/pasting they
-    // don't get an "acceleration too high" error.
-    const ax = accel[0][0].toFixed(2).padStart(5, " ");
-    const ay = accel[0][1].toFixed(2).padStart(6, " ");
-    const az = accel[0][2].toFixed(2).padStart(6, " ");
-    const time = accel[1].toFixed(0).padStart(4, " ");
-    const s = `${time}s @ (${ax},${ay},${az})`;
-    return s;
-  }
-
-  const accel0 = args.plan[0];
-  const accel1 = args.plan[1];
-
+/**
+ * A plan as the pilot reads it: everything she is to do, in order, and then
+ * what she does once it is done. Nothing is added to a plan as she flies, so
+ * this is all of it.
+ *
+ * `holding` is the body she is near, where the plan leaves her to coast: her
+ * computer holds her against its pull, and the last line says so.
+ */
+export function NavigationPlan(args: {plan: FlightPlan; holding?: string}) {
+  const after =
+    endsGravCompOff(args.plan) || landsOn(args.plan) != null
+      ? null
+      : args.holding != null
+        ? `then holds against ${args.holding}'s pull`
+        : "then coasts";
   return (
     <>
-      <div key={"accel-0"}>
-        <pre className="plan-accel-text">{prettyPrintAccel(accel0)}</pre>
-      </div>
-      {accel1 && (
-        <div key={"accel-1"}>
-          <pre className="plan-accel-text">{prettyPrintAccel(accel1)}</pre>
+      {args.plan.map((operation, index) => (
+        <div key={`operation-${index}`}>
+          <pre className="plan-accel-text">{describeOperation(operation)}</pre>
+        </div>
+      ))}
+      {after != null && (
+        <div key="after">
+          <pre className="plan-accel-text plan-after-text" data-testid="plan-after">
+            {after}
+          </pre>
         </div>
       )}
     </>
   );
 }
-
 
 /**
  * Tells the pilot which rung of the navigation ladder their course came from.

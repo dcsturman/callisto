@@ -51,9 +51,10 @@ import {
   OpeningView,
 } from "lib/entities";
 import { ViewMode, parseRoles } from "lib/view";
-import { Acceleration, Controller, defaultEntityList } from "lib/entities";
+import { Controller, defaultEntityList } from "lib/entities";
+import { FlightPlan, scalePlan } from "lib/plan";
 import { ShipDesignTemplates } from "lib/shipDesignTemplates";
-import { CourseOrder, CourseTarget, FlightPath, OrbitOrder } from "lib/flightPath";
+import { CourseOrder, CourseTarget, FlightPath } from "lib/flightPath";
 import { Team } from "lib/teams";
 import { resetState as resetServerState } from "state/store";
 
@@ -544,29 +545,14 @@ export function renameEntity(current: string, newName: string) {
   markScenarioDirty();
 }
 
-export async function setPlan(
-  target: string,
-  plan: [Acceleration, Acceleration | null],
-  orbit?: OrbitOrder,
-) {
-  let plan_arr = [];
-
-  // Since the Rust backend just expects null values in flight plans to be skipped
-  // we have to custom build the body.
-  // Convert all accelerations to m/s^2 from G's
-  if (plan[1] == null) {
-    plan_arr[0] = [
-      [plan[0][0][0] * G, plan[0][0][1] * G, plan[0][0][2] * G],
-      plan[0][1],
-    ];
-  } else {
-    plan_arr = [
-      [[plan[0][0][0] * G, plan[0][0][1] * G, plan[0][0][2] * G], plan[0][1]],
-      [[plan[1][0][0] * G, plan[1][0][1] * G, plan[1][0][2] * G], plan[1][1]],
-    ];
-  }
-  // An Orbit course carries the orbit to take up; any other plan ends one.
-  const payload = { SetPlan: orbit == null ? { name: target, plan: plan_arr } : { name: target, plan: plan_arr, orbit } };
+export async function setPlan(target: string, plan: FlightPlan) {
+  // The plan is everything she is to do; accelerations go out in m/s^2.
+  const payload = {
+    SetPlan: {
+      name: target,
+      plan: scalePlan(plan, G),
+    },
+  };
 
   socket.send(JSON.stringify(payload));
 }
@@ -930,18 +916,7 @@ function handleEntities(json: object) {
   // Convert all ship plans to G's from m/s^2, the craft in a carrier's
   // berths included: they come out with whatever plan they carry.
   const toG = (ship: Ship) => {
-    ship.plan[0][0] = [
-      ship.plan[0][0][0] / G,
-      ship.plan[0][0][1] / G,
-      ship.plan[0][0][2] / G,
-    ];
-    if (ship.plan[1] != null) {
-      ship.plan[1][0] = [
-        ship.plan[1][0][0] / G,
-        ship.plan[1][0][1] / G,
-        ship.plan[1][0][2] / G,
-      ];
-    }
+    ship.plan = scalePlan(ship.plan, 1 / G);
     (ship.embarked ?? []).forEach(toG);
   };
   entities.ships.forEach(toG);
@@ -1002,18 +977,7 @@ function handleCourse(json: object) {
   const path = json as FlightPath;
 
   // Convert all accelerations in FlightPath from m/s^2 to G's
-  path.plan[0][0] = [
-    path.plan[0][0][0] / G,
-    path.plan[0][0][1] / G,
-    path.plan[0][0][2] / G,
-  ];
-  if (path.plan[1] != null) {
-    path.plan[1][0] = [
-      path.plan[1][0][0] / G,
-      path.plan[1][0][1] / G,
-      path.plan[1][0][2] / G,
-    ];
-  }
+  path.plan = scalePlan(path.plan, 1 / G);
 
   store.dispatch(setProposedPlan(path));
 }

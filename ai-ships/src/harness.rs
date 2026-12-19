@@ -149,7 +149,7 @@ impl Retreats {
       for ship in &ours {
         let (here, velocity, burn) = {
           let ship = world.ships[ship].read().unwrap();
-          (ship.get_position(), ship.get_velocity(), ship.plan.0 .0)
+          (ship.get_position(), ship.get_velocity(), ship.plan.first().0)
         };
         let towards = enemies
           .iter()

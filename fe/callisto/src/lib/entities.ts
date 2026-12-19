@@ -8,7 +8,9 @@ import { NextTurn } from "lib/nextTurn";
 import {Software} from "lib/software";
 import {Magazine} from "lib/magazine";
 
-export type Acceleration = [[number, number, number], number];
+import {FlightPlan} from "lib/plan";
+
+export type {Acceleration} from "lib/plan";
 
 // Planet visual effects enum
 export enum PlanetVisualEffect {
@@ -73,7 +75,7 @@ export interface AiReport {
 }
 
 export interface Ship extends Entity {
-  plan: [Acceleration, Acceleration | null];
+  plan: FlightPlan;
   design: string;
   // Per-ship armament.  Absent means the ship uses its design's weapons, which
   // is what every ship built before this field existed does.  Read it through
@@ -120,6 +122,8 @@ export interface Ship extends Entity {
    * they are on.
    */
   safeties_off?: boolean;
+  /** Where she rests when down on a planet: the planet, and where on it. */
+  landed?: { body: string; at: [number, number, number] };
   assist_gunners: boolean;
   can_jump: boolean;
   sensor_locks: string[];
@@ -362,7 +366,7 @@ const createShip = (
   name: string,
   position: [number, number, number],
   velocity: [number, number, number],
-  plan: [Acceleration, Acceleration | null],
+  plan: FlightPlan,
   design: string,
   current_hull: number,
   current_armor: number,
@@ -408,7 +412,7 @@ export const defaultShip = () => {
     "New Ship",
     [0, 0, 0],
     [0, 0, 0],
-    [[[0, 0, 0], 0], null],
+    [[[0, 0, 0], 0]],
     "Buccaneer",
     0,
     0,

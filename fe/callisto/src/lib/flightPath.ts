@@ -1,4 +1,6 @@
-export type Acceleration = [[number, number, number], number];
+import {FlightPlan} from "lib/plan";
+
+export type {Acceleration} from "lib/plan";
 
 /**
  * Which rung of the navigation computer's ladder produced a plan. Mirrors the
@@ -10,7 +12,7 @@ export type CourseMode = "Intercept" | "Pursuit" | "Shadow";
 export interface FlightPath {
   path: [number, number, number][];
   end_velocity: [number, number, number];
-  plan: [Acceleration, Acceleration | null];
+  plan: FlightPlan;
   mode?: CourseMode;
   /** What gravity did to the course. Absent where no body pulls on the way. */
   gravity?: CourseGravity;
@@ -18,14 +20,8 @@ export interface FlightPath {
   ship?: string;
   /** For a Navigate order: the target as the computer took it, in metres, m/s and m/s^2. */
   target?: CourseTargetState;
-  /** For an Orbit order: the orbit to take up, assigned with the plan. */
-  orbit?: OrbitOrder;
-}
-
-/** A standing order to orbit a planet: a circle `altitude` metres above its surface. */
-export interface OrbitOrder {
-  body: string;
-  altitude: number;
+  /** For an Orbit order: when the plan has her on the orbit, in seconds from now. */
+  on_orbit_after?: number;
 }
 
 /** The target as the navigation computer took it for a Navigate order. */
@@ -56,6 +52,7 @@ export type CourseOrder =
   | { Toward: { thrust?: number } }
   | { Away: { thrust?: number } }
   | { Orbit: { altitude?: number } }
+  | "Land"
   | "Stop"
   | { Manual: { acceleration: [number, number, number] } };
 
@@ -74,7 +71,7 @@ export interface CourseGravity {
 export const createFlightPath = (
   path: [number, number, number][],
   end_velocity: [number, number, number],
-  plan: [Acceleration, Acceleration | null]
+  plan: FlightPlan
 ): FlightPath => {
   return {path, end_velocity, plan};
 };

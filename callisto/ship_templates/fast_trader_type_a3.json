@@ -11,6 +11,7 @@
   "crew": 5,
   "sensors": "Civilian",
   "computer": 5,
+  "streamlined": true,
   "weapons": [],
   "tl": 12,
   "role": "Trader",

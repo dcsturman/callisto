@@ -13,6 +13,7 @@
   "countermeasures": "Military",
   "stealth": "Advanced",
   "computer": 20,
+  "streamlined": true,
   "crew_skills": {
     "pilot": 3,
     "sensors": 4,

@@ -1011,12 +1011,13 @@ impl PlayerManager {
   /// has not yet been initialized.
   pub fn set_plan(&self, plan_msg: &SetPlanMsg) -> Result<String, String> {
     let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    // A plan that sets her down must be one she can make: only some ships
+    // can land, and only on a planet.
+    if let Some(body) = plan_msg.plan.lands_on() {
+      entities.check_can_land(&plan_msg.name, body)?;
+    }
     entities.check_plan_is_safe(&plan_msg.name, &plan_msg.plan)?;
     entities.set_flight_plan(&plan_msg.name, &plan_msg.plan)?;
-    // A new plan takes up its orbit, or ends the one she was holding.
-    if let Some(ship) = entities.ships.get(&plan_msg.name) {
-      ship.write().unwrap().orbit.clone_from(&plan_msg.orbit);
-    }
     Ok("Set acceleration action executed".to_string())
   }
 

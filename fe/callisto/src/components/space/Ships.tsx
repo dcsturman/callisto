@@ -1,4 +1,5 @@
 import * as React from "react";
+import {accelerationOf} from "lib/plan";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { Group, InstancedMesh, Matrix4, Mesh, SphereGeometry, Vector3 as Vector3Three } from "three";
@@ -230,7 +231,7 @@ function Ship(args: {
                 start={scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)}
                 end={addVector(
                   scaleVector(
-                    args.ship.plan[0][0] as [number, number, number],
+                    accelerationOf(args.ship.plan[0]),
                     SCALE * TURN_IN_SECONDS * TURN_IN_SECONDS
                   ),
                   scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)

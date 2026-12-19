@@ -5290,7 +5290,7 @@ mod tests {
       assert_eq!(small_craft(50), -1, "{weapon:?}");
       assert_eq!(small_craft(49), -2, "{weapon:?}");
       assert_eq!(small_craft(25), -2, "{weapon:?}");
-      assert_eq!(small_craft(20), -3, "{weapon:?}: a Trout");
+      assert_eq!(small_craft(20), -3, "{weapon:?}: a 20-ton craft");
       assert_eq!(small_craft(11), -3, "{weapon:?}");
       assert_eq!(small_craft(10), -4, "{weapon:?}: a Light Fighter or a Shrimp");
       assert_eq!(small_craft(6), -4, "{weapon:?}");

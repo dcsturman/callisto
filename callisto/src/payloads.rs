@@ -8,7 +8,7 @@ use super::action::{ShipAction, ShipActionList};
 use super::computer::FlightPathResult;
 use super::crew::Crew;
 use super::entity::{Entities, MetaData, OpeningView};
-use super::gravity::{CourseGravity, OrbitOrder};
+use super::gravity::CourseGravity;
 use super::planet::PlanetVisualEffect;
 use super::ship::{AiReport, Controller, ShipDesignTemplate, Team, Weapon, WeaponMount, WeaponType};
 use super::software::Software;
@@ -328,10 +328,6 @@ pub struct RenameEntityMsg {
 pub struct SetPlanMsg {
   pub name: String,
   pub plan: FlightPlan,
-  /// With an Orbit course: the orbit to take up once it is flown. Any plan
-  /// without one ends a standing orbit order.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub orbit: Option<OrbitOrder>,
 }
 
 /// What a course is plotted to.
@@ -404,6 +400,9 @@ pub enum CourseOrder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     altitude: Option<f64>,
   },
+  /// Land on the target planet: come to a stop just above it, straight
+  /// below where she is, and set down. Only a streamlined hull can land.
+  Land,
   /// Burn as given, in m/s^2, and hold the burn. Needs no target.
   Manual {
     #[serde_as(as = "Vec3asVec")]
@@ -454,9 +453,10 @@ pub struct CourseMsg {
   /// For a Navigate order: the target as the computer took it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub target: Option<CourseTargetState>,
-  /// For an Orbit order: the orbit to take up, to be assigned with the plan.
+  /// For an Orbit order: when the plan has her on the orbit, in seconds
+  /// from now. Absent where it does not get her there.
   #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub orbit: Option<OrbitOrder>,
+  pub on_orbit_after: Option<f64>,
 }
 
 impl std::ops::Deref for CourseMsg {

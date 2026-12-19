@@ -10,6 +10,7 @@
   "crew": 10,
   "sensors": "Military",
   "computer": 5,
+  "streamlined": true,
   "crew_skills": {
     "pilot": 3,
     "engineering_jump": 2,

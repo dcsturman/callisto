@@ -564,8 +564,8 @@ async fn test_set_acceleration() {
 
   let ship = entities.ships.get("ship1").unwrap().read().unwrap();
   let flight_plan = &ship.plan;
-  assert_eq!(flight_plan.0 .0, [0.0, 0.0, 0.0].into());
-  assert_eq!(flight_plan.0 .1, DEFAULT_ACCEL_DURATION);
+  assert_eq!(flight_plan.first().0, [0.0, 0.0, 0.0].into());
+  assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
   assert!(!flight_plan.has_second());
 
   let response = server.set_plan(&serde_json::from_str(r#"{"name":"ship1","plan":[[[1,2,2],50000]]}"#).unwrap());
@@ -575,8 +575,8 @@ async fn test_set_acceleration() {
   let entities = serde_json::from_str::<Entities>(response.as_str()).unwrap();
   let ship = entities.ships.get("ship1").unwrap().read().unwrap();
   let flight_plan = &ship.plan;
-  assert_eq!(flight_plan.0 .0, [1.0, 2.0, 2.0].into());
-  assert_eq!(flight_plan.0 .1, DEFAULT_ACCEL_DURATION);
+  assert_eq!(flight_plan.first().0, [1.0, 2.0, 2.0].into());
+  assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
   assert!(!flight_plan.has_second());
 }
 
@@ -616,11 +616,11 @@ async fn test_plot_course_basic() {
     epsilon = 1e-4
   );
   assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-7);
-  let (a, t) = plan.course.plan.0.into();
+  let (a, t) = plan.course.plan.first().into();
   assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-7);
   assert_eq!(t, 1000);
 
-  if let Some(accel) = plan.course.plan.1 {
+  if let Some(accel) = plan.course.plan.second() {
     let (a, _t) = accel.into();
     assert_ulps_eq!(
       a,
@@ -676,11 +676,11 @@ async fn test_plot_course_with_standoff() {
     epsilon = 1e-4
   );
   assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-5);
-  let (a, t) = plan.course.plan.0.into();
+  let (a, t) = plan.course.plan.first().into();
   assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-5);
   assert_eq!(t, 1413);
 
-  if let Some(accel) = plan.course.plan.1 {
+  if let Some(accel) = plan.course.plan.second() {
     let (a, _t) = accel.into();
     assert_ulps_eq!(
       a,

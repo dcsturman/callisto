@@ -20,8 +20,13 @@ export interface GravityReport {
    * pull even at the surface, or she cannot burn.
    */
   red_line?: number;
-  /** She is on the orbit she was ordered to, falling round the body. */
-  in_orbit?: boolean;
+  /**
+   * The path she is falling along, when her drive is leaving the pull to act
+   * rather than holding against it: how near the surface she comes and how far
+   * from it she goes, in metres. `high` is absent where the body does not hold
+   * her and she falls on past it.
+   */
+  falling?: {low: number; high?: number};
 }
 
 /** A ship whose plan, flown on, runs her into a body, as the server works it out. */

@@ -1,4 +1,5 @@
-import {Acceleration, Ship} from "lib/entities";
+import {Ship} from "lib/entities";
+import {accelerationOf, FlightPlan, secondsOf} from "lib/plan";
 import {G, TURN_IN_SECONDS} from "lib/universal";
 import {findRangeBand, vectorDistance} from "lib/Util";
 
@@ -19,19 +20,20 @@ type Vec3 = [number, number, number];
 export const projectPosition = (
   position: Vec3,
   velocity: Vec3,
-  plan: [Acceleration, Acceleration | null],
+  plan: FlightPlan,
   seconds: number,
 ): Vec3 => {
   const p: Vec3 = [...position];
   const v: Vec3 = [...velocity];
   let remaining = seconds;
 
-  for (const segment of [plan[0], plan[1]]) {
-    if (segment == null || remaining <= 0) {
+  for (const segment of plan) {
+    if (remaining <= 0) {
       break;
     }
-    const [accel, duration] = segment;
-    const t = Math.min(duration, remaining);
+    const accel = accelerationOf(segment);
+    // A fall with no end lasts the rest of the time.
+    const t = Math.min(secondsOf(segment) ?? remaining, remaining);
     for (let i = 0; i < 3; i++) {
       const a = accel[i] * G;
       p[i] += v[i] * t + 0.5 * a * t * t;
@@ -56,17 +58,18 @@ export const projectPosition = (
  */
 export const projectVelocity = (
   velocity: Vec3,
-  plan: [Acceleration, Acceleration | null],
+  plan: FlightPlan,
   seconds: number,
 ): Vec3 => {
   const v: Vec3 = [...velocity];
   let remaining = seconds;
-  for (const segment of [plan[0], plan[1]]) {
-    if (segment == null || remaining <= 0) {
+  for (const segment of plan) {
+    if (remaining <= 0) {
       break;
     }
-    const [accel, duration] = segment;
-    const t = Math.min(duration, remaining);
+    const accel = accelerationOf(segment);
+    // A fall with no end lasts the rest of the time.
+    const t = Math.min(secondsOf(segment) ?? remaining, remaining);
     for (let i = 0; i < 3; i++) {
       v[i] += accel[i] * G * t;
     }
@@ -97,7 +100,7 @@ export interface RangeReading {
 export const rangeBetween = (
   observer: Ship,
   target: Ship,
-  observerPlan?: [Acceleration, Acceleration | null] | null,
+  observerPlan?: FlightPlan | null,
 ): RangeReading => ({
   now: vectorDistance(observer.position, target.position),
   next: vectorDistance(

@@ -9,18 +9,26 @@ import {CourseGravity} from "lib/flightPath";
  * drive cannot hold her and she is falling.
  */
 export function GravityLine(args: {report: GravityReport}) {
-  const {body, height, pull, burn, thrust, red_line, in_orbit} = args.report;
+  const {body, height, pull, burn, thrust, red_line, falling: path} = args.report;
   const left = Math.max(thrust - burn, 0);
   const falling = pull > burn + 1e-6;
   const tone = falling ? "danger" : burn > thrust / 2 ? "warn" : "quiet";
   const km = (metres: number) => Math.round(metres / 1000).toLocaleString();
   const up = `${km(height)} km above ${body}` + (red_line != null ? `, red line ${km(red_line)} km` : "");
-  if (in_orbit) {
-    const km = Math.round(height / 1000).toLocaleString();
+  // Grav-comp is off, so the pull is left to act: an orbit, or the fall onto one.
+  // The path says where the fall takes her; one that meets the ground is the
+  // collision warning's to shout about.
+  if (path != null && thrust > 0) {
+    const where =
+      path.high == null
+        ? `passing it, no lower than ${km(path.low)} km, and not held by it`
+        : Math.abs(path.high - path.low) < 0.05 * (path.high + path.low)
+          ? `in orbit, ${km(path.low)} to ${km(path.high)} km up`
+          : `between ${km(path.low)} and ${km(path.high)} km up`;
     return (
       <p className="course-banner course-banner-quiet" data-testid="gravity-line">
-        <span className="course-banner-headline">In orbit round {body}:</span> {km} km up, falling round it
-        with the drive idle.
+        <span className="course-banner-headline">Grav-comp off round {body}:</span> {where}; now {km(height)} km up,
+        no counter-burn.
       </p>
     );
   }
@@ -86,6 +94,27 @@ export function CollisionLine(args: {warning: CollisionWarning; safetiesOff: boo
   return (
     <p className={`course-banner course-banner-${tone}`} data-testid="collision-line">
       <span className="course-banner-headline">{headline}:</span> {detail}
+    </p>
+  );
+}
+
+/**
+ * A ship down on a planet, or on her way down: landed, she rests there with
+ * her drive idle until a new plan lifts her off.
+ */
+export function LandingLine(args: {landed?: string; landing?: string}) {
+  if (args.landed != null) {
+    return (
+      <p className="course-banner course-banner-quiet" data-testid="landing-line">
+        <span className="course-banner-headline">Landed on {args.landed}:</span> drive idle, and hard to find. Assign a
+        plan to lift off.
+      </p>
+    );
+  }
+  return (
+    <p className="course-banner course-banner-quiet" data-testid="landing-line">
+      <span className="course-banner-headline">Landing on {args.landing}:</span> the computer will stop her just above
+      the ground and set her down.
     </p>
   );
 }

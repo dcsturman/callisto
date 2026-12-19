@@ -293,7 +293,7 @@ pub fn observe(world: &Entities, side: &[String]) -> Observation {
         position: contact.get_position(),
         velocity: contact.get_velocity(),
         current_maneuver: contact.current_maneuver,
-        burn: contact.plan.0 .0,
+        burn: contact.plan.first().0,
         held_still: contact.held_still,
         sensors: contact.design.sensors,
         weapons: contact.weapons().to_vec(),

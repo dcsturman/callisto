@@ -11,6 +11,7 @@
   "crew": 2,
   "sensors": "Advanced",
   "computer": 35,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Beam",

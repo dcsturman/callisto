@@ -588,8 +588,8 @@ fn course(ship: &Ship) -> String {
       accel.z / accel.magnitude()
     )
   };
-  let first = &ship.plan.0;
-  match &ship.plan.1 {
+  let first = &ship.plan.first();
+  match &ship.plan.second() {
     Some(second) => format!("course: {}, then {}", leg(first.0, first.1), leg(second.0, second.1)),
     None if first.0.magnitude() < 1e-6 => "coasting".to_string(),
     // One leg, then nothing: whether it brakes depends on which way she is

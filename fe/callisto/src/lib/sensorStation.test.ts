@@ -8,7 +8,7 @@ const ship = (over: Partial<Ship> & {name: string}): Ship =>
   ({
     position: [0, 0, 0],
     velocity: [0, 0, 0],
-    plan: [[[0, 0, 0], 360], null],
+    plan: [[[0, 0, 0], 360]],
     design: "Gazelle",
     current_hull: 100,
     current_armor: 0,
@@ -52,7 +52,7 @@ describe("emission profile", () => {
     // Active sensors +2, power plant +1, 2G of thrust +2, firing +2.
     const working = ship({
       name: "Executor",
-      plan: [[[2, 0, 0], 360], null],
+      plan: [[[2, 0, 0], 360]],
       crit_level: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     });
     expect(emissionTotal(emissionTerms(working, true))).toBe(7);

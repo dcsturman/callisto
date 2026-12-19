@@ -11,6 +11,7 @@
   "crew": 13,
   "sensors": "Improved",
   "computer": 10,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Beam",

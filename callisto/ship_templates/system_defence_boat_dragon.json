@@ -13,6 +13,7 @@
   "stealth": "Improved",
   "countermeasures": "Standard",
   "computer": 25,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Particle",

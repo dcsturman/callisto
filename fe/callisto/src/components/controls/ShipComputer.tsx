@@ -1,7 +1,8 @@
 import * as React from "react";
 import {useMemo} from "react";
 import {Ship} from "lib/entities";
-import {CollisionLine, GravityLine} from "components/controls/GravityLine";
+import {landsOn} from "lib/plan";
+import {CollisionLine, GravityLine, LandingLine} from "components/controls/GravityLine";
 import {Helm} from "components/controls/Helm";
 
 import {setCrewActions, setSafeties, setShipEmissions} from "lib/serverManager";
@@ -30,7 +31,14 @@ export const PilotStation: React.FC<PilotStationProps> = ({ship}) => {
 
   return (
     <div className="pilot-station">
-      {gravity && <GravityLine report={gravity} />}
+      {ship.landed != null ? (
+        <LandingLine landed={ship.landed.body} />
+      ) : (
+        <>
+          {gravity && <GravityLine report={gravity} />}
+          {landsOn(ship.plan) != null && <LandingLine landing={landsOn(ship.plan)} />}
+        </>
+      )}
       {collision && <CollisionLine warning={collision} safetiesOff={ship.safeties_off === true} />}
       <div className="pilot-actions-row" data-tutorial="pilot-evade">
         <label className="control-label">Evade</label>

@@ -1453,21 +1453,6 @@ troop_transport sloan vs 2e7 f16b3114ac377466
 troop_transport itself 4e7 31a2e7d2402d3679
 troop_transport vs sloan 4e7 71c7a4e6c8821739
 troop_transport sloan vs 4e7 95575546315a587e
-trout_fighter itself 5e3 d78b20e927c81a07
-trout_fighter vs sloan 5e3 90439942e096aa8f
-trout_fighter sloan vs 5e3 1ebc37196f7889ea
-trout_fighter itself 5e5 0c275a7c094e54f7
-trout_fighter vs sloan 5e5 a004e45c71e28013
-trout_fighter sloan vs 5e5 d4fcbfb3d4c4b022
-trout_fighter itself 5e6 c1470a46a835bf6d
-trout_fighter vs sloan 5e6 af69efeb98ac93bd
-trout_fighter sloan vs 5e6 cc43c395fceb31ec
-trout_fighter itself 2e7 ad6fd1b336dac05a
-trout_fighter vs sloan 2e7 639f44e2c86c2a42
-trout_fighter sloan vs 2e7 0e68638ffe5040df
-trout_fighter itself 4e7 5ea57e4c971906da
-trout_fighter vs sloan 4e7 f0c705448e5e71f2
-trout_fighter sloan vs 4e7 8c4f28ea4173a337
 trout_v2 itself 5e3 424499524754f0d8
 trout_v2 vs sloan 5e3 dc47382444212e8d
 trout_v2 sloan vs 5e3 e9468e8157cad489

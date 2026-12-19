@@ -11,6 +11,7 @@
   "crew": 3,
   "sensors": "Military",
   "computer": 5,
+  "streamlined": true,
   "weapons": [],
   "tl": 12,
   "role": "Prospector",

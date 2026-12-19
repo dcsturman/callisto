@@ -12,6 +12,7 @@
   "sensors": "Advanced",
   "stealth": "Advanced",
   "computer": 15,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Beam",

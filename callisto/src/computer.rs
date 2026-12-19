@@ -572,7 +572,7 @@ pub fn plot_course(
 
   // Fly the plan again from where the ship really is, so the path on the
   // screen and the velocity it ends at are in the world's frame.
-  let (first, second) = (&result.plan.0, &result.plan.1);
+  let (first, second) = (result.plan.first(), result.plan.second());
   let (a_2, t_2) = second.as_ref().map_or((Vec3::zero(), 0), |pair| (pair.0, pair.1));
   #[allow(clippy::cast_precision_loss)]
   let (path, end_velocity) = build_path_from(start_pos, start_vel, &first.0, &a_2, first.1 as f64, t_2 as f64);
@@ -924,7 +924,7 @@ mod tests {
       Some(Vec3::new(0.0, 500.0, 0.0)),
       None,
     );
-    let a = result.plan.0 .0;
+    let a = result.plan.first().0;
     assert_relative_eq!(a.magnitude(), 20.0, epsilon = 1e-9);
     assert!(a.x > 0.0 && a.y > 0.0, "should lead the target: {a:?}");
     let gap = Vec3::new(1.0e6, 500.0 * DELTA_TIME_F64, 0.0).normalize();
@@ -936,7 +936,7 @@ mod tests {
   #[test]
   fn lead_burn_at_the_target_does_not_burn() {
     let r = lead_burn(Vec3::zero(), Vec3::zero(), 20.0, Vec3::zero(), None, None);
-    assert_eq!(r.plan.0 .0, Vec3::zero());
+    assert_eq!(r.plan.first().0, Vec3::zero());
   }
 
   /// A target it can reach gets the full rendezvous, exactly as before.
@@ -1024,7 +1024,7 @@ mod tests {
       Some(Vec3::new(6.0 * G, 0.0, 0.0)),
     );
     assert_eq!(r.mode, PathMode::Shadow, "neither solver should find a root here");
-    let a = r.plan.0 .0;
+    let a = r.plan.first().0;
     assert!(a.x > 0.0, "should still chase: {a:?}");
     assert_relative_eq!(a.magnitude(), 2.0 * G, epsilon = 1e-6);
   }
@@ -1566,8 +1566,8 @@ mod tests {
     assert_relative_eq!(result.end_velocity, current_vel);
 
     // Check that the flight plan has zero zero duration; acceleration could be anything.
-    assert_eq!(result.plan.0 .1, 0);
-    if let Some(accel) = &result.plan.1 {
+    assert_eq!(result.plan.first().1, 0);
+    if let Some(accel) = &result.plan.second() {
       assert_eq!(accel.1, 0);
     } else {
       panic!("Expecting first acceleration.")

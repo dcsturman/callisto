@@ -1,5 +1,5 @@
 import {describe, expect, test} from "vitest";
-import {Acceleration} from "lib/entities";
+import {FlightPlan} from "lib/plan";
 import {G, TURN_IN_SECONDS} from "lib/universal";
 import {formatKm, formatRange, projectPosition, rangeBetween, sphereSilhouette} from "lib/range";
 
@@ -10,15 +10,15 @@ const ZERO: Vec3 = [0, 0, 0];
 const burn = (
   g: number,
   duration = 50_000,
-): [Acceleration, Acceleration | null] => [[[g, 0, 0], duration], null];
+): FlightPlan => [[[g, 0, 0], duration]];
 
-const drift: [Acceleration, Acceleration | null] = [[[0, 0, 0], 50_000], null];
+const drift: FlightPlan = [[[0, 0, 0], 50_000]];
 
 /** Only position and velocity and plan are read, so this is all a test needs. */
 const ship = (
   position: Vec3,
   velocity: Vec3,
-  plan: [Acceleration, Acceleration | null],
+  plan: FlightPlan,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): any => ({name: "s", position, velocity, plan});
 
@@ -46,7 +46,7 @@ describe("projectPosition", () => {
     // Half a turn accelerating, half decelerating: the ship ends the turn
     // back at the speed it started, having still moved forward.
     const half = TURN_IN_SECONDS / 2;
-    const plan: [Acceleration, Acceleration | null] = [
+    const plan: FlightPlan = [
       [[1, 0, 0], half],
       [[-1, 0, 0], half],
     ];
