@@ -23,7 +23,7 @@ use futures::stream::{self, StreamExt};
 use crate::computer::MAX_ACCEL_WIGGLE_ROOM;
 use crate::crew::Crew;
 use crate::entity::{Entity, UpdateAction, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME, DELTA_TIME_F64, G};
-use crate::gravity::{self, Body};
+use crate::gravity::{self, Body, OrbitOrder};
 use crate::payloads::Vec3asVec;
 use crate::{debug, error, info, warn};
 use crate::{list_local_or_cloud_dir, read_local_or_cloud_file, MAX_CONCURRENT_DIR_FILE_READS};
@@ -333,6 +333,19 @@ pub struct Ship {
   #[derivative(PartialEq = "ignore")]
   #[serde(default, skip_serializing_if = "is_false")]
   pub held_still: bool,
+
+  /// A standing order to orbit a body: the computer flies her in, then lets
+  /// her fall round it (see [`OrbitOrder`]).
+  #[derivative(PartialEq = "ignore")]
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub orbit: Option<OrbitOrder>,
+
+  /// The pilot has turned the flight computer's safeties off: it will fly a
+  /// course into a planet, and will not take the helm to avoid one. Written
+  /// only when true.
+  #[derivative(PartialEq = "ignore")]
+  #[serde(default, skip_serializing_if = "is_false")]
+  pub safeties_off: bool,
 
   #[derivative(PartialEq = "ignore")]
   #[serde(default)]
@@ -2562,6 +2575,8 @@ impl Ship {
       dodge_thrust: 0,
       dodge_spent: 0,
       held_still: false,
+      safeties_off: false,
+      orbit: None,
       assist_gunners: false,
       can_jump: false,
       temporary_maneuver: 0,
@@ -4448,6 +4463,40 @@ impl Entity for Ship {
 }
 
 impl Ship {
+  /// The body she will crash into if she flies her plan for the next `turns`
+  /// turns among `bodies` (as they are as the first of them starts), or
+  /// `None` if she will not. Flown on a copy of her with the turn's own code.
+  #[must_use]
+  pub fn crash_ahead(&self, bodies: &[Body], turns: u32) -> Option<String> {
+    self.crash_turn(bodies, turns).map(|(_, body)| body)
+  }
+
+  /// As [`Ship::crash_ahead`], with the turn she hits in: 1 is the coming turn.
+  #[must_use]
+  pub fn crash_turn(&self, bodies: &[Body], turns: u32) -> Option<(u32, String)> {
+    // Far from every body nothing can go wrong, and copying her every turn
+    // would cost every fight in deep space.
+    let thrust = f64::from(self.max_acceleration()) * G;
+    let reach = gravity::within_reach(
+      bodies,
+      self.position,
+      self.velocity.magnitude(),
+      thrust,
+      f64::from(turns) * DELTA_TIME_F64,
+    );
+    if self.current_hull == 0 || !reach {
+      return None;
+    }
+    let mut ship = self.clone();
+    (0..turns).find_map(
+      |turn| match ship.update_among(&gravity::later(bodies, f64::from(turn) * DELTA_TIME_F64)) {
+        Some(UpdateAction::ShipCrashed { body }) => Some(Some((turn + 1, body))),
+        Some(_) => Some(None),
+        None => None,
+      },
+    )?
+  }
+
   /// Move the ship through a round among `bodies`, as they are when the
   /// round starts.
   ///
@@ -4532,8 +4581,26 @@ impl Ship {
     let hardest = legs.iter().map(|(accel, _)| accel.magnitude()).fold(0.0, f64::max);
     if gravity::within_reach(bodies, start_position, start_velocity.magnitude(), hardest, DELTA_TIME_F64) {
       let planned: f64 = legs.iter().map(|(_, duration)| duration).sum();
-      legs.push((Vec3::zero(), (DELTA_TIME_F64 - planned).max(0.0)));
-      let flown = gravity::fly(bodies, start_position, start_velocity, &legs, limit);
+      let coast = (DELTA_TIME_F64 - planned).max(0.0);
+      let flown = if self.orbit.is_some() {
+        // Ordered into orbit: her burns are held against the pull, and once
+        // they are done she falls free, round the body she is orbiting.
+        let burnt = gravity::fly(bodies, start_position, start_velocity, &legs, limit);
+        if burnt.impact.is_some() {
+          burnt
+        } else {
+          gravity::fly_with(
+            &gravity::later(bodies, planned),
+            burnt.position,
+            burnt.velocity,
+            &[(Vec3::zero(), coast)],
+            gravity::Drive::FreeFall(limit.unwrap_or(0.0)),
+          )
+        }
+      } else {
+        legs.push((Vec3::zero(), coast));
+        gravity::fly(bodies, start_position, start_velocity, &legs, limit)
+      };
       self.position = flown.position;
       self.velocity = flown.velocity;
       if let Some(impact) = flown.impact {

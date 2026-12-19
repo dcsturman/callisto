@@ -19,8 +19,11 @@ use crate::combat::{
   point_defense_messages, roll_battery_pool, roll_dice, roll_point_defense_checks, roll_screen_pool, volley, Fire,
   HitMods, InterceptPools, STANDARD_ROLL_THRESHOLD,
 };
+use crate::cover;
 use crate::crew::Crew;
-use crate::gravity::{Body, GravityReport, NextTurn};
+use crate::gravity::{
+  avoid, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
+};
 use crate::missile::Missile;
 use crate::planet::{GravityWells, Planet, PlanetVisualEffect};
 use crate::read_local_or_cloud_file;
@@ -280,6 +283,16 @@ pub(crate) fn detection_terms(observer: &Ship, target: &Ship, emissions: Emissio
   ));
   terms.extend(emissions.detection_terms());
   terms
+}
+
+/// The line for a contact lost because a planet or moon came between.
+fn hidden_by_effect(observer: &str, target: &str, body: &str) -> EffectMsg {
+  EffectMsg::about(
+    observer,
+    MessageCategory::Detection,
+    format!("%s has lost sensor contact with %t: {body} is in the way."),
+  )
+  .at(target)
 }
 
 /// The effect reported when a ship is ordered to act on something it cannot see.
@@ -1207,6 +1220,8 @@ impl Entities {
       })
       .collect();
     let fire_actions: Vec<_> = fire_actions.iter().filter(|(name, _)| fire_control(name)).cloned().collect();
+    let (fire_actions, mut blocked) = self.drop_fire_through_planets(fire_actions, ship_snapshot);
+    battery_effects.append(&mut blocked);
     let point_defense_actions: Vec<_> = point_defense_actions
       .iter()
       .filter(|(name, _)| fire_control(name))
@@ -1494,7 +1509,33 @@ impl Entities {
       .into_iter()
       .filter_map(|missile| {
         let mut missile = missile.write().unwrap();
+        let from = missile.get_position();
         let update = missile.update();
+        // A planet or moon in the way takes the missile (see `cover`): where
+        // it was headed this turn is the ship it reached, or where it flew to.
+        let headed = match &update {
+          Some(UpdateAction::ShipImpact { ship, .. }) => {
+            self.ships.get(ship).map_or_else(|| missile.get_position(), |ship| ship.read().unwrap().get_position())
+          }
+          _ => missile.get_position(),
+        };
+        if let Some((body, at)) = cover::hits_on_the_way(&bodies, from, headed, DELTA_TIME_F64) {
+          cleanup_missile_list.push(missile.get_name().to_string());
+          let what = if missile.weapon.has_kind(crate::ship::WeaponType::Torpedo) {
+            "torpedo"
+          } else {
+            "missile"
+          };
+          return Some(vec![
+            EffectMsg::ExhaustedMissile { position: at },
+            EffectMsg::about(
+              &missile.source,
+              MessageCategory::Attack,
+              format!("%s's {what} hit {} and never reached %t.", body.name),
+            )
+            .at(&missile.target),
+          ]);
+        }
         let missile_name = missile.get_name();
         let missile_pos = missile.get_position();
         // Captured before the match, whose arm shadows `missile` with its name.
@@ -1629,6 +1670,12 @@ impl Entities {
         ),
       )
     }));
+
+    // Ships ordered into orbit are flown onto it, or left to fall round.
+    self.fly_orbits(&bodies);
+    // The flight computers look ahead before anyone flies, and take the helm
+    // of any ship about to fly into a planet.
+    effects.extend(self.guard_ships(&bodies));
 
     let mut cleanup_ships_list = Vec::<String>::new();
 
@@ -2762,6 +2809,8 @@ impl Entities {
     rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
     let mut effects = Vec::new();
+    // Nothing is seen through a planet or moon (see `cover`).
+    let bodies = self.bodies_now();
     // Sorted so a seeded run is reproducible; `ships` is a HashMap.
     let mut names: Vec<&String> = self.ships.keys().collect();
     names.sort();
@@ -2816,6 +2865,7 @@ impl Entities {
         let band_now = find_range_band((target.get_position() - observer.get_position()).magnitude() as u32);
 
         let holds_contact = observer.contacts.iter().any(|name| name == *target_name);
+        let behind = cover::blocking(&bodies, observer.get_position(), target.get_position());
 
         if holds_contact {
           if let Some(band_start) = Self::snapshot_band(ship_snapshot, observer_name, target_name) {
@@ -2828,6 +2878,12 @@ impl Entities {
           // contact cannot be held at all.
           if band_now == Range::Distant {
             lost.push(((*observer_name).clone(), (*target_name).clone(), false));
+            continue;
+          }
+
+          if let Some(body) = behind {
+            effects.push(hidden_by_effect(observer_name, target_name, &body.name));
+            lost.push(((*observer_name).clone(), (*target_name).clone(), true));
             continue;
           }
 
@@ -2867,7 +2923,7 @@ impl Entities {
         } else {
           // Acquisition needs active sensors: pinpointing a ship "requires the
           // use of active sensors" (p. 77).
-          if !observer.active_sensors || band_now == Range::Distant {
+          if !observer.active_sensors || band_now == Range::Distant || behind.is_some() {
             continue;
           }
 
@@ -3404,6 +3460,217 @@ impl Entities {
     }
   }
 
+  /// Whether the safeties let `name` take `plan`: with them on, her computer
+  /// will not take a plan that flies her into a planet within
+  /// [`ASSIGN_LOOKAHEAD`] turns -- unless the plan she has would too, when the
+  /// new one is no worse and the pilot must be free to try.
+  ///
+  /// # Errors
+  /// Why the plan is refused.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to read a ship or planet.
+  pub fn check_plan_is_safe(&self, name: &str, plan: &FlightPlan) -> Result<(), String> {
+    let Some(ship) = self.ships.get(name) else {
+      return Ok(());
+    };
+    let ship = ship.read().unwrap();
+    if ship.safeties_off {
+      return Ok(());
+    }
+    let bodies = self.bodies_now();
+    let mut trial = ship.clone();
+    trial.set_flight_plan(plan)?;
+    match trial.crash_ahead(&bodies, ASSIGN_LOOKAHEAD) {
+      Some(body) if ship.crash_ahead(&bodies, ASSIGN_LOOKAHEAD).is_none() => {
+        Err(format!("Safeties on: {name}'s computer will not fly a course into {body}."))
+      }
+      _ => Ok(()),
+    }
+  }
+
+  /// Each ship whose plan runs her into a body within [`ASSIGN_LOOKAHEAD`]
+  /// turns, by her name: when, and whether anything can save her. Worked out
+  /// as the world is sent, for her crew to see, and never stored.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to read a ship.
+  fn collision_warnings(&self, bodies: &[Body]) -> std::collections::BTreeMap<String, CollisionWarning> {
+    self
+      .ships
+      .values()
+      .filter_map(|ship| {
+        let ship = ship.read().unwrap();
+        let (turns, name) = ship.crash_turn(bodies, ASSIGN_LOOKAHEAD)?;
+        let body = bodies.iter().find(|body| body.name == name)?;
+        let thrust = G * f64::from(ship.max_acceleration());
+        let doomed = !ship.can_accelerate()
+          || thrust <= 0.0
+          || matches!(
+            avoid(bodies, body, ship.get_position(), ship.get_velocity(), thrust),
+            Avoidance::Doomed(_)
+          );
+        Some((
+          ship.get_name().to_string(),
+          CollisionWarning {
+            body: name,
+            turns,
+            doomed,
+          },
+        ))
+      })
+      .collect()
+  }
+
+  /// Direct fire needs a clear line: a shot cannot pass through a planet or
+  /// moon (see [`cover`]), so it is dropped and the attacker told what is in
+  /// the way. Missiles and torpedoes are launched regardless, and meet the
+  /// world on their flight if it is in their path. Judged on the snapshot.
+  fn drop_fire_through_planets(
+    &self, fire_actions: Vec<(String, Vec<ShipAction>)>, ship_snapshot: &HashMap<String, Ship>,
+  ) -> (Vec<(String, Vec<ShipAction>)>, Vec<EffectMsg>) {
+    if self.planets.is_empty() {
+      return (fire_actions, Vec::new());
+    }
+    let bodies = self.bodies_now();
+    let mut told = std::collections::BTreeMap::<(String, String), String>::new();
+    let kept = fire_actions
+      .into_iter()
+      .map(|(name, actions)| {
+        let actions = actions
+          .into_iter()
+          .filter(|action| {
+            let ShipAction::FireAction {
+              weapon_id,
+              target,
+              firing_kind,
+              ..
+            } = action
+            else {
+              return true;
+            };
+            let (Some(attacker), Some(defender)) = (ship_snapshot.get(&name), ship_snapshot.get(target)) else {
+              return true;
+            };
+            let kind = firing_kind.or_else(|| {
+              attacker
+                .weapons()
+                .get(*weapon_id)
+                .and_then(|weapon| weapon.kinds().first().copied())
+            });
+            if matches!(kind, Some(crate::ship::WeaponType::Missile | crate::ship::WeaponType::Torpedo)) {
+              return true;
+            }
+            match cover::blocking(&bodies, attacker.get_position(), defender.get_position()) {
+              Some(body) => {
+                told.insert((name.clone(), target.clone()), body.name.clone());
+                false
+              }
+              None => true,
+            }
+          })
+          .collect();
+        (name, actions)
+      })
+      .collect();
+    let effects = told
+      .into_iter()
+      .map(|((attacker, target), body)| {
+        EffectMsg::about(
+          &attacker,
+          MessageCategory::Attack,
+          format!("%s cannot fire on %t: {body} is in the way."),
+        )
+        .at(&target)
+      })
+      .collect();
+    (kept, effects)
+  }
+
+  /// Each ship with an orbit order: on her orbit, she has no burn and falls
+  /// round; off it, once any course she is flying is done, she is given the
+  /// course onto it from where she is. An order for a body no longer there
+  /// lapses.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to write a ship.
+  fn fly_orbits(&self, bodies: &[Body]) {
+    for ship in self.ships.values() {
+      let mut ship = ship.write().unwrap();
+      let Some(order) = ship.orbit.clone() else {
+        continue;
+      };
+      if !bodies.iter().any(|body| body.name == order.body) {
+        ship.orbit = None;
+        continue;
+      }
+      // A course onto the orbit is flown to its end: it arrives on the circle
+      // at the orbit's speed. Plotting it afresh each turn from where she has
+      // got to would chase a point that moves with her, and never arrive.
+      if !ship.plan.empty() {
+        continue;
+      }
+      let thrust = G * f64::from(ship.max_acceleration());
+      let plan = order
+        .course(bodies, ship.get_position(), ship.get_velocity(), thrust)
+        .map_or_else(FlightPlan::default, |course| course.plan);
+      if let Err(error) = ship.set_flight_plan(&plan) {
+        warn!(
+          "(Entities.fly_orbits) {} could not take her orbit course: {error}",
+          ship.get_name()
+        );
+      }
+    }
+  }
+
+  /// Before the ships fly: any whose plan would carry her into a body within
+  /// [`GUARD_LOOKAHEAD`] turns has her flight computer take the helm and
+  /// steer clear (see [`avoid`]), unless her pilot has turned the safeties
+  /// off. A ship that cannot burn is only warned of.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to write a ship.
+  fn guard_ships(&self, bodies: &[Body]) -> Vec<EffectMsg> {
+    let mut effects = Vec::new();
+    for ship in self.ships.values() {
+      let mut ship = ship.write().unwrap();
+      if ship.safeties_off {
+        continue;
+      }
+      let Some(body) = ship
+        .crash_ahead(bodies, GUARD_LOOKAHEAD)
+        .and_then(|name| bodies.iter().find(|body| body.name == name))
+      else {
+        continue;
+      };
+      let name = ship.get_name().to_string();
+      if !ship.can_accelerate() || ship.max_acceleration() == 0 {
+        effects.push(EffectMsg::about(
+          &name,
+          MessageCategory::Info,
+          format!("%s is falling toward {} and cannot burn to avoid it.", body.name),
+        ));
+        continue;
+      }
+      let thrust = G * f64::from(ship.max_acceleration());
+      let avoidance = avoid(bodies, body, ship.get_position(), ship.get_velocity(), thrust);
+      if let Err(error) = ship.set_flight_plan(avoidance.plan()) {
+        warn!("(Entities.guard_ships) {name} could not take the avoiding plan: {error}");
+        continue;
+      }
+      let line = match avoidance {
+        Avoidance::Stop(_) => format!("%s's computer took the helm to avoid {}, stopping her above it.", body.name),
+        Avoidance::Flee(_) => format!("%s's computer took the helm to avoid {}, burning hard away from it.", body.name),
+        Avoidance::Doomed(_) => format!(
+          "%s cannot avoid {}: her computer is burning hard away, but she is going in.",
+          body.name
+        ),
+      };
+      effects.push(EffectMsg::about(&name, MessageCategory::Info, line));
+    }
+    effects
+  }
+
   /// The planets as bodies that pull, where they are now.
   ///
   /// # Panics
@@ -3428,7 +3695,14 @@ impl Entities {
       .filter_map(|ship| {
         let ship = ship.read().unwrap();
         let thrust = ship.can_accelerate().then(|| f64::from(ship.max_acceleration()) * G);
-        GravityReport::at(bodies, ship.get_position(), thrust).map(|report| (ship.get_name().to_string(), report))
+        let mut report = GravityReport::at(bodies, ship.get_position(), thrust)?;
+        report.in_orbit = ship.orbit.as_ref().is_some_and(|order| {
+          bodies
+            .iter()
+            .find(|body| body.name == order.body)
+            .is_some_and(|body| order.holds(body, ship.get_position(), ship.get_velocity()))
+        });
+        Some((ship.get_name().to_string(), report))
       })
       .collect()
   }
@@ -4357,6 +4631,9 @@ impl Serialize for Entities {
       /// Where each ship will be at the end of next turn, by her name.
       #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
       next_turn: std::collections::BTreeMap<String, NextTurn>,
+      /// Each ship whose plan runs her into a body in the next few turns.
+      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+      collisions: std::collections::BTreeMap<String, CollisionWarning>,
     }
 
     /// A planet with the rings a client draws round it, which are worked out
@@ -4372,6 +4649,7 @@ impl Serialize for Entities {
     let bodies = self.bodies_now();
     let gravity = self.gravity_reports(&bodies);
     let next_turn = self.next_turns(&bodies);
+    let collisions = self.collision_warnings(&bodies);
 
     let mut entities = Entities {
       metadata: &self.metadata,
@@ -4407,6 +4685,7 @@ impl Serialize for Entities {
       actions: self.actions.clone(),
       gravity,
       next_turn,
+      collisions,
     };
 
     //The following sort_by is not necessary and adds inefficiency BUT ensures we serialize each item in the same order
@@ -7802,6 +8081,154 @@ mod tests {
     assert_relative_eq!(sent["gravity"]["Falling"]["burn"].as_f64().unwrap(), 0.0);
   }
 
+  /// A 2 G ship 1,500 km above a world 6,000 km across that pulls 1 G at
+  /// its surface, burning straight at it: two turns from the ground.
+  fn diving_at_a_world(safeties_off: bool) -> Entities {
+    let mut entities = Entities::new();
+    let radius = 6.0e6;
+    entities
+      .add_planet(
+        "World".to_string(),
+        Vec3::zero(),
+        "blue".to_string(),
+        None,
+        radius,
+        G * radius * radius / 6.673e-11,
+        vec![],
+      )
+      .unwrap();
+    let design = Arc::new(ShipDesignTemplate {
+      maneuver: 2,
+      ..Default::default()
+    });
+    entities.add_ship(
+      "Diver".to_string(),
+      Vec3::new(radius + 1.5e6, 0.0, 0.0),
+      Vec3::zero(),
+      &design,
+      None,
+      None,
+    );
+    {
+      let mut diver = entities.ships["Diver"].write().unwrap();
+      diver.safeties_off = safeties_off;
+      diver
+        .set_flight_plan(&FlightPlan::new((Vec3::new(-2.0 * G, 0.0, 0.0), 50_000).into(), None))
+        .unwrap();
+    }
+    entities
+  }
+
+  fn lines(effects: &[EffectMsg]) -> Vec<String> {
+    effects
+      .iter()
+      .filter_map(|effect| match effect {
+        EffectMsg::Message { content, .. } => Some(content.clone()),
+        _ => None,
+      })
+      .collect()
+  }
+
+  /// With the safeties on, a ship about to fly into a planet has her
+  /// computer take the helm and steer clear, and says so.
+  #[test]
+  fn the_flight_computer_takes_the_helm_before_a_crash() {
+    let mut entities = diving_at_a_world(false);
+    let mut rng = SmallRng::seed_from_u64(1);
+    for _ in 0..6 {
+      let snapshot = entities.ship_deep_copy();
+      let effects = entities.update_all(&snapshot, &BoostMap::default(), &mut rng);
+      let said = lines(&effects);
+      assert!(entities.ships.contains_key("Diver"), "she crashed: {said:?}");
+    }
+    let diver = entities.ships["Diver"].read().unwrap();
+    assert_ne!(diver.plan.0 .0, Vec3::new(-2.0 * G, 0.0, 0.0), "her plan was changed");
+    assert!((diver.get_position().magnitude()) > 6.0e6);
+  }
+
+  /// A ship ordered into orbit is flown onto it and then falls round it,
+  /// turn after turn, without crashing or drifting off it.
+  #[test]
+  fn a_ship_ordered_into_orbit_settles_onto_it_and_stays() {
+    let mut entities = diving_at_a_world(false);
+    {
+      let mut diver = entities.ships["Diver"].write().unwrap();
+      diver.set_position(Vec3::new(6.0e6 + 1.4e7, 0.0, 0.0));
+      diver.set_flight_plan(&FlightPlan::default()).unwrap();
+      diver.orbit = Some(crate::gravity::OrbitOrder {
+        body: "World".to_string(),
+        altitude: 2.0e6,
+      });
+    }
+    let mut rng = SmallRng::seed_from_u64(1);
+    let mut on_orbit = Vec::new();
+    for _ in 0..30 {
+      let snapshot = entities.ship_deep_copy();
+      entities.update_all(&snapshot, &BoostMap::default(), &mut rng);
+      assert!(entities.ships.contains_key("Diver"), "she crashed");
+      let sent = serde_json::to_value(&entities).unwrap();
+      on_orbit.push(sent["gravity"]["Diver"]["in_orbit"] == true);
+    }
+    // In orbit within a dozen turns, and still in it at the end.
+    let first = on_orbit.iter().position(|&on| on).expect("she reaches her orbit");
+    assert!(first < 12, "only after {first} turns: {on_orbit:?}");
+    assert!(on_orbit[on_orbit.len() - 5..].iter().all(|&on| on), "{on_orbit:?}");
+    let diver = entities.ships["Diver"].read().unwrap();
+    assert_relative_eq!(diver.get_position().magnitude(), 8.0e6, max_relative = 0.02);
+  }
+
+  /// What goes out to clients warns of the coming crash, and when.
+  #[test]
+  fn a_coming_crash_is_sent_with_its_turn() {
+    let entities = diving_at_a_world(true);
+    let sent = serde_json::to_value(&entities).unwrap();
+    let warning = &sent["collisions"]["Diver"];
+    assert_eq!(warning["body"], "World");
+    assert_eq!(warning["turns"], 2);
+    assert_eq!(warning["doomed"], false);
+  }
+
+  /// With them off, she flies it in.
+  #[test]
+  fn with_the_safeties_off_she_flies_it_in() {
+    let mut entities = diving_at_a_world(true);
+    let mut rng = SmallRng::seed_from_u64(1);
+    let mut said = Vec::new();
+    for _ in 0..3 {
+      let snapshot = entities.ship_deep_copy();
+      said.extend(lines(&entities.update_all(&snapshot, &BoostMap::default(), &mut rng)));
+    }
+    assert!(!entities.ships.contains_key("Diver"));
+    assert!(said.iter().any(|line| line.contains("crashed into World")), "{said:?}");
+  }
+
+  /// The safeties refuse a plan into a planet at Assign, unless she is
+  /// already going in, and with them off take anything.
+  #[test]
+  fn the_safeties_refuse_a_course_into_a_planet() {
+    let entities = diving_at_a_world(false);
+    let dive = FlightPlan::new((Vec3::new(-2.0 * G, 0.0, 0.0), 50_000).into(), None);
+    let climb = FlightPlan::new((Vec3::new(2.0 * G, 0.0, 0.0), 50_000).into(), None);
+    // She is diving already, so another dive is no worse: allowed.
+    assert!(entities.check_plan_is_safe("Diver", &dive).is_ok());
+    entities.ships["Diver"].write().unwrap().set_flight_plan(&climb).unwrap();
+    let refused = entities.check_plan_is_safe("Diver", &dive).unwrap_err();
+    assert!(refused.contains("into World"), "{refused}");
+    entities.ships["Diver"].write().unwrap().safeties_off = true;
+    assert!(entities.check_plan_is_safe("Diver", &dive).is_ok());
+  }
+
+  /// A ship that cannot burn is warned of, not steered.
+  #[test]
+  fn a_ship_that_cannot_burn_is_only_warned_of() {
+    let mut entities = diving_at_a_world(false);
+    entities.ships["Diver"].write().unwrap().disable_station(BridgeStation::Pilot);
+    let mut rng = SmallRng::seed_from_u64(1);
+    let snapshot = entities.ship_deep_copy();
+    let said = lines(&entities.update_all(&snapshot, &BoostMap::default(), &mut rng));
+    assert!(said.iter().any(|line| line.contains("cannot burn to avoid it")), "{said:?}");
+  }
+
   /// Disabled is out for the round it was hit in and the whole of the next,
   /// then back on its own.
   #[test]
@@ -9540,6 +9967,124 @@ mod salvo_tests {
         "no missile reports on its own: {lines:?}"
       );
     }
+  }
+
+  /// The duel with a small moon (20 km across, too light to pull) halfway
+  /// between the two ships, Shooter carrying a beam laser and both on
+  /// opposite sides.
+  fn duel_round_a_moon() -> Entities {
+    let mut entities = duel();
+    entities
+      .add_planet(
+        "Moon".to_string(),
+        Vec3::new(50_000.0, 0.0, 0.0),
+        "grey".to_string(),
+        None,
+        10_000.0,
+        1.0e12,
+        vec![],
+      )
+      .unwrap();
+    let design = entities.ships["Shooter"].read().unwrap().design.clone();
+    let laser = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    entities.add_ship(
+      "Shooter".to_string(),
+      Vec3::zero(),
+      Vec3::zero(),
+      &design,
+      None,
+      Some(vec![laser]),
+    );
+    entities.ships["Shooter"].write().unwrap().team = Some(crate::ship::Team::Blue);
+    entities.ships["Target"].write().unwrap().team = Some(crate::ship::Team::Red);
+    entities
+  }
+
+  /// A missile whose flight runs into a moon hits the moon.
+  #[test]
+  fn a_moon_in_the_way_takes_the_missile() {
+    let mut entities = duel_round_a_moon();
+    entities.launch_missile("Shooter", "Target", missile_rack(), 6).unwrap();
+    let lines = lines(&resolve(&mut entities, 3));
+    assert_eq!(hull(&entities), 100_000, "nothing reached the Target: {lines:?}");
+    assert!(entities.missiles.is_empty());
+    assert!(
+      lines
+        .iter()
+        .any(|line| line.contains("missile hit Moon and never reached Target")),
+      "{lines:?}"
+    );
+  }
+
+  /// Direct fire cannot pass through a moon, and the gunner is told why.
+  #[test]
+  fn a_moon_in_the_way_stops_direct_fire() {
+    let mut entities = duel_round_a_moon();
+    entities.ships["Shooter"].write().unwrap().contacts.push("Target".to_string());
+    let snapshot = entities.ship_deep_copy();
+    let fire = ShipAction::FireAction {
+      weapon_id: 0,
+      target: "Target".to_string(),
+      called_shot_system: None,
+      firing_kind: None,
+      salvo_size: None,
+      fire_control_dm: 0,
+      computer_fired: false,
+    };
+    let effects = entities.fire_actions(
+      &[("Shooter".to_string(), vec![fire])],
+      &[],
+      &HashMap::new(),
+      &snapshot,
+      &BoostMap::default(),
+      &mut SmallRng::seed_from_u64(1),
+    );
+    let lines = lines(&effects);
+    assert!(
+      lines
+        .iter()
+        .any(|line| line == "Shooter cannot fire on Target: Moon is in the way."),
+      "{lines:?}"
+    );
+    assert_eq!(hull(&entities), 100_000);
+  }
+
+  /// A moon between two ships breaks their contact, and none is found
+  /// through it.
+  #[test]
+  fn a_moon_in_the_way_hides_a_ship() {
+    let mut entities = duel_round_a_moon();
+    entities.ships["Shooter"].write().unwrap().contacts.push("Target".to_string());
+    let snapshot = entities.ship_deep_copy();
+    let effects = entities.detection_pass(
+      &snapshot,
+      &HashSet::new(),
+      &BoostMap::default(),
+      &mut SmallRng::seed_from_u64(1),
+    );
+    let lines = lines(&effects);
+    assert!(
+      lines
+        .iter()
+        .any(|line| line == "Shooter has lost sensor contact with Target: Moon is in the way."),
+      "{lines:?}"
+    );
+    assert_eq!(entities.ships["Shooter"].read().unwrap().contacts, Vec::<String>::new());
+    assert_eq!(
+      entities.ships["Target"].read().unwrap().contacts,
+      Vec::<String>::new(),
+      "nor does the Target find her"
+    );
+    // Clear of the moon, the same pair do find each other.
+    entities.planets.clear();
+    let snapshot = entities.ship_deep_copy();
+    entities.detection_pass(
+      &snapshot,
+      &HashSet::new(),
+      &BoostMap::default(),
+      &mut SmallRng::seed_from_u64(1),
+    );
+    assert_eq!(entities.ships["Target"].read().unwrap().contacts, vec!["Shooter".to_string()]);
   }
 
   /// A salvo of one reads as a lone missile always has.

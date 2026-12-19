@@ -18,6 +18,14 @@ export interface FlightPath {
   ship?: string;
   /** For a Navigate order: the target as the computer took it, in metres, m/s and m/s^2. */
   target?: CourseTargetState;
+  /** For an Orbit order: the orbit to take up, assigned with the plan. */
+  orbit?: OrbitOrder;
+}
+
+/** A standing order to orbit a planet: a circle `altitude` metres above its surface. */
+export interface OrbitOrder {
+  body: string;
+  altitude: number;
 }
 
 /** The target as the navigation computer took it for a Navigate order. */
@@ -47,6 +55,7 @@ export type CourseOrder =
     }
   | { Toward: { thrust?: number } }
   | { Away: { thrust?: number } }
+  | { Orbit: { altitude?: number } }
   | "Stop"
   | { Manual: { acceleration: [number, number, number] } };
 

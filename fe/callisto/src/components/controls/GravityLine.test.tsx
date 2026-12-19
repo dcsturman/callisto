@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react";
-import { CourseGravityLine, GravityLine } from "components/controls/GravityLine";
+import { CollisionLine, CourseGravityLine, GravityLine } from "components/controls/GravityLine";
 import { GravityReport } from "lib/gravity";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -70,5 +70,37 @@ describe("CourseGravityLine", () => {
     const shown = course({ strongest_pull: 1, planned_thrust: 5, thrust: 6, impact: "Earth" });
     expect(shown.textContent).toContain("runs into Earth");
     expect(shown.className).toContain("course-banner-danger");
+  });
+});
+
+describe("GravityLine's red line", () => {
+  it("shows the red line when the drive cannot hold her at the surface", () => {
+    const shown = line({ body: "Earth", height: 20_000_000, pull: 0.05, burn: 0.05, thrust: 0.1, red_line: 13_800_000 });
+    expect(shown.textContent).toContain("red line 13,800 km");
+  });
+});
+
+describe("CollisionLine", () => {
+  function warn(turns: number, doomed: boolean, safetiesOff: boolean): HTMLElement {
+    act(() => root.render(<CollisionLine warning={{ body: "Earth", turns, doomed }} safetiesOff={safetiesOff} />));
+    return container.querySelector("[data-testid=collision-line]") as HTMLElement;
+  }
+
+  it("warns in amber while the computer has yet to act", () => {
+    const shown = warn(4, false, false);
+    expect(shown.textContent).toContain("Earth in 4 turns");
+    expect(shown.textContent).toContain("will take the helm 2 turns out");
+    expect(shown.className).toContain("course-banner-warn");
+  });
+
+  it("is red once the computer takes the helm", () => {
+    const shown = warn(2, false, false);
+    expect(shown.textContent).toContain("taking the helm");
+    expect(shown.className).toContain("course-banner-danger");
+  });
+
+  it("says so when the safeties are off or nothing will save her", () => {
+    expect(warn(3, false, true).textContent).toContain("the safeties are off");
+    expect(warn(1, true, false).textContent).toContain("nothing she can do will avoid it");
   });
 });

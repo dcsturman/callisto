@@ -601,6 +601,9 @@ impl PlayerManager {
         .set_pilot_actions(request.dodge_thrust, request.assist_gunners)
         .map_err(|e| e.get_msg())?;
     }
+    if let Some(off) = request.safeties_off {
+      ship.safeties_off = off;
+    }
 
     Ok("Set crew action executed".to_string())
   }
@@ -1007,15 +1010,14 @@ impl PlayerManager {
   /// Panics if the lock cannot be obtained to read the entities or if the server
   /// has not yet been initialized.
   pub fn set_plan(&self, plan_msg: &SetPlanMsg) -> Result<String, String> {
-    // Change the acceleration of the entity
-    self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap()
-      .set_flight_plan(&plan_msg.name, &plan_msg.plan)
-      .map(|()| "Set acceleration action executed".to_string())
+    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    entities.check_plan_is_safe(&plan_msg.name, &plan_msg.plan)?;
+    entities.set_flight_plan(&plan_msg.name, &plan_msg.plan)?;
+    // A new plan takes up its orbit, or ends the one she was holding.
+    if let Some(ship) = entities.ships.get(&plan_msg.name) {
+      ship.write().unwrap().orbit.clone_from(&plan_msg.orbit);
+    }
+    Ok("Set acceleration action executed".to_string())
   }
 
   /// Merge in new actions (orders) for ships in the next round.  These may come for the same ship from

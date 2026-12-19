@@ -14,4 +14,25 @@ export interface GravityReport {
   burn: number;
   /** The thrust she has before the counter-burn, in G. */
   thrust: number;
+  /**
+   * Her red line: the height above that body's surface, in metres, below
+   * which its pull is more than her drive. Absent where her drive beats its
+   * pull even at the surface, or she cannot burn.
+   */
+  red_line?: number;
+  /** She is on the orbit she was ordered to, falling round the body. */
+  in_orbit?: boolean;
 }
+
+/** A ship whose plan, flown on, runs her into a body, as the server works it out. */
+export interface CollisionWarning {
+  /** The body she will hit. */
+  body: string;
+  /** The turn she hits it in: 1 is the coming turn. */
+  turns: number;
+  /** Nothing she can do will avoid it. */
+  doomed: boolean;
+}
+
+/** How many turns ahead the flight computer takes the helm, as the server's `GUARD_LOOKAHEAD`. */
+export const GUARD_LOOKAHEAD = 2;

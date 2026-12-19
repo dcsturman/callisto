@@ -87,6 +87,7 @@ describe("the helm", () => {
       "Navigate",
       "Toward",
       "Away",
+      "Orbit",
       "Stop",
       "Manual",
     ]);
@@ -121,6 +122,56 @@ describe("the helm", () => {
     });
     const assign = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Assign")!;
     act(() => assign.click());
-    expect(sent.plans).toEqual([["Killer", plan]]);
+    expect(sent.plans).toEqual([["Killer", plan, undefined]]);
+  });
+
+  it("will not assign a course into a planet while the safeties are on", () => {
+    const plan = [[[-1, 0, 0], 360], null] as const;
+    act(() => {
+      store.dispatch(
+        setProposedPlan({
+          ship: "Killer",
+          path: [[0, 0, 0]],
+          end_velocity: [0, 0, 0],
+          plan: plan as never,
+          gravity: { strongest_pull: 0.3, planned_thrust: 6, thrust: 6, impact: "Earth" },
+        }),
+      );
+    });
+    expect(container.querySelector("[data-testid=safeties]")?.textContent).toContain("will not fly this course into Earth");
+    const assign = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Assign")!;
+    expect(assign.disabled).toBe(true);
+  });
+
+  it("orbits a planet, and assigns the orbit with its course", () => {
+    act(() => {
+      store.dispatch(
+        setEntities({
+          ships: [killer],
+          missiles: [],
+          planets: [{ name: "Earth", position: [1e7, 0, 0], velocity: [0, 0, 0], radius: 6.371e6, mass: 5.97e24 } as never],
+          metadata: { name: "test", description: "" },
+          filename: "",
+        }),
+      );
+    });
+    act(() => {
+      const select = container.querySelector<HTMLSelectElement>('select[aria-label="Target"]')!;
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+      setter.call(select, Array.from(select.options).find((o) => o.text.includes("Earth"))!.value);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    sent.courses.length = 0;
+    act(() => stop("Orbit").click());
+    expect(sent.courses).toEqual([["Killer", { Entity: "Earth" }, { Orbit: { altitude: undefined } }]]);
+    const plan = [[[1, 0, 0], 360], null] as const;
+    const orbit = { body: "Earth", altitude: 637_100 };
+    act(() => {
+      store.dispatch(
+        setProposedPlan({ ship: "Killer", path: [[0, 0, 0]], end_velocity: [0, 0, 0], plan: plan as never, orbit }),
+      );
+    });
+    act(() => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Assign")!.click());
+    expect(sent.plans).toEqual([["Killer", plan, orbit]]);
   });
 });

@@ -8,7 +8,7 @@ use super::action::{ShipAction, ShipActionList};
 use super::computer::FlightPathResult;
 use super::crew::Crew;
 use super::entity::{Entities, MetaData, OpeningView};
-use super::gravity::CourseGravity;
+use super::gravity::{CourseGravity, OrbitOrder};
 use super::planet::PlanetVisualEffect;
 use super::ship::{AiReport, Controller, ShipDesignTemplate, Team, Weapon, WeaponMount, WeaponType};
 use super::software::Software;
@@ -160,6 +160,11 @@ pub struct SetPilotActions {
   pub ship_name: String,
   pub dodge_thrust: Option<u8>,
   pub assist_gunners: Option<bool>,
+  /// Turn the flight computer's safeties off (`true`) or back on: with them
+  /// off it will fly a course into a planet and will not take the helm to
+  /// avoid one.
+  #[serde(default)]
+  pub safeties_off: Option<bool>,
 }
 
 impl SetPilotActions {
@@ -169,6 +174,7 @@ impl SetPilotActions {
       ship_name: ship_name.to_string(),
       dodge_thrust: None,
       assist_gunners: None,
+      safeties_off: None,
     }
   }
 }
@@ -322,6 +328,10 @@ pub struct RenameEntityMsg {
 pub struct SetPlanMsg {
   pub name: String,
   pub plan: FlightPlan,
+  /// With an Orbit course: the orbit to take up once it is flown. Any plan
+  /// without one ends a standing orbit order.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub orbit: Option<OrbitOrder>,
 }
 
 /// What a course is plotted to.
@@ -387,6 +397,13 @@ pub enum CourseOrder {
   },
   /// Come to a stop where she is. Needs no target.
   Stop,
+  /// Go into a circular orbit round the target planet, `altitude` metres
+  /// above its surface, and fall round it. `None` is the computer's default
+  /// height for the planet.
+  Orbit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    altitude: Option<f64>,
+  },
   /// Burn as given, in m/s^2, and hold the burn. Needs no target.
   Manual {
     #[serde_as(as = "Vec3asVec")]
@@ -437,6 +454,9 @@ pub struct CourseMsg {
   /// For a Navigate order: the target as the computer took it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub target: Option<CourseTargetState>,
+  /// For an Orbit order: the orbit to take up, to be assigned with the plan.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub orbit: Option<OrbitOrder>,
 }
 
 impl std::ops::Deref for CourseMsg {
@@ -1060,7 +1080,7 @@ pub enum ResponseMsg {
   // Boxed: the game's state is by far the largest response, and every
   // other message would otherwise be as big as it.
   EntityResponse(Box<Entities>),
-  Course(CourseMsg),
+  Course(Box<CourseMsg>),
   Effects(EffectsMsg),
   Users(Vec<UserData>),
   LaunchMissile(LaunchMissileMsg),

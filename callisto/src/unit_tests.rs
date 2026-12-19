@@ -24,6 +24,7 @@ fn sent_state<T: serde::Serialize>(entities: &T) -> serde_json::Value {
   if let Some(map) = value.as_object_mut() {
     map.remove("gravity");
     map.remove("next_turn");
+    map.remove("collisions");
   }
   value
 }

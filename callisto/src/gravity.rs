@@ -132,6 +132,27 @@ pub struct GravityReport {
   pub burn: f64,
   /// The thrust she has, in G, before the counter-burn.
   pub thrust: f64,
+  /// Her red line: the height above that body's surface, in metres, below
+  /// which its pull is more than her drive and she cannot hold her height.
+  /// `None` where her drive is more than its pull even at the surface, or
+  /// she cannot burn at all.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub red_line: Option<f64>,
+  /// She is on the orbit she was ordered to, falling round the body rather
+  /// than holding against it.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub in_orbit: bool,
+}
+
+/// A ship whose plan, flown on, runs her into a body, for her crew to see.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CollisionWarning {
+  /// The body she will hit.
+  pub body: String,
+  /// The turn she hits it in: 1 is the coming turn.
+  pub turns: u32,
+  /// Nothing she can do will avoid it.
+  pub doomed: bool,
 }
 
 impl GravityReport {
@@ -158,6 +179,11 @@ impl GravityReport {
       pull: pull.magnitude() / G,
       burn: pull.magnitude().min(thrust) / G,
       thrust: thrust / G,
+      red_line: (thrust > 0.0)
+        .then(|| body.radius_of_pull(thrust))
+        .flatten()
+        .map(|radius| radius - body.radius),
+      in_orbit: false,
     })
   }
 }
@@ -209,20 +235,43 @@ pub struct Flown {
   pub closest: Option<(String, f64)>,
 }
 
+/// What a ship's drive does about the pull, as she flies.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Drive {
+  /// The drive cannot burn: she falls, whatever her plan says.
+  Dead,
+  /// The flight computer holds her planned course against the pull, with
+  /// this much thrust in m/s^2: the usual way to fly.
+  Holding(f64),
+  /// She burns as planned, up to this much thrust in m/s^2, and the pull
+  /// has its way: how a ship in orbit flies, falling round the body.
+  FreeFall(f64),
+}
+
 /// The drive's burn, and what the ship then accelerates at, for a planned
-/// acceleration `planned` in a pull of `pull`: she burns the plan less the
-/// pull, up to `limit`. `None` for `limit` is a ship that cannot burn.
-fn burn(planned: Vec3, pull: Vec3, limit: Option<f64>) -> (Vec3, f64) {
-  let Some(limit) = limit else {
-    return (pull, 0.0);
-  };
-  let wanted = planned - pull;
-  let asked = wanted.magnitude();
-  if asked <= limit {
-    // Exactly the plan: the burn cancels the pull.
-    (planned, 0.0)
-  } else {
-    (wanted.normalize_to(limit) + pull, asked - limit)
+/// acceleration `planned` in a pull of `pull`, with what she asked of the
+/// drive beyond what it has.
+fn burn(planned: Vec3, pull: Vec3, drive: Drive) -> (Vec3, f64) {
+  match drive {
+    Drive::Dead => (pull, 0.0),
+    Drive::Holding(limit) => {
+      let wanted = planned - pull;
+      let asked = wanted.magnitude();
+      if asked <= limit {
+        // Exactly the plan: the burn cancels the pull.
+        (planned, 0.0)
+      } else {
+        (wanted.normalize_to(limit) + pull, asked - limit)
+      }
+    }
+    Drive::FreeFall(limit) => {
+      let asked = planned.magnitude();
+      if asked <= limit {
+        (planned + pull, 0.0)
+      } else {
+        (planned.normalize_to(limit) + pull, asked - limit)
+      }
+    }
   }
 }
 
@@ -254,6 +303,12 @@ fn surface_crossing(before: Vec3, after: Vec3, body: &Body, start: f64, step: f6
 /// ship that cannot burn at all, who falls whatever her legs say.
 #[must_use]
 pub fn fly(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64)], limit: Option<f64>) -> Flown {
+  fly_with(bodies, position, velocity, legs, limit.map_or(Drive::Dead, Drive::Holding))
+}
+
+/// [`fly`], with the drive doing what `drive` says about the pull.
+#[must_use]
+pub fn fly_with(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64)], drive: Drive) -> Flown {
   let mut flown = Flown {
     position,
     velocity,
@@ -268,13 +323,13 @@ pub fn fly(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64)]
     while left > 1e-6 {
       let step = left.min(STEP);
       let pull = field(bodies, flown.position, time);
-      let (accel, short) = burn(planned, pull, limit);
+      let (accel, short) = burn(planned, pull, drive);
       let next = flown.position + flown.velocity * step + accel * step * step / 2.0;
       // The pull changes as she moves, so average it over the step. A ship
       // holding her plan accelerates the same at both ends, and the step is
       // then exact.
       let pull_after = field(bodies, next, time + step);
-      let (accel_after, short_after) = burn(planned, pull_after, limit);
+      let (accel_after, short_after) = burn(planned, pull_after, drive);
       flown.velocity += (accel + accel_after) / 2.0 * step;
       let before = flown.position;
       flown.position = next;
@@ -331,7 +386,8 @@ struct FlownCourse {
 }
 
 /// The bodies as they will be `time` seconds on.
-fn later(bodies: &[Body], time: f64) -> Vec<Body> {
+#[must_use]
+pub fn later(bodies: &[Body], time: f64) -> Vec<Body> {
   bodies
     .iter()
     .map(|body| Body {
@@ -381,6 +437,149 @@ fn fly_pieces(bodies: &[Body], start: Vec3, velocity: Vec3, pieces: &[(Vec3, f64
     }
   }
   flown
+}
+
+/// How many turns ahead the safeties look before letting a plan be assigned.
+pub const ASSIGN_LOOKAHEAD: u32 = 5;
+
+/// How many turns ahead the flight computer looks each turn before taking
+/// the helm to avoid a crash.
+pub const GUARD_LOOKAHEAD: u32 = 2;
+
+/// How far above a body the computer brings a ship it takes the helm of, as
+/// a multiple of the body's radius from its centre.
+pub const SAFE_HEIGHT: f64 = 1.1;
+
+/// A standing order to orbit a body: a circle `altitude` metres above its
+/// surface. The flight computer flies her onto it, then lets her fall round.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrbitOrder {
+  pub body: String,
+  pub altitude: f64,
+}
+
+/// How near the orbit asked for counts as on it, as a fraction of its radius
+/// and of its speed.
+const ORBIT_TOLERANCE: f64 = 0.02;
+
+impl OrbitOrder {
+  /// The orbit's radius from the body's centre, and the speed that holds it.
+  fn circle(&self, body: &Body) -> (f64, f64) {
+    let radius = body.radius + self.altitude;
+    (radius, (body.mu / radius).sqrt())
+  }
+
+  /// Whether a ship at `position` and `velocity` is on the orbit asked for:
+  /// at its height, going round at its speed, neither climbing nor falling.
+  #[must_use]
+  pub fn holds(&self, body: &Body, position: Vec3, velocity: Vec3) -> bool {
+    let (radius, speed) = self.circle(body);
+    let out = position - body.position;
+    let distance = out.magnitude();
+    if distance <= 0.0 {
+      return false;
+    }
+    let up = out / distance;
+    let relative = velocity - body.velocity;
+    let climbing = relative.dot(up);
+    let round = (relative - up * climbing).magnitude();
+    (distance - radius).abs() <= ORBIT_TOLERANCE * radius
+      && climbing.abs() <= ORBIT_TOLERANCE * speed
+      && (round - speed).abs() <= ORBIT_TOLERANCE * speed
+  }
+
+  /// Where a ship at `position` and `velocity` joins the orbit, and the
+  /// velocity she needs there: straight above or below where she is, going
+  /// round the way she already goes (or eastward, about the y axis, if she
+  /// is not going round at all).
+  #[must_use]
+  pub fn insertion(&self, body: &Body, position: Vec3, velocity: Vec3) -> (Vec3, Vec3) {
+    let (radius, speed) = self.circle(body);
+    let out = position - body.position;
+    let up = if out.magnitude() > 0.0 {
+      out.normalize()
+    } else {
+      Vec3::unit_x()
+    };
+    let relative = velocity - body.velocity;
+    let along = relative - up * relative.dot(up);
+    let round = if along.magnitude() > 1.0 {
+      along.normalize()
+    } else {
+      let east = Vec3::unit_y().cross(up);
+      if east.magnitude() > 1e-6 {
+        east.normalize()
+      } else {
+        Vec3::unit_z()
+      }
+    };
+    (body.position + up * radius, body.velocity + round * speed)
+  }
+
+  /// The course that puts a ship with `thrust` m/s^2 of drive onto the orbit,
+  /// planned among `bodies`; or no burn at all if she is on it already.
+  #[must_use]
+  pub fn course(&self, bodies: &[Body], position: Vec3, velocity: Vec3, thrust: f64) -> Option<FlightPathResult> {
+    let body = bodies.iter().find(|body| body.name == self.body)?;
+    if self.holds(body, position, velocity) {
+      return None;
+    }
+    let (point, joining) = self.insertion(body, position, velocity);
+    Some(plot_course_among(bodies, position, velocity, thrust, point, joining, Some(body.velocity), None).0)
+  }
+}
+
+/// What the flight computer does when it takes the helm to avoid a crash.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Avoidance {
+  /// Come to a stop relative to the body, where she is or at a safe height.
+  Stop(FlightPlan),
+  /// Burn as hard as she can straight away from the body.
+  Flee(FlightPlan),
+  /// Burn as hard as she can straight away, though even that will not save her.
+  Doomed(FlightPlan),
+}
+
+impl Avoidance {
+  #[must_use]
+  pub fn plan(&self) -> &FlightPlan {
+    match self {
+      Avoidance::Stop(plan) | Avoidance::Flee(plan) | Avoidance::Doomed(plan) => plan,
+    }
+  }
+}
+
+/// How a ship at `position` and `velocity` with `thrust` m/s^2 of drive
+/// avoids hitting `body`, among `bodies` as the turn starts: a stop above it
+/// if that is safe, otherwise everything she has straight away from it.
+#[must_use]
+pub fn avoid(bodies: &[Body], body: &Body, position: Vec3, velocity: Vec3, thrust: f64) -> Avoidance {
+  let out = position - body.position;
+  let away = if out.magnitude() > 0.0 {
+    out.normalize()
+  } else {
+    Vec3::unit_x()
+  };
+  let height = out.magnitude().max(body.radius * SAFE_HEIGHT);
+  let (stop, gravity) = plot_course_among(
+    bodies,
+    position,
+    velocity,
+    thrust,
+    body.position + away * height,
+    body.velocity,
+    Some(body.velocity),
+    None,
+  );
+  if gravity.as_ref().is_none_or(|gravity| gravity.impact.is_none()) {
+    return Avoidance::Stop(stop.plan);
+  }
+  let (flee, gravity) = held_burn(bodies, position, velocity, away * thrust, thrust);
+  if gravity.is_some_and(|gravity| gravity.impact.is_some()) {
+    Avoidance::Doomed(flee.plan)
+  } else {
+    Avoidance::Flee(flee.plan)
+  }
 }
 
 /// How many turns ahead a held burn is drawn.
@@ -571,9 +770,18 @@ mod tests {
     assert_relative_eq!(report.pull, 0.25, max_relative = 1e-9);
     assert_relative_eq!(report.burn, 0.25, max_relative = 1e-9);
     assert_relative_eq!(report.thrust, 2.0);
+    // A 2 G drive is more than the world's 1 G even at the surface.
+    assert_eq!(report.red_line, None);
     // A drive too weak for the pull gives all it has; a dead one gives none.
     let weak = GravityReport::at(std::slice::from_ref(&world), at, Some(0.1 * G)).unwrap();
     assert_relative_eq!(weak.burn, 0.1, max_relative = 1e-9);
+    // A 0.1 G drive cannot hold her within 19,000 km of the surface: the
+    // pull is 0.1 G at sqrt(10) radii from the centre.
+    assert_relative_eq!(
+      weak.red_line.unwrap(),
+      (10.0_f64.sqrt() - 1.0) * world.radius,
+      max_relative = 1e-9
+    );
     assert_relative_eq!(GravityReport::at(std::slice::from_ref(&world), at, None).unwrap().burn, 0.0);
     // Out of reach there is nothing to report.
     let far = Vec3::new(1.01 * world.reach(), 0.0, 0.0);
@@ -681,6 +889,62 @@ mod tests {
     assert_eq!(gravity.unwrap().impact.as_deref(), Some("World"));
     assert!(course.path.len() <= 1 + HELD_BURN_TURNS as usize);
     assert_relative_eq!(course.path.last().unwrap().magnitude(), world.radius, max_relative = 1e-6);
+  }
+
+  #[test]
+  fn avoiding_a_world_stops_above_it_when_there_is_time_and_flees_when_not() {
+    let world = world();
+    let bodies = [world.clone()];
+    // 2,000 km up, falling at 1 km/s, with 3 G: room to stop.
+    let up = Vec3::new(world.radius + 2.0e6, 0.0, 0.0);
+    let falling = Vec3::new(-1000.0, 0.0, 0.0);
+    let Avoidance::Stop(plan) = avoid(&bodies, &world, up, falling, 3.0 * G) else {
+      panic!("she has room to stop")
+    };
+    #[allow(clippy::cast_precision_loss)]
+    let legs: Vec<(Vec3, f64)> = plan.iter().map(|leg| (leg.0, leg.1 as f64)).collect();
+    assert!(fly(&bodies, up, falling, &legs, Some(3.0 * G)).impact.is_none());
+
+    // 100 km up, diving at 5 km/s, with 1 G: no way out.
+    let low = Vec3::new(world.radius + 100_000.0, 0.0, 0.0);
+    let diving = Vec3::new(-5000.0, 0.0, 0.0);
+    let Avoidance::Doomed(plan) = avoid(&bodies, &world, low, diving, G) else {
+      panic!("nothing saves her")
+    };
+    // Even so, she burns everything straight away from it.
+    assert_relative_eq!(plan.0 .0, Vec3::new(G, 0.0, 0.0), epsilon = 1e-9);
+  }
+
+  #[test]
+  fn a_ship_on_her_orbit_falls_round_it_and_one_off_it_is_flown_on() {
+    let world = world();
+    let bodies = [world.clone()];
+    let order = OrbitOrder {
+      body: "World".to_string(),
+      altitude: 1.0e6,
+    };
+    let radius = world.radius + 1.0e6;
+    let speed = (world.mu / radius).sqrt();
+    let on = Vec3::new(radius, 0.0, 0.0);
+    let going_round = Vec3::new(0.0, 0.0, speed);
+    assert!(order.holds(&world, on, going_round));
+    assert!(order.course(&bodies, on, going_round, 3.0 * G).is_none());
+    // Falling free for a turn keeps her on it.
+    let fell = fly_with(&bodies, on, going_round, &[(Vec3::zero(), TURN)], Drive::FreeFall(3.0 * G));
+    assert!(order.holds(&world, fell.position, fell.velocity));
+    // Holding station instead does not: she is no longer going round.
+    let held = fly(&bodies, on, going_round, &[(Vec3::zero(), TURN)], Some(3.0 * G));
+    assert!(!order.holds(&world, held.position, held.velocity));
+
+    // From 4,000 km higher and at rest, the course ends on the orbit at its speed.
+    let above = Vec3::new(radius + 4.0e6, 0.0, 0.0);
+    let (point, joining) = order.insertion(&world, above, Vec3::zero());
+    assert_relative_eq!(point, on, epsilon = 1e-6);
+    assert_relative_eq!(joining.magnitude(), speed, max_relative = 1e-9);
+    let course = order
+      .course(&bodies, above, Vec3::zero(), 3.0 * G)
+      .expect("she has to be flown on");
+    assert!((*course.path.last().unwrap() - on).magnitude() < 20_000.0);
   }
 
   #[test]

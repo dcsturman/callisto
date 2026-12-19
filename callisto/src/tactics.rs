@@ -1133,6 +1133,7 @@ fn helm_requests(world: &Entities, own: &Ship, ship_name: &str, intent: &Intent)
     requests.push(RequestMsg::SetPlan(SetPlanMsg {
       name: ship_name.to_string(),
       plan,
+      orbit: None,
     }));
   }
   requests.extend(software_requests(own, ship_name, &intent.software));

@@ -3,7 +3,7 @@ import { Weapon } from "lib/weapon";
 import { Team } from "lib/teams";
 export { availablePower } from "lib/power";
 import { PowerSystem } from "lib/power";
-import { GravityReport } from "lib/gravity";
+import { CollisionWarning, GravityReport } from "lib/gravity";
 import { NextTurn } from "lib/nextTurn";
 import {Software} from "lib/software";
 import {Magazine} from "lib/magazine";
@@ -114,6 +114,12 @@ export interface Ship extends Entity {
    * Absent when false.
    */
   held_still?: boolean;
+  /**
+   * The pilot has turned the flight computer's safeties off: it will fly a
+   * course into a planet and will not take the helm to avoid one. Absent when
+   * they are on.
+   */
+  safeties_off?: boolean;
   assist_gunners: boolean;
   can_jump: boolean;
   sensor_locks: string[];
@@ -601,6 +607,8 @@ export interface EntityList {
   gravity?: Record<string, GravityReport>;
   /** Where each ship will be at the end of next turn, by her name, as the server flies it. */
   next_turn?: Record<string, NextTurn>;
+  /** Each ship whose plan runs her into a body in the next few turns, by her name. */
+  collisions?: Record<string, CollisionWarning>;
 }
 
 export const defaultEntityList = () => {

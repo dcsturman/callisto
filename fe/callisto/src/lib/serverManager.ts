@@ -53,7 +53,7 @@ import {
 import { ViewMode, parseRoles } from "lib/view";
 import { Acceleration, Controller, defaultEntityList } from "lib/entities";
 import { ShipDesignTemplates } from "lib/shipDesignTemplates";
-import { CourseOrder, CourseTarget, FlightPath } from "lib/flightPath";
+import { CourseOrder, CourseTarget, FlightPath, OrbitOrder } from "lib/flightPath";
 import { Team } from "lib/teams";
 import { resetState as resetServerState } from "state/store";
 
@@ -484,6 +484,14 @@ export function setOrders(shipName: string, orders: string, scope: OrdersScope =
   );
 }
 
+/**
+ * Turn the flight computer's safeties off (`true`) or back on. With them off
+ * it will fly a course into a planet and will not take the helm to avoid one.
+ */
+export function setSafeties(target: string, off: boolean) {
+  socket.send(JSON.stringify({ SetPilotActions: { ship_name: target, safeties_off: off } }));
+}
+
 export function setCrewActions(
   target: string,
   dodge: number,
@@ -539,6 +547,7 @@ export function renameEntity(current: string, newName: string) {
 export async function setPlan(
   target: string,
   plan: [Acceleration, Acceleration | null],
+  orbit?: OrbitOrder,
 ) {
   let plan_arr = [];
 
@@ -556,7 +565,8 @@ export async function setPlan(
       [[plan[1][0][0] * G, plan[1][0][1] * G, plan[1][0][2] * G], plan[1][1]],
     ];
   }
-  const payload = { SetPlan: { name: target, plan: plan_arr } };
+  // An Orbit course carries the orbit to take up; any other plan ends one.
+  const payload = { SetPlan: orbit == null ? { name: target, plan: plan_arr } : { name: target, plan: plan_arr, orbit } };
 
   socket.send(JSON.stringify(payload));
 }

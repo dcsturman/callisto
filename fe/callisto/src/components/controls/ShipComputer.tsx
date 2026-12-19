@@ -1,10 +1,10 @@
 import * as React from "react";
 import {useMemo} from "react";
 import {Ship} from "lib/entities";
-import {GravityLine} from "components/controls/GravityLine";
+import {CollisionLine, GravityLine} from "components/controls/GravityLine";
 import {Helm} from "components/controls/Helm";
 
-import {setCrewActions, setShipEmissions} from "lib/serverManager";
+import {setCrewActions, setSafeties, setShipEmissions} from "lib/serverManager";
 import {isUndetected, sameSide} from "lib/contacts";
 import {SensorState, SensorAction, newSensorState} from "components/controls/Actions";
 
@@ -21,6 +21,8 @@ export const PilotStation: React.FC<PilotStationProps> = ({ship}) => {
   const entities = useAppSelector(entitiesSelector);
   // What the planets' pull costs her, as the server works it out.
   const gravity = entities.gravity?.[ship.name];
+  // A crash her plan is heading for, as the server works it out.
+  const collision = entities.collisions?.[ship.name];
 
   function handleCrewActionChange(dodge: number, assist: boolean) {
     setCrewActions(ship.name, dodge, assist);
@@ -29,6 +31,7 @@ export const PilotStation: React.FC<PilotStationProps> = ({ship}) => {
   return (
     <div className="pilot-station">
       {gravity && <GravityLine report={gravity} />}
+      {collision && <CollisionLine warning={collision} safetiesOff={ship.safeties_off === true} />}
       <div className="pilot-actions-row" data-tutorial="pilot-evade">
         <label className="control-label">Evade</label>
         <input
@@ -42,6 +45,17 @@ export const PilotStation: React.FC<PilotStationProps> = ({ship}) => {
           type="checkbox"
           checked={ship.assist_gunners}
           onChange={() => handleCrewActionChange(ship.dodge_thrust, !ship.assist_gunners)}
+        />
+        <label
+          className="control-label"
+          title="With the safeties on, the flight computer will not fly a course into a planet, and takes the helm to avoid one.">
+          Safeties
+        </label>
+        <input
+          type="checkbox"
+          aria-label="Safeties"
+          checked={!ship.safeties_off}
+          onChange={() => setSafeties(ship.name, !ship.safeties_off)}
         />
       </div>
       <Helm ship={ship} />

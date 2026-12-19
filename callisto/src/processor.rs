@@ -1198,7 +1198,7 @@ impl Processor {
       }
       RequestMsg::PlotCourse(order) => player
         .plot_course(&order)
-        .map_or_else(error_msg, |course| vec![ResponseMsg::Course(course)]),
+        .map_or_else(error_msg, |course| vec![ResponseMsg::Course(Box::new(course))]),
       RequestMsg::Exit => {
         info!("Received and processing Exit request.");
         let mut old_server = None;

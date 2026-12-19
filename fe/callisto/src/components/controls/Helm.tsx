@@ -14,14 +14,15 @@ import { entitiesSelector } from "state/serverSlice";
 import { SectionTag } from "components/controls/SectionTag";
 import { CourseGravityLine } from "components/controls/GravityLine";
 
-/** The stops on the helm's mode slider, in order. Orbit comes later. */
-export const HELM_MODES = ["Navigate", "Toward", "Away", "Stop", "Manual"] as const;
+/** The stops on the helm's mode slider, in order. */
+export const HELM_MODES = ["Navigate", "Toward", "Away", "Orbit", "Stop", "Manual"] as const;
 export type HelmMode = (typeof HELM_MODES)[number];
 
 const MODE_HELP: Record<HelmMode, string> = {
   Navigate: "Meet the target and match its motion, stopping short of it.",
   Toward: "Burn straight at the target as it is now, and keep burning.",
   Away: "Burn straight away from the target as it is now, and keep burning.",
+  Orbit: "Go into a circular orbit round the target planet, and fall round it with the drive idle.",
   Stop: "Come to a stop where you are.",
   Manual: "Burn in the direction you give, and keep burning.",
 };
@@ -36,6 +37,7 @@ interface Boxes {
   acceleration: Triple; // G
   standoff: string; // km
   thrust: string; // G
+  altitude: string; // km
   manual: Triple; // G
 }
 
@@ -68,6 +70,7 @@ export function Helm(args: { ship: Ship }) {
     acceleration: ZERO,
     standoff: "0",
     thrust: "",
+    altitude: "",
     manual: ZERO,
   });
   // The Navigate figures the pilot has changed: only these replace what the
@@ -79,6 +82,7 @@ export function Helm(args: { ship: Ship }) {
     () => [...entities.ships, ...entities.planets].find((candidate) => candidate.name === target) ?? null,
     [entities, target],
   );
+  const planet = entities.planets.find((candidate) => candidate.name === target) ?? null;
   const blip = useMemo(() => {
     const other = entities.ships.find((candidate) => candidate.name === target);
     return other != null && isUndetected(ship, other);
@@ -105,6 +109,10 @@ export function Helm(args: { ship: Ship }) {
         const thrust = withEdits && boxes.thrust !== "" ? Number(boxes.thrust) || 0 : undefined;
         return forMode === "Toward" ? { Toward: { thrust } } : { Away: { thrust } };
       }
+      case "Orbit": {
+        const altitude = withEdits && boxes.altitude !== "" ? (Number(boxes.altitude) || 0) * POSITION_SCALE : undefined;
+        return { Orbit: { altitude } };
+      }
       case "Stop":
         return "Stop";
       case "Manual":
@@ -113,7 +121,7 @@ export function Helm(args: { ship: Ship }) {
   }
 
   function compute(forMode: HelmMode = mode, withEdits = true) {
-    const needsTarget = forMode === "Navigate" || forMode === "Toward" || forMode === "Away";
+    const needsTarget = forMode === "Navigate" || forMode === "Toward" || forMode === "Away" || forMode === "Orbit";
     plotCourse(ship.name, needsTarget ? courseTarget() : null, order(forMode, withEdits));
   }
 
@@ -121,7 +129,7 @@ export function Helm(args: { ship: Ship }) {
   // computes straight away, as does the target moving while nothing is edited.
   const where = entity == null ? null : `${entity.position.join(",")}|${entity.velocity.join(",")}`;
   useEffect(() => {
-    if (mode === "Manual" || ((mode === "Toward" || mode === "Away" || mode === "Navigate") && target == null)) {
+    if (mode === "Manual" || (mode !== "Stop" && target == null) || (mode === "Orbit" && planet == null)) {
       return;
     }
     compute(mode, edited.size > 0);
@@ -152,9 +160,11 @@ export function Helm(args: { ship: Ship }) {
     setMode(next);
   }
 
-  function edit(field: NavigateField | "thrust" | "manual", value: Triple | string) {
+  function edit(field: NavigateField | "thrust" | "altitude" | "manual", value: Triple | string) {
     setBoxes((now) => ({ ...now, [field]: value }));
-    if (field !== "thrust" && field !== "manual") setEdited((now) => new Set(now).add(field));
+    if (field !== "thrust" && field !== "altitude" && field !== "manual") {
+      setEdited((now) => new Set(now).add(field));
+    }
   }
 
   const tripleBoxes = (field: "position" | "velocity" | "acceleration" | "manual", label: string) => (
@@ -180,6 +190,7 @@ export function Helm(args: { ship: Ship }) {
     </label>
   );
 
+  const impact = course?.gravity?.impact;
   const pointOnly = target == null && (mode === "Navigate" || mode === "Toward" || mode === "Away");
 
   return (
@@ -199,7 +210,7 @@ export function Helm(args: { ship: Ship }) {
       </label>
       {target == null && <p className="helm-note">No target: a point in space.</p>}
 
-      <div className="helm-mode" data-tutorial="pilot-mode">
+      <div className="helm-mode" data-tutorial="pilot-mode" style={{ "--stops": HELM_MODES.length } as React.CSSProperties}>
         <input
           type="range"
           min={0}
@@ -266,6 +277,21 @@ export function Helm(args: { ship: Ship }) {
             />
           </label>
         )}
+        {mode === "Orbit" && planet == null && <p className="helm-note">Orbit needs a planet as its target.</p>}
+        {mode === "Orbit" && planet != null && (
+          <label className="control-label">
+            Altitude (km)
+            <input
+              className="control-input"
+              name="altitude"
+              aria-label="Altitude (km)"
+              type="text"
+              placeholder={Math.round((planet.radius * 0.1) / POSITION_SCALE).toString()}
+              value={boxes.altitude}
+              onChange={(event) => edit("altitude", event.target.value)}
+            />
+          </label>
+        )}
         {mode === "Manual" && tripleBoxes("manual", "Accel (G's)")}
         <input className="control-input control-button blue-button" type="submit" value="Compute" />
       </form>
@@ -277,10 +303,26 @@ export function Helm(args: { ship: Ship }) {
             <CourseBanner mode={course.mode} target={target} blip={blip} />
           )}
           {course.gravity != null && <CourseGravityLine gravity={course.gravity} />}
+          {impact != null && (
+            <p className="course-banner course-banner-danger" data-testid="safeties">
+              {ship.safeties_off ? (
+                <>
+                  <span className="course-banner-headline">Safeties off:</span> she will fly this course into{" "}
+                  {impact}.
+                </>
+              ) : (
+                <>
+                  <span className="course-banner-headline">Safeties on:</span> the computer will not fly this
+                  course into {impact}.
+                </>
+              )}
+            </p>
+          )}
           <NavigationPlan plan={course.plan} />
           <button
             className="control-input control-button blue-button"
-            onClick={() => setPlan(ship.name, course.plan)}>
+            disabled={impact != null && !ship.safeties_off}
+            onClick={() => setPlan(ship.name, course.plan, course.orbit)}>
             Assign
           </button>
         </div>

@@ -10,10 +10,13 @@
 
 use cgmath::{InnerSpace, Zero};
 
-use crate::entity::{Entities, Entity, Vec3, G};
-use crate::gravity::{held_burn, plot_course_among, Body};
+use crate::computer::{FlightPathResult, PathMode};
+use crate::entity::{Entities, Entity, Vec3, DELTA_TIME_F64, G};
+use crate::gravity::{
+  fly_with, held_burn, later, plot_course_among, Body, Drive, OrbitOrder, HELD_BURN_TURNS, SAFE_HEIGHT,
+};
 use crate::payloads::{CourseMsg, CourseOrder, CourseTarget, CourseTargetState, PlotCourseMsg};
-use crate::ship::Ship;
+use crate::ship::{FlightPlan, Ship};
 
 /// How far short of a ship a Navigate course ends unless the pilot says
 /// otherwise, in metres.
@@ -106,6 +109,7 @@ pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, Strin
     held_burn(&bodies, start, velocity, along, thrust)
   };
 
+  let mut orbit = None;
   let ((course, gravity), state) = match &msg.order {
     CourseOrder::Navigate { standoff, overrides } => {
       let known = needs_target()?;
@@ -144,6 +148,27 @@ pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, Strin
       None,
     ),
     CourseOrder::Manual { acceleration } => (held_burn(&bodies, start, velocity, *acceleration, thrust), None),
+    CourseOrder::Orbit { altitude } => {
+      let Some(CourseTarget::Entity(name)) = &msg.target else {
+        return Err("Orbit needs a planet as its target.".to_string());
+      };
+      let body = bodies
+        .iter()
+        .find(|body| &body.name == name)
+        .ok_or_else(|| format!("{name} is not a planet: only a planet can be orbited."))?;
+      let order = OrbitOrder {
+        body: name.clone(),
+        altitude: altitude.unwrap_or(body.radius * (SAFE_HEIGHT - 1.0)),
+      };
+      let plotted = if order.holds(body, start, velocity) {
+        (falling(&bodies, start, velocity), None)
+      } else {
+        let (point, joining) = order.insertion(body, start, velocity);
+        plot_course_among(&bodies, start, velocity, thrust, point, joining, Some(body.velocity), None)
+      };
+      orbit = Some(order);
+      (plotted, None)
+    }
   };
 
   Ok(CourseMsg {
@@ -151,7 +176,32 @@ pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, Strin
     course,
     gravity,
     target: state,
+    orbit,
   })
+}
+
+/// A ship already on her orbit: no burn, and the route she falls round over
+/// the next few turns.
+fn falling(bodies: &[Body], start: Vec3, velocity: Vec3) -> FlightPathResult {
+  let mut path = vec![start];
+  let (mut position, mut velocity) = (start, velocity);
+  for turn in 0..HELD_BURN_TURNS {
+    let flown = fly_with(
+      &later(bodies, f64::from(turn) * DELTA_TIME_F64),
+      position,
+      velocity,
+      &[(Vec3::zero(), DELTA_TIME_F64)],
+      Drive::FreeFall(0.0),
+    );
+    (position, velocity) = (flown.position, flown.velocity);
+    path.push(position);
+  }
+  FlightPathResult {
+    path,
+    end_velocity: velocity,
+    plan: FlightPlan::default(),
+    mode: PathMode::default(),
+  }
 }
 
 #[cfg(test)]
@@ -322,5 +372,31 @@ mod tests {
     assert!(gravity.impact.is_none(), "{gravity:?}");
     // The Hunter, 100,000 km off, is clear of it.
     assert!(ask(&entities, None, CourseOrder::Stop).unwrap().gravity.is_none());
+  }
+
+  #[test]
+  fn orbit_flies_her_onto_a_circle_round_a_planet_and_says_which() {
+    let entities = world();
+    let course = ask_for(
+      "Lander",
+      &entities,
+      Some(CourseTarget::Entity("World".to_string())),
+      CourseOrder::Orbit { altitude: Some(2.0e6) },
+    )
+    .unwrap();
+    let orbit = course.orbit.clone().unwrap();
+    assert_eq!(orbit.body, "World");
+    assert_relative_eq!(orbit.altitude, 2.0e6);
+    // From 14,000 km up she is flown down to 2,000 km.
+    let world_centre = Vec3::new(0.0, 0.0, 1.0e8);
+    let end = (*course.path.last().unwrap() - world_centre).magnitude();
+    assert_relative_eq!(end, 8.0e6, max_relative = 0.01);
+    // Only planets can be orbited.
+    assert!(ask(
+      &entities,
+      Some(CourseTarget::Entity("Quarry".to_string())),
+      CourseOrder::Orbit { altitude: None }
+    )
+    .is_err());
   }
 }

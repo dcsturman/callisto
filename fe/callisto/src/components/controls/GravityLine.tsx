@@ -1,5 +1,5 @@
 import * as React from "react";
-import {GravityReport} from "lib/gravity";
+import {CollisionWarning, GravityReport, GUARD_LOOKAHEAD} from "lib/gravity";
 import {CourseGravity} from "lib/flightPath";
 
 /**
@@ -9,11 +9,21 @@ import {CourseGravity} from "lib/flightPath";
  * drive cannot hold her and she is falling.
  */
 export function GravityLine(args: {report: GravityReport}) {
-  const {body, height, pull, burn, thrust} = args.report;
+  const {body, height, pull, burn, thrust, red_line, in_orbit} = args.report;
   const left = Math.max(thrust - burn, 0);
   const falling = pull > burn + 1e-6;
   const tone = falling ? "danger" : burn > thrust / 2 ? "warn" : "quiet";
-  const up = `${Math.round(height / 1000).toLocaleString()} km above ${body}`;
+  const km = (metres: number) => Math.round(metres / 1000).toLocaleString();
+  const up = `${km(height)} km above ${body}` + (red_line != null ? `, red line ${km(red_line)} km` : "");
+  if (in_orbit) {
+    const km = Math.round(height / 1000).toLocaleString();
+    return (
+      <p className="course-banner course-banner-quiet" data-testid="gravity-line">
+        <span className="course-banner-headline">In orbit round {body}:</span> {km} km up, falling round it
+        with the drive idle.
+      </p>
+    );
+  }
   const headline = falling ? `Falling toward ${body}` : `Holding against ${body}`;
   const detail = falling
     ? `${pull.toFixed(2)} G of pull, ${burn.toFixed(2)} G of drive to fight it; ${up}.`
@@ -44,6 +54,38 @@ export function CourseGravityLine(args: {gravity: CourseGravity}) {
     <p className={`course-banner course-banner-${tone}`} data-testid="course-gravity">
       <span className="course-banner-headline">Gravity:</span> planned at {planned_thrust.toFixed(2)} of{" "}
       {thrust.toFixed(2)} G; up to {strongest_pull.toFixed(2)} G goes to holding against the pull.
+    </p>
+  );
+}
+
+/**
+ * A coming crash: which body, how soon, and what will be done about it. With
+ * the safeties on the computer takes the helm when the crash is
+ * `GUARD_LOOKAHEAD` turns off; until then the pilot is warned. Red once the
+ * computer is acting, the safeties are off, or nothing will save her.
+ */
+export function CollisionLine(args: {warning: CollisionWarning; safetiesOff: boolean}) {
+  const {body, turns, doomed} = args.warning;
+  const when = turns <= 1 ? "this turn" : `in ${turns} turns`;
+  let headline: string;
+  let detail: string;
+  if (doomed) {
+    headline = `Going in`;
+    detail = `she will hit ${body} ${when}, and nothing she can do will avoid it.`;
+  } else if (args.safetiesOff) {
+    headline = `Collision course`;
+    detail = `${body} ${when}, and the safeties are off.`;
+  } else if (turns <= GUARD_LOOKAHEAD) {
+    headline = `Collision course`;
+    detail = `${body} ${when}: the computer is taking the helm.`;
+  } else {
+    headline = `Collision course`;
+    detail = `${body} ${when}. The computer will take the helm ${GUARD_LOOKAHEAD} turns out if the course stands.`;
+  }
+  const tone = doomed || args.safetiesOff || turns <= GUARD_LOOKAHEAD ? "danger" : "warn";
+  return (
+    <p className={`course-banner course-banner-${tone}`} data-testid="collision-line">
+      <span className="course-banner-headline">{headline}:</span> {detail}
     </p>
   );
 }

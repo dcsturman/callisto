@@ -120,7 +120,26 @@ Everything below is a smaller deviation within the tonnage we do support.
   is a cumulative DM-1 on everything the crew does, every 40% if the design has `radiation_shielding`,
   which meson weapons ignore.  See *Critical hits* below.  Rads on individuals are not tracked.
 * _Boarding actions_ are outside the scope of Callisto.
-* Planets currently do not support gravity.  Currently we found the movement of ships near planets was just difficult hard to get right and there'd often be collisions.  This may be addressed in a future release.
+* **Planets pull, and the flight computer flies through it.** The books give no rules for gravity in a
+  space battle, so Callisto models it plainly: every planet, moon and star pulls with its real mass, and
+  a ship that meets a surface is destroyed. Far from any body (under 0.01 G) nothing changes. What keeps
+  it playable is the flight computer:
+  * It burns against the pull, so a plotted course keeps its shape. That burn comes out of her thrust: a
+    2 G ship holding against 0.5 G has 1.5 G left to manoeuvre with, and the Helm plans with what is left.
+  * A ship with no plan holds station. One whose drive is out, or whose pilot or computer station is down,
+    falls.
+  * Her **red line** is the height at which a body pulls harder than her drive; below it she cannot hold
+    her height.
+  * **Orbit** is an order on the Helm: the computer flies her onto a circle at the height asked for, then
+    lets her fall round it with the drive idle. In orbit she costs no thrust, even below her red line.
+  * **Safeties**, on unless the pilot turns them off: the computer will not take a plan that flies her into
+    a planet within five turns, and when a crash is two turns off it takes the helm, stopping her above the
+    planet if it can and burning hard away if not. The pilot is warned of a coming crash, and told when
+    nothing will avoid it.
+* **Planets block.** Again the books are silent, so this is common sense: no sensor contact can be found or
+  kept through a planet or moon, direct fire cannot pass through one, and a missile or torpedo whose flight
+  takes it into one hits that instead. A team-mate who can see past it can still hand the contact off, so
+  ordnance can be launched over the horizon if its path goes round.
 * _Astrogation_ checks for jump are considered to automatically succeed.  _Engineering (Jump)_ skill is used for the check to see if the jump is successful.  
 * **House rule: speed spoils a jump.** The jump check takes a DM for the ship's speed relative to the
   nearest star (a body of at least 0.05 Suns; gas giants do not count): none under 10 km/s, then DM-1 at

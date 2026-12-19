@@ -22,6 +22,7 @@ fn sent_state<T: serde::Serialize>(entities: &T) -> serde_json::Value {
   if let Some(map) = value.as_object_mut() {
     map.remove("gravity");
     map.remove("next_turn");
+    map.remove("collisions");
   }
   value
 }
@@ -1607,6 +1608,7 @@ async fn integration_set_acceleration() {
     RequestMsg::SetPlan(SetPlanMsg {
       name: "ship1".to_string(),
       plan: vec![([1.0, 2.0, 2.0].into(), 50000)].into(),
+      orbit: None,
     }),
   )
   .await;
@@ -1914,6 +1916,7 @@ async fn integration_malformed_requests() {
     RequestMsg::SetPlan(SetPlanMsg {
       name: "nonexistent_ship".to_string(),
       plan: vec![([f64::NAN, 0.0, 0.0].into(), 1000)].into(),
+      orbit: None,
     }),
   )
   .await;
@@ -1959,6 +1962,7 @@ async fn integration_bad_requests() {
     ship_name: "ship1".to_string(),
     dodge_thrust: Some(3),
     assist_gunners: Some(true),
+    safeties_off: None,
   });
   let response = rpc(&mut stream, msg).await;
   assert!(matches!(response, ResponseMsg::Error(_)));
@@ -1985,6 +1989,7 @@ async fn integration_bad_requests() {
   let msg = RequestMsg::SetPlan(SetPlanMsg {
     name: "ship1".to_string(),
     plan: vec![([1.0, 2.0, 2.0].into(), 50000)].into(),
+    orbit: None,
   });
   let response = rpc(&mut stream, msg).await;
   assert!(matches!(response, ResponseMsg::Error(_)));
@@ -2131,6 +2136,7 @@ async fn integration_set_crew_actions() {
       ship_name: "test_ship".to_string(),
       dodge_thrust: Some(1),
       assist_gunners: Some(true),
+      safeties_off: None,
     }),
   )
   .await;
@@ -2145,6 +2151,7 @@ async fn integration_set_crew_actions() {
       ship_name: "nonexistent_ship".to_string(),
       dodge_thrust: Some(1),
       assist_gunners: Some(true),
+      safeties_off: None,
     }),
   )
   .await;
