@@ -4,26 +4,6 @@ import { SCALE } from "lib/universal";
 type Vec = [number, number, number];
 
 /**
- * Which way `to` lies from `from`, as a unit vector, and how far, in metres.
- * Positions only: no velocity, no acceleration, nothing about where either
- * will be. Null if they are in the same place.
- */
-export function bearing(from: Vec, to: Vec): { direction: Vec; metres: number } | null {
-  const offset = to.map((value, i) => value - from[i]) as Vec;
-  const metres = Math.hypot(...offset);
-  if (metres === 0) return null;
-  return { direction: offset.map((value) => value / metres) as Vec, metres };
-}
-
-/**
- * A burn straight toward (`sign` 1) or straight away from (`sign` -1) a
- * direction, at `thrust` G, rounded to hundredths for the Set Accel boxes.
- */
-export function burnAlong(direction: Vec, thrust: number, sign: 1 | -1): Vec {
-  return direction.map((value) => Math.round(value * thrust * sign * 100) / 100) as Vec;
-}
-
-/**
  * A camera looking side-on at the line between two points: from a point
  * square to the line through its middle, far enough back that both ends are
  * in view, with "up" as near the scene's up as the line allows. The way to

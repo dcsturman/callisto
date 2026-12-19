@@ -11,6 +11,7 @@
   "crew": 6,
   "sensors": "Improved",
   "computer": 25,
+  "streamlined": true,
   "weapons": [],
   "tl": 14,
   "role": "Research",

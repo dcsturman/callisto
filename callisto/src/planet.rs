@@ -96,18 +96,20 @@ pub struct Planet {
   #[derivative(PartialEq = "ignore")]
   pub dependency: u32,
 
-  #[derivative(PartialEq = "ignore")]
-  pub gravity_radius_2: Option<f64>,
-  #[derivative(PartialEq = "ignore")]
-  pub gravity_radius_1: Option<f64>,
-  #[derivative(PartialEq = "ignore")]
-  pub gravity_radius_05: Option<f64>,
-  #[derivative(PartialEq = "ignore")]
-  pub gravity_radius_025: Option<f64>,
-
   // Set of visual effects to apply to this planet. Empty if no effects.
   #[serde(default)]
   pub visual_effects: Vec<PlanetVisualEffect>,
+}
+
+/// How far from a planet's centre it pulls at 2, 1, 1/2 and 1/4 G: the rings
+/// a client draws round it. `None` where that is under the surface.
+#[skip_serializing_none]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct GravityWells {
+  pub gravity_radius_2: Option<f64>,
+  pub gravity_radius_1: Option<f64>,
+  pub gravity_radius_05: Option<f64>,
+  pub gravity_radius_025: Option<f64>,
 }
 
 fn gravity_radius(power: f64, mass: f64) -> f64 {
@@ -144,41 +146,57 @@ impl Planet {
       primary,
       primary_ptr: primary_ptr.clone(),
       dependency,
-      gravity_radius_2: None,
-      gravity_radius_1: None,
-      gravity_radius_05: None,
-      gravity_radius_025: None,
       visual_effects: Vec::new(),
     };
 
-    p.reset_gravity_wells();
     if primary_ptr.is_some() {
       p.velocity = p.calculate_rotational_velocity().unwrap();
     }
     p
   }
 
-  pub fn reset_gravity_wells(&mut self) {
-    // Names intentionally similar but clear to author
-    let gravity_radius_2 = above_surface_or_none(self.radius, gravity_radius(2.0, self.mass));
-    let gravity_radius_1 = above_surface_or_none(self.radius, gravity_radius(1.0, self.mass));
-    let gravity_radius_05 = above_surface_or_none(self.radius, gravity_radius(0.5, self.mass));
-    let gravity_radius_025 = above_surface_or_none(self.radius, gravity_radius(0.25, self.mass));
-
-    debug!(
-      "(planet.reset_gravity_wells) Planet {} has gravity wells {:?}, {:?}, {:?}, {:?}",
-      self.name, gravity_radius_2, gravity_radius_1, gravity_radius_05, gravity_radius_025
-    );
-    self.gravity_radius_2 = gravity_radius_2;
-    self.gravity_radius_1 = gravity_radius_1;
-    self.gravity_radius_05 = gravity_radius_05;
-    self.gravity_radius_025 = gravity_radius_025;
+  /// The rings drawn round the planet, worked out from its mass. Sent to
+  /// clients with the world and never stored, so a scenario file has none.
+  #[must_use]
+  pub fn gravity_wells(&self) -> GravityWells {
+    let ring = |power| above_surface_or_none(self.radius, gravity_radius(power, self.mass));
+    GravityWells {
+      gravity_radius_2: ring(2.0),
+      gravity_radius_1: ring(1.0),
+      gravity_radius_05: ring(0.5),
+      gravity_radius_025: ring(0.25),
+    }
   }
 
   /// Get the visual effects as a bitmask for efficient checking
   #[must_use]
   pub fn get_visual_effects_bitmask(&self) -> u32 {
     effects_to_bitmask(&self.visual_effects)
+  }
+
+  /// How the planet's velocity changes, in m/s^2: zero for a planet that
+  /// goes round nothing.
+  ///
+  /// A planet is moved round its primary in a circle in the x, z plane (see
+  /// [`Planet::calculate_rotational_velocity`]) at the speed its primary's
+  /// pull holds it on that circle with, so this is that pull, and with it
+  /// whatever its primary is accelerated by in turn.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to read a primary.
+  #[must_use]
+  pub fn acceleration(&self) -> Vec3 {
+    let Some(primary) = &self.primary_ptr else {
+      return Vec3::zero();
+    };
+    let primary = primary.read().unwrap();
+    let out = Vec3::new(1.0, 0.0, 1.0).mul_element_wise(self.position - primary.get_position());
+    let inward = if out.magnitude() >= 1.0 {
+      -out.normalize_to(G_CONST * primary.mass / out.magnitude2())
+    } else {
+      Vec3::zero()
+    };
+    inward + primary.acceleration()
   }
 
   /// Calculate the rotational velocity of the planet around its primary.
@@ -298,6 +316,39 @@ mod tests {
     assert_eq!(planet.get_position(), Vec3::new(1000.0, 2000.0, 3000.0));
     assert_eq!(planet.get_velocity(), Vec3::new(4000.0, 5000.0, 6000.0));
   }
+  /// A moon is held on its circle by its planet's pull, and its planet by
+  /// the sun's: both bend the moon's path.
+  #[test_log::test]
+  fn a_moon_is_bent_by_its_planet_and_by_the_sun_that_bends_its_planet() {
+    let orbiting = |name: &str, at: Vec3, mass: f64, primary: Option<(&str, &Arc<RwLock<Planet>>)>| {
+      Arc::new(RwLock::new(Planet::new(
+        name.to_string(),
+        at,
+        String::from("grey"),
+        1.0e6,
+        mass,
+        primary.map(|(name, _)| name.to_string()),
+        &primary.map(|(_, planet)| planet.clone()),
+        0,
+      )))
+    };
+    let sun = orbiting("Sun", Vec3::zero(), 1.989e30, None);
+    let earth = orbiting("Earth", Vec3::new(1.496e11, 0.0, 0.0), 5.972e24, Some(("Sun", &sun)));
+    let moon = orbiting("Moon", Vec3::new(1.496e11, 0.0, 3.844e8), 7.35e22, Some(("Earth", &earth)));
+    assert_eq!(sun.read().unwrap().acceleration(), Vec3::zero());
+    // The Earth is bent toward the Sun, as hard as the Sun pulls at its distance.
+    let by_sun = earth.read().unwrap().acceleration();
+    assert!(
+      (by_sun.x + G_CONST * 1.989e30 / 1.496e11_f64.powi(2)).abs() < 1e-9,
+      "{by_sun:?}"
+    );
+    // The moon is bent toward the Earth, as hard as it pulls at the moon's
+    // distance, and toward the Sun with the Earth.
+    let bend = moon.read().unwrap().acceleration();
+    assert!((bend.z + G_CONST * 5.972e24 / 3.844e8_f64.powi(2)).abs() < 1e-9, "{bend:?}");
+    assert!((bend.x - by_sun.x).abs() < 1e-12, "{bend:?}");
+  }
+
   /// A planet set straight above its primary has no orbit to follow: it
   /// stays put rather than going NaN (Corvus Crest in Salif did).
   #[test_log::test]

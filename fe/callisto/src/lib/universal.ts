@@ -1,4 +1,4 @@
-export const SCALE = 1e-6; // 1 unit = 100km or 1e6m
+export const SCALE = 1e-6; // 1 unit = 1,000 km (1e6 m)
 // Be sure TURN_IN_SECONDS and G match the constants in entity.rs
 export const TURN_IN_SECONDS = 360;
 export const G = 9.807;

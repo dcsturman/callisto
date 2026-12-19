@@ -1,4 +1,5 @@
 import * as React from "react";
+import {accelerationOf} from "lib/plan";
 import { useEffect, useMemo, useCallback, useState } from "react";
 import {
   SaveScenarioDialog,
@@ -49,9 +50,9 @@ import { aboardSummary, describeFacilities } from "lib/carriers";
 import { moveCameraTo } from "lib/camera";
 import { EntitySelector, EntitySelectorType } from "lib/EntitySelector";
 import { scaleVector, vectorToString } from "lib/Util";
-import { NavigationPlan } from "./ShipComputer";
+import { NavigationPlan } from "./Helm";
 import { ShipCommand } from "./ShipCommand";
-import { computeFlightPath } from "lib/serverManager";
+import { clearCourse } from "lib/serverManager";
 import { useAppSelector, useAppDispatch } from "state/hooks";
 import { entitiesSelector } from "state/serverSlice";
 import { AppMode } from "state/tutorialSlice";
@@ -523,7 +524,7 @@ export function Controls() {
             </div>
             <div id="current-plan-heading">
               <h2 className="control-form">Current Plan (s @ G&apos;s)</h2>
-              <NavigationPlan plan={computerShip.plan} />
+              <NavigationPlan plan={computerShip.plan} holding={entities.gravity?.[computerShip.name]?.body} />
             </div>
             {((computerShip.crit_level &&
               computerShip.crit_level.some((c) => c > 0)) ||
@@ -615,7 +616,7 @@ export function Controls() {
           // Reset the computer and route on the next round.  If this gets any more complex move it into its
           // own function.
           onClick={() => {
-            computeFlightPath(null, [0, 0, 0], [0, 0, 0], null, null, 0);
+            clearCourse();
             // Strip out the details on the weapons and provide an object with just
             // the name of each possible actor and the FireState they produced during the round.
             nextRound();
@@ -819,7 +820,7 @@ export function EntityInfoWindow(args: { entity: Entity }) {
   } else if ("plan" in args.entity) {
     // If its a Ship
     isShip = true;
-    ship_next_accel = (args.entity as Ship).plan[0][0];
+    ship_next_accel = accelerationOf((args.entity as Ship).plan[0]);
     design = "(" + (args.entity as Ship).design + " class)";
   }
 

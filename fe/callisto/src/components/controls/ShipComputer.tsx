@@ -1,455 +1,72 @@
 import * as React from "react";
-import { DirectionTo } from "components/controls/DirectionTo";
-import {useState, useEffect, useMemo} from "react";
-import {DEFAULT_ACCEL_DURATION, POSITION_SCALE} from "lib/universal";
-import {Ship, Acceleration, Entity} from "lib/entities";
+import {useMemo} from "react";
+import {Ship} from "lib/entities";
+import {landsOn} from "lib/plan";
+import {CollisionLine, GravityLine, LandingLine} from "components/controls/GravityLine";
+import {Helm} from "components/controls/Helm";
 
-import {setPlan, setCrewActions, setShipEmissions} from "lib/serverManager";
+import {setCrewActions, setSafeties, setShipEmissions} from "lib/serverManager";
 import {isUndetected, sameSide} from "lib/contacts";
 import {SensorState, SensorAction, newSensorState} from "components/controls/Actions";
-import {EntitySelectorType, EntitySelector} from "lib/EntitySelector";
-import {CourseMode} from "lib/flightPath";
-import {describeCourse} from "lib/courseMode";
-import {findShip} from "lib/entities";
 
 import {useAppSelector, useAppDispatch} from "state/hooks";
 import {entitiesSelector} from "state/serverSlice";
 import {setSensorAction} from "state/actionsSlice";
-import {computeFlightPath} from "lib/serverManager";
-import {SectionTag} from "components/controls/SectionTag";
-import {FaCompass} from "react-icons/fa";
 
-// Distance in km for standoff from another ship.
-const DEFAULT_SHIP_STANDOFF_DISTANCE: number = 10;
-
-/** The pilot's station: their own actions, the burn and the course. */
+/** The pilot's station: what gravity costs her, their own actions, and the helm. */
 type PilotStationProps = {
   ship: Ship;
 };
 
 export const PilotStation: React.FC<PilotStationProps> = ({ship}) => {
   const entities = useAppSelector(entitiesSelector);
-  const proposedPlan = useAppSelector((state) => state.ui.proposedPlan);
+  // What the planets' pull costs her, as the server works it out.
+  const gravity = entities.gravity?.[ship.name];
+  // A crash her plan is heading for, as the server works it out.
+  const collision = entities.collisions?.[ship.name];
 
-  const initNavigationTargetState = useMemo(() => {
-    return {
-      p_x: 0.0,
-      p_y: 0.0,
-      p_z: 0.0,
-      v_x: 0.0,
-      v_y: 0.0,
-      v_z: 0.0,
-      a_x: 0.0,
-      a_y: 0.0,
-      a_z: 0.0,
-      standoff: 0.0,
-    };
-  }, []);
-
-  // Its important to differentiate the following two similar states.
-  // CurrentNavTarget is the entity currently being used as the navigation target.
-  // navigationTarget holds the raw coordinates of a navigation target.  So
-  // when currentNavTarget changes so will navigationTarget.  However, the position, velocity, standoff
-  // of navigationTarget can then be changed to tweak/alter the navigation target.
-  const [currentNavTarget, setCurrentNavTarget] = useState<string | null>(null);
-  const [navigationTarget, setNavigationTarget] = useState(initNavigationTargetState);
-
-  const target = useMemo(() => {
-    if (currentNavTarget == null) {
-      return;
-    }
-
-    const planet = entities.planets.find((planet) => planet.name === currentNavTarget);
-    if (planet) {
-      return {position: planet.position, velocity: planet.velocity, radius: planet.radius};
-    }
-    const ship = findShip(entities, currentNavTarget);
-
-    if (ship == null) return;
-
-    return {position: ship.position, velocity: ship.velocity, plan: ship.plan};
-  }, [entities, currentNavTarget]);
-
-  // Whether the nav target is a ship this one has no contact on. Resolved by
-  // name because `target` is a slimmed-down union of ship and planet, and only
-  // a real Ship can be checked for contact. A boolean dependency also means the
-  // course is re-plotted exactly when contact is gained or lost -- which is
-  // when the computer's picture of the target changes.
-  const navBlip = useMemo(() => {
-    const navShip = entities.ships.find((s) => s.name === currentNavTarget);
-    return navShip != null && isUndetected(ship, navShip);
-  }, [entities.ships, currentNavTarget, ship]);
-
-  useEffect(() => {
-    if (target == null) {
-      setNavigationTarget(initNavigationTargetState);
-      return;
-    }
-
-    if (currentNavTarget === ship.name) {
-      setNavigationTarget(initNavigationTargetState);
-      setCurrentNavTarget(null);
-      return;
-    }
-
-    let standoff = DEFAULT_SHIP_STANDOFF_DISTANCE;
-
-    if ("radius" in target) {
-      standoff = (target.radius! * 1.1) / POSITION_SCALE;
-    }
-
-    // A blip's velocity is on its track, but its acceleration is not: a ship
-    // with no contact shows "?" for thrust everywhere else, and the computer
-    // must not know more than the sensors do. A course to a blip therefore
-    // assumes it holds its velocity, and the pilot is told so.
-    const plan = navBlip ? null : (target.plan ?? null);
-
-    setNavigationTarget({
-      p_x: target.position[0],
-      p_y: target.position[1],
-      p_z: target.position[2],
-      v_x: target.velocity[0],
-      v_y: target.velocity[1],
-      v_z: target.velocity[2],
-      a_x: plan ? plan[0][0][0] : 0.0,
-      a_y: plan ? plan[0][0][1] : 0.0,
-      a_z: plan ? plan[0][0][2] : 0.0,
-      standoff,
-    });
-
-    // Also implicitly compute a plan since most of the time this is what the user wants.
-    computeFlightPath(
-      ship.name,
-      target.position,
-      target.velocity,
-      target.velocity,
-      plan ? plan[0][0] : null,
-      standoff
-    );
-  }, [currentNavTarget, target, initNavigationTargetState, ship.name, navBlip]);
-
-  // Used only in the agility setting control, but that control isn't technically a React component
-  // so need to define this here.
-  const assistGunners = useMemo(() => ship.assist_gunners, [ship]);
-  const agility = useMemo(() => ship.dodge_thrust, [ship]);
-
-  const startAccel = [ship?.plan[0][0][0], ship?.plan[0][0][1], ship?.plan[0][0][2]];
-
-  // This is where we convert from string back into number, and thus
-  // we only do this precision-losing conversion when a human enters a new value.
-  // We do not do such conversions based on values from the server.
-  function handleNavigationChange(event: React.ChangeEvent<HTMLInputElement>) {
-    if (event.target.name === "p_x" || event.target.name === "p_y" || event.target.name === "p_z") {
-      setNavigationTarget({
-        ...navigationTarget,
-        [event.target.name]: Number(event.target.value) * POSITION_SCALE,
-      });
-    } else {
-      setNavigationTarget({
-        ...navigationTarget,
-        [event.target.name]: Number(event.target.value),
-      });
-    }
+  function handleCrewActionChange(dodge: number, assist: boolean) {
+    setCrewActions(ship.name, dodge, assist);
   }
 
-  function handleNavigationSubmit(event: React.FormEvent<HTMLFormElement>) {
-    // Perform computation logic here
-    event.preventDefault();
-
-    const end_pos: [number, number, number] = [
-      navigationTarget.p_x,
-      navigationTarget.p_y,
-      navigationTarget.p_z,
-    ];
-    const end_vel: [number, number, number] = [
-      navigationTarget.v_x,
-      navigationTarget.v_y,
-      navigationTarget.v_z,
-    ];
-    const target_vel: [number, number, number] | null = [
-      navigationTarget.v_x,
-      navigationTarget.v_y,
-      navigationTarget.v_z,
-    ];
-
-    const target_accel: [number, number, number] | null = [
-      navigationTarget.a_x,
-      navigationTarget.a_y,
-      navigationTarget.a_z,
-    ];
-
-    // TODO: Get rid of POSITION_SCALE and move to display
-    const standoff = navigationTarget.standoff * POSITION_SCALE;
-
-    // Called directly - usually when the user has specifically modified the values.
-    // Can also be called implicitly in handleNavTargetSelect
-    computeFlightPath(ship.name, end_pos, end_vel, target_vel, target_accel, standoff);
-  }
-
-  function handleAssignPlan() {
-    if (proposedPlan == null) {
-      console.error(`(Controls.handleAssignPlan) No current plan`);
-    } else {
-      (document.getElementById("set-accel-input-x") as HTMLInputElement).value =
-        proposedPlan.plan[0][0][0].toString();
-      (document.getElementById("set-accel-input-y") as HTMLInputElement).value =
-        proposedPlan.plan[0][0][1].toString();
-      (document.getElementById("set-accel-input-z") as HTMLInputElement).value =
-        proposedPlan.plan[0][0][2].toString();
-
-      setPlan(ship.name, proposedPlan.plan);
-    }
-  }
-
-  function checkNumericInput(id: string): number {
-    const element = document.getElementById(id) as HTMLInputElement;
-    const value = Number(element.value);
-    if (isNaN(value)) {
-      window.alert(`Invalid input: '${element.value}' is not a number.`);
-      element.value = "0";
-      return 0;
-    }
-    return value;
-  }
-  // Intentionally defining as a function that returns JSX vs a true component.  If I use a true component then
-  // we lose focus on each key stroke.  But I do need accelerationManager nested inside ShipComputer as we want to share
-  // the computerAccel state between this component and the navigation computer functionality.
-  function accelerationManager(): React.JSX.Element {
-    function handleSetAcceleration(event: React.FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-
-      const x = checkNumericInput("set-accel-input-x");
-      const y = checkNumericInput("set-accel-input-y");
-      const z = checkNumericInput("set-accel-input-z");
-
-      setPlan(ship.name, [[[x, y, z], DEFAULT_ACCEL_DURATION], null]);
-    }
-
-    return (
-      <>
-        <h2 className="control-form">Set Accel (G&apos;s)</h2>
-        <form
-          key={ship.name + "-accel-setter"}
-          className="as-form"
-          onSubmit={handleSetAcceleration}>
-          <input
-            className="control-input"
-            id="set-accel-input-x"
-            name="x"
-            type="text"
-            defaultValue={startAccel[0].toString()}
-          />
-          <input
-            className="control-input"
-            id="set-accel-input-y"
-            name="y"
-            type="text"
-            defaultValue={startAccel[1].toString()}
-          />
-          <input
-            className="control-input"
-            id="set-accel-input-z"
-            name="z"
-            type="text"
-            defaultValue={startAccel[2].toString()}
-          />
-          <input className="control-input control-button blue-button" type="submit" value="Set" />
-        </form>
-      </>
-    );
-  }
-
-  function pilotActions(): React.JSX.Element {
-    function handleCrewActionChange(dodge: number, assist: boolean) {
-      setCrewActions(ship.name, dodge, assist);
-    }
-    return (
-      <>
-        <div className="pilot-actions-row" data-tutorial="pilot-evade">
-          <label className="control-label">Evade</label>
-          <input
-            className="control-input"
-            type="text"
-            value={agility.toString()}
-            onChange={(event) =>
-              handleCrewActionChange(Number(event.target.value), assistGunners)
-            }
-          />
-          <label className="control-label">Assist Gunner</label>
-          <input
-            type="checkbox"
-            checked={assistGunners}
-            onChange={() => handleCrewActionChange(agility, !assistGunners)}
-          />
-        </div>
-      </>
-    );
-  }
-
-  // TODO: Full Stop is not correct, but needs server-side functions.  Should just get to 0 velocity and not care about position.
-  // Current version tries to stop at the current position.
   return (
     <div className="pilot-station">
-      {pilotActions()}
-      <>
-          {accelerationManager()}
-          <DirectionTo ship={ship} />
-          <hr />
-          <button
-            className="control-input control-button blue-button"
-            data-tutorial="full-stop"
-            onClick={() => {
-              setNavigationTarget({
-                p_x: ship.position[0],
-                p_y: ship.position[1],
-                p_z: ship.position[2],
-                v_x: 0,
-                v_y: 0,
-                v_z: 0,
-                a_x: 0,
-                a_y: 0,
-                a_z: 0,
-                standoff: 0,
-              });
-              computeFlightPath(ship.name, ship.position, [0, 0, 0], null, null, 0);
-            }}>
-            Full Stop
-          </button>
-          <hr />
-          <SectionTag icon={<FaCompass />}>Navigation</SectionTag>
-          <form className="target-entry-form" onSubmit={handleNavigationSubmit} data-tutorial="nav-target">
-            <label className="control-label" style={{display: "flex"}}>
-              Nav Target:
-              <EntitySelector
-                filter={[EntitySelectorType.Ship, EntitySelectorType.Planet]}
-                current={currentNavTarget}
-                setChoice={(entity: Entity | null) =>
-                  setCurrentNavTarget(entity?.name ?? null)
-                }
-                exclude={ship.name}
-                observer={ship}
-                allowUndetected
-              />
-            </label>
-            {proposedPlan != null && (
-              <CourseBanner
-                mode={proposedPlan.mode}
-                target={currentNavTarget}
-                blip={navBlip}
-              />
-            )}
-            <div className="target-details-div">
-              <label className="control-label">
-                Target Position (km)
-                <div style={{display: "flex"}} className="coordinate-input">
-                  <input
-                    className="control-input"
-                    name="p_x"
-                    type="text"
-                    value={(navigationTarget.p_x / POSITION_SCALE).toFixed(0)}
-                    onChange={handleNavigationChange}
-                  />
-                  <input
-                    className="control-input"
-                    name="p_y"
-                    type="text"
-                    value={(navigationTarget.p_y / POSITION_SCALE).toFixed(0)}
-                    onChange={handleNavigationChange}
-                  />
-                  <input
-                    className="control-input"
-                    name="p_z"
-                    type="text"
-                    value={(navigationTarget.p_z / POSITION_SCALE).toFixed(0)}
-                    onChange={handleNavigationChange}
-                  />
-                </div>
-              </label>
-              <label className="control-label">
-                Target Velocity (m/s)
-                <div style={{display: "flex"}} className="coordinate-input">
-                  <input
-                    className="control-input"
-                    name="v_x"
-                    type="text"
-                    value={navigationTarget.v_x.toFixed(1)}
-                    onChange={handleNavigationChange}
-                  />
-                  <input
-                    className="control-input"
-                    name="v_y"
-                    type="text"
-                    value={navigationTarget.v_y.toFixed(1)}
-                    onChange={handleNavigationChange}
-                  />
-                  <input
-                    className="control-input"
-                    name="v_z"
-                    type="text"
-                    value={navigationTarget.v_z.toFixed(1)}
-                    onChange={handleNavigationChange}
-                  />
-                </div>
-              </label>
-              <label className="control-label">
-                <span>Target Accel (G&apos;s)</span>
-                <div style={{display: "flex"}} className="coordinate-input">
-                  <input
-                    className="control-input"
-                    name="a_x"
-                    type="text"
-                    value={navigationTarget.a_x.toFixed(1)}
-                    onChange={handleNavigationChange}
-                  />
-                  <input
-                    className="control-input"
-                    name="a_y"
-                    type="text"
-                    value={navigationTarget.a_y.toFixed(1)}
-                    onChange={handleNavigationChange}
-                  />
-                  <input
-                    className="control-input"
-                    name="a_z"
-                    type="text"
-                    value={navigationTarget.a_z.toFixed(1)}
-                    onChange={handleNavigationChange}
-                  />
-                </div>
-              </label>
-              <label
-                className="control-label"
-                style={{display: "flex", justifyContent: "space-between"}}>
-                Standoff (km)
-                <div className="coordinate-input">
-                  <input
-                    className="control-input standoff-input"
-                    name="standoff"
-                    type="text"
-                    value={navigationTarget.standoff.toFixed(0)}
-                    onChange={handleNavigationChange}
-                  />
-                </div>
-              </label>
-            </div>
-            <input
-              className="control-input control-button blue-button"
-              type="submit"
-              value="Compute"
-            />
-          </form>
-          {proposedPlan && (
-            <div id="proposed-plan-region" data-tutorial="proposed-plan">
-              <h2 className="control-form">Proposed Plan</h2>
-              <NavigationPlan plan={proposedPlan.plan} />
-              <button
-                className="control-input control-button blue-button"
-                onClick={handleAssignPlan}>
-                Assign Plan
-              </button>
-            </div>
-          )}
-      </>
+      {ship.landed != null ? (
+        <LandingLine landed={ship.landed.body} />
+      ) : (
+        <>
+          {gravity && <GravityLine report={gravity} />}
+          {landsOn(ship.plan) != null && <LandingLine landing={landsOn(ship.plan)} />}
+        </>
+      )}
+      {collision && <CollisionLine warning={collision} safetiesOff={ship.safeties_off === true} />}
+      <div className="pilot-actions-row" data-tutorial="pilot-evade">
+        <label className="control-label">Evade</label>
+        <input
+          className="control-input"
+          type="text"
+          value={ship.dodge_thrust.toString()}
+          onChange={(event) => handleCrewActionChange(Number(event.target.value), ship.assist_gunners)}
+        />
+        <label className="control-label">Assist Gunner</label>
+        <input
+          type="checkbox"
+          checked={ship.assist_gunners}
+          onChange={() => handleCrewActionChange(ship.dodge_thrust, !ship.assist_gunners)}
+        />
+        <label
+          className="control-label"
+          title="With the safeties on, the flight computer will not fly a course into a planet, and takes the helm to avoid one.">
+          Safeties
+        </label>
+        <input
+          type="checkbox"
+          aria-label="Safeties"
+          checked={!ship.safeties_off}
+          onChange={() => setSafeties(ship.name, !ship.safeties_off)}
+        />
+      </div>
+      <Helm ship={ship} />
     </div>
   );
 };
@@ -665,54 +282,3 @@ export const SensorActionChooser: React.FC<SensorActionChooserProps> = ({ship, o
     </div>
   );
 };
-
-export function NavigationPlan(args: {plan: [Acceleration, Acceleration | null]}) {
-  function prettyPrintAccel(accel: Acceleration) {
-    // explicitly round down acceleration so if user is copy/pasting they
-    // don't get an "acceleration too high" error.
-    const ax = accel[0][0].toFixed(2).padStart(5, " ");
-    const ay = accel[0][1].toFixed(2).padStart(6, " ");
-    const az = accel[0][2].toFixed(2).padStart(6, " ");
-    const time = accel[1].toFixed(0).padStart(4, " ");
-    const s = `${time}s @ (${ax},${ay},${az})`;
-    return s;
-  }
-
-  const accel0 = args.plan[0];
-  const accel1 = args.plan[1];
-
-  return (
-    <>
-      <div key={"accel-0"}>
-        <pre className="plan-accel-text">{prettyPrintAccel(accel0)}</pre>
-      </div>
-      {accel1 && (
-        <div key={"accel-1"}>
-          <pre className="plan-accel-text">{prettyPrintAccel(accel1)}</pre>
-        </div>
-      )}
-    </>
-  );
-}
-
-
-/**
- * Tells the pilot which rung of the navigation ladder their course came from.
- *
- * Inline rather than a modal: a fleeing target gets re-plotted every turn, and
- * a dialog to dismiss every turn would be worse than the error it replaces. An
- * intercept reads quietly; the other two are worth a second look.
- */
-function CourseBanner(args: {
-  mode: CourseMode | undefined;
-  target: string | null;
-  blip: boolean;
-}) {
-  const {headline, detail} = describeCourse(args.mode, args.target, args.blip);
-  const tone = (args.mode ?? "Intercept") === "Intercept" ? "quiet" : "warn";
-  return (
-    <p className={`course-banner course-banner-${tone}`}>
-      <span className="course-banner-headline">{headline}</span> {detail}
-    </p>
-  );
-}

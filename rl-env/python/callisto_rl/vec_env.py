@@ -66,6 +66,20 @@ FIGHTER_POOL = [f"gen:{kind}:{seed}" for kind in ("dogfight", "escort", "strike"
 #: carrier play; and skirmishes, fleet actions and fighter fights, drawn
 #: afresh. Fighters are in about half the games.
 GENERAL_POOL = SIDE_POOL + GEN_POOL + SKIRMISH_POOL + BATTLE_POOL + FIGHTER_POOL
+#: Fights beside a world (a kind marked ``+world``): every kind of generated
+#: fight with a planet, a moon or a rock put near the fleets for each game,
+#: and now and then a moon going round it, so the network meets pull, ground
+#: to keep off and bodies that hide ships from each other.
+WORLD_POOL = (
+    [f"gen:skirmish+world:{seed}" for seed in range(8)]
+    + [f"gen:battle+world:{seed}" for seed in range(8)]
+    + [f"gen:{kind}+world:{seed}" for kind in ("dogfight", "escort", "strike") for seed in range(4)]
+    + [f"gen:{kind}+world:{seed}" for kind in ("capital", "carrier", "fleet") for seed in range(2)]
+)
+#: The per-side network's pool from side-gravity-1 on: everything before,
+#: and fights beside a world in about three games in ten. Several of the
+#: scenario files have planets too, which pull from this build on.
+GRAVITY_POOL = GENERAL_POOL + WORLD_POOL
 
 
 def default_pool(names: Sequence[str] = POOL) -> list[str]:

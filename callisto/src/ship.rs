@@ -23,6 +23,7 @@ use futures::stream::{self, StreamExt};
 use crate::computer::MAX_ACCEL_WIGGLE_ROOM;
 use crate::crew::Crew;
 use crate::entity::{Entity, UpdateAction, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME, DELTA_TIME_F64, G};
+use crate::gravity::{self, Body, Landed};
 use crate::payloads::Vec3asVec;
 use crate::{debug, error, info, warn};
 use crate::{list_local_or_cloud_dir, read_local_or_cloud_file, MAX_CONCURRENT_DIR_FILE_READS};
@@ -332,6 +333,19 @@ pub struct Ship {
   #[derivative(PartialEq = "ignore")]
   #[serde(default, skip_serializing_if = "is_false")]
   pub held_still: bool,
+
+  /// Where she rests, when she is down on a body's surface. She moves with
+  /// it until a plan lifts her off.
+  #[derivative(PartialEq = "ignore")]
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub landed: Option<Landed>,
+
+  /// The pilot has turned the flight computer's safeties off: it will fly a
+  /// course into a planet, and will not take the helm to avoid one. Written
+  /// only when true.
+  #[derivative(PartialEq = "ignore")]
+  #[serde(default, skip_serializing_if = "is_false")]
+  pub safeties_off: bool,
 
   #[derivative(PartialEq = "ignore")]
   #[serde(default)]
@@ -718,6 +732,8 @@ fn format_ship_template_name_only(value: &Arc<ShipDesignTemplate>, f: &mut Forma
   write!(f, "\"{}\"", value.name)
 }
 
+// Each flag is a separate fact about the hull, set from its design sheet.
+#[allow(clippy::struct_excessive_bools)]
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ShipDesignTemplate {
@@ -734,6 +750,10 @@ pub struct ShipDesignTemplate {
   pub stealth: Option<Stealth>,
   pub countermeasures: Option<CounterMeasures>,
   pub computer: u32,
+  /// A streamlined hull (High Guard p. 6), able to fly in an atmosphere and
+  /// land. Written only when true.
+  #[serde(default, skip_serializing_if = "is_false")]
+  pub streamlined: bool,
   /// The crew this ship flies with, for a design that is one particular ship
   /// rather than a class.
   ///
@@ -2561,6 +2581,8 @@ impl Ship {
       dodge_thrust: 0,
       dodge_spent: 0,
       held_still: false,
+      safeties_off: false,
+      landed: None,
       assist_gunners: false,
       can_jump: false,
       temporary_maneuver: 0,
@@ -2810,22 +2832,16 @@ impl Ship {
       self.name,
       max_accel,
       new_plan,
-      new_plan.0 .0.magnitude()
+      new_plan.burn().magnitude()
     );
-    if new_plan.0.in_limits(max_accel) {
-      if let Some(second) = &new_plan.1 {
-        if second.in_limits(max_accel) {
-          self.plan = new_plan.clone();
-          Ok(())
-        } else {
-          Err("Flight plan has second acceleration that exceeds max acceleration".to_string())
-        }
-      } else {
+    match new_plan.within_limit(max_accel) {
+      Ok(()) => {
         self.plan = new_plan.clone();
         Ok(())
       }
-    } else {
-      Err("Flight plan has first acceleration that exceeds max acceleration".to_string())
+      Err(1) => Err("Flight plan has first acceleration that exceeds max acceleration".to_string()),
+      Err(2) => Err("Flight plan has second acceleration that exceeds max acceleration".to_string()),
+      Err(burn) => Err(format!("Flight plan has burn {burn} that exceeds max acceleration")),
     }
   }
 
@@ -2833,7 +2849,7 @@ impl Ship {
   /// outside this impl.
   #[must_use]
   pub fn get_acceleration(&self) -> Vec3 {
-    self.plan.0 .0
+    self.plan.burn()
   }
 
   #[must_use]
@@ -2847,19 +2863,22 @@ impl Ship {
     // TODO: Remove this once using a match doesn't trigger the warning about attributes on expressions being experimental.
     #[allow(clippy::comparison_chain)]
     if power_limit == maneuver_limit {
-      debug!(
+      tracing::trace!(
         "(Ship.max_acceleration) Ship {} limited in max acceleration by both power and maneuver at {}.",
-        self.name, power_limit
+        self.name,
+        power_limit
       );
     } else if power_limit > maneuver_limit {
-      debug!(
+      tracing::trace!(
         "(Ship.max_acceleration) Ship {} limited in max acceleration by maneuver {}.",
-        self.name, maneuver_limit
+        self.name,
+        maneuver_limit
       );
     } else {
-      debug!(
+      tracing::trace!(
         "(Ship.max_acceleration) Ship {} limited in max acceleration by power {}.",
-        self.name, power_limit
+        self.name,
+        power_limit
       );
     }
 
@@ -3144,8 +3163,8 @@ impl Ship {
   /// average. Rounded down, so a ship drifting under 1G contributes nothing.
   #[must_use]
   pub fn thrust_in_g(&self) -> u8 {
-    let first = self.plan.0 .0.magnitude();
-    let second = self.plan.1.as_ref().map_or(0.0, |accel| accel.0.magnitude());
+    let first = self.plan.first().0.magnitude();
+    let second = self.plan.second().map_or(0.0, |accel| accel.0.magnitude());
     let loudest = first.max(second);
 
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -3531,7 +3550,8 @@ impl Ship {
         label: String::from(weapon),
         draw,
         received: 0,
-        online: self.is_online(PowerSystem::Weapon(index)) && self.active_weapons[index],
+        // A ship fresh off the wire has no switch list yet: her guns are on.
+        online: self.is_online(PowerSystem::Weapon(index)) && self.active_weapons.get(index).copied().unwrap_or(true),
         on_demand: false,
       });
     }
@@ -4441,6 +4461,71 @@ impl Entity for Ship {
   }
 
   fn update(&mut self) -> Option<UpdateAction> {
+    self.update_among(&[])
+  }
+}
+
+impl Ship {
+  /// The body she will crash into if she flies her plan for the next `turns`
+  /// turns among `bodies` (as they are as the first of them starts), or
+  /// `None` if she will not. Flown on a copy of her with the turn's own code.
+  #[must_use]
+  pub fn crash_ahead(&self, bodies: &[Body], turns: u32) -> Option<String> {
+    self.crash_turn(bodies, turns).map(|(_, body)| body)
+  }
+
+  /// [`Ship::update_among`] with nothing logged: for a look ahead flown on a
+  /// copy of her, which runs for every ship each time the world is sent and
+  /// would otherwise bury the log of the turns really played.
+  pub fn fly_quietly(&mut self, bodies: &[Body]) -> Option<UpdateAction> {
+    tracing::subscriber::with_default(tracing::subscriber::NoSubscriber::default(), || self.update_among(bodies))
+  }
+
+  /// As [`Ship::crash_ahead`], with the turn she hits in: 1 is the coming turn.
+  #[must_use]
+  pub fn crash_turn(&self, bodies: &[Body], turns: u32) -> Option<(u32, String)> {
+    // Far from every body nothing can go wrong, and copying her every turn
+    // would cost every fight in deep space.
+    let thrust = f64::from(self.max_acceleration()) * G;
+    let reach = gravity::within_reach(
+      bodies,
+      self.position,
+      self.velocity.magnitude(),
+      thrust,
+      f64::from(turns) * DELTA_TIME_F64,
+    );
+    if self.current_hull == 0 || !reach {
+      return None;
+    }
+    let mut ship = self.clone();
+    (0..turns).find_map(|turn| {
+      let now = gravity::later(bodies, f64::from(turn) * DELTA_TIME_F64);
+      // A ship whose plan has come to setting her down is set down at the
+      // start of a turn if she is low and slow enough, so she never flies on
+      // into the ground.
+      let landing = ship
+        .plan
+        .setting_down()
+        .and_then(|name| now.iter().find(|body| body.name == name));
+      if landing.is_some_and(|body| gravity::touchdown(body, ship.position, ship.velocity).is_some()) {
+        return Some(None);
+      }
+      match ship.fly_quietly(&now) {
+        Some(UpdateAction::ShipCrashed { body }) => Some(Some((turn + 1, body))),
+        Some(_) => Some(None),
+        None => None,
+      }
+    })?
+  }
+
+  /// Move the ship through a round among `bodies`, as they are when the
+  /// round starts.
+  ///
+  /// Out of reach of every body she flies her plan as written. Within reach
+  /// she flies it through the pull (see [`crate::gravity`]): a ship that can
+  /// burn holds her course as far as her drive allows, one that cannot
+  /// falls, and either is lost if she meets a surface.
+  pub fn update_among(&mut self, bodies: &[Body]) -> Option<UpdateAction> {
     debug!("(Ship.update) Updating ship {:?}", self.name);
 
     // If our ship is blown up, just return that effect (no need to do anything else)
@@ -4449,9 +4534,27 @@ impl Entity for Ship {
       return Some(UpdateAction::ShipDestroyed);
     }
 
+    // A landed ship rests where she is on her body and moves with it, until
+    // a plan lifts her off.
+    if let Some(landed) = self.landed.take() {
+      if self.plan.empty() || !self.can_accelerate() {
+        if let Some(body) = bodies.iter().find(|body| body.name == landed.body) {
+          self.position = body.position_at(DELTA_TIME_F64) + landed.at;
+          self.velocity = body.velocity;
+          self.held_still = true;
+          self.landed = Some(landed);
+          return None;
+        }
+      }
+    }
+
     // Evasive action is thrust held back to dodge with (CRB p. 171), so a
     // ship dodging is not holding still even if she burns nothing.
     let evading = self.dodge_thrust > 0;
+    let (start_position, start_velocity) = (self.position, self.velocity);
+    // What she does this round, a leg at a time, for flying it again among
+    // the bodies if any is close enough to matter.
+    let mut legs: Vec<gravity::Leg> = Vec::new();
     // A ship pinned by a flight operation spends no Thrust (HG p. 61): she
     // coasts, keeping her plan for when the deck is clear.
     if self.pinned || self.plan.empty() || !self.can_accelerate() {
@@ -4459,6 +4562,12 @@ impl Entity for Ship {
       // round keeps it, and picks it up again once the station is back.
       self.held_still = !evading;
       self.position += self.velocity * DELTA_TIME_F64;
+      // A ship with grav-comp off goes on falling: only her burns wait.
+      legs.push(gravity::Leg {
+        acceleration: Vec3::zero(),
+        seconds: DELTA_TIME_F64,
+        grav_comp_off: self.plan.grav_comp_off(),
+      });
       debug!(
         "(Ship.update) No acceleration for {}: move at velocity {:0.0?} for time {}, position now {:0.0?}",
         self.name, self.velocity, DELTA_TIME, self.position
@@ -4475,12 +4584,18 @@ impl Entity for Ship {
       // last acceleration as otherwise the accelerations are applied back to back. i.e. when you take
       // your foot off the accelerator cruise at last velocity.
       let mut left_over = DELTA_TIME_F64;
-      for ap in moves.iter() {
+      for operation in moves.operations() {
         let old_velocity: Vec3 = self.velocity;
-        let (accel, duration) = ap.into();
+        let accel = operation.acceleration();
+        let duration = operation.seconds().unwrap_or(0);
         thrust_spent |= duration > 0 && accel.magnitude() > 0.0;
         #[allow(clippy::cast_precision_loss)]
         let duration: f64 = duration as f64;
+        legs.push(gravity::Leg {
+          acceleration: accel,
+          seconds: duration,
+          grav_comp_off: operation.grav_comp_off(),
+        });
         self.velocity += accel * duration;
         self.position += (old_velocity + self.velocity) / 2.0 * duration;
         left_over = (left_over - duration).max(0.);
@@ -4500,11 +4615,30 @@ impl Entity for Ship {
       // Don't compare just to zero as there will be round-off error.
       if left_over > 0.01 {
         self.position += self.velocity * left_over;
+        // With her plan done she coasts, held against any pull.
+        legs.push(gravity::Leg {
+          acceleration: Vec3::zero(),
+          seconds: left_over,
+          grav_comp_off: false,
+        });
 
         debug!(
           "(Ship.update) {} cruises at {:0.3?} m/s for time {} to position {:0.0?}",
           self.name, self.velocity, left_over, self.position
         );
+      }
+    }
+
+    let limit = self.can_accelerate().then(|| f64::from(self.max_acceleration()) * G);
+    let hardest = legs.iter().map(|leg| leg.acceleration.magnitude()).fold(0.0, f64::max);
+    if gravity::within_reach(bodies, start_position, start_velocity.magnitude(), hardest, DELTA_TIME_F64) {
+      let flown = gravity::fly_legs(bodies, start_position, start_velocity, &legs, limit);
+      self.position = flown.position;
+      self.velocity = flown.velocity;
+      if let Some(impact) = flown.impact {
+        debug!("(Ship.update) {} crashed into {}.", self.name, impact.body);
+        self.current_hull = 0;
+        return Some(UpdateAction::ShipCrashed { body: impact.body });
       }
     }
 
@@ -5158,6 +5292,8 @@ impl std::fmt::Display for InvalidThrustError {
   }
 }
 
+/// A burn held against any pull: an acceleration in m/s^2 and how many
+/// seconds to hold it. The two legs of a plotted course are these.
 #[serde_as]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct AccelPair(#[serde_as(as = "Vec3asVec")] pub Vec3, pub u64);
@@ -5181,146 +5317,446 @@ impl AccelPair {
       || approx::relative_eq!(&self.0.magnitude(), &limit, max_relative = 1e-3)
   }
 }
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct FlightPlan(
-  pub AccelPair,
-  #[serde(
-    default,
-    skip_serializing_if = "Option::is_none",
-    with = "::serde_with::rust::unwrap_or_skip"
-  )]
-  pub Option<AccelPair>,
-);
 
-impl From<Vec<(Vec3, u64)>> for FlightPlan {
-  fn from(vec: Vec<(Vec3, u64)>) -> Self {
-    match vec.len() {
-      0 => FlightPlan::default(),
-      1 => FlightPlan(vec[0].into(), None),
-      2 => FlightPlan(vec[0].into(), Some(vec[1].into())),
-      _ => panic!("(From<Vec<(Vec3, u64)>> for FlightPlan) illegal length of vector"),
+/// One thing a ship's flight plan has her do. A plan is these in order, and
+/// is everything she will do: nothing is added to it as she flies.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(from = "WireOperation", into = "WireOperation")]
+pub enum Operation {
+  /// Accelerate at `acceleration` m/s^2 for `seconds` with grav-comp on: her
+  /// computer burns against any pull as well, so the course keeps the shape
+  /// it was plotted with. With no acceleration she holds her place against
+  /// the pull.
+  Burn { acceleration: Vec3, seconds: u64 },
+  /// The same with grav-comp off: her drive adds `acceleration` m/s^2 and
+  /// no more, so any pull acts on her. With no acceleration her drive is
+  /// idle and she falls. It lasts `seconds`, or until she is given another
+  /// plan. A ship in orbit is doing this with her drive idle, and one on
+  /// her way to an orbit makes her burns this way.
+  GravCompOff { acceleration: Vec3, seconds: Option<u64> },
+  /// Set down on `body`, where she has been brought to a stop just above
+  /// it. It takes no time, and ends the plan.
+  SetDown { body: String },
+}
+
+/// An [`Operation`] as it is written: a burn with grav-comp on as the pair
+/// it has always been, `[[x, y, z], seconds]`, and the others by name.
+#[serde_as]
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum WireOperation {
+  Burn(#[serde_as(as = "Vec3asVec")] Vec3, u64),
+  Named(NamedOperation),
+}
+
+#[serde_as]
+#[derive(Serialize, Deserialize)]
+enum NamedOperation {
+  GravCompOff {
+    #[serde_as(as = "Vec3asVec")]
+    acceleration: Vec3,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seconds: Option<u64>,
+  },
+  SetDown {
+    body: String,
+  },
+}
+
+impl From<WireOperation> for Operation {
+  fn from(wire: WireOperation) -> Self {
+    match wire {
+      WireOperation::Burn(acceleration, seconds) => Operation::Burn { acceleration, seconds },
+      WireOperation::Named(NamedOperation::GravCompOff { acceleration, seconds }) => {
+        Operation::GravCompOff { acceleration, seconds }
+      }
+      WireOperation::Named(NamedOperation::SetDown { body }) => Operation::SetDown { body },
     }
   }
 }
 
-#[must_use]
+impl From<Operation> for WireOperation {
+  fn from(operation: Operation) -> Self {
+    match operation {
+      Operation::Burn { acceleration, seconds } => WireOperation::Burn(acceleration, seconds),
+      Operation::GravCompOff { acceleration, seconds } => {
+        WireOperation::Named(NamedOperation::GravCompOff { acceleration, seconds })
+      }
+      Operation::SetDown { body } => WireOperation::Named(NamedOperation::SetDown { body }),
+    }
+  }
+}
+
+impl From<AccelPair> for Operation {
+  fn from(pair: AccelPair) -> Self {
+    Operation::Burn {
+      acceleration: pair.0,
+      seconds: pair.1,
+    }
+  }
+}
+
+impl Operation {
+  /// Her drive idle with grav-comp off, so she falls: for `seconds`, or
+  /// until she is given another plan.
+  #[must_use]
+  pub fn drive_idle(seconds: Option<u64>) -> Self {
+    Operation::GravCompOff {
+      acceleration: Vec3::zero(),
+      seconds,
+    }
+  }
+
+  /// What her drive adds while this is done, in m/s^2: nothing for a
+  /// setting down.
+  #[must_use]
+  pub fn acceleration(&self) -> Vec3 {
+    match self {
+      Operation::Burn { acceleration, .. } | Operation::GravCompOff { acceleration, .. } => *acceleration,
+      Operation::SetDown { .. } => Vec3::zero(),
+    }
+  }
+
+  /// How long this takes, in seconds: `None` for one with no end.
+  #[must_use]
+  pub fn seconds(&self) -> Option<u64> {
+    match self {
+      Operation::Burn { seconds, .. } => Some(*seconds),
+      Operation::GravCompOff { seconds, .. } => *seconds,
+      Operation::SetDown { .. } => Some(0),
+    }
+  }
+
+  /// Grav-comp is off while this is done: the pull is left to act, rather
+  /// than burned against.
+  #[must_use]
+  pub fn grav_comp_off(&self) -> bool {
+    matches!(self, Operation::GravCompOff { .. })
+  }
+
+  /// This does nothing but hold her where a pull would move her: a burn
+  /// with grav-comp on of no acceleration, or of no time.
+  fn holds_still(&self) -> bool {
+    matches!(self, Operation::Burn { acceleration, seconds } if *seconds == 0 || *acceleration == Vec3::zero())
+  }
+
+  /// The first `seconds` of this, and what is left of it after, if anything.
+  fn split(&self, seconds: u64) -> (Self, Option<Self>) {
+    let cut = |all: u64| (seconds.min(all), all.saturating_sub(seconds));
+    match self {
+      Operation::Burn {
+        acceleration,
+        seconds: all,
+      } => {
+        let (taken, left) = cut(*all);
+        let part = |seconds| Operation::Burn {
+          acceleration: *acceleration,
+          seconds,
+        };
+        (part(taken), (left > 0).then(|| part(left)))
+      }
+      Operation::GravCompOff {
+        acceleration,
+        seconds: all,
+      } => {
+        let part = |seconds| Operation::GravCompOff {
+          acceleration: *acceleration,
+          seconds: Some(seconds),
+        };
+        all.map_or_else(
+          || (part(seconds), Some(self.clone())),
+          |all| {
+            let (taken, left) = cut(all);
+            (part(taken), (left > 0).then(|| part(left)))
+          },
+        )
+      }
+      Operation::SetDown { .. } => (self.clone(), None),
+    }
+  }
+
+  /// This and `next` are the same thing done one after the other, and can
+  /// be written as one.
+  fn joined(&self, next: &Self) -> Option<Self> {
+    match (self, next) {
+      (
+        Operation::Burn { acceleration, seconds },
+        Operation::Burn {
+          acceleration: same,
+          seconds: more,
+        },
+      ) if acceleration == same => Some(Operation::Burn {
+        acceleration: *acceleration,
+        seconds: seconds + more,
+      }),
+      (
+        Operation::GravCompOff {
+          acceleration,
+          seconds: Some(seconds),
+        },
+        Operation::GravCompOff {
+          acceleration: same,
+          seconds: more,
+        },
+      ) if acceleration == same => Some(Operation::GravCompOff {
+        acceleration: *acceleration,
+        seconds: more.map(|more| seconds + more),
+      }),
+      _ => None,
+    }
+  }
+}
+
+/// Everything a ship is to do, in order: see [`Operation`]. A course plotted
+/// through empty space is one or two burns with grav-comp on; a course onto
+/// an orbit is as many burns with it off as it takes, the drive idle between
+/// them and, with no end, after them.
+///
+/// When the plan runs out she coasts, her computer holding her against any
+/// pull.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(from = "Vec<Option<Operation>>", into = "Vec<Operation>")]
+pub struct FlightPlan(Vec<Operation>);
+
+impl From<Vec<Option<Operation>>> for FlightPlan {
+  /// A plan as it is read: a missing second burn was once written as a
+  /// null, which is dropped.
+  fn from(operations: Vec<Option<Operation>>) -> Self {
+    FlightPlan(operations.into_iter().flatten().collect())
+  }
+}
+
+impl From<FlightPlan> for Vec<Operation> {
+  /// A plan as it is written. One with nothing in it is written as a burn of
+  /// no acceleration and no time, as it always was.
+  fn from(plan: FlightPlan) -> Self {
+    if plan.0.is_empty() {
+      vec![AccelPair(Vec3::zero(), 0).into()]
+    } else {
+      plan.0
+    }
+  }
+}
+
+impl From<Vec<(Vec3, u64)>> for FlightPlan {
+  fn from(vec: Vec<(Vec3, u64)>) -> Self {
+    if vec.is_empty() {
+      FlightPlan::default()
+    } else {
+      FlightPlan(vec.into_iter().map(|pair| AccelPair::from(pair).into()).collect())
+    }
+  }
+}
+
 fn renormalize(orig: Vec3, limit: f64) -> Vec3 {
   orig / orig.magnitude() * limit
 }
+
 impl Default for FlightPlan {
   fn default() -> Self {
-    FlightPlan(AccelPair(Vec3::zero(), DEFAULT_ACCEL_DURATION), None)
+    FlightPlan::acceleration(Vec3::zero())
   }
 }
 
 impl FlightPlan {
+  /// A course of one or two held burns.
   #[must_use]
   pub fn new(first: AccelPair, second: Option<AccelPair>) -> Self {
-    FlightPlan(first, second)
+    FlightPlan(std::iter::once(first).chain(second).map(Into::into).collect())
+  }
+
+  /// A plan of `operations` in order, with any that follow on from the one
+  /// before written as one.
+  #[must_use]
+  pub fn of(operations: impl IntoIterator<Item = Operation>) -> Self {
+    let mut plan: Vec<Operation> = Vec::new();
+    for operation in operations {
+      if let Some(last) = plan.last_mut() {
+        if let Some(joined) = last.joined(&operation) {
+          *last = joined;
+          continue;
+        }
+      }
+      plan.push(operation);
+    }
+    FlightPlan(plan)
   }
 
   // Constructor that creates a flight plan that just has a single acceleration.
-  // We use i64::MAX to represent infinite time.
+  // We use this for a ship that is just accelerating in a single direction.
   #[must_use]
   pub fn acceleration(accel: Vec3) -> Self {
-    FlightPlan((accel, DEFAULT_ACCEL_DURATION).into(), None)
+    FlightPlan::new((accel, DEFAULT_ACCEL_DURATION).into(), None)
   }
 
-  // When the first element is set we clear the second element.
-  pub fn set_first(&mut self, accel: Vec3, time: u64) {
-    self.0 = (accel, time).into();
-    self.1 = None;
+  /// Everything the plan has her do, in order.
+  #[must_use]
+  pub fn operations(&self) -> &[Operation] {
+    &self.0
   }
 
-  pub fn set_second(&mut self, accel: Vec3, time: u64) {
-    self.1 = Some((accel, time).into());
+  /// What her drive is adding now, in m/s^2: the acceleration of the first
+  /// thing in the plan.
+  #[must_use]
+  pub fn burn(&self) -> Vec3 {
+    self.0.first().map_or_else(Vec3::zero, Operation::acceleration)
+  }
+
+  /// The first thing in the plan as an acceleration and a time: nothing, for
+  /// no time, if the plan has nothing in it.
+  #[must_use]
+  pub fn first(&self) -> AccelPair {
+    self.leg(0).unwrap_or(AccelPair(Vec3::zero(), 0))
+  }
+
+  /// The second thing in the plan as an acceleration and a time, if it has one.
+  #[must_use]
+  pub fn second(&self) -> Option<AccelPair> {
+    self.leg(1)
+  }
+
+  fn leg(&self, index: usize) -> Option<AccelPair> {
+    self
+      .0
+      .get(index)
+      .map(|operation| AccelPair(operation.acceleration(), operation.seconds().unwrap_or(0)))
   }
 
   #[must_use]
   pub fn has_second(&self) -> bool {
-    self.1.is_some()
+    self.0.len() > 1
   }
 
+  /// How long the plan takes, in seconds: a fall with no end counts for nothing.
   #[must_use]
   pub fn duration(&self) -> u64 {
-    self.0 .1 + self.1.as_ref().map_or(0, |a| a.1)
+    self.0.iter().filter_map(Operation::seconds).sum()
   }
 
+  /// The plan has her do nothing: she coasts, held against any pull.
   #[must_use]
   pub fn empty(&self) -> bool {
-    self.0 .1 == 0 || self.0 .0 == Vec3::zero()
+    self.0.iter().all(Operation::holds_still)
+  }
+
+  /// Grav-comp is off now: the first thing in her plan leaves the pull to
+  /// act on her.
+  #[must_use]
+  pub fn grav_comp_off(&self) -> bool {
+    self.0.first().is_some_and(Operation::grav_comp_off)
+  }
+
+  /// The body she is to set down on next, if that is what her plan has come to.
+  #[must_use]
+  pub fn setting_down(&self) -> Option<&str> {
+    match self.0.first() {
+      Some(Operation::SetDown { body }) => Some(body),
+      _ => None,
+    }
+  }
+
+  /// The body the plan ends by setting her down on, if it does.
+  #[must_use]
+  pub fn lands_on(&self) -> Option<&str> {
+    self.0.iter().find_map(|operation| match operation {
+      Operation::SetDown { body } => Some(body.as_str()),
+      _ => None,
+    })
+  }
+
+  /// Make the plan one held burn.
+  pub fn set_first(&mut self, accel: Vec3, time: u64) {
+    self.0 = vec![AccelPair(accel, time).into()];
+  }
+
+  /// Give the plan a second held burn after its first, in place of whatever
+  /// followed it.
+  pub fn set_second(&mut self, accel: Vec3, time: u64) {
+    if self.0.is_empty() {
+      self.0.push(AccelPair(Vec3::zero(), 0).into());
+    }
+    self.0.truncate(1);
+    self.0.push(AccelPair(accel, time).into());
+  }
+
+  /// Add `operation` to the end of the plan.
+  pub fn push(&mut self, operation: Operation) {
+    self.0.push(operation);
+  }
+
+  /// Drop what the plan has her do first.
+  pub fn skip_first(&mut self) {
+    if !self.0.is_empty() {
+      self.0.remove(0);
+    }
   }
 
   // Ensure the thrust limit on a flight plan. Limit is in m/s^2 (not G's)
   pub fn ensure_thrust_limit(&mut self, limit: f64) {
-    if self.0 .0.magnitude() > limit + MAX_ACCEL_WIGGLE_ROOM {
-      self.0 .0 = renormalize(self.0 .0, limit);
-    }
-
-    if let Some(second) = &self.1 {
-      if second.0.magnitude() > limit + MAX_ACCEL_WIGGLE_ROOM {
-        self.set_second(renormalize(second.0, limit), second.1);
+    for operation in &mut self.0 {
+      if let Operation::Burn { acceleration, .. } | Operation::GravCompOff { acceleration, .. } = operation {
+        if acceleration.magnitude() > limit + MAX_ACCEL_WIGGLE_ROOM {
+          *acceleration = renormalize(*acceleration, limit);
+        }
       }
     }
   }
 
+  /// Whether every burn in the plan is within `limit` m/s^2; if not, which
+  /// burn is the first that is not, counting from one.
+  ///
+  /// # Errors
+  /// The number of the first burn that asks too much.
+  pub fn within_limit(&self, limit: f64) -> Result<(), usize> {
+    self
+      .0
+      .iter()
+      .position(|operation| !AccelPair(operation.acceleration(), 0).in_limits(limit))
+      .map_or(Ok(()), |index| Err(index + 1))
+  }
+
   /// Modify this plan by advancing time and adjusting it based on that time.
   /// i.e. the flight plan advances.
-  /// Returns the portion of the plan that was advanced.
+  /// Returns the portion of the plan that was advanced: what she does in
+  /// those `time` seconds. A setting down takes no time and is not passed:
+  /// the plan stops at it until it is done.
   ///
   /// # Arguments
   ///
   /// * `time` - The time to advance the plan.
   #[must_use]
   pub fn advance_time(&mut self, time: u64) -> Self {
-    if time < self.0 .1 {
-      // If time is less than the first duration:
-      // This plan: first acceleration reduced by the time
-      // Return: the first acceleration for time
-      self.0 .1 -= time;
-      FlightPlan::new((self.0 .0, time).into(), None)
-    } else {
-      match &self.1.clone() {
-        Some(second) if time < self.0 .1 + second.1 => {
-          // If time is between the first duration plus the second duration:
-          // This plan: The second acceleration for the remaining time (duration of the entire plan less the time)
-          // Return: The first acceleration for its full time, and the portion of the second acceleration up to time.
-          let new_first = self.0.clone();
-          let first_time = self.0 .1;
-          self.0 = (second.0, second.1 - (time - self.0 .1)).into();
-          self.1 = None;
-          debug!(
-            "(FlightPlan.advance_time) self: {:?} new_first: {:?} second: {:?} time: {} first_time: {}",
-            self, new_first, second, time, first_time
-          );
-          FlightPlan::new(
-            new_first,
-            if time <= first_time {
-              None
-            } else {
-              Some((second.0, time - first_time).into())
-            },
-          )
-        }
-        _ => {
-          // If time is more than first and second durations:
-          // This plan: becomes a zero acceleration plan.
-          // Return: the entire plan.
-          let result = self.clone();
-          self.0 = (Vec3::zero(), 0).into();
-          self.1 = None;
-          result
+    let mut left = time;
+    let mut done = Vec::new();
+    while left > 0 {
+      let Some(next) = self.0.first() else {
+        break;
+      };
+      if matches!(next, Operation::SetDown { .. }) {
+        break;
+      }
+      let (taken, rest) = next.split(left);
+      left -= taken.seconds().unwrap_or(0).min(left);
+      done.push(taken);
+      match rest {
+        Some(rest) => self.0[0] = rest,
+        None => {
+          self.0.remove(0);
         }
       }
     }
+    FlightPlan(done)
   }
 
+  /// Each thing in the plan that takes time, as an acceleration and the
+  /// seconds it is held: a fall is no acceleration, and one with no end is
+  /// left out.
   pub fn iter(&self) -> impl Iterator<Item = AccelPair> + '_ {
-    if let Some(second) = &self.1 {
-      vec![self.0.clone(), second.clone()].into_iter()
-    } else {
-      vec![self.0.clone()].into_iter()
-    }
+    self
+      .0
+      .iter()
+      .filter(|operation| !matches!(operation, Operation::SetDown { .. }))
+      .filter_map(|operation| Some(AccelPair(operation.acceleration(), operation.seconds()?)))
   }
 }
 
@@ -5341,6 +5777,7 @@ impl Default for ShipDesignTemplate {
       stealth: None,
       countermeasures: None,
       computer: 5,
+      streamlined: false,
       weapons: vec![
         Weapon::uniform(WeaponType::Pulse, WeaponMount::Turret, 2),
         Weapon::uniform(WeaponType::Pulse, WeaponMount::Turret, 2),
@@ -6267,6 +6704,7 @@ mod tests {
       stealth: None,
       countermeasures: None,
       computer: 1,
+      streamlined: false,
       crew_skills: None,
       weapons: vec![],
       screens: vec![],
@@ -6390,27 +6828,27 @@ mod tests {
     let time1 = 5000;
     flight_plan.set_first(accel1, time1);
 
-    assert_eq!(flight_plan.0 .0, accel1);
-    assert_eq!(flight_plan.0 .1, time1);
-    assert_eq!(flight_plan.1, None);
+    assert_eq!(flight_plan.first().0, accel1);
+    assert_eq!(flight_plan.first().1, time1);
+    assert_eq!(flight_plan.second(), None);
 
     // Test set_second
     let accel2 = Vec3::new(-2.0, -1.0, 0.0);
     let time2 = 3000;
     flight_plan.set_second(accel2, time2);
 
-    assert_eq!(flight_plan.0 .0, accel1);
-    assert_eq!(flight_plan.0 .1, time1);
-    assert_eq!(flight_plan.1, Some(AccelPair(accel2, time2)));
+    assert_eq!(flight_plan.first().0, accel1);
+    assert_eq!(flight_plan.first().1, time1);
+    assert_eq!(flight_plan.second(), Some(AccelPair(accel2, time2)));
 
     // Test overwriting first acceleration
     let new_accel1 = Vec3::new(4.0, 5.0, 6.0) * G;
     let new_time1 = 2000;
     flight_plan.set_first(new_accel1, new_time1);
 
-    assert_eq!(flight_plan.0 .0, new_accel1);
-    assert_eq!(flight_plan.0 .1, new_time1);
-    assert_eq!(flight_plan.1, None);
+    assert_eq!(flight_plan.first().0, new_accel1);
+    assert_eq!(flight_plan.first().1, new_time1);
+    assert_eq!(flight_plan.second(), None);
 
     // Test overwriting second acceleration
     flight_plan.set_second(accel2, time2);
@@ -6418,9 +6856,9 @@ mod tests {
     let new_time2 = 4000;
     flight_plan.set_second(new_accel2, new_time2);
 
-    assert_eq!(flight_plan.0 .0, new_accel1);
-    assert_eq!(flight_plan.0 .1, new_time1);
-    assert_eq!(flight_plan.1, Some(AccelPair(new_accel2, new_time2)));
+    assert_eq!(flight_plan.first().0, new_accel1);
+    assert_eq!(flight_plan.first().1, new_time1);
+    assert_eq!(flight_plan.second(), Some(AccelPair(new_accel2, new_time2)));
   }
 
   #[test_log::test]
@@ -6435,10 +6873,10 @@ mod tests {
 
     flight_plan.ensure_thrust_limit(6.0 * G);
 
-    assert_ulps_eq!(flight_plan.0 .0, accel1);
-    assert_eq!(flight_plan.0 .1, time1);
-    assert_ulps_eq!(flight_plan.1.as_ref().unwrap().0, Vec3::new(1.0, 2.0, 2.0) * G);
-    assert_eq!(flight_plan.1.as_ref().unwrap().1, 3000);
+    assert_ulps_eq!(flight_plan.first().0, accel1);
+    assert_eq!(flight_plan.first().1, time1);
+    assert_ulps_eq!(flight_plan.second().unwrap().0, Vec3::new(1.0, 2.0, 2.0) * G);
+    assert_eq!(flight_plan.second().unwrap().1, 3000);
 
     // Test case 2: First acceleration exceeds limit
     let accel2 = Vec3::new(6.0, 8.0, 0.0) * G; // magnitude 10
@@ -6448,21 +6886,21 @@ mod tests {
     flight_plan.ensure_thrust_limit(6.0 * G);
 
     let expected_accel2 = accel2.normalize() * 6.0 * G;
-    assert_ulps_eq!(flight_plan.0 .0, expected_accel2);
-    assert_eq!(flight_plan.0 .1, time1);
-    assert_ulps_eq!(flight_plan.1.as_ref().unwrap().0, Vec3::new(1.0, 2.0, 2.0) * G);
-    assert_eq!(flight_plan.1.as_ref().unwrap().1, 3000);
+    assert_ulps_eq!(flight_plan.first().0, expected_accel2);
+    assert_eq!(flight_plan.first().1, time1);
+    assert_ulps_eq!(flight_plan.second().unwrap().0, Vec3::new(1.0, 2.0, 2.0) * G);
+    assert_eq!(flight_plan.second().unwrap().1, 3000);
 
     // Test case 3: Second acceleration exceeds limit
     flight_plan.set_second(Vec3::new(4.0, 4.0, 4.0) * G, 2000); // magnitude ~6.93G
 
     flight_plan.ensure_thrust_limit(6.0 * G);
 
-    assert_ulps_eq!(flight_plan.0 .0, expected_accel2);
-    assert_eq!(flight_plan.0 .1, time1);
+    assert_ulps_eq!(flight_plan.first().0, expected_accel2);
+    assert_eq!(flight_plan.first().1, time1);
     let expected_accel3 = Vec3::new(4.0, 4.0, 4.0).normalize() * 6.0 * G;
-    assert_ulps_eq!(flight_plan.1.as_ref().unwrap().0, expected_accel3);
-    assert_eq!(flight_plan.1.as_ref().unwrap().1, 2000);
+    assert_ulps_eq!(flight_plan.second().unwrap().0, expected_accel3);
+    assert_eq!(flight_plan.second().unwrap().1, 2000);
 
     // Test case 4: Both accelerations exceed limit
     flight_plan.set_first(Vec3::new(10.0, 0.0, 0.0) * G, 1000);
@@ -6470,10 +6908,98 @@ mod tests {
 
     flight_plan.ensure_thrust_limit(4.0 * G);
 
-    assert_ulps_eq!(flight_plan.0 .0, Vec3::new(4.0, 0.0, 0.0) * G);
-    assert_eq!(flight_plan.0 .1, 1000);
-    assert_ulps_eq!(flight_plan.1.as_ref().unwrap().0, Vec3::new(0.0, 3.2, 2.4) * G);
-    assert_eq!(flight_plan.1.as_ref().unwrap().1, 1500);
+    assert_ulps_eq!(flight_plan.first().0, Vec3::new(4.0, 0.0, 0.0) * G);
+    assert_eq!(flight_plan.first().1, 1000);
+    assert_ulps_eq!(flight_plan.second().unwrap().0, Vec3::new(0.0, 3.2, 2.4) * G);
+    assert_eq!(flight_plan.second().unwrap().1, 1500);
+  }
+
+  /// A plan of held burns is read and written as it always was, so files
+  /// and messages from before plans could hold more still work.
+  #[test_log::test]
+  fn a_plan_of_held_burns_is_read_and_written_as_it_always_was() {
+    let (east, north) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+    let one: FlightPlan = serde_json::from_str("[[[1.0,0.0,0.0],100]]").unwrap();
+    assert_eq!(one, FlightPlan::new((east, 100).into(), None));
+    // A missing second burn was once written as a null.
+    let with_null: FlightPlan = serde_json::from_str("[[[1.0,0.0,0.0],100],null]").unwrap();
+    assert_eq!(with_null, one);
+    let written = "[[[1.0,0.0,0.0],100],[[0.0,1.0,0.0],50]]";
+    let two: FlightPlan = serde_json::from_str(written).unwrap();
+    assert_eq!(two, FlightPlan::new((east, 100).into(), Some((north, 50).into())));
+    assert_eq!(serde_json::to_string(&two).unwrap(), written);
+    // A plan with nothing in it is written as a burn of nothing for no time.
+    assert_eq!(serde_json::to_string(&FlightPlan::of([])).unwrap(), "[[[0.0,0.0,0.0],0]]");
+  }
+
+  /// The operations a plan could not hold before are written by name.
+  #[test_log::test]
+  fn a_plan_holds_burns_with_grav_comp_off_an_idle_drive_and_a_setting_down() {
+    let plan = FlightPlan::of([
+      Operation::Burn {
+        acceleration: Vec3::new(1.0, 0.0, 0.0),
+        seconds: 10,
+      },
+      Operation::GravCompOff {
+        acceleration: Vec3::new(0.0, 1.0, 0.0),
+        seconds: Some(5),
+      },
+      Operation::drive_idle(Some(60)),
+      Operation::SetDown {
+        body: "World".to_string(),
+      },
+    ]);
+    let written = serde_json::to_string(&plan).unwrap();
+    assert_eq!(
+      written,
+      r#"[[[1.0,0.0,0.0],10],{"GravCompOff":{"acceleration":[0.0,1.0,0.0],"seconds":5}},{"GravCompOff":{"acceleration":[0.0,0.0,0.0],"seconds":60}},{"SetDown":{"body":"World"}}]"#
+    );
+    assert_eq!(serde_json::from_str::<FlightPlan>(&written).unwrap(), plan);
+    assert_eq!(plan.lands_on(), Some("World"));
+    assert_eq!(plan.duration(), 75);
+    // One with no end is written with no time.
+    let orbiting = FlightPlan::of([Operation::drive_idle(None)]);
+    let idle = r#"[{"GravCompOff":{"acceleration":[0.0,0.0,0.0]}}]"#;
+    assert_eq!(serde_json::to_string(&orbiting).unwrap(), idle);
+    assert_eq!(serde_json::from_str::<FlightPlan>(idle).unwrap(), orbiting);
+    // Falling is doing something: only burns of nothing with grav-comp on
+    // are an empty plan.
+    assert!(!orbiting.empty() && orbiting.grav_comp_off());
+    assert!(FlightPlan::default().empty() && !FlightPlan::default().grav_comp_off());
+  }
+
+  /// A plan is flown a turn at a time: each turn takes what the plan has
+  /// her do in it, a fall with no end goes on for ever, and the plan stops
+  /// at a setting down until that is done.
+  #[test_log::test]
+  fn a_plan_of_many_operations_advances_a_turn_at_a_time() {
+    let kick = |seconds| Operation::GravCompOff {
+      acceleration: Vec3::new(0.0, 0.0, G),
+      seconds: Some(seconds),
+    };
+    let fall = |seconds| Operation::drive_idle(Some(seconds));
+    let for_ever = Operation::drive_idle(None);
+    // Things that follow on from one another are written as one.
+    let mut plan = FlightPlan::of([kick(60), kick(40), fall(500), kick(50), for_ever.clone()]);
+    assert_eq!(plan.operations().len(), 4);
+    assert_eq!(plan.advance_time(360).operations(), [kick(100), fall(260)]);
+    assert_eq!(plan.advance_time(360).operations(), [fall(240), kick(50), fall(70)]);
+    assert_eq!(plan.operations(), std::slice::from_ref(&for_ever));
+    assert_eq!(plan.advance_time(360).operations(), [fall(360)]);
+    assert_eq!(plan.operations(), [for_ever]);
+
+    let down = Operation::SetDown {
+      body: "World".to_string(),
+    };
+    let mut landing = FlightPlan::of([Operation::Burn {
+      acceleration: Vec3::new(0.0, 0.0, G),
+      seconds: 100,
+    }]);
+    landing.push(down.clone());
+    assert_eq!(landing.advance_time(360).operations().len(), 1);
+    assert_eq!(landing.setting_down(), Some("World"));
+    assert_eq!(landing.advance_time(360).operations(), []);
+    assert_eq!(landing.operations(), [down]);
   }
 
   #[test_log::test]
@@ -6488,21 +7014,21 @@ mod tests {
 
     // Test case 1: Advance time less than first duration
     let result = flight_plan.advance_time(2000);
-    assert_eq!(result.0 .0, accel1);
-    assert_eq!(result.0 .1, 2000);
-    assert_eq!(result.1, None);
-    assert_eq!(flight_plan.0 .0, accel1);
-    assert_eq!(flight_plan.0 .1, 3000);
-    assert_eq!(flight_plan.1, Some(AccelPair(accel2, time2)));
+    assert_eq!(result.first().0, accel1);
+    assert_eq!(result.first().1, 2000);
+    assert_eq!(result.second(), None);
+    assert_eq!(flight_plan.first().0, accel1);
+    assert_eq!(flight_plan.first().1, 3000);
+    assert_eq!(flight_plan.second(), Some(AccelPair(accel2, time2)));
 
     // Test case 2: Advance time equal to remaining first duration
     let result = flight_plan.advance_time(3000);
-    assert_eq!(result.0 .0, accel1);
-    assert_eq!(result.0 .1, 3000);
-    assert_eq!(result.1, None);
-    assert_eq!(flight_plan.0 .0, accel2);
-    assert_eq!(flight_plan.0 .1, time2);
-    assert_eq!(flight_plan.1, None);
+    assert_eq!(result.first().0, accel1);
+    assert_eq!(result.first().1, 3000);
+    assert_eq!(result.second(), None);
+    assert_eq!(flight_plan.first().0, accel2);
+    assert_eq!(flight_plan.first().1, time2);
+    assert_eq!(flight_plan.second(), None);
 
     // Reset flight plan for next test
     flight_plan.set_first(accel1, time1);
@@ -6510,21 +7036,21 @@ mod tests {
 
     // Test case 3: Advance time more than first duration but less than total duration
     let result = flight_plan.advance_time(6000);
-    assert_eq!(result.0 .0, accel1);
-    assert_eq!(result.0 .1, time1);
-    assert_eq!(result.1, Some(AccelPair(accel2, 1000)));
-    assert_eq!(flight_plan.0 .0, accel2);
-    assert_eq!(flight_plan.0 .1, 2000);
-    assert_eq!(flight_plan.1, None);
+    assert_eq!(result.first().0, accel1);
+    assert_eq!(result.first().1, time1);
+    assert_eq!(result.second(), Some(AccelPair(accel2, 1000)));
+    assert_eq!(flight_plan.first().0, accel2);
+    assert_eq!(flight_plan.first().1, 2000);
+    assert_eq!(flight_plan.second(), None);
 
     // Test case 4: Advance time more than total duration
     let result = flight_plan.advance_time(3000);
-    assert_eq!(result.0 .0, accel2);
-    assert_eq!(result.0 .1, 2000);
-    assert_eq!(result.1, None);
-    assert_eq!(flight_plan.0 .0, Vec3::zero());
-    assert_eq!(flight_plan.0 .1, 0);
-    assert_eq!(flight_plan.1, None);
+    assert_eq!(result.first().0, accel2);
+    assert_eq!(result.first().1, 2000);
+    assert_eq!(result.second(), None);
+    assert_eq!(flight_plan.first().0, Vec3::zero());
+    assert_eq!(flight_plan.first().1, 0);
+    assert_eq!(flight_plan.second(), None);
   }
 
   #[test_log::test]
@@ -6953,6 +7479,7 @@ mod tests {
       stealth: None,
       countermeasures: None,
       computer: 10,
+      streamlined: false,
       crew_skills: None,
       weapons: vec![
         Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 2),
@@ -7105,6 +7632,7 @@ mod tests {
       stealth: None,
       countermeasures: None,
       computer: 10,
+      streamlined: false,
       crew_skills: None,
       weapons: vec![],
       screens: vec![],

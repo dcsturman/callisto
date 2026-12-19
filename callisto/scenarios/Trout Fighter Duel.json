@@ -2,7 +2,7 @@
   "metadata": {
     "name": "Trout Fighter Duel",
     "owner": "dcsturman@gmail.com",
-    "description": "Four Trout fighters a side (TL15, armour 15, Thrust 9, an intense-focus high-yield pulse laser each, pilot 3, sensors 1, gunnery 2), a mirror match at rest 40,000 km apart, at Very Long, with neither side starting in sensor contact."
+    "description": "Four Trout v2 fighters a side (16 tons, TL15, armour 15, hull 8, Thrust 8, an intense-focus high-yield pulse laser each, pilot 3, sensors 1, gunnery 2), a mirror match at rest 40,000 km apart, at Very Long, with neither side starting in sensor contact."
   },
   "planets": [],
   "ships": [
@@ -28,7 +28,7 @@
           50000
         ]
       ],
-      "design": "Trout Fighter",
+      "design": "Trout v2",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -62,7 +62,7 @@
           50000
         ]
       ],
-      "design": "Trout Fighter",
+      "design": "Trout v2",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -96,7 +96,7 @@
           50000
         ]
       ],
-      "design": "Trout Fighter",
+      "design": "Trout v2",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -130,7 +130,7 @@
           50000
         ]
       ],
-      "design": "Trout Fighter",
+      "design": "Trout v2",
       "team": "Blue",
       "goal": "destroy",
       "crew": {
@@ -164,7 +164,7 @@
           50000
         ]
       ],
-      "design": "Trout Fighter",
+      "design": "Trout v2",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -198,7 +198,7 @@
           50000
         ]
       ],
-      "design": "Trout Fighter",
+      "design": "Trout v2",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -232,7 +232,7 @@
           50000
         ]
       ],
-      "design": "Trout Fighter",
+      "design": "Trout v2",
       "team": "Red",
       "goal": "destroy",
       "crew": {
@@ -266,7 +266,7 @@
           50000
         ]
       ],
-      "design": "Trout Fighter",
+      "design": "Trout v2",
       "team": "Red",
       "goal": "destroy",
       "crew": {

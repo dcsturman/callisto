@@ -1,4 +1,5 @@
 import {Ship} from "lib/entities";
+import {loudestBurn} from "lib/plan";
 
 /**
  * What a ship is giving away.
@@ -22,10 +23,7 @@ export const EMISSION_SCALE_MAX = 14;
 
 /** The thrust a ship is applying, in whole G -- the loudest of its burns. */
 export const thrustInG = (ship: Ship): number => {
-  const magnitudes = [ship.plan[0], ship.plan[1]].flatMap((burn) =>
-    burn == null ? [] : [Math.hypot(burn[0][0], burn[0][1], burn[0][2])]
-  );
-  return Math.floor(Math.max(0, ...magnitudes));
+  return Math.floor(loudestBurn(ship.plan));
 };
 
 /**

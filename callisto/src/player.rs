@@ -2,19 +2,17 @@ use std::collections::{HashMap, HashSet};
 use std::result::Result;
 use std::sync::{Arc, Mutex, RwLock};
 
-use cgmath::InnerSpace;
 use itertools::multiunzip;
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 
 use crate::action::{boost_target_alive, describe_boost, merge, BoostMap, BoostTarget, ShipAction};
 use crate::authentication::Authenticator;
-use crate::computer::plot_course;
-use crate::entity::{Entities, Entity, G};
+use crate::entity::{Entities, Entity};
 use crate::flight;
 use crate::payloads::{
-  AddPlanetMsg, AddShipMsg, AuthResponse, CaptainActionMsg, CaptainActionResult, ChangeRole, ComputePathMsg, EffectMsg,
-  FlightPathMsg, LoginMsg, MessageCategory, RemoveEntityMsg, RenameEntityMsg, RenameSquadron, Role, RoundSummary,
+  AddPlanetMsg, AddShipMsg, AuthResponse, CaptainActionMsg, CaptainActionResult, ChangeRole, CourseMsg, EffectMsg,
+  LoginMsg, MessageCategory, PlotCourseMsg, RemoveEntityMsg, RenameEntityMsg, RenameSquadron, Role, RoundSummary,
   SetAiReport, SetOrders, SetPilotActions, SetPlanMsg, SetShipController, SetShipEmissions, SetShipTeam,
   SetSoftwareRunning, SetSquadron, ShipActionMsg, ShipDesignTemplateMsg,
 };
@@ -603,6 +601,9 @@ impl PlayerManager {
         .set_pilot_actions(request.dodge_thrust, request.assist_gunners)
         .map_err(|e| e.get_msg())?;
     }
+    if let Some(off) = request.safeties_off {
+      ship.safeties_off = off;
+    }
 
     Ok("Set crew action executed".to_string())
   }
@@ -1009,15 +1010,15 @@ impl PlayerManager {
   /// Panics if the lock cannot be obtained to read the entities or if the server
   /// has not yet been initialized.
   pub fn set_plan(&self, plan_msg: &SetPlanMsg) -> Result<String, String> {
-    // Change the acceleration of the entity
-    self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap()
-      .set_flight_plan(&plan_msg.name, &plan_msg.plan)
-      .map(|()| "Set acceleration action executed".to_string())
+    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    // A plan that sets her down must be one she can make: only some ships
+    // can land, and only on a planet.
+    if let Some(body) = plan_msg.plan.lands_on() {
+      entities.check_can_land(&plan_msg.name, body)?;
+    }
+    entities.check_plan_is_safe(&plan_msg.name, &plan_msg.plan)?;
+    entities.set_flight_plan(&plan_msg.name, &plan_msg.plan)?;
+    Ok("Set acceleration action executed".to_string())
   }
 
   /// Merge in new actions (orders) for ships in the next round.  These may come for the same ship from
@@ -1518,74 +1519,18 @@ impl PlayerManager {
     (effects, summary)
   }
 
-  /// Computes a flight path for a ship.
-  ///
-  /// # Arguments
-  /// * `msg` - The message containing the parameters for the flight path.
+  /// Plot the course the pilot asks for, for her to look at before
+  /// assigning it (see [`crate::helm`]).
   ///
   /// # Errors
-  /// Returns an error if the computer cannot find a valid flight path (solve the non-linear equations)
-  /// or if we cannot marshall the flight path into JSON (should never happen).
+  /// If the ship or target does not exist, or the order needs a target and has none.
   ///
   /// # Panics
-  /// Panics if the lock cannot be obtained to read the entities or if the server
-  /// has not yet been initialized.
-  pub fn compute_path(&self, msg: &ComputePathMsg) -> Result<FlightPathMsg, String> {
-    info!("(/compute_path) Received and processing compute path request. {:?}", msg);
-
-    info!(
-      "(/compute_path) Computing path for entity: {} End pos: {:?} End vel: {:?} Target vel: {:?} Target accel: {:?}",
-      msg.entity_name, msg.end_pos, msg.end_vel, msg.target_velocity, msg.target_acceleration
-    );
-    // Do this in a block to clean up the lock as soon as possible.
-    let (start_pos, start_vel, max_accel) = {
-      let entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
-      let entity = entities
-        .ships
-        .get(&msg.entity_name)
-        .ok_or_else(|| format!("Cannot compute flightpath for unknown ship named '{}'", msg.entity_name))?
-        .read()
-        .unwrap();
-      (
-        entity.get_position(),
-        entity.get_velocity(),
-        G * f64::from(entity.max_acceleration()),
-      )
-    };
-
-    let adjusted_end_pos = if msg.standoff_distance > 0.0 {
-      msg.end_pos - (msg.end_pos - start_pos).normalize() * msg.standoff_distance
-    } else {
-      msg.end_pos
-    };
-
-    if msg.standoff_distance > 0.0 {
-      debug!("(/compute_path) Standoff distance: {:0.0?} Adjusted end pos: {:0.0?} Original end pos {:0.0?}Difference {:0.0?}", msg.standoff_distance, adjusted_end_pos, msg.end_pos,
-                    (adjusted_end_pos - msg.end_pos).magnitude());
-    }
-
-    // Never an error for a ship that exists: the ladder ends in a closed-form
-    // burn, and the result says which rung it came from so the pilot is told
-    // what the plan promises.
-    let plan = plot_course(
-      start_pos,
-      start_vel,
-      max_accel,
-      adjusted_end_pos,
-      msg.end_vel,
-      msg.target_velocity,
-      msg.target_acceleration,
-    );
-    debug!("(/compute_path) Course is a {:?}", plan.mode);
-
-    debug!("(/compute_path) Plan: {:?}", plan);
-    debug!(
-      "(/compute_path) Plan has real acceleration of {} vs max_accel of {}",
-      plan.plan.0 .0.magnitude(),
-      max_accel
-    );
-
-    Ok(plan)
+  /// Panics if the server has not yet been initialized.
+  pub fn plot_course(&self, msg: &PlotCourseMsg) -> Result<CourseMsg, String> {
+    info!("(/plot_course) {:?}", msg);
+    let entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    crate::helm::plot(&entities, msg)
   }
 
   #[must_use]

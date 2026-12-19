@@ -11,6 +11,7 @@
   "crew": 1,
   "sensors": "Basic",
   "computer": 5,
+  "streamlined": true,
   "weapons": [],
   "tl": 12,
   "role": "Small Craft",

@@ -47,7 +47,7 @@ const ship = (name: string, extra: Partial<Ship> = {}) =>
     team: "Blue",
     position: [0, 0, 0],
     velocity: [0, 0, 0],
-    plan: [[[0, 0, 0], 0], null],
+    plan: [[[0, 0, 0], 0]],
     current_hull: 4,
     current_maneuver: 9,
     current_crew: 1,

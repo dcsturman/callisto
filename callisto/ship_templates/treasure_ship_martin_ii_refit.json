@@ -12,6 +12,7 @@
   "sensors": "Military",
   "countermeasures": "Military",
   "computer": 25,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Particle",

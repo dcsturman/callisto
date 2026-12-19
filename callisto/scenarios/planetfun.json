@@ -92,8 +92,6 @@
       "color": "#ADD8a6",
       "radius": 5500000.0,
       "mass": 3.557e+24,
-      "gravity_radius_05": 6957960.259426239,
-      "gravity_radius_025": 9840041.765333606,
       "visual_effects": [
         "PlanetaryRing",
         "AtmosphereRing",

@@ -11,6 +11,7 @@
   "crew": 3,
   "sensors": "Military",
   "computer": 15,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Pulse",

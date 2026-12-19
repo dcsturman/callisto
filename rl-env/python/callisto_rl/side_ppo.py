@@ -30,7 +30,7 @@ from ._engine import SideEngine
 from .ppo import WINS
 from .selfplay import Mix, Opponent
 from .sidenet import HEADS, SideNet
-from .vec_env import DESIGNS, GENERAL_POOL, default_pool, outcome_for
+from .vec_env import DESIGNS, GRAVITY_POOL, default_pool, outcome_for
 
 VIEWS = 5  # own, foes, side, pairs, masks
 
@@ -46,6 +46,13 @@ class Settings:
     gae_lambda: float = 0.95
     clip: float = 0.2
     entropy: float = 0.01
+    #: Let the entropy bonus fall in a straight line to this by the end of
+    #: the run; negative keeps it at `entropy` throughout. The bonus keeps the
+    #: network trying things, but it also holds its choices close together,
+    #: and the game plays the top-scored choice: side-fighters-1, at a
+    #: constant 0.01, never sharpened, and its play by top score swung from
+    #: checkpoint to checkpoint while its play by chance stood still.
+    entropy_end: float = -1.0
     value: float = 0.5
     max_grad_norm: float = 0.5
     max_rounds: int = 40
@@ -270,13 +277,13 @@ class Player(threading.Thread):
                 "scenario": game["scenario"], "side": game["sides"][side], "goal": game["goals"][side],
                 "opponent": group.opponents[g].label, "outcome": outcome_for(game, side),
                 "return": float(game["returns"][side]), "rounds": int(game["rounds"]),
-                "at_post": bool(game["at_post"][side]),
+                "at_post": bool(game["at_post"][side]), "crashes": int(game["crashes"]),
             })
             self._seat(group, g)
 
     def _run(self) -> None:
         s = self.s
-        scenarios = list(s.scenarios or default_pool(GENERAL_POOL))
+        scenarios = list(s.scenarios or default_pool(GRAVITY_POOL))
         groups = [self._group(scenarios, k) for k in range(max(1, s.groups))]
         # While one group's engine steps on this thread (it lets go of
         # Python's lock), the next group's orders are chosen on a helper
@@ -352,6 +359,8 @@ class Learner:
         self.optimizer = torch.optim.Adam(net.parameters(), lr=s.learning_rate, eps=1e-5)
         self.steps = 0
         self.decisions = 0
+        #: The entropy bonus now: `train` lowers it as the run goes on.
+        self.entropy = s.entropy
         self.recent: collections.deque = collections.deque(maxlen=1200)
 
     @torch.no_grad()
@@ -429,7 +438,7 @@ class Learner:
                 # Per ship too: summed over a side, twenty ships' entropy
                 # outweighs everything else the loss says.
                 el = -(entropy * weight).sum() / count if per_ship else -entropy.sum(1).mean()
-                loss = s.value * vl if warming else pg + s.entropy * el + s.value * vl
+                loss = s.value * vl if warming else pg + self.entropy * el + s.value * vl
                 self.optimizer.zero_grad()
                 loss.backward()
                 if warming:
@@ -468,6 +477,7 @@ class Learner:
         # scenario: a Hold side that runs can still show a positive return
         # from the fighting on the way, so goal/hold alone does not say.
         held = collections.defaultdict(list)
+        crashed = collections.defaultdict(list)
         for r in self.recent:
             if r["goal"] == "hold":
                 held["hold/at_post"].append(r["at_post"])
@@ -485,6 +495,11 @@ class Learner:
                 else "teacher" if r["opponent"].startswith("teacher") else "baseline"
             )
             by_kind[f"kind/{kind}/vs_{who}"].append(r["outcome"] in WINS)
+            # Ships of either side lost to the ground, a game: the safeties
+            # and the commanders' own flying should keep it near nothing.
+            crashed["world/crashes"].append(r["crashes"])
+            if "+world" in kind:
+                crashed[f"world/crashes/{kind}"].append(r["crashes"])
         for opponent, outcomes in by_opponent.items():
             counts = collections.Counter(outcomes)
             for outcome in ("won", "drove off", "draw", "fled", "lost"):
@@ -498,6 +513,8 @@ class Learner:
             out[f"goal/{goal}"] = sum(met) / len(met)
         for key, at_post in held.items():
             out[key] = sum(at_post) / len(at_post)
+        for key, lost in crashed.items():
+            out[key] = sum(lost) / len(lost)
         return out
 
 
@@ -512,6 +529,8 @@ def train(net: SideNet, s: Settings, total_steps: int, log: Callable, save: Call
         while learner.decisions < total_steps:
             done_share = min(1.0, learner.decisions / max(1, total_steps))
             rate = s.learning_rate * (1.0 - (1.0 - s.final_lr_fraction) * done_share)
+            if s.entropy_end >= 0.0:
+                learner.entropy = s.entropy + (s.entropy_end - s.entropy) * done_share
             for group in learner.optimizer.param_groups:
                 group["lr"] = rate
             clock = time.perf_counter()
@@ -536,6 +555,7 @@ def train(net: SideNet, s: Settings, total_steps: int, log: Callable, save: Call
             player.baseline_share = s.baselines_start + (s.baselines_end - s.baselines_start) * done
             stats["pool/baseline_share"] = player.baseline_share
             stats["train/learning_rate"] = rate
+            stats["train/entropy_bonus"] = learner.entropy
             stats["pool/snapshots"] = len(player.snapshots)
             stats["time/fps"] = learner.decisions / (time.perf_counter() - started)
             if learner.decisions >= next_snapshot:

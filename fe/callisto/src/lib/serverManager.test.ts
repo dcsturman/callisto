@@ -302,11 +302,11 @@ describe("sensor hand-off", () => {
   });
 });
 
-describe("computeFlightPath", () => {
+describe("plotCourse", () => {
   it("sends nothing for a ship that is no longer in the scenario", async () => {
     const sm = await import("lib/serverManager");
     const before = mockSocket.sent.length;
-    sm.computeFlightPath("Dragon", [0, 0, 0], [0, 0, 0]);
+    sm.plotCourse("Dragon", null, "Stop");
     expect(mockSocket.sent.length).toBe(before);
   });
 });

@@ -106,7 +106,8 @@ export const jumping: Lesson = {
       ),
       task: (
         <>
-          In the Pilot card, <b>Set Accel</b> to 6, 0, 0 and press <b>Set</b>, then press <RoundButton />.
+          On the Helm, slide to <b>Manual</b>, enter 6, 0, 0, press <b>Compute</b> then <b>Assign</b>, then
+          press <RoundButton />.
         </>
       ),
       done: (now) => findShipIn(now.entities, "Killer")?.can_jump === true,

@@ -51,9 +51,10 @@ import {
   OpeningView,
 } from "lib/entities";
 import { ViewMode, parseRoles } from "lib/view";
-import { Acceleration, Controller, defaultEntityList } from "lib/entities";
+import { Controller, defaultEntityList } from "lib/entities";
+import { FlightPlan, scalePlan } from "lib/plan";
 import { ShipDesignTemplates } from "lib/shipDesignTemplates";
-import { FlightPath } from "lib/flightPath";
+import { CourseOrder, CourseTarget, FlightPath } from "lib/flightPath";
 import { Team } from "lib/teams";
 import { resetState as resetServerState } from "state/store";
 
@@ -214,9 +215,9 @@ const handleMessage = (event: MessageEvent) => {
     return;
   }
 
-  if ("FlightPath" in json) {
-    const response = json.FlightPath;
-    handleFlightPath(response);
+  if ("Course" in json) {
+    const response = json.Course;
+    handleCourse(response);
     return;
   }
 
@@ -484,6 +485,14 @@ export function setOrders(shipName: string, orders: string, scope: OrdersScope =
   );
 }
 
+/**
+ * Turn the flight computer's safeties off (`true`) or back on. With them off
+ * it will fly a course into a planet and will not take the helm to avoid one.
+ */
+export function setSafeties(target: string, off: boolean) {
+  socket.send(JSON.stringify({ SetPilotActions: { ship_name: target, safeties_off: off } }));
+}
+
 export function setCrewActions(
   target: string,
   dodge: number,
@@ -536,27 +545,14 @@ export function renameEntity(current: string, newName: string) {
   markScenarioDirty();
 }
 
-export async function setPlan(
-  target: string,
-  plan: [Acceleration, Acceleration | null],
-) {
-  let plan_arr = [];
-
-  // Since the Rust backend just expects null values in flight plans to be skipped
-  // we have to custom build the body.
-  // Convert all accelerations to m/s^2 from G's
-  if (plan[1] == null) {
-    plan_arr[0] = [
-      [plan[0][0][0] * G, plan[0][0][1] * G, plan[0][0][2] * G],
-      plan[0][1],
-    ];
-  } else {
-    plan_arr = [
-      [[plan[0][0][0] * G, plan[0][0][1] * G, plan[0][0][2] * G], plan[0][1]],
-      [[plan[1][0][0] * G, plan[1][0][1] * G, plan[1][0][2] * G], plan[1][1]],
-    ];
-  }
-  const payload = { SetPlan: { name: target, plan: plan_arr } };
+export async function setPlan(target: string, plan: FlightPlan) {
+  // The plan is everything she is to do; accelerations go out in m/s^2.
+  const payload = {
+    SetPlan: {
+      name: target,
+      plan: scalePlan(plan, G),
+    },
+  };
 
   socket.send(JSON.stringify(payload));
 }
@@ -622,59 +618,27 @@ export function captainAction(shipName: string) {
   socket.send(JSON.stringify(payload));
 }
 
-export function computeFlightPath(
-  entity_name: string | null,
-  end_pos: [number, number, number],
-  end_vel: [number, number, number],
-  target_vel: [number, number, number] | null = null,
-  target_accel: [number, number, number] | null = null,
-  standoff: number | null = null,
-) {
-  if (entity_name == null) {
-    store.dispatch(setProposedPlan(null));
-    return;
-  }
-
+/**
+ * Ask the navigation computer for a course (see `CourseOrder`). The answer
+ * comes back as the proposed plan; nothing is flown until it is assigned.
+ */
+export function plotCourse(ship: string, target: CourseTarget | null, order: CourseOrder) {
   // A ship that jumped out or was destroyed is no longer in the scenario, and
   // the server answers a course request for it with an error. Asking at all is
   // the bug: the console has nothing left to fly.
-  if (!store.getState().server.entities.ships.some((ship) => ship.name === entity_name)) {
+  if (!store.getState().server.entities.ships.some((entry) => entry.name === ship)) {
     store.dispatch(setProposedPlan(null));
-    console.warn(`(computeFlightPath) ${entity_name} is no longer in the scenario; no course plotted.`);
+    console.warn(`(plotCourse) ${ship} is no longer in the scenario; no course plotted.`);
     return;
   }
+  const payload = { PlotCourse: target == null ? { ship, order } : { ship, target, order } };
+  console.log("(plotCourse) Sending course request: " + JSON.stringify(payload));
+  socket.send(JSON.stringify(payload));
+}
 
-  // If there is a target acceleration, convert it to m/s^2 from G's
-  if (target_accel != null) {
-    target_accel = [
-      target_accel[0] * G,
-      target_accel[1] * G,
-      target_accel[2] * G,
-    ];
-  }
-
-  const payload = {
-    ComputePath: {
-      entity_name: entity_name,
-      end_pos: end_pos,
-      end_vel: end_vel,
-      target_velocity: target_vel,
-      target_acceleration: target_accel,
-      standoff_distance: standoff,
-    },
-  };
-
-  console.log(
-    "(computeFlightPath) Sending flight path request: " +
-      JSON.stringify(payload),
-  );
-  socket.send(
-    JSON.stringify(payload, (key, value) => {
-      if (value !== null) {
-        return value;
-      }
-    }),
-  );
+/** Drop the proposed course: a new round, or another ship at the helm. */
+export function clearCourse() {
+  store.dispatch(setProposedPlan(null));
 }
 
 /**
@@ -952,18 +916,7 @@ function handleEntities(json: object) {
   // Convert all ship plans to G's from m/s^2, the craft in a carrier's
   // berths included: they come out with whatever plan they carry.
   const toG = (ship: Ship) => {
-    ship.plan[0][0] = [
-      ship.plan[0][0][0] / G,
-      ship.plan[0][0][1] / G,
-      ship.plan[0][0][2] / G,
-    ];
-    if (ship.plan[1] != null) {
-      ship.plan[1][0] = [
-        ship.plan[1][0][0] / G,
-        ship.plan[1][0][1] / G,
-        ship.plan[1][0][2] / G,
-      ];
-    }
+    ship.plan = scalePlan(ship.plan, 1 / G);
     (ship.embarked ?? []).forEach(toG);
   };
   entities.ships.forEach(toG);
@@ -1020,22 +973,11 @@ function handleEntities(json: object) {
   }
 }
 
-function handleFlightPath(json: object) {
+function handleCourse(json: object) {
   const path = json as FlightPath;
 
   // Convert all accelerations in FlightPath from m/s^2 to G's
-  path.plan[0][0] = [
-    path.plan[0][0][0] / G,
-    path.plan[0][0][1] / G,
-    path.plan[0][0][2] / G,
-  ];
-  if (path.plan[1] != null) {
-    path.plan[1][0] = [
-      path.plan[1][0][0] / G,
-      path.plan[1][0][1] / G,
-      path.plan[1][0][2] / G,
-    ];
-  }
+  path.plan = scalePlan(path.plan, 1 / G);
 
   store.dispatch(setProposedPlan(path));
 }

@@ -1,4 +1,5 @@
 import * as React from "react";
+import {accelerationOf} from "lib/plan";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { Group, InstancedMesh, Matrix4, Mesh, SphereGeometry, Vector3 as Vector3Three } from "three";
@@ -14,6 +15,7 @@ import { FontLoader, Font } from "three/examples/jsm/loaders/FontLoader";
 
 import { Text } from "@react-three/drei";
 import { Line } from "lib/Util";
+import { IMPACT_COLOR, nextTurnSegments } from "lib/nextTurn";
 
 import {
   SCALE,
@@ -93,6 +95,7 @@ function Ship(args: {
   // sphere, put twenty near-coincident surfaces in the same place, which is
   // what the display was actually showing.
   const showRange = useAppSelector(state => state.ui.showRange) === args.ship.name;
+  const nextTurn = useAppSelector((state) => entitiesSelector(state).next_turn?.[args.ship.name]);
   const dispatch = useAppDispatch();
 
   // The ship whose console is open is the one doing the looking, or a fleet
@@ -202,24 +205,41 @@ function Ship(args: {
             ship shows neither. */}
         {!undetected && (
           <>
-            {/* vector showing a ships's velocity (so distance next turn) */}
-            <Line
-              start={[0, 0, 0]}
-              end={scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)}
-              color="red"
-            />
-            {/* vector showing a ships's planed move in the next turn */}
-            <Line
-              start={scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)}
-              end={addVector(
-                scaleVector(
-                  args.ship.plan[0][0] as [number, number, number],
-                  SCALE * TURN_IN_SECONDS * TURN_IN_SECONDS
-                ),
-                scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)
-              )}
-              color="green"
-            />
+            {/* Next turn as the server will fly it: coasting, her burn, and
+                the planets' pull her drive cannot cancel. */}
+            {nextTurn != null &&
+              nextTurnSegments(nextTurn).map((segment, index) => (
+                <Line
+                  key={index}
+                  start={scaleVector(segment.start, SCALE)}
+                  end={scaleVector(segment.end, SCALE)}
+                  color={segment.color}
+                />
+              ))}
+            {/* From a server that does not send next turn, the course as it
+                was always drawn. */}
+            {nextTurn == null && (
+              <>
+              {/* vector showing a ships's velocity (so distance next turn) */}
+              <Line
+                start={[0, 0, 0]}
+                end={scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)}
+                color="red"
+              />
+              {/* vector showing a ships's planed move in the next turn */}
+              <Line
+                start={scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)}
+                end={addVector(
+                  scaleVector(
+                    accelerationOf(args.ship.plan[0]),
+                    SCALE * TURN_IN_SECONDS * TURN_IN_SECONDS
+                  ),
+                  scaleVector(args.ship.velocity, SCALE * TURN_IN_SECONDS)
+                )}
+                color="green"
+              />
+              </>
+            )}
           </>
         )}
         {/* An AI-crewed ship says so where everyone looks: on the map. */}
@@ -627,7 +647,7 @@ export function Route(args: { plan: FlightPath }) {
             key={index}
             start={addVector(start, scaleVector(oldPoint, SCALE))}
             end={addVector(start, scaleVector(point, SCALE))}
-            color={"orange"}
+            color={args.plan.gravity?.impact != null && index === path.length - 1 ? IMPACT_COLOR : "orange"}
           />
         );
       })}
