@@ -2863,19 +2863,22 @@ impl Ship {
     // TODO: Remove this once using a match doesn't trigger the warning about attributes on expressions being experimental.
     #[allow(clippy::comparison_chain)]
     if power_limit == maneuver_limit {
-      debug!(
+      tracing::trace!(
         "(Ship.max_acceleration) Ship {} limited in max acceleration by both power and maneuver at {}.",
-        self.name, power_limit
+        self.name,
+        power_limit
       );
     } else if power_limit > maneuver_limit {
-      debug!(
+      tracing::trace!(
         "(Ship.max_acceleration) Ship {} limited in max acceleration by maneuver {}.",
-        self.name, maneuver_limit
+        self.name,
+        maneuver_limit
       );
     } else {
-      debug!(
+      tracing::trace!(
         "(Ship.max_acceleration) Ship {} limited in max acceleration by power {}.",
-        self.name, power_limit
+        self.name,
+        power_limit
       );
     }
 
@@ -4471,6 +4474,13 @@ impl Ship {
     self.crash_turn(bodies, turns).map(|(_, body)| body)
   }
 
+  /// [`Ship::update_among`] with nothing logged: for a look ahead flown on a
+  /// copy of her, which runs for every ship each time the world is sent and
+  /// would otherwise bury the log of the turns really played.
+  pub fn fly_quietly(&mut self, bodies: &[Body]) -> Option<UpdateAction> {
+    tracing::subscriber::with_default(tracing::subscriber::NoSubscriber::default(), || self.update_among(bodies))
+  }
+
   /// As [`Ship::crash_ahead`], with the turn she hits in: 1 is the coming turn.
   #[must_use]
   pub fn crash_turn(&self, bodies: &[Body], turns: u32) -> Option<(u32, String)> {
@@ -4500,7 +4510,7 @@ impl Ship {
       if landing.is_some_and(|body| gravity::touchdown(body, ship.position, ship.velocity).is_some()) {
         return Some(None);
       }
-      match ship.update_among(&now) {
+      match ship.fly_quietly(&now) {
         Some(UpdateAction::ShipCrashed { body }) => Some(Some((turn + 1, body))),
         Some(_) => Some(None),
         None => None,

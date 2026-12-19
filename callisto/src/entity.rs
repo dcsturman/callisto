@@ -3793,9 +3793,9 @@ impl Entities {
         }
         let at = ship.get_position();
         let mut planned = ship.clone();
-        planned.update_among(&[]);
+        planned.fly_quietly(&[]);
         let mut flown = ship.clone();
-        let impact = match flown.update_among(bodies) {
+        let impact = match flown.fly_quietly(bodies) {
           Some(UpdateAction::ShipCrashed { body }) => Some(body),
           _ => None,
         };
