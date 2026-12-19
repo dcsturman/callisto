@@ -1,1530 +1,1530 @@
-assault_carrier_sakhai itself 5e3 9d32bb55f88e4b6b
-assault_carrier_sakhai vs sloan 5e3 882b02569a62a8cf
-assault_carrier_sakhai sloan vs 5e3 0391df975e93cd63
-assault_carrier_sakhai itself 5e5 5b72183bd3b41db3
-assault_carrier_sakhai vs sloan 5e5 2c0737efdb5d5243
-assault_carrier_sakhai sloan vs 5e5 ae36af1fc5c318f3
-assault_carrier_sakhai itself 5e6 164255dacc14e2e5
-assault_carrier_sakhai vs sloan 5e6 af1555ba5dd86e75
-assault_carrier_sakhai sloan vs 5e6 3df5d96358b09e9d
-assault_carrier_sakhai itself 2e7 37230169faf9e8ae
-assault_carrier_sakhai vs sloan 2e7 a2e573ccfcd8513a
-assault_carrier_sakhai sloan vs 2e7 d0cbf124be5a140e
-assault_carrier_sakhai itself 4e7 8f7e09b6d7f990a6
-assault_carrier_sakhai vs sloan 4e7 80e31fddcfd945f2
-assault_carrier_sakhai sloan vs 4e7 b60dda4a6be0b596
-battle_rider_hadrian itself 5e3 ff0d519309f7cc1d
-battle_rider_hadrian vs sloan 5e3 0f7e1cc4fb8bd0f9
-battle_rider_hadrian sloan vs 5e3 f5cc1ff38f6f3c52
-battle_rider_hadrian itself 5e5 651278281a242986
-battle_rider_hadrian vs sloan 5e5 e6ef66957eb8e58d
-battle_rider_hadrian sloan vs 5e5 1977c1a204b4c1b2
-battle_rider_hadrian itself 5e6 17a1d430c4d1cb52
-battle_rider_hadrian vs sloan 5e6 6bd0dd65224b29d7
-battle_rider_hadrian sloan vs 5e6 25a48fc21bf79d98
-battle_rider_hadrian itself 2e7 2d1e60403ca21e50
-battle_rider_hadrian vs sloan 2e7 3c809b2ed0c32ac4
-battle_rider_hadrian sloan vs 2e7 3b892b5aca8262f7
-battle_rider_hadrian itself 4e7 f0aac361de90ebbb
-battle_rider_hadrian vs sloan 4e7 8e27a7a0950cb40c
-battle_rider_hadrian sloan vs 4e7 be59ebf31564f98f
-battle_rider_hadrian_alpha itself 5e3 247b169eee6d2ee1
-battle_rider_hadrian_alpha vs sloan 5e3 eb18896a7d302bd8
-battle_rider_hadrian_alpha sloan vs 5e3 0538b20fbe051ffb
-battle_rider_hadrian_alpha itself 5e5 0945c842734fc0e0
-battle_rider_hadrian_alpha vs sloan 5e5 d07c3790721ef3cc
-battle_rider_hadrian_alpha sloan vs 5e5 394e6b6cda56595b
-battle_rider_hadrian_alpha itself 5e6 c4d74e22b1006fa8
-battle_rider_hadrian_alpha vs sloan 5e6 66ce6d455c4e9a6e
-battle_rider_hadrian_alpha sloan vs 5e6 b24122d8333bf74d
-battle_rider_hadrian_alpha itself 2e7 da5027a2991121dc
-battle_rider_hadrian_alpha vs sloan 2e7 8d2f08f96063546d
-battle_rider_hadrian_alpha sloan vs 2e7 fe3f44855db4c94e
-battle_rider_hadrian_alpha itself 4e7 7818ce404034d7d7
-battle_rider_hadrian_alpha vs sloan 4e7 23aa413830e7127d
-battle_rider_hadrian_alpha sloan vs 4e7 a4b1b027cfed9936
-buccaneer itself 5e3 e3018fbe1f99a4d7
-buccaneer vs sloan 5e3 2979ab52809b570f
-buccaneer sloan vs 5e3 2893de0176490add
-buccaneer itself 5e5 5ff3871724c66e6f
-buccaneer vs sloan 5e5 89f55da4de972bdb
-buccaneer sloan vs 5e5 563e68d21a3143ed
-buccaneer itself 5e6 56c6dd2714f9cb8d
-buccaneer vs sloan 5e6 e55e72a2054c9611
-buccaneer sloan vs 5e6 b03b41e22a6330c3
-buccaneer itself 2e7 c6e7032df6c75f92
-buccaneer vs sloan 2e7 2d2071e93c28c3da
-buccaneer sloan vs 2e7 1c0a3e07c5b9d618
-buccaneer itself 4e7 a892f3768c916132
-buccaneer vs sloan 4e7 37b0646e00f861f2
-buccaneer sloan vs 4e7 f84e0d3d248b9758
-bulk_freighter_type_n itself 5e3 694872835d4f5e8f
-bulk_freighter_type_n vs sloan 5e3 7562eb973c23d248
-bulk_freighter_type_n sloan vs 5e3 15c4899fe5c6dd5b
-bulk_freighter_type_n itself 5e5 cf6ab20ef6349443
-bulk_freighter_type_n vs sloan 5e5 7000908733a8fa94
-bulk_freighter_type_n sloan vs 5e5 7c5882b5710dc47f
-bulk_freighter_type_n itself 5e6 773e1438eab16789
-bulk_freighter_type_n vs sloan 5e6 5c37ca6bd748e37e
-bulk_freighter_type_n sloan vs 5e6 666ce291f88432d9
-bulk_freighter_type_n itself 2e7 cd6688d36e5e8152
-bulk_freighter_type_n vs sloan 2e7 c057c2ef6ccce8a5
-bulk_freighter_type_n sloan vs 2e7 f16b3114ac377466
-bulk_freighter_type_n itself 4e7 05bedf6f488de82a
-bulk_freighter_type_n vs sloan 4e7 b5ca7e17d80b51bd
-bulk_freighter_type_n sloan vs 4e7 95575546315a587e
-cargo_carrier_mk_mora itself 5e3 d629d51980e6a6b4
-cargo_carrier_mk_mora vs sloan 5e3 6c292109935b36fb
-cargo_carrier_mk_mora sloan vs 5e3 97bcb783f09d48bb
-cargo_carrier_mk_mora itself 5e5 22b1f919be8c2d4c
-cargo_carrier_mk_mora vs sloan 5e5 876a85001b67c687
-cargo_carrier_mk_mora sloan vs 5e5 f7b5a8604e423733
-cargo_carrier_mk_mora itself 5e6 d0a2f25f25030602
-cargo_carrier_mk_mora vs sloan 5e6 a2b2b61947d52de9
-cargo_carrier_mk_mora sloan vs 5e6 5129398750575f4d
-cargo_carrier_mk_mora itself 2e7 c971c6bf3eb87411
-cargo_carrier_mk_mora vs sloan 2e7 8388ac609f32ca0a
-cargo_carrier_mk_mora sloan vs 2e7 797141af0e7a4546
-cargo_carrier_mk_mora itself 4e7 81eff1d927fa2ec9
-cargo_carrier_mk_mora vs sloan 4e7 044a9f2b0627fdea
-cargo_carrier_mk_mora sloan vs 4e7 822f8b3c0f8b1a5e
-clan_transport_khtukhao itself 5e3 862274d42994e64a
-clan_transport_khtukhao vs sloan 5e3 c9061120b62bb109
-clan_transport_khtukhao sloan vs 5e3 f2ed36652861d9eb
-clan_transport_khtukhao itself 5e5 80ddfd0ac1ffd142
-clan_transport_khtukhao vs sloan 5e5 3f15a3c0b8835f45
-clan_transport_khtukhao sloan vs 5e5 43154af07e4eb433
-clan_transport_khtukhao itself 5e6 de57215c38264344
-clan_transport_khtukhao vs sloan 5e6 8d63adf8179fe2db
-clan_transport_khtukhao sloan vs 5e6 072afa8cfc7542a5
-clan_transport_khtukhao itself 2e7 125fe3b1866e75d3
-clan_transport_khtukhao vs sloan 2e7 ca1f17a11b2a0dcc
-clan_transport_khtukhao sloan vs 2e7 85be85146a403c1a
-clan_transport_khtukhao itself 4e7 4c1e06399a4ceddb
-clan_transport_khtukhao vs sloan 4e7 8540095b252b81c4
-clan_transport_khtukhao sloan vs 4e7 b8d1c04836da63f2
-colonial_cruiser_kinunir itself 5e3 f1db676d6482ee83
-colonial_cruiser_kinunir vs sloan 5e3 5c2677d244a3a536
-colonial_cruiser_kinunir sloan vs 5e3 55f907f2c325eb8c
-colonial_cruiser_kinunir itself 5e5 3230cee7837f65b3
-colonial_cruiser_kinunir vs sloan 5e5 c8e9f6f5d7e9e26a
-colonial_cruiser_kinunir sloan vs 5e5 e49831abbfe8469c
-colonial_cruiser_kinunir itself 5e6 4a9819ca17687d9d
-colonial_cruiser_kinunir vs sloan 5e6 ad94121f975d3fe4
-colonial_cruiser_kinunir sloan vs 5e6 3fd46f91795f4c0a
-colonial_cruiser_kinunir itself 2e7 236c8530d0ea0232
-colonial_cruiser_kinunir vs sloan 2e7 b7476a46dfee5d77
-colonial_cruiser_kinunir sloan vs 2e7 925c5e8fe674872d
-colonial_cruiser_kinunir itself 4e7 49b3ef051d98b06a
-colonial_cruiser_kinunir vs sloan 4e7 0b5e682748646dd7
-colonial_cruiser_kinunir sloan vs 4e7 dd4dcb35ee8fe23d
-corsair itself 5e3 2c8f49ef789a6ddd
-corsair vs sloan 5e3 e3d2528133214e1f
-corsair sloan vs 5e3 28efb7317a14544c
-corsair itself 5e5 184a564c64996a01
-corsair vs sloan 5e5 715d6c571c011feb
-corsair sloan vs 5e5 68345fce8c50ac58
-corsair itself 5e6 42e8f3733b65c133
-corsair vs sloan 5e6 e8839cc834f807cd
-corsair sloan vs 5e6 af72d6c999901a9e
-corsair itself 2e7 c5a480d307a62ae4
-corsair vs sloan 2e7 de97163cf7fa9aa6
-corsair sloan vs 2e7 82a37601a88d7291
-corsair itself 4e7 64220bf154456c2c
-corsair vs sloan 4e7 df9c96dd1ea7b1ee
-corsair sloan vs 4e7 1574adfa22c12a69
-corsair_big_bad_wolf itself 5e3 a40946db077bd512
-corsair_big_bad_wolf vs sloan 5e3 1b463799caeb3ad4
-corsair_big_bad_wolf sloan vs 5e3 f7d3faeda022a8c7
-corsair_big_bad_wolf itself 5e5 8e8092b4377e245a
-corsair_big_bad_wolf vs sloan 5e5 6b41987038cc0db8
-corsair_big_bad_wolf sloan vs 5e5 a406843db07735b7
-corsair_big_bad_wolf itself 5e6 78d3c92638b8268c
-corsair_big_bad_wolf vs sloan 5e6 0fdbac3cf898e24e
-corsair_big_bad_wolf sloan vs 5e6 34a348fc86c415b1
-corsair_big_bad_wolf itself 2e7 d76cd331eb40ecd3
-corsair_big_bad_wolf vs sloan 2e7 48c84b7f9c2c50d5
-corsair_big_bad_wolf sloan vs 2e7 48a19fbae1b47816
-corsair_big_bad_wolf itself 4e7 875f24167f56b123
-corsair_big_bad_wolf vs sloan 4e7 5b0abd6c562c189d
-corsair_big_bad_wolf sloan vs 4e7 dbd0c96bf228ecd6
-corsair_lionsbane itself 5e3 65d89b51d8274854
-corsair_lionsbane vs sloan 5e3 ab613c62f7c89709
-corsair_lionsbane sloan vs 5e3 2b0d264e44bbc77f
-corsair_lionsbane itself 5e5 132ed3ba274aef50
-corsair_lionsbane vs sloan 5e5 6347a3473b3bf7ed
-corsair_lionsbane sloan vs 5e5 6872af10e3f1fc33
-corsair_lionsbane itself 5e6 03376a874d2a68ce
-corsair_lionsbane vs sloan 5e6 34b960245ecf6d6f
-corsair_lionsbane sloan vs 5e6 0d3dcc330424ca0d
-corsair_lionsbane itself 2e7 020c38d1d7765365
-corsair_lionsbane vs sloan 2e7 a0e8d819eec28bfc
-corsair_lionsbane sloan vs 2e7 10efdbb052c990a2
-corsair_lionsbane itself 4e7 7c0a74218e3772bd
-corsair_lionsbane vs sloan 4e7 183d0bc04487e0d4
-corsair_lionsbane sloan vs 4e7 644d1ba223b149ba
-corsair_type_p itself 5e3 954637400d3724f0
-corsair_type_p vs sloan 5e3 5d25685a5d6f1cd0
-corsair_type_p sloan vs 5e3 8668dbd831a921fa
-corsair_type_p itself 5e5 dd456b033effec28
-corsair_type_p vs sloan 5e5 46fc4c1a76cd350c
-corsair_type_p sloan vs 5e5 b79d9334d9240f4a
-corsair_type_p itself 5e6 2f1c6c78b6383a5e
-corsair_type_p vs sloan 5e6 a0f4073ba1a6fefa
-corsair_type_p sloan vs 5e6 40cdc726c2ff428c
-corsair_type_p itself 2e7 7adbf1db5d0c9ab9
-corsair_type_p vs sloan 2e7 c0d5d123805c9975
-corsair_type_p sloan vs 2e7 38a28da546604253
-corsair_type_p itself 4e7 2a447cf9913c4c39
-corsair_type_p vs sloan 4e7 f6e790a42a46a195
-corsair_type_p sloan vs 4e7 a8d5dfe96dfc5a93
-courier_ktiyhui itself 5e3 01344b65d7764353
-courier_ktiyhui vs sloan 5e3 705ce418fbb9b491
-courier_ktiyhui sloan vs 5e3 c3592f0efbe5f45a
-courier_ktiyhui itself 5e5 be2edcaf0eb4bdbb
-courier_ktiyhui vs sloan 5e5 17f4518992583d85
-courier_ktiyhui sloan vs 5e5 a471a5e9c3dd4e42
-courier_ktiyhui itself 5e6 ce69ad8d20ba6fc1
-courier_ktiyhui vs sloan 5e6 af1250d3a10dde5b
-courier_ktiyhui sloan vs 5e6 284c731bc87b1fe0
-courier_ktiyhui itself 2e7 c5fcd082315e8542
-courier_ktiyhui vs sloan 2e7 9d9d41a344e8f0c4
-courier_ktiyhui sloan vs 2e7 55df66786fc925d3
-courier_ktiyhui itself 4e7 a64b5e99de715bca
-courier_ktiyhui vs sloan 4e7 4122ad1021fe494c
-courier_ktiyhui sloan vs 4e7 bc3120127bfd2cfb
-cruiser_aositaoh itself 5e3 dd0cfe6fd58c9882
-cruiser_aositaoh vs sloan 5e3 2adcabe1c020af6b
-cruiser_aositaoh sloan vs 5e3 609338a1b9b26486
-cruiser_aositaoh itself 5e5 af087c9b1bc9b976
-cruiser_aositaoh vs sloan 5e5 1f585656f7279eff
-cruiser_aositaoh sloan vs 5e5 2ba4a5a405e2e09a
-cruiser_aositaoh itself 5e6 4a940b056e086a38
-cruiser_aositaoh vs sloan 5e6 0a41f7e2db21c015
-cruiser_aositaoh sloan vs 5e6 b9824c1c518b3814
-cruiser_aositaoh itself 2e7 e3983407781aa4ab
-cruiser_aositaoh vs sloan 2e7 ca04ca0ea545efd2
-cruiser_aositaoh sloan vs 2e7 04a511b17fb109ff
-cruiser_aositaoh itself 4e7 c9423982b4886fd3
-cruiser_aositaoh vs sloan 4e7 bf6be464ff477072
-cruiser_aositaoh sloan vs 4e7 1d303924388fef57
-customs_patrol_boat_ion itself 5e3 a86fb52233dc59ab
-customs_patrol_boat_ion vs sloan 5e3 25467d648442e34f
-customs_patrol_boat_ion sloan vs 5e3 377b489618f5d9eb
-customs_patrol_boat_ion itself 5e5 f1c5d4dedb9669df
-customs_patrol_boat_ion vs sloan 5e5 43eea81291f745f3
-customs_patrol_boat_ion sloan vs 5e5 365eba637983acf7
-customs_patrol_boat_ion itself 5e6 fc7428e24cbee945
-customs_patrol_boat_ion vs sloan 5e6 eec41e2ceb45db21
-customs_patrol_boat_ion sloan vs 5e6 c625f6f7d3f4e0f1
-customs_patrol_boat_ion itself 2e7 de3e4d5aba82d256
-customs_patrol_boat_ion vs sloan 2e7 0ae2755b2a1ab662
-customs_patrol_boat_ion sloan vs 2e7 6f12f58177d8da6e
-customs_patrol_boat_ion itself 4e7 51404debd3de2686
-customs_patrol_boat_ion vs sloan 4e7 712c418f5573ae9a
-customs_patrol_boat_ion sloan vs 4e7 f14177588b4e4f7e
-destroyer_escort_chrysanthemum itself 5e3 ce185d313b944dcc
-destroyer_escort_chrysanthemum vs sloan 5e3 f968d6c9c9147ce1
-destroyer_escort_chrysanthemum sloan vs 5e3 1d0b1bb71d644589
-destroyer_escort_chrysanthemum itself 5e5 81a9d0235a23b5d0
-destroyer_escort_chrysanthemum vs sloan 5e5 79546381dd76f3bd
-destroyer_escort_chrysanthemum sloan vs 5e5 0ae778e85a4dfa0d
-destroyer_escort_chrysanthemum itself 5e6 8a3282525a112b56
-destroyer_escort_chrysanthemum vs sloan 5e6 324cd3e9a8645cb7
-destroyer_escort_chrysanthemum sloan vs 5e6 c175588a6ec40343
-destroyer_escort_chrysanthemum itself 2e7 7e8f55e2b9e6afc9
-destroyer_escort_chrysanthemum vs sloan 2e7 64e36b0ce62b21e8
-destroyer_escort_chrysanthemum sloan vs 2e7 bf388101509d8238
-destroyer_escort_chrysanthemum itself 4e7 573269f553f11e51
-destroyer_escort_chrysanthemum vs sloan 4e7 32bc3f5a84591fd8
-destroyer_escort_chrysanthemum sloan vs 4e7 71b60ceaef5ed040
-destroyer_escort_fer_de_lance itself 5e3 7d7e342db3e8ac33
-destroyer_escort_fer_de_lance vs sloan 5e3 3811ffcac93a92aa
-destroyer_escort_fer_de_lance sloan vs 5e3 fd1c98b4a4cec4ca
-destroyer_escort_fer_de_lance itself 5e5 8ef1791af7aa0713
-destroyer_escort_fer_de_lance vs sloan 5e5 6c464d2d6992a8f6
-destroyer_escort_fer_de_lance sloan vs 5e5 c0b6c2701455424a
-destroyer_escort_fer_de_lance itself 5e6 c53564c33bf65485
-destroyer_escort_fer_de_lance vs sloan 5e6 0c7206dab94aa588
-destroyer_escort_fer_de_lance sloan vs 5e6 e0f891bc547ec174
-destroyer_escort_fer_de_lance itself 2e7 3f87996f8906ae26
-destroyer_escort_fer_de_lance vs sloan 2e7 4041897c674b385b
-destroyer_escort_fer_de_lance sloan vs 2e7 fd0a3a835d492f4f
-destroyer_escort_fer_de_lance itself 4e7 9000b04c41903536
-destroyer_escort_fer_de_lance vs sloan 4e7 4bf5267a0eda6bcb
-destroyer_escort_fer_de_lance sloan vs 4e7 fab5a20056844c9f
-ekawsiykua_escort itself 5e3 154b733081ef3e2f
-ekawsiykua_escort vs sloan 5e3 c713b60ab7b49bf9
-ekawsiykua_escort sloan vs 5e3 83aab9a7a5cfecf5
-ekawsiykua_escort itself 5e5 f9f0da0411201cbf
-ekawsiykua_escort vs sloan 5e5 f3c6897e02c66785
-ekawsiykua_escort sloan vs 5e5 b76ecd6ff121a475
-ekawsiykua_escort itself 5e6 c9fff2921b83de59
-ekawsiykua_escort vs sloan 5e6 cac39c7f7274076f
-ekawsiykua_escort sloan vs 5e6 d374e4a4bd3cf0e3
-ekawsiykua_escort itself 2e7 9bee6a2cbc04633a
-ekawsiykua_escort vs sloan 2e7 6b75e40fa1dfc9b0
-ekawsiykua_escort sloan vs 2e7 6832e54a9a4b1f80
-ekawsiykua_escort itself 4e7 a849c0eeb1455202
-ekawsiykua_escort vs sloan 4e7 7a234553c54771e0
-ekawsiykua_escort sloan vs 4e7 79d73833db273700
-escort_carrier_ulfhednar itself 5e3 ea8a03bcead4b8f4
-escort_carrier_ulfhednar vs sloan 5e3 1d3f4fabbd405dd5
-escort_carrier_ulfhednar sloan vs 5e3 dca4df7a0830212c
-escort_carrier_ulfhednar itself 5e5 51b0a1155c237b08
-escort_carrier_ulfhednar vs sloan 5e5 eccfb1b4c89d0da1
-escort_carrier_ulfhednar sloan vs 5e5 b0bc19e0df8a5840
-escort_carrier_ulfhednar itself 5e6 54d1f3d2d960aa86
-escort_carrier_ulfhednar vs sloan 5e6 14c5722a2f9a47bb
-escort_carrier_ulfhednar sloan vs 5e6 c07e30f4722180ea
-escort_carrier_ulfhednar itself 2e7 0483aefbb83a35c5
-escort_carrier_ulfhednar vs sloan 2e7 74be1f9114f673d4
-escort_carrier_ulfhednar sloan vs 2e7 278bc203bfddd495
-escort_carrier_ulfhednar itself 4e7 a86ca12ff268cc2d
-escort_carrier_ulfhednar vs sloan 4e7 5e4f17465523f104
-escort_carrier_ulfhednar sloan vs 4e7 829aed4a6e7aa085
-executor itself 5e3 75d35dce5427dc9b
-executor vs sloan 5e3 48df1d1f51608141
-executor sloan vs 5e3 15c4899fe5c6dd5b
-executor itself 5e5 035b2c5913618b5f
-executor vs sloan 5e5 8dd4f244830a228d
-executor sloan vs 5e5 7c5882b5710dc47f
-executor itself 5e6 6c0e1b2322a547f1
-executor vs sloan 5e6 897531171ef2e533
-executor sloan vs 5e6 666ce291f88432d9
-executor itself 2e7 9105c75b6eda81b6
-executor vs sloan 2e7 5d22b183e73c5a14
-executor sloan vs 2e7 f16b3114ac377466
-executor itself 4e7 f41b1c92f9548d2e
-executor vs sloan 4e7 ee0fda0bb21ccabc
-executor sloan vs 4e7 95575546315a587e
-express_boat itself 5e3 c773eaf457752a75
-express_boat vs sloan 5e3 1fbd63d06a406813
-express_boat sloan vs 5e3 635686369e7ad9da
-express_boat itself 5e5 9fb633cef3b52c6d
-express_boat vs sloan 5e5 91d2666005b06317
-express_boat sloan vs 5e5 3c97acc995f6c5f2
-express_boat itself 5e6 e18286af496a0717
-express_boat vs sloan 5e6 8b2bc357688e58f1
-express_boat sloan vs 5e6 7ba330783f9df3f0
-express_boat itself 2e7 f222dbcca1056bdc
-express_boat vs sloan 2e7 fc1e6a1bbeb59836
-express_boat sloan vs 2e7 68afe1a2498a6057
-express_boat itself 4e7 bd7db45853a23cc4
-express_boat vs sloan 4e7 055d5829de7ea6de
-express_boat sloan vs 4e7 fb9f4ce82246a1ef
-far_trader itself 5e3 8baecd111695a055
-far_trader vs sloan 5e3 176ee98bb814b393
-far_trader sloan vs 5e3 9cee2d67bab20712
-far_trader itself 5e5 62fadcc538e36b51
-far_trader vs sloan 5e5 298fc5c2da3f28f7
-far_trader sloan vs 5e5 e5e158232b09c98e
-far_trader itself 5e6 453b62d5332deed7
-far_trader vs sloan 5e6 104226fb3da477cd
-far_trader sloan vs 5e6 246011a6240f0a4c
-far_trader itself 2e7 40d2852d47d73e58
-far_trader vs sloan 2e7 0a2b78e9501d10f2
-far_trader sloan vs 2e7 37e950311e9693db
-far_trader itself 4e7 b150253ed561b638
-far_trader vs sloan 4e7 5ac7cb4f32413622
-far_trader sloan vs 4e7 362f8e59f2e18aab
-far_trader_type_a2 itself 5e3 999b6940ebfb1a88
-far_trader_type_a2 vs sloan 5e3 bd3e236e68609cc3
-far_trader_type_a2 sloan vs 5e3 c20a170da90a231c
-far_trader_type_a2 itself 5e5 e925bb795ab778dc
-far_trader_type_a2 vs sloan 5e5 5ffc215f404fd58f
-far_trader_type_a2 sloan vs 5e5 6c224692eeb9cd40
-far_trader_type_a2 itself 5e6 c7945bc86fcafa6e
-far_trader_type_a2 vs sloan 5e6 38e12a134e60360d
-far_trader_type_a2 sloan vs 5e6 d8afb2ffe14610b2
-far_trader_type_a2 itself 2e7 6830e33362c6f189
-far_trader_type_a2 vs sloan 2e7 5293766e74a7156a
-far_trader_type_a2 sloan vs 2e7 f8b69e4e4b8d1b75
-far_trader_type_a2 itself 4e7 8a339b1ed98a8fc1
-far_trader_type_a2 vs sloan 4e7 70e44704454de18a
-far_trader_type_a2 sloan vs 4e7 2721564af4d04825
-fast_trader_type_a3 itself 5e3 479cc197330f09c2
-fast_trader_type_a3 vs sloan 5e3 e2d68060a05ec828
-fast_trader_type_a3 sloan vs 5e3 4e3f81cef225d341
-fast_trader_type_a3 itself 5e5 9ab1b754a7580852
-fast_trader_type_a3 vs sloan 5e5 d60c0151cf9f7df4
-fast_trader_type_a3 sloan vs 5e5 b83db6cfae1aeec1
-fast_trader_type_a3 itself 5e6 065ecd305d71c260
-fast_trader_type_a3 vs sloan 5e6 cb3e38122b194632
-fast_trader_type_a3 sloan vs 5e6 17a1345db02326d7
-fast_trader_type_a3 itself 2e7 7a005087eb256def
-fast_trader_type_a3 vs sloan 2e7 e47c9a297cdb1605
-fast_trader_type_a3 sloan vs 2e7 6aabff44edce0700
-fast_trader_type_a3 itself 4e7 5082cfc973397faf
-fast_trader_type_a3 vs sloan 4e7 f5aafcd6850c1225
-fast_trader_type_a3 sloan vs 4e7 9735d3bf644719d0
-fleet_courier itself 5e3 0fed481a77764f03
-fleet_courier vs sloan 5e3 5afb00151db13896
-fleet_courier sloan vs 5e3 98001248b8cb82bd
-fleet_courier itself 5e5 f8adc5a8d6c9e177
-fleet_courier vs sloan 5e5 6d5087719385e80a
-fleet_courier sloan vs 5e5 29a67d17e5100191
-fleet_courier itself 5e6 0d4a6489529f19b1
-fleet_courier vs sloan 5e6 45064dc375ccea44
-fleet_courier sloan vs 5e6 6f08d6573f0954d7
-fleet_courier itself 2e7 2ad4abf5b5be5f02
-fleet_courier vs sloan 2e7 55a88d99b22f0893
-fleet_courier sloan vs 2e7 ac23061b33bffdd4
-fleet_courier itself 4e7 f378f795fe70fca2
-fleet_courier vs sloan 4e7 5c66c2eb2f648163
-fleet_courier sloan vs 4e7 6c22489cc993ea14
-fleet_escort_p_f_sloan itself 5e3 fe4ac0e1af07c5a7
-fleet_escort_p_f_sloan vs sloan 5e3 fe4ac0e1af07c5a7
-fleet_escort_p_f_sloan sloan vs 5e3 fe4ac0e1af07c5a7
-fleet_escort_p_f_sloan itself 5e5 82a607b3d51afd5b
-fleet_escort_p_f_sloan vs sloan 5e5 82a607b3d51afd5b
-fleet_escort_p_f_sloan sloan vs 5e5 82a607b3d51afd5b
-fleet_escort_p_f_sloan itself 5e6 fbf932ee8e869099
-fleet_escort_p_f_sloan vs sloan 5e6 fbf932ee8e869099
-fleet_escort_p_f_sloan sloan vs 5e6 fbf932ee8e869099
-fleet_escort_p_f_sloan itself 2e7 73dbabc98284172a
-fleet_escort_p_f_sloan vs sloan 2e7 73dbabc98284172a
-fleet_escort_p_f_sloan sloan vs 2e7 73dbabc98284172a
-fleet_escort_p_f_sloan itself 4e7 6c08a128734cb912
-fleet_escort_p_f_sloan vs sloan 4e7 6c08a128734cb912
-fleet_escort_p_f_sloan sloan vs 4e7 6c08a128734cb912
-fleet_picket_watchdog itself 5e3 760298b3bad2ff3d
-fleet_picket_watchdog vs sloan 5e3 5cf3b65119e0806b
-fleet_picket_watchdog sloan vs 5e3 38d5dfdd2bb23b8b
-fleet_picket_watchdog itself 5e5 420ad0d71dda3c31
-fleet_picket_watchdog vs sloan 5e5 bfa2880414ba09af
-fleet_picket_watchdog sloan vs 5e5 83d7bba2617fd98f
-fleet_picket_watchdog itself 5e6 02b47354edcc4657
-fleet_picket_watchdog vs sloan 5e6 c22e0d529e13240d
-fleet_picket_watchdog sloan vs 5e6 2fd3ee9879b59de5
-fleet_picket_watchdog itself 2e7 9ad7e1d8c33bb514
-fleet_picket_watchdog vs sloan 2e7 13fef4abfe5ad21a
-fleet_picket_watchdog sloan vs 2e7 f62758674d774bce
-fleet_picket_watchdog itself 4e7 9489e0a08592408c
-fleet_picket_watchdog vs sloan 4e7 16ec83fb990cda0a
-fleet_picket_watchdog sloan vs 4e7 66aeda49a0c9bfbe
-free_trader itself 5e3 f9eae5494dcb9f2a
-free_trader vs sloan 5e3 2959f6b93b61ebab
-free_trader sloan vs 5e3 0480814c19ba18a0
-free_trader itself 5e5 10e8808d5386ec2e
-free_trader vs sloan 5e5 9c07b0825674f577
-free_trader sloan vs 5e5 454cbf47188cd6f4
-free_trader itself 5e6 5606c3f4430d1214
-free_trader vs sloan 5e6 5a709ed762167885
-free_trader sloan vs 5e6 b69c907871973322
-free_trader itself 2e7 727a4fd3084674cf
-free_trader vs sloan 2e7 6cc833f7ff39df26
-free_trader sloan vs 2e7 07aa51ae2baba9f1
-free_trader itself 4e7 df753de1b75f4af7
-free_trader vs sloan 4e7 67902492cee95a1e
-free_trader sloan vs 4e7 1635778b5b90f1a1
-gazelle itself 5e3 0a5bc19b4b4f7c04
-gazelle vs sloan 5e3 d2a3ee4d374896c2
-gazelle sloan vs 5e3 02af241f51c963b2
-gazelle itself 5e5 993b7d66aeb04ca8
-gazelle vs sloan 5e5 2e19ec7a2872f62e
-gazelle sloan vs 5e5 d233548b5c305bee
-gazelle itself 5e6 5bbfcc6fda0f5e8e
-gazelle vs sloan 5e6 5aa640a46029ee80
-gazelle sloan vs 5e6 60d326610c081c0c
-gazelle itself 2e7 3449ebe216a618a9
-gazelle vs sloan 2e7 497d65666237ad27
-gazelle sloan vs 2e7 071f435bc78b4b1f
-gazelle itself 4e7 9a5e32c3aa6933c9
-gazelle vs sloan 4e7 1d16b3c6031bcf0f
-gazelle sloan vs 4e7 b72ad52f3948305f
-gazulin itself 5e3 94e555b0881398ca
-gazulin vs sloan 5e3 72a4b4b2ee200058
-gazulin sloan vs 5e3 baa64a8ac8a15209
-gazulin itself 5e5 99ec39b405044a86
-gazulin vs sloan 5e5 9625ec8d4fab057c
-gazulin sloan vs 5e5 ed66e66eb0458265
-gazulin itself 5e6 6edc9dcedf71219c
-gazulin vs sloan 5e6 2d2128e8398e4796
-gazulin sloan vs 5e6 071bf6abd7395b9b
-gazulin itself 2e7 f002ba66cc5b0ff3
-gazulin vs sloan 2e7 b2fe2ce71905ddc5
-gazulin sloan vs 2e7 dec2d50b20b5151c
-gazulin itself 4e7 f28a5bde6c222e6b
-gazulin vs sloan 4e7 6c266828b2182aad
-gazulin sloan vs 4e7 01a424fff1d1778c
-gunship_fiery itself 5e3 41642ae6c55edd75
-gunship_fiery vs sloan 5e3 c9e5538bc5be27f1
-gunship_fiery sloan vs 5e3 62ff2795457d5ee7
-gunship_fiery itself 5e5 2036a071c69f9e35
-gunship_fiery vs sloan 5e5 074799d91492d1cd
-gunship_fiery sloan vs 5e5 0b956bd47681d787
-gunship_fiery itself 5e6 46814c61fc1aba63
-gunship_fiery vs sloan 5e6 127be6140ed2af13
-gunship_fiery sloan vs 5e6 a5e72dadbad19925
-gunship_fiery itself 2e7 b792c34fc75e2628
-gunship_fiery vs sloan 2e7 f7d3c8e32a5f0980
-gunship_fiery sloan vs 2e7 ddccdda6ef713a32
-gunship_fiery itself 4e7 b54a49edf5982670
-gunship_fiery vs sloan 4e7 f107f5f5bf095a38
-gunship_fiery sloan vs 4e7 a3d9e34c4052ae62
-gunship_fiery_refit itself 5e3 6aae85ab3f1b8cd4
-gunship_fiery_refit vs sloan 5e3 a6562cb7b6862601
-gunship_fiery_refit sloan vs 5e3 13995efa2a988712
-gunship_fiery_refit itself 5e5 d74befb0ab5adb14
-gunship_fiery_refit vs sloan 5e5 0c8293f8eccd52dd
-gunship_fiery_refit sloan vs 5e5 abd5ed9fb2ba2632
-gunship_fiery_refit itself 5e6 d433bd6dd8858156
-gunship_fiery_refit vs sloan 5e6 54b6210a14daa08b
-gunship_fiery_refit sloan vs 5e6 47486a9e9a362c98
-gunship_fiery_refit itself 2e7 f60453f62db2484d
-gunship_fiery_refit vs sloan 2e7 375035256e914188
-gunship_fiery_refit sloan vs 2e7 857679369ac7c36b
-gunship_fiery_refit itself 4e7 a8f7070db80799f5
-gunship_fiery_refit vs sloan 4e7 fb702b820cd41770
-gunship_fiery_refit sloan vs 4e7 f91c5e8c8c9d617b
-harrier itself 5e3 b4b424b6cd9fc5c6
-harrier vs sloan 5e3 2f051772af1818ec
-harrier sloan vs 5e3 15c4899fe5c6dd5b
-harrier itself 5e5 4506f1e79a6b98fa
-harrier vs sloan 5e5 42167101005be8d0
-harrier sloan vs 5e5 7c5882b5710dc47f
-harrier itself 5e6 284df0b426db6db0
-harrier vs sloan 5e6 6f92630b819102ea
-harrier sloan vs 5e6 666ce291f88432d9
-harrier itself 2e7 e600bc80350f293b
-harrier vs sloan 2e7 c49fd5a75fd49925
-harrier sloan vs 2e7 f16b3114ac377466
-harrier itself 4e7 c3844a6af47ca493
-harrier vs sloan 4e7 24a17dc015f3f79d
-harrier sloan vs 4e7 95575546315a587e
-harrier_triple_missile itself 5e3 b4b424b6cd9fc5c6
-harrier_triple_missile vs sloan 5e3 b579e1862fd6cba5
-harrier_triple_missile sloan vs 5e3 15c4899fe5c6dd5b
-harrier_triple_missile itself 5e5 4506f1e79a6b98fa
-harrier_triple_missile vs sloan 5e5 632f89f035747761
-harrier_triple_missile sloan vs 5e5 7c5882b5710dc47f
-harrier_triple_missile itself 5e6 284df0b426db6db0
-harrier_triple_missile vs sloan 5e6 d617a11589ade93f
-harrier_triple_missile sloan vs 5e6 666ce291f88432d9
-harrier_triple_missile itself 2e7 e600bc80350f293b
-harrier_triple_missile vs sloan 2e7 ff3f4fe2048d00c4
-harrier_triple_missile sloan vs 2e7 f16b3114ac377466
-harrier_triple_missile itself 4e7 c3844a6af47ca493
-harrier_triple_missile vs sloan 4e7 3f5064bd4ac610ac
-harrier_triple_missile sloan vs 4e7 95575546315a587e
-heavy_fighter itself 5e3 ccd5c8b43388c956
-heavy_fighter vs sloan 5e3 d2da0248c08fdddd
-heavy_fighter sloan vs 5e3 ab0ada356c897246
-heavy_fighter itself 5e5 69c123fd9005056e
-heavy_fighter vs sloan 5e5 900e297c87b05819
-heavy_fighter sloan vs 5e5 168a31d6d6ada9b6
-heavy_fighter itself 5e6 7f47b93821b9f4b4
-heavy_fighter vs sloan 5e6 0fff85c43907914b
-heavy_fighter sloan vs 5e6 e6f290eb69901b20
-heavy_fighter itself 2e7 fc704ef75ad0f2b7
-heavy_fighter vs sloan 2e7 ddbee5e2931a1944
-heavy_fighter sloan vs 2e7 932dd8c4ace496c3
-heavy_fighter itself 4e7 2f38c95d96fad18f
-heavy_fighter vs sloan 4e7 02d0674659c465f4
-heavy_fighter sloan vs 4e7 42a001d46b4882b3
-herald_fast_messenger itself 5e3 c6acb208dd5dc7cd
-herald_fast_messenger vs sloan 5e3 e17d9ba169736e4b
-herald_fast_messenger sloan vs 5e3 52c64443d3996f82
-herald_fast_messenger itself 5e5 38bafc2c74275e85
-herald_fast_messenger vs sloan 5e5 c5e16e908042f4ff
-herald_fast_messenger sloan vs 5e5 b8c827279dbfe8c2
-herald_fast_messenger itself 5e6 dcb133638fcf3d6b
-herald_fast_messenger vs sloan 5e6 1c0773cab09ea349
-herald_fast_messenger sloan vs 5e6 0d181c9efc80f4e8
-herald_fast_messenger itself 2e7 f31f12c0b391492c
-herald_fast_messenger vs sloan 2e7 1cc767b4fb9773a2
-herald_fast_messenger sloan vs 2e7 dbdcaf0351fb28d3
-herald_fast_messenger itself 4e7 ee298923fb110abc
-herald_fast_messenger vs sloan 4e7 e35e39770a3822f2
-herald_fast_messenger sloan vs 4e7 d7205f683ac71403
-indigo_pirate_carrier itself 5e3 0b1ca5ccbbae79ba
-indigo_pirate_carrier vs sloan 5e3 112d705484f34b0f
-indigo_pirate_carrier sloan vs 5e3 c5c0298b8d15c75b
-indigo_pirate_carrier itself 5e5 3c8d2cad3de37a2a
-indigo_pirate_carrier vs sloan 5e5 c95d6e470aa63253
-indigo_pirate_carrier sloan vs 5e5 4cfa5edef93bfcdb
-indigo_pirate_carrier itself 5e6 b54c72e3b8f8aa88
-indigo_pirate_carrier vs sloan 5e6 2d3917ff06ed2f31
-indigo_pirate_carrier sloan vs 5e6 b996bb36be3b1fc9
-indigo_pirate_carrier itself 2e7 3166eb8cf6e81de3
-indigo_pirate_carrier vs sloan 2e7 41a8db87b5392f96
-indigo_pirate_carrier sloan vs 2e7 618286948e081f72
-indigo_pirate_carrier itself 4e7 3fa8e3fb357b00fb
-indigo_pirate_carrier vs sloan 4e7 4575f460d59ff2e6
-indigo_pirate_carrier sloan vs 4e7 fe0145e7c739a9ea
-jump_shuttle itself 5e3 e53c928af9964de4
-jump_shuttle vs sloan 5e3 e710e44ec70bf070
-jump_shuttle sloan vs 5e3 9087601852898ee4
-jump_shuttle itself 5e5 a0d92a9fbfa315d0
-jump_shuttle vs sloan 5e5 32d4b8fccad87ca4
-jump_shuttle sloan vs 5e5 a3b34bf068291ef0
-jump_shuttle itself 5e6 79bff9cc8bdfa09a
-jump_shuttle vs sloan 5e6 75534b612545632e
-jump_shuttle sloan vs 5e6 fd11e6d9b1cea95e
-jump_shuttle itself 2e7 db9d301429d05991
-jump_shuttle vs sloan 2e7 015dbc3443b4ff21
-jump_shuttle sloan vs 2e7 268e378bf9c321f1
-jump_shuttle itself 4e7 b5c603513a5266f1
-jump_shuttle vs sloan 4e7 5d808283583803d1
-jump_shuttle sloan vs 4e7 240205d4ee8c3d29
-laboratory_ship_type_l itself 5e3 5acc64810631583f
-laboratory_ship_type_l vs sloan 5e3 09ba895a8c5e1204
-laboratory_ship_type_l sloan vs 5e3 28e179b9d59ad944
-laboratory_ship_type_l itself 5e5 e55db36055677053
-laboratory_ship_type_l vs sloan 5e5 b3123d8abb5e9e00
-laboratory_ship_type_l sloan vs 5e5 4091fcefe46c0040
-laboratory_ship_type_l itself 5e6 9248b0200383c4dd
-laboratory_ship_type_l vs sloan 5e6 63c50e2222e3f672
-laboratory_ship_type_l sloan vs 5e6 53d23b9b34feb3b6
-laboratory_ship_type_l itself 2e7 19018f54e82a6ac6
-laboratory_ship_type_l vs sloan 2e7 c5a0558796a7ffd9
-laboratory_ship_type_l sloan vs 2e7 700070e33bd69cd9
-laboratory_ship_type_l itself 4e7 cf7381cb36c27bd6
-laboratory_ship_type_l vs sloan 4e7 6bc49b1350bdbe69
-laboratory_ship_type_l sloan vs 4e7 41df24e07ba3c9d1
-launch itself 5e3 eecc32d88ecb6921
-launch vs sloan 5e3 2471c820e2a14f48
-launch sloan vs 5e3 7731dc46cc9d924e
-launch itself 5e5 5a820745632e57d5
-launch vs sloan 5e5 51a8f91970205a14
-launch sloan vs 5e5 f3cd0b80f7e1301a
-launch itself 5e6 e8aa1a867fb22d5f
-launch vs sloan 5e6 2f65b14b22e58ee2
-launch sloan vs 5e6 0d07bc52e66fe704
-launch itself 2e7 69152768df4174ac
-launch vs sloan 2e7 9b9ad8064b3444d9
-launch sloan vs 2e7 de0aefd69dfbd987
-launch itself 4e7 aa3713f89012ea2c
-launch vs sloan 4e7 2618c301892c1849
-launch sloan vs 4e7 c6a13044632a32f7
-light_cruiser_valiant itself 5e3 ea8650066050951b
-light_cruiser_valiant vs sloan 5e3 1c4a1369a0d1cc95
-light_cruiser_valiant sloan vs 5e3 ae4d5e5938a312d2
-light_cruiser_valiant itself 5e5 64042b333d263774
-light_cruiser_valiant vs sloan 5e5 984f5124c7261121
-light_cruiser_valiant sloan vs 5e5 761247f983dc1a16
-light_cruiser_valiant itself 5e6 abc41e54fa223a01
-light_cruiser_valiant vs sloan 5e6 37cc79a6fbd8300f
-light_cruiser_valiant sloan vs 5e6 8c3bf6b9067dbb90
-light_cruiser_valiant itself 2e7 e562dd6515d87a07
-light_cruiser_valiant vs sloan 2e7 eef9f6ef06d33a64
-light_cruiser_valiant sloan vs 2e7 a44bbde9026b349f
-light_cruiser_valiant itself 4e7 f5448bcd0df43e41
-light_cruiser_valiant vs sloan 4e7 5f5934608df407bc
-light_cruiser_valiant sloan vs 4e7 1fc772a75ff4f6a7
-light_cruiser_valiant_alpha itself 5e3 0a01b9d50f574443
-light_cruiser_valiant_alpha vs sloan 5e3 dac92989f0e782e5
-light_cruiser_valiant_alpha sloan vs 5e3 8ff0abeb25ec4aa1
-light_cruiser_valiant_alpha itself 5e5 74102b034fd5c287
-light_cruiser_valiant_alpha vs sloan 5e5 620c3bf26a15d6b1
-light_cruiser_valiant_alpha sloan vs 5e5 be1891059be33a75
-light_cruiser_valiant_alpha itself 5e6 46326886c1a08e30
-light_cruiser_valiant_alpha vs sloan 5e6 c73a6c982377cf27
-light_cruiser_valiant_alpha sloan vs 5e6 6f9238586e7c7e63
-light_cruiser_valiant_alpha itself 2e7 950f82c24261ec51
-light_cruiser_valiant_alpha vs sloan 2e7 f2bb125910a17d30
-light_cruiser_valiant_alpha sloan vs 2e7 df3204788537df44
-light_cruiser_valiant_alpha itself 4e7 884efa1973b8e821
-light_cruiser_valiant_alpha vs sloan 4e7 fc3da763190e3768
-light_cruiser_valiant_alpha sloan vs 4e7 d6d06a235549c9cc
-light_fighter itself 5e3 1b41fd7ce898fe9a
-light_fighter vs sloan 5e3 5ea1a123cdf86164
-light_fighter sloan vs 5e3 2e568bdd85467539
-light_fighter itself 5e5 62f4464c7823b5b2
-light_fighter vs sloan 5e5 75ad20f7c30efbf8
-light_fighter sloan vs 5e5 6fef5dce5fe1f061
-light_fighter itself 5e6 a511b9d708b23894
-light_fighter vs sloan 5e6 cd0cec043ccf1be6
-light_fighter sloan vs 5e6 3f8170acc0c94897
-light_fighter itself 2e7 5deb55af276a9aa3
-light_fighter vs sloan 2e7 c1092878260f4ae9
-light_fighter sloan vs 2e7 d0e26b6823851c50
-light_fighter itself 4e7 048f61e6074b47eb
-light_fighter vs sloan 4e7 ef5e39e7a2aea079
-light_fighter sloan vs 4e7 062c51c9fcdd8e98
-light_fighter_hy_if itself 5e3 ef68dd0bcf2f5943
-light_fighter_hy_if vs sloan 5e3 a275eb809c74483b
-light_fighter_hy_if sloan vs 5e3 cfa570cb8ed865ee
-light_fighter_hy_if itself 5e5 ae1f32974f5e267b
-light_fighter_hy_if vs sloan 5e5 0511c9e35ec35437
-light_fighter_hy_if sloan vs 5e5 4b69ce8e904d5106
-light_fighter_hy_if itself 5e6 8396e568890f6501
-light_fighter_hy_if vs sloan 5e6 f8b6a8864cddb525
-light_fighter_hy_if sloan vs 5e6 a6613328ff7e804c
-light_fighter_hy_if itself 2e7 75a59818f48e0c8a
-light_fighter_hy_if vs sloan 2e7 8d597e57e613d2ea
-light_fighter_hy_if sloan vs 2e7 31d0446c9a4186db
-light_fighter_hy_if itself 4e7 04cf8fab176f2272
-light_fighter_hy_if vs sloan 4e7 3e6b9b081b651b9a
-light_fighter_hy_if sloan vs 4e7 143a13a6a5e393d3
-light_trader_aoa_iw itself 5e3 0e3211f84fb457d0
-light_trader_aoa_iw vs sloan 5e3 0e4da9eff9c672ee
-light_trader_aoa_iw sloan vs 5e3 94cecec86dcb29f8
-light_trader_aoa_iw itself 5e5 22566db0f835fde4
-light_trader_aoa_iw vs sloan 5e5 731d9c5af5d6ae9a
-light_trader_aoa_iw sloan vs 5e5 45d6f107e8afe654
-light_trader_aoa_iw itself 5e6 8e8104eb3e5ef31a
-light_trader_aoa_iw vs sloan 5e6 7954cfc696e322cc
-light_trader_aoa_iw sloan vs 5e6 722a3d7976ba7c8a
-light_trader_aoa_iw itself 2e7 54b96cb3b2b64485
-light_trader_aoa_iw vs sloan 2e7 67a514e97605ef43
-light_trader_aoa_iw sloan vs 2e7 8a5bb81df4d479e5
-light_trader_aoa_iw itself 4e7 5a78de6c738f3bdd
-light_trader_aoa_iw vs sloan 4e7 2058f4a87f2f270b
-light_trader_aoa_iw sloan vs 4e7 872503d8b886ac95
-liner_queen_elizabeth itself 5e3 3bd4262c3ac2ae26
-liner_queen_elizabeth vs sloan 5e3 1537dd8966c24d8e
-liner_queen_elizabeth sloan vs 5e3 ebb53359ece64da2
-liner_queen_elizabeth itself 5e5 e308814d5e158cfa
-liner_queen_elizabeth vs sloan 5e5 03b1b1442096ee3a
-liner_queen_elizabeth sloan vs 5e5 349901fb3d0acde6
-liner_queen_elizabeth itself 5e6 311f321124b69090
-liner_queen_elizabeth vs sloan 5e6 6f384d38b7429d74
-liner_queen_elizabeth sloan vs 5e6 0ac00fe854cd3a90
-liner_queen_elizabeth itself 2e7 4afef7309c376f0f
-liner_queen_elizabeth vs sloan 2e7 4ca387b4b6fa696b
-liner_queen_elizabeth sloan vs 2e7 3dbe8c10627b6973
-liner_queen_elizabeth itself 4e7 c7136fed48d7b157
-liner_queen_elizabeth vs sloan 4e7 864ba9aabc355473
-liner_queen_elizabeth sloan vs 4e7 c65925fbceb7d42b
-mantis_fighter itself 5e3 dc181aefd1026e88
-mantis_fighter vs sloan 5e3 34a8f32c9677baff
-mantis_fighter sloan vs 5e3 9d67c9e1a046fa0c
-mantis_fighter itself 5e5 a9eedc75c6537dfc
-mantis_fighter vs sloan 5e5 a5e939c560033dc3
-mantis_fighter sloan vs 5e5 6b625831b54ea688
-mantis_fighter itself 5e6 bb8c39f023fd0106
-mantis_fighter vs sloan 5e6 00e7519e7f9f1865
-mantis_fighter sloan vs 5e6 9459dbfbffb7c07e
-mantis_fighter itself 2e7 86a0fbdce66e7f7d
-mantis_fighter vs sloan 2e7 ca0f64a2c095078a
-mantis_fighter sloan vs 2e7 04f345e164fc9e69
-mantis_fighter itself 4e7 c7a1e07e4a3004fd
-mantis_fighter vs sloan 4e7 a7ea4d8fe986a9f2
-mantis_fighter sloan vs 4e7 25a3d757a3c4e849
-mercenary_cruiser_type_c itself 5e3 46dac2d01ba73c2a
-mercenary_cruiser_type_c vs sloan 5e3 432bd3386f5696e8
-mercenary_cruiser_type_c sloan vs 5e3 ae1483f51136bb26
-mercenary_cruiser_type_c itself 5e5 96217c58f25f157a
-mercenary_cruiser_type_c vs sloan 5e5 087cd5ebefa7535c
-mercenary_cruiser_type_c sloan vs 5e5 617811295f5a84ee
-mercenary_cruiser_type_c itself 5e6 069c263a4453dbb4
-mercenary_cruiser_type_c vs sloan 5e6 8eacaedebcea0686
-mercenary_cruiser_type_c sloan vs 5e6 320e2b620cb964c0
-mercenary_cruiser_type_c itself 2e7 704c1438d9a368af
-mercenary_cruiser_type_c vs sloan 2e7 5c6917e2195efb01
-mercenary_cruiser_type_c sloan vs 2e7 01f7aede959583eb
-mercenary_cruiser_type_c itself 4e7 1f9b776887bdd63f
-mercenary_cruiser_type_c vs sloan 4e7 3b79755fd5001cb1
-mercenary_cruiser_type_c sloan vs 4e7 c11e7c91af01897b
-mercenary_cruiser_type_c_armed itself 5e3 b6495049ec64896e
-mercenary_cruiser_type_c_armed vs sloan 5e3 e5ce349af3e442e6
-mercenary_cruiser_type_c_armed sloan vs 5e3 b1839537a28bfe64
-mercenary_cruiser_type_c_armed itself 5e5 a8f0a94d97f8111e
-mercenary_cruiser_type_c_armed vs sloan 5e5 670a18ae08a5e0ba
-mercenary_cruiser_type_c_armed sloan vs 5e5 e2f7fc0bf4dc37fc
-mercenary_cruiser_type_c_armed itself 5e6 594f137598658a44
-mercenary_cruiser_type_c_armed vs sloan 5e6 7b317eda62c1e600
-mercenary_cruiser_type_c_armed sloan vs 5e6 7a0256ee48f224b6
-mercenary_cruiser_type_c_armed itself 2e7 a645c24fa3a47467
-mercenary_cruiser_type_c_armed vs sloan 2e7 11114b1e32e3c0cf
-mercenary_cruiser_type_c_armed sloan vs 2e7 7f65b01192f48ddd
-mercenary_cruiser_type_c_armed itself 4e7 60b0bb2c7359c497
-mercenary_cruiser_type_c_armed vs sloan 4e7 92df2ba48f0b849f
-mercenary_cruiser_type_c_armed sloan vs 4e7 83693365528fefcd
-merchant_cruiser_leviathan itself 5e3 b7d921735ef692f9
-merchant_cruiser_leviathan vs sloan 5e3 a71cebf0b1e31f3a
-merchant_cruiser_leviathan sloan vs 5e3 932d9f420d7b0dd8
-merchant_cruiser_leviathan itself 5e5 2facc77454eb4dfd
-merchant_cruiser_leviathan vs sloan 5e5 ed3091b8f15e318e
-merchant_cruiser_leviathan sloan vs 5e5 87b5dc1b18177adc
-merchant_cruiser_leviathan itself 5e6 6d683fbc81d53a13
-merchant_cruiser_leviathan vs sloan 5e6 08934208f27de2a0
-merchant_cruiser_leviathan sloan vs 5e6 7565d940951cd0b2
-merchant_cruiser_leviathan itself 2e7 aefd98145881b468
-merchant_cruiser_leviathan vs sloan 2e7 2353a0e403bb3c5b
-merchant_cruiser_leviathan sloan vs 2e7 fc3dbdac0237bfc1
-merchant_cruiser_leviathan itself 4e7 66ccf9abc1273c10
-merchant_cruiser_leviathan vs sloan 4e7 6a77f32ffeca0a43
-merchant_cruiser_leviathan sloan vs 4e7 0a9ae311e3cffa49
-messenger_iyeliy itself 5e3 52094aa376e7af90
-messenger_iyeliy vs sloan 5e3 4588902c4d0132d8
-messenger_iyeliy sloan vs 5e3 f56671511d085981
-messenger_iyeliy itself 5e5 e86d3f24316c97bc
-messenger_iyeliy vs sloan 5e5 a1b73d4d1e9c5c84
-messenger_iyeliy sloan vs 5e5 f2ee90f52183196d
-messenger_iyeliy itself 5e6 e410fe7f02a2e1a2
-messenger_iyeliy vs sloan 5e6 b7a0a809e457fe2a
-messenger_iyeliy sloan vs 5e6 e9ecd6b47208a9cf
-messenger_iyeliy itself 2e7 f4537a0ea6a3582d
-messenger_iyeliy vs sloan 2e7 d3cca4070d7ba1d5
-messenger_iyeliy sloan vs 2e7 fb1c286dc0095190
-messenger_iyeliy itself 4e7 44883a904ebb3e3d
-messenger_iyeliy vs sloan 4e7 d72497db9e44d26d
-messenger_iyeliy sloan vs 4e7 ede426c443e19320
-midu_agasham itself 5e3 5f11790b4d99478b
-midu_agasham vs sloan 5e3 bab1db8d114134a8
-midu_agasham sloan vs 5e3 59c365245ce3750c
-midu_agasham itself 5e5 c95c81d933874f2f
-midu_agasham vs sloan 5e5 e4abf514d9b9e0dc
-midu_agasham sloan vs 5e5 71c2a079f7177b20
-midu_agasham itself 5e6 4f38da9b1ea3961d
-midu_agasham vs sloan 5e6 8815842ec0a740ee
-midu_agasham sloan vs 5e6 9ec4001c9fabb69e
-midu_agasham itself 2e7 936108aaaf2b959e
-midu_agasham vs sloan 2e7 393c9022bacc64b1
-midu_agasham sloan vs 2e7 72740d237305a191
-midu_agasham itself 4e7 d08a9690e1430106
-midu_agasham vs sloan 4e7 9fab16884c0333e1
-midu_agasham sloan vs 4e7 fcc7637c3865c7d1
-military_gig_close_escort_variant itself 5e3 ea1d78c3bf6e8b44
-military_gig_close_escort_variant vs sloan 5e3 ef7e54ac383898c6
-military_gig_close_escort_variant sloan vs 5e3 15c4899fe5c6dd5b
-military_gig_close_escort_variant itself 5e5 4c92390d508d63c8
-military_gig_close_escort_variant vs sloan 5e5 a391a0cca1de418a
-military_gig_close_escort_variant sloan vs 5e5 7c5882b5710dc47f
-military_gig_close_escort_variant itself 5e6 78a989267b77e6d6
-military_gig_close_escort_variant vs sloan 5e6 fdf68a939c9dc0fc
-military_gig_close_escort_variant sloan vs 5e6 666ce291f88432d9
-military_gig_close_escort_variant itself 2e7 22af364357ff821d
-military_gig_close_escort_variant vs sloan 2e7 315baac9ea9024ef
-military_gig_close_escort_variant sloan vs 2e7 f16b3114ac377466
-military_gig_close_escort_variant itself 4e7 de4ef32c2de3b155
-military_gig_close_escort_variant vs sloan 4e7 553b4be58c81c2b7
-military_gig_close_escort_variant sloan vs 4e7 95575546315a587e
-minnow_fighter itself 5e3 f0fa6f5bc83617a6
-minnow_fighter vs sloan 5e3 0ade4ea2ef0b1eb2
-minnow_fighter sloan vs 5e3 7a31ceeac471b10b
-minnow_fighter itself 5e5 84e65234789c1aa2
-minnow_fighter vs sloan 5e5 340ccacaa1badbde
-minnow_fighter sloan vs 5e5 d853a324a46324a7
-minnow_fighter itself 5e6 76f5b494566ec84c
-minnow_fighter vs sloan 5e6 f9719d4af62f5cb0
-minnow_fighter sloan vs 5e6 3972eed9551bddf1
-minnow_fighter itself 2e7 83fc28165cea658f
-minnow_fighter vs sloan 2e7 ae63db148642c56b
-minnow_fighter sloan vs 2e7 8cb760001593ba86
-minnow_fighter itself 4e7 990392c0ccb1fbf7
-minnow_fighter vs sloan 4e7 6c5aa4fb794d6693
-minnow_fighter sloan vs 4e7 784e7e21903dd80e
-modular_cutter itself 5e3 e494af57a0f0b90b
-modular_cutter vs sloan 5e3 5a4310128702be70
-modular_cutter sloan vs 5e3 e3bd0e0cb707ea66
-modular_cutter itself 5e5 c26cb14ab56ae16f
-modular_cutter vs sloan 5e5 7fd360c5cbe8787c
-modular_cutter sloan vs 5e5 42a65bf780db7962
-modular_cutter itself 5e6 953afc43af230e85
-modular_cutter vs sloan 5e6 b0a44e29671a0ed2
-modular_cutter sloan vs 5e6 2ee6e0af76304244
-modular_cutter itself 2e7 1ebedfeca2dfaf42
-modular_cutter vs sloan 2e7 8ccd619e6037c949
-modular_cutter sloan vs 2e7 8b66ef5bb749c64f
-modular_cutter itself 4e7 ea3d612ef0846d52
-modular_cutter vs sloan 4e7 9e15628b7c7f6999
-modular_cutter sloan vs 4e7 d5a246d148c0a29f
-passenger_shuttle itself 5e3 5b75a6aefb87e44e
-passenger_shuttle vs sloan 5e3 b73e875140400173
-passenger_shuttle sloan vs 5e3 fa25a9fa0a102b68
-passenger_shuttle itself 5e5 e2244dbf6faef8c6
-passenger_shuttle vs sloan 5e5 c1d51c836db1e8df
-passenger_shuttle sloan vs 5e5 6676a4f3f7a77738
-passenger_shuttle itself 5e6 8557fb97a2de58f0
-passenger_shuttle vs sloan 5e6 8b34328a23854545
-passenger_shuttle sloan vs 5e6 063682db235c1fde
-passenger_shuttle itself 2e7 94155913861abc47
-passenger_shuttle vs sloan 2e7 36cbcbea6876cfa6
-passenger_shuttle sloan vs 2e7 e0d139aea02178cd
-passenger_shuttle itself 4e7 8d5911b4f4f00167
-passenger_shuttle vs sloan 4e7 331f4eec27a318f6
-passenger_shuttle sloan vs 4e7 969c58237918712d
-patrol_corvette_type_t itself 5e3 c9f2d8e1aff6b8b4
-patrol_corvette_type_t vs sloan 5e3 0496889e4ea92f83
-patrol_corvette_type_t sloan vs 5e3 0f3362f2747c2ff1
-patrol_corvette_type_t itself 5e5 eeee0605d733bea8
-patrol_corvette_type_t vs sloan 5e5 a53ae937a12417df
-patrol_corvette_type_t sloan vs 5e5 5b519c2cb0e1409d
-patrol_corvette_type_t itself 5e6 e08711c7f60a866a
-patrol_corvette_type_t vs sloan 5e6 bb74f9b9a325f435
-patrol_corvette_type_t sloan vs 5e6 ce52b71a74e6ec37
-patrol_corvette_type_t itself 2e7 06fa0827da11b671
-patrol_corvette_type_t vs sloan 2e7 5892b5fb81e47cde
-patrol_corvette_type_t sloan vs 2e7 28a27748b76d34cc
-patrol_corvette_type_t itself 4e7 ca7b738dfe640489
-patrol_corvette_type_t vs sloan 4e7 1f2c6a7108e48efe
-patrol_corvette_type_t sloan vs 4e7 4742e8a892b9a494
-patrol_tender itself 5e3 122dc37ffafac037
-patrol_tender vs sloan 5e3 efc0b2965547d214
-patrol_tender sloan vs 5e3 97c296b5fe870b7c
-patrol_tender itself 5e5 bfbae06fb527093b
-patrol_tender vs sloan 5e5 09e70bbfc60f9ea8
-patrol_tender sloan vs 5e5 a814954d837af0d0
-patrol_tender itself 5e6 f33394045b8d5aa1
-patrol_tender vs sloan 5e6 1852aa098ca12a7e
-patrol_tender sloan vs 5e6 b3febb6d18833cd6
-patrol_tender itself 2e7 e37313684a5ff132
-patrol_tender vs sloan 2e7 1666d92a20f6d345
-patrol_tender sloan vs 2e7 b18b058054bfe2c9
-patrol_tender itself 4e7 f93b9580368e8c8a
-patrol_tender vs sloan 4e7 9f36b17985490e25
-patrol_tender sloan vs 4e7 4f101277a318f111
-pinnace itself 5e3 054472e614c73c9a
-pinnace vs sloan 5e3 97c72abd685742cc
-pinnace sloan vs 5e3 b3efa4305b83777a
-pinnace itself 5e5 2fe533a89b0a6ade
-pinnace vs sloan 5e5 3d9dfc8259cb1528
-pinnace sloan vs 5e5 8fa3eb55546d0d36
-pinnace itself 5e6 92361404bbfab41c
-pinnace vs sloan 5e6 ca38d8030385b2a6
-pinnace sloan vs 5e6 f0bf01bdb37fff2c
-pinnace itself 2e7 8929a6a23860f31b
-pinnace vs sloan 2e7 daf2c1f08807e5bd
-pinnace sloan vs 2e7 dde66ace85e0cb0f
-pinnace itself 4e7 837943b27f8e152b
-pinnace vs sloan 4e7 1aa919bb5b918bdd
-pinnace sloan vs 4e7 9efb6180397e803f
-planetoid_monitor_jaellemo itself 5e3 e9957ab2786eed46
-planetoid_monitor_jaellemo vs sloan 5e3 62b4ac371f92ec6f
-planetoid_monitor_jaellemo sloan vs 5e3 67fca651e8e9f777
-planetoid_monitor_jaellemo itself 5e5 ca4dde3e528c3377
-planetoid_monitor_jaellemo vs sloan 5e5 848fb144f62f97c3
-planetoid_monitor_jaellemo sloan vs 5e5 551227b2573cbf37
-planetoid_monitor_jaellemo itself 5e6 3076d66ced53d6aa
-planetoid_monitor_jaellemo vs sloan 5e6 487381b910de5831
-planetoid_monitor_jaellemo sloan vs 5e6 c913fd652707dd49
-planetoid_monitor_jaellemo itself 2e7 f171ef91700e15a5
-planetoid_monitor_jaellemo vs sloan 2e7 9d8511b4d24b79de
-planetoid_monitor_jaellemo sloan vs 2e7 6012e895f915c0fe
-planetoid_monitor_jaellemo itself 4e7 0ba6c7ee85c38c41
-planetoid_monitor_jaellemo vs sloan 4e7 976d673c5be4e3ce
-planetoid_monitor_jaellemo sloan vs 4e7 82414172fa17422e
-planetoid_monitor_jaellemo_alpha itself 5e3 5be6fdbb3ecf9c9a
-planetoid_monitor_jaellemo_alpha vs sloan 5e3 f871c1ad30a6fa44
-planetoid_monitor_jaellemo_alpha sloan vs 5e3 ab8d26d68c5f9226
-planetoid_monitor_jaellemo_alpha itself 5e5 efd9808d755e570c
-planetoid_monitor_jaellemo_alpha vs sloan 5e5 357f730c618534f8
-planetoid_monitor_jaellemo_alpha sloan vs 5e5 2ef962eba4ebb2e6
-planetoid_monitor_jaellemo_alpha itself 5e6 c19376a14fcd8d39
-planetoid_monitor_jaellemo_alpha vs sloan 5e6 574a2cbc8e38a98a
-planetoid_monitor_jaellemo_alpha sloan vs 5e6 103aba07b4e30368
-planetoid_monitor_jaellemo_alpha itself 2e7 63d0f0192c434159
-planetoid_monitor_jaellemo_alpha vs sloan 2e7 02fb7b906ef62979
-planetoid_monitor_jaellemo_alpha sloan vs 2e7 1c09005294e098e3
-planetoid_monitor_jaellemo_alpha itself 4e7 318e29dda65a760e
-planetoid_monitor_jaellemo_alpha vs sloan 4e7 eb0f4de5a33d2211
-planetoid_monitor_jaellemo_alpha sloan vs 4e7 94a4b5469509cdd3
-pocket_warship_halaheike itself 5e3 47662607010e5ec3
-pocket_warship_halaheike vs sloan 5e3 726bda11ddbb05a2
-pocket_warship_halaheike sloan vs 5e3 f5c8b9e56bd619e8
-pocket_warship_halaheike itself 5e5 a809bba9bcbc55d7
-pocket_warship_halaheike vs sloan 5e5 9424d4db652a91e6
-pocket_warship_halaheike sloan vs 5e5 b2a0a791bf4fce4c
-pocket_warship_halaheike itself 5e6 65a41c8d1f244e15
-pocket_warship_halaheike vs sloan 5e6 e1b1301d38a66e98
-pocket_warship_halaheike sloan vs 5e6 913015825b802556
-pocket_warship_halaheike itself 2e7 4b723aacfaf9924e
-pocket_warship_halaheike vs sloan 2e7 f6f082328c11716f
-pocket_warship_halaheike sloan vs 2e7 8c3a5ff29be11255
-pocket_warship_halaheike itself 4e7 b59802d0c4a4ab0e
-pocket_warship_halaheike vs sloan 4e7 b8eb312fb22880b7
-pocket_warship_halaheike sloan vs 4e7 08e5e9768de2f225
-repair_ship_magenta itself 5e3 4ee2bef3b0e6be29
-repair_ship_magenta vs sloan 5e3 43650f23b5489ec7
-repair_ship_magenta sloan vs 5e3 7a514a0c0dd84bb8
-repair_ship_magenta itself 5e5 e0ad54b24e47c9cd
-repair_ship_magenta vs sloan 5e5 024dd3e453c424a3
-repair_ship_magenta sloan vs 5e5 e72e2edc8e3cf99c
-repair_ship_magenta itself 5e6 73de778521aa7273
-repair_ship_magenta vs sloan 5e6 e64c08a75766db71
-repair_ship_magenta sloan vs 5e6 b50b66d8b50a7e1a
-repair_ship_magenta itself 2e7 7a26c3059bf0e374
-repair_ship_magenta vs sloan 2e7 cbd77cfb883ceae6
-repair_ship_magenta sloan vs 2e7 cefcadc6ab76fb0d
-repair_ship_magenta itself 4e7 1e6ab6c120342a9c
-repair_ship_magenta vs sloan 4e7 899bbcdfb858492e
-repair_ship_magenta sloan vs 4e7 28a86a0427b053e5
-researcher_hkiyrerao itself 5e3 987aac1bc213e4e7
-researcher_hkiyrerao vs sloan 5e3 7c9d098b267a7822
-researcher_hkiyrerao sloan vs 5e3 21652ee9f254f40d
-researcher_hkiyrerao itself 5e5 41e57ec2bd9fb05f
-researcher_hkiyrerao vs sloan 5e5 123d74f8543432ee
-researcher_hkiyrerao sloan vs 5e5 3cab562f2a4dd17d
-researcher_hkiyrerao itself 5e6 1dbf88b58da3f41d
-researcher_hkiyrerao vs sloan 5e6 8c1b6f74bfa9118c
-researcher_hkiyrerao sloan vs 5e6 cb906817bd4bbb7f
-researcher_hkiyrerao itself 2e7 3e656363d5fd259e
-researcher_hkiyrerao vs sloan 2e7 48b5736d53b195d3
-researcher_hkiyrerao sloan vs 2e7 20308905da85cf20
-researcher_hkiyrerao itself 4e7 7b9b1c7cbfdc47ce
-researcher_hkiyrerao vs sloan 4e7 916d98b9adc44ba3
-researcher_hkiyrerao sloan vs 4e7 e62c43299e62d7c8
-safari_ship_type_k itself 5e3 ff863ea00c1c7c5b
-safari_ship_type_k vs sloan 5e3 8e6e975542ba5908
-safari_ship_type_k sloan vs 5e3 c20a170da90a231c
-safari_ship_type_k itself 5e5 622e96e76d1e4fb7
-safari_ship_type_k vs sloan 5e5 69e324bafb776c84
-safari_ship_type_k sloan vs 5e5 6c224692eeb9cd40
-safari_ship_type_k itself 5e6 90c8e65f145537a9
-safari_ship_type_k vs sloan 5e6 787b7b10735f9d72
-safari_ship_type_k sloan vs 5e6 d8afb2ffe14610b2
-safari_ship_type_k itself 2e7 e9853aab30c22366
-safari_ship_type_k vs sloan 2e7 49d42e85c231b3fd
-safari_ship_type_k sloan vs 2e7 f8b69e4e4b8d1b75
-safari_ship_type_k itself 4e7 fc21b00e030d3816
-safari_ship_type_k vs sloan 4e7 2b036886f0d5bb05
-safari_ship_type_k sloan vs 4e7 2721564af4d04825
-salvage_hauler_vulture itself 5e3 8984de13539f8459
-salvage_hauler_vulture vs sloan 5e3 4cdb36855555551a
-salvage_hauler_vulture sloan vs 5e3 7105227129b194bc
-salvage_hauler_vulture itself 5e5 1ab9e1bda19d76e9
-salvage_hauler_vulture vs sloan 5e5 40420ebefc2cffbe
-salvage_hauler_vulture sloan vs 5e5 d02a02b673bea50c
-salvage_hauler_vulture itself 5e6 c65711e6d12b5823
-salvage_hauler_vulture vs sloan 5e6 ddd2425a862aae48
-salvage_hauler_vulture sloan vs 5e6 ade9b0874a086f56
-salvage_hauler_vulture itself 2e7 268ecf44fb44c184
-salvage_hauler_vulture vs sloan 2e7 24ee238db309e4f7
-salvage_hauler_vulture sloan vs 2e7 e582631fe7735645
-salvage_hauler_vulture itself 4e7 3bc786d6bc787c6c
-salvage_hauler_vulture vs sloan 4e7 db8d3d0f1592973f
-salvage_hauler_vulture sloan vs 4e7 a4ba0861566d989d
-scout_courier itself 5e3 321cac3d397274bf
-scout_courier vs sloan 5e3 7d5cac95d10c2274
-scout_courier sloan vs 5e3 043ae73857d80e53
-scout_courier itself 5e5 2396f808d4c6d7ab
-scout_courier vs sloan 5e5 5ee1f0637996e5d0
-scout_courier sloan vs 5e5 242ccacccd7287af
-scout_courier itself 5e6 533bfa28ee3f62c5
-scout_courier vs sloan 5e6 2a58d05d4369eb1a
-scout_courier sloan vs 5e6 aa5c3d2043a5a055
-scout_courier itself 2e7 07c85e418c1feb2a
-scout_courier vs sloan 2e7 45cd71213774b4ed
-scout_courier sloan vs 2e7 af9ce3ea3e20ae9a
-scout_courier itself 4e7 5f794bca724de122
-scout_courier vs sloan 4e7 f16b090413e76b75
-scout_courier sloan vs 4e7 23df227d9bfb73e2
-scout_hraye itself 5e3 e17ee9832e53aea6
-scout_hraye vs sloan 5e3 bd3e9be044a002bf
-scout_hraye sloan vs 5e3 7af5fe31db26b602
-scout_hraye itself 5e5 ce35f46c8747a75a
-scout_hraye vs sloan 5e5 02406dd521f69dd3
-scout_hraye sloan vs 5e5 3f48bd07b077a81e
-scout_hraye itself 5e6 3219a81736a34be4
-scout_hraye vs sloan 5e6 2ff9e295cb4b8fe9
-scout_hraye sloan vs 5e6 68a9955047784038
-scout_hraye itself 2e7 1d54e744447c5083
-scout_hraye vs sloan 2e7 a0965870927b18b6
-scout_hraye sloan vs 2e7 0cea600a064f1c83
-scout_hraye itself 4e7 07bcf7a9243427db
-scout_hraye vs sloan 4e7 7ff2e3c5214a75c6
-scout_hraye sloan vs 4e7 d22cce50031ea1cb
-scout_ihateisho itself 5e3 2e0715fbdf49cd08
-scout_ihateisho vs sloan 5e3 ef6c63577eae765f
-scout_ihateisho sloan vs 5e3 499cc8fd9e84b12f
-scout_ihateisho itself 5e5 746d458cafba5544
-scout_ihateisho vs sloan 5e5 d544f4c23448bd13
-scout_ihateisho sloan vs 5e5 03fd2c66812426b3
-scout_ihateisho itself 5e6 b7c4844fd7a3a11e
-scout_ihateisho vs sloan 5e6 51d39f61c42c2c59
-scout_ihateisho sloan vs 5e6 f755cc1ace28f199
-scout_ihateisho itself 2e7 8fef1f520b6dc3f1
-scout_ihateisho vs sloan 2e7 2f11c668f39bc882
-scout_ihateisho sloan vs 2e7 762a2778a14a28c6
-scout_ihateisho itself 4e7 ac24b556ed9864e9
-scout_ihateisho vs sloan 4e7 ada6ac5955cbfa0a
-scout_ihateisho sloan vs 4e7 d9613b5c616c644e
-scout_serpent itself 5e3 c3db7024cb864f30
-scout_serpent vs sloan 5e3 17fed771828a2e27
-scout_serpent sloan vs 5e3 3788c5cde0503dc3
-scout_serpent itself 5e5 4cfa1c2da9ace64c
-scout_serpent vs sloan 5e5 cde0fb51789625d3
-scout_serpent sloan vs 5e5 7b2aa9dee0f63f0f
-scout_serpent itself 5e6 c051d26c98e694a2
-scout_serpent vs sloan 5e6 6740354fcbc15d81
-scout_serpent sloan vs 5e6 9f0eb4c736bd5eb1
-scout_serpent itself 2e7 893a57131876daf5
-scout_serpent vs sloan 2e7 1d2685c12a5546ae
-scout_serpent sloan vs 2e7 286c4af2282b0f12
-scout_serpent itself 4e7 45c28a1f76c300dd
-scout_serpent vs sloan 4e7 ce17fc8eccaa5efe
-scout_serpent sloan vs 4e7 d94740fe7905040a
-seeker_kteiroa itself 5e3 1738d0e181de171e
-seeker_kteiroa vs sloan 5e3 6d5e92cb4918c92c
-seeker_kteiroa sloan vs 5e3 d25f67f15f5f12c1
-seeker_kteiroa itself 5e5 164cd31922d400f6
-seeker_kteiroa vs sloan 5e5 973dc49a70adb1e8
-seeker_kteiroa sloan vs 5e5 b9530f9fecb84e41
-seeker_kteiroa itself 5e6 67fdc88727423918
-seeker_kteiroa vs sloan 5e6 0669d0d28d5de5ea
-seeker_kteiroa sloan vs 5e6 7bcd9f9519c35a57
-seeker_kteiroa itself 2e7 32cff3e259f6ce1b
-seeker_kteiroa vs sloan 2e7 ed7ad2eebd8c42f1
-seeker_kteiroa sloan vs 2e7 fc43673f770bd380
-seeker_kteiroa itself 4e7 4941bdc0b7945dbb
-seeker_kteiroa vs sloan 4e7 f30c891012b2f581
-seeker_kteiroa sloan vs 4e7 fe720815f36f4e50
-seeker_mining_ship_type_j itself 5e3 c3db7024cb864f30
-seeker_mining_ship_type_j vs sloan 5e3 d06687779e158ea4
-seeker_mining_ship_type_j sloan vs 5e3 3788c5cde0503dc3
-seeker_mining_ship_type_j itself 5e5 4cfa1c2da9ace64c
-seeker_mining_ship_type_j vs sloan 5e5 9c54978a5db827a0
-seeker_mining_ship_type_j sloan vs 5e5 7b2aa9dee0f63f0f
-seeker_mining_ship_type_j itself 5e6 c051d26c98e694a2
-seeker_mining_ship_type_j vs sloan 5e6 05551a904e0b9252
-seeker_mining_ship_type_j sloan vs 5e6 9f0eb4c736bd5eb1
-seeker_mining_ship_type_j itself 2e7 893a57131876daf5
-seeker_mining_ship_type_j vs sloan 2e7 eed8053bc9711239
-seeker_mining_ship_type_j sloan vs 2e7 286c4af2282b0f12
-seeker_mining_ship_type_j itself 4e7 45c28a1f76c300dd
-seeker_mining_ship_type_j vs sloan 4e7 796d4833578fcc49
-seeker_mining_ship_type_j sloan vs 4e7 d94740fe7905040a
-sentinel_escort_fighter itself 5e3 42b8b42c60aaec58
-sentinel_escort_fighter vs sloan 5e3 47906f567411ab7b
-sentinel_escort_fighter sloan vs 5e3 8df186951213e81b
-sentinel_escort_fighter itself 5e5 2460850388713298
-sentinel_escort_fighter vs sloan 5e5 94dc60cdfaffd1ef
-sentinel_escort_fighter sloan vs 5e5 bc97e42033ee80a3
-sentinel_escort_fighter itself 5e6 63c94c9cf40fb2a6
-sentinel_escort_fighter vs sloan 5e6 c1fb5081e10d8999
-sentinel_escort_fighter sloan vs 5e6 d51f3b1aaa5ddfe5
-sentinel_escort_fighter itself 2e7 201fc7911e2d0ea1
-sentinel_escort_fighter vs sloan 2e7 95f195db512be382
-sentinel_escort_fighter sloan vs 2e7 45ba8310467d8e5e
-sentinel_escort_fighter itself 4e7 5a36dff25230ca69
-sentinel_escort_fighter vs sloan 4e7 4ab1a618689b43ea
-sentinel_escort_fighter sloan vs 4e7 068054389f9f0ec6
-ship_s_boat itself 5e3 555503cccd9f16d6
-ship_s_boat vs sloan 5e3 ba1f01c273e80f8d
-ship_s_boat sloan vs 5e3 ae4667f4954d37ab
-ship_s_boat itself 5e5 ec8cdc922c844132
-ship_s_boat vs sloan 5e5 916bcd90989c68d9
-ship_s_boat sloan vs 5e5 238fd9dce186f8ef
-ship_s_boat itself 5e6 2b69fb1483db22ec
-ship_s_boat vs sloan 5e6 0d255cdbd92847c3
-ship_s_boat sloan vs 5e6 02fbcb9ef93d2aad
-ship_s_boat itself 2e7 fed1c9e239c30a6f
-ship_s_boat vs sloan 2e7 294ab35c0031ffa4
-ship_s_boat sloan vs 2e7 c7172cc065e72f3e
-ship_s_boat itself 4e7 59be45dfea0a1de7
-ship_s_boat vs sloan 4e7 ea80ce9256255f6c
-ship_s_boat sloan vs 4e7 70f3cbd0c494d02e
-shrimp_fighter itself 5e3 f401ed214f93b89a
-shrimp_fighter vs sloan 5e3 1a31ba4b926cc08e
-shrimp_fighter sloan vs 5e3 5593ab831ff85f95
-shrimp_fighter itself 5e5 7b6afc04d2d9cd86
-shrimp_fighter vs sloan 5e5 7b8bb39e34d1cf9a
-shrimp_fighter sloan vs 5e5 1ed1fb0e5f81f131
-shrimp_fighter itself 5e6 e4b3a45afdc2ec4c
-shrimp_fighter vs sloan 5e6 39fb31ef9649b33c
-shrimp_fighter sloan vs 5e6 3850458ad41efbef
-shrimp_fighter itself 2e7 4660a7d91aa73d9b
-shrimp_fighter vs sloan 2e7 6f12b3263b83594b
-shrimp_fighter sloan vs 2e7 0362371e39a30df0
-shrimp_fighter itself 4e7 8cff7cc3de4cbd7b
-shrimp_fighter vs sloan 4e7 8d5aade6e6347d3b
-shrimp_fighter sloan vs 4e7 45f754f7f7d82ce0
-shuttle itself 5e3 42222187528adbab
-shuttle vs sloan 5e3 8dbb1f8ec44e9c8d
-shuttle sloan vs 5e3 08c9751d8b12c69b
-shuttle itself 5e5 fd9d56e55f2154ab
-shuttle vs sloan 5e5 9851b4c0f1c083f9
-shuttle sloan vs 5e5 9aa5118c0b210213
-shuttle itself 5e6 7a39a72e977fe555
-shuttle vs sloan 5e6 61b0cac7a793e05f
-shuttle sloan vs 5e6 c67bafbddd5cca41
-shuttle itself 2e7 62e8600ab1877702
-shuttle vs sloan 2e7 5fef82d946c0c28c
-shuttle sloan vs 2e7 2fba54d33ac5d8ea
-shuttle itself 4e7 f0e2b9bc841b5a62
-shuttle vs sloan 4e7 5c4305db05ed0bdc
-shuttle sloan vs 4e7 0f2d5fa337a9d782
-slaver_hkisyeleaa itself 5e3 e6c3204d2f0af473
-slaver_hkisyeleaa vs sloan 5e3 57a90e01cc9ffa57
-slaver_hkisyeleaa sloan vs 5e3 b9f68ab523949b03
-slaver_hkisyeleaa itself 5e5 61a01e6ff750e5c7
-slaver_hkisyeleaa vs sloan 5e5 c68b8ae2aaf5937b
-slaver_hkisyeleaa sloan vs 5e5 84c0c60fa06ab7a7
-slaver_hkisyeleaa itself 5e6 83512d0535dc4209
-slaver_hkisyeleaa vs sloan 5e6 e2dfc53ccf9f44e9
-slaver_hkisyeleaa sloan vs 5e6 260d13bd2a93aa09
-slaver_hkisyeleaa itself 2e7 a2a53934dff338d6
-slaver_hkisyeleaa vs sloan 2e7 ccb27298137cf63e
-slaver_hkisyeleaa sloan vs 2e7 1b1859497c997c0a
-slaver_hkisyeleaa itself 4e7 78c0b83a9e85003e
-slaver_hkisyeleaa vs sloan 4e7 00fa7546ca09f876
-slaver_hkisyeleaa sloan vs 4e7 b870c9c7711559d2
-slow_boat itself 5e3 61703f985439e4a3
-slow_boat vs sloan 5e3 892a085f81bbd66f
-slow_boat sloan vs 5e3 7eefb05edcd683c0
-slow_boat itself 5e5 5c075395de92a2f3
-slow_boat vs sloan 5e5 b29f4c988f03961b
-slow_boat sloan vs 5e5 ef793fc44e760118
-slow_boat itself 5e6 2fa2a4c97cb17b65
-slow_boat vs sloan 5e6 903e7ca793cf7b9d
-slow_boat sloan vs 5e6 a43e52f46fa9c24e
-slow_boat itself 2e7 ec1c30eabcd15c8e
-slow_boat vs sloan 2e7 32f35c89efe36b92
-slow_boat sloan vs 2e7 88a1a3209ac16bcd
-slow_boat itself 4e7 ec748402c00d4e96
-slow_boat vs sloan 4e7 836fba4c3b03d67a
-slow_boat sloan vs 4e7 cf728872c004d41d
-slow_pinnace itself 5e3 e1a552529a34c197
-slow_pinnace vs sloan 5e3 23bb9b8b7fa9385a
-slow_pinnace sloan vs 5e3 3c1ec6c1ee239ab9
-slow_pinnace itself 5e5 508243f22623561f
-slow_pinnace vs sloan 5e5 9fb264651dda76d6
-slow_pinnace sloan vs 5e5 cfd14831d1f879e9
-slow_pinnace itself 5e6 2b1828994fcb9fd5
-slow_pinnace vs sloan 5e6 4a0f5ee99668127c
-slow_pinnace sloan vs 5e6 49a81f5cb1e1097f
-slow_pinnace itself 2e7 b60a5e8b0baeb7aa
-slow_pinnace vs sloan 2e7 63e222d3ea7d39bf
-slow_pinnace sloan vs 2e7 e38dc9b8cbf4dbbc
-slow_pinnace itself 4e7 ed3fa2af8d76e90a
-slow_pinnace vs sloan 4e7 af3bf4d0d0442fcf
-slow_pinnace sloan vs 4e7 2b4e24407471eadc
-star_ray_interceptor itself 5e3 cdabdd8eeee704a8
-star_ray_interceptor vs sloan 5e3 d6749333e7844af2
-star_ray_interceptor sloan vs 5e3 d7edf006a68da6c5
-star_ray_interceptor itself 5e5 2badc116c0e6eec4
-star_ray_interceptor vs sloan 5e5 e61cbdf2f9589006
-star_ray_interceptor sloan vs 5e5 7b57a9bb73577c09
-star_ray_interceptor itself 5e6 171c5f5229d9ad66
-star_ray_interceptor vs sloan 5e6 7537bde821d8c104
-star_ray_interceptor sloan vs 5e6 7a2938363dd735bb
-star_ray_interceptor itself 2e7 d63d8ca7cf1f0461
-star_ray_interceptor vs sloan 2e7 e51b2cdfc2eef89b
-star_ray_interceptor sloan vs 2e7 e369a2d649a526e4
-star_ray_interceptor itself 4e7 b92f899d02772d81
-star_ray_interceptor vs sloan 4e7 f7e78bc915631573
-star_ray_interceptor sloan vs 4e7 f17e03d733c7964c
-stretched_trader itself 5e3 fd8099db9ab15f44
-stretched_trader vs sloan 5e3 cc3b594fb3b954ca
-stretched_trader sloan vs 5e3 1370e6a29d89eb67
-stretched_trader itself 5e5 147da633361acbcc
-stretched_trader vs sloan 5e5 c53cc002243ea046
-stretched_trader sloan vs 5e5 35241fa5cf945817
-stretched_trader itself 5e6 cd108e84dde89c12
-stretched_trader vs sloan 5e6 e1314e913f00b0c0
-stretched_trader sloan vs 5e6 3a47d1778ca4d765
-stretched_trader itself 2e7 ce16a64c14e827a5
-stretched_trader vs sloan 2e7 13bd7c5dbdcdddd3
-stretched_trader sloan vs 2e7 103ed2eaee59d19e
-stretched_trader itself 4e7 8e4a047d1d681a35
-stretched_trader vs sloan 4e7 f4f7fa87e6410ba3
-stretched_trader sloan vs 4e7 7d3c2909274b9876
-strike_carrier_wind itself 5e3 6bb53b5a75b9b49c
-strike_carrier_wind vs sloan 5e3 e7e2cf92ccfad68b
-strike_carrier_wind sloan vs 5e3 d0bca177a297c5b7
-strike_carrier_wind itself 5e5 0d9e339bf4b8a363
-strike_carrier_wind vs sloan 5e5 c785dfb175f92547
-strike_carrier_wind sloan vs 5e5 867f4d0a28b2d08b
-strike_carrier_wind itself 5e6 865a2c535fdf2533
-strike_carrier_wind vs sloan 5e6 102a17eb17194eed
-strike_carrier_wind sloan vs 5e6 3af7d6ac0ff98361
-strike_carrier_wind itself 2e7 caee7efda61a0211
-strike_carrier_wind vs sloan 2e7 266653e43b23e026
-strike_carrier_wind sloan vs 2e7 b0bc0f9d15ec462a
-strike_carrier_wind itself 4e7 e66a24638d9a8c2d
-strike_carrier_wind vs sloan 4e7 941bdcc80330cbc6
-strike_carrier_wind sloan vs 4e7 a3d479aa690c6102
-strike_carrier_wind_alpha itself 5e3 3dc5980f6e70f5a9
-strike_carrier_wind_alpha vs sloan 5e3 8322b00285248edf
-strike_carrier_wind_alpha sloan vs 5e3 30b4312f9e984896
-strike_carrier_wind_alpha itself 5e5 9f4f1e4edf3dd12d
-strike_carrier_wind_alpha vs sloan 5e5 4a4868eab0df22b3
-strike_carrier_wind_alpha sloan vs 5e5 bce1f5a92e61a862
-strike_carrier_wind_alpha itself 5e6 5efec650953a5c95
-strike_carrier_wind_alpha vs sloan 5e6 b9f82b85fdd9829d
-strike_carrier_wind_alpha sloan vs 5e6 d42a4f8f53759adc
-strike_carrier_wind_alpha itself 2e7 52c90b5a4ee42449
-strike_carrier_wind_alpha vs sloan 2e7 07ba5deec2cc6436
-strike_carrier_wind_alpha sloan vs 2e7 29e9cc7cb6bb964b
-strike_carrier_wind_alpha itself 4e7 ae9d3228bc889517
-strike_carrier_wind_alpha vs sloan 4e7 534ccb8a0418eda6
-strike_carrier_wind_alpha sloan vs 4e7 f5c400dcc24f50d3
-subsidised_liner_type_m itself 5e3 93f500d19ce91f2e
-subsidised_liner_type_m vs sloan 5e3 cabb6143befe69e4
-subsidised_liner_type_m sloan vs 5e3 f26022ac927fc072
-subsidised_liner_type_m itself 5e5 92fa6ffecebe548a
-subsidised_liner_type_m vs sloan 5e5 32662ff57dfc93c0
-subsidised_liner_type_m sloan vs 5e5 40b08155dd29188e
-subsidised_liner_type_m itself 5e6 b5e35478fea6eda0
-subsidised_liner_type_m vs sloan 5e6 eee7dcd2e0c80446
-subsidised_liner_type_m sloan vs 5e6 2307a3869bd5e654
-subsidised_liner_type_m itself 2e7 3405e067c91f617f
-subsidised_liner_type_m vs sloan 2e7 a782a3108b68d911
-subsidised_liner_type_m sloan vs 2e7 d6c478f4a1cc7193
-subsidised_liner_type_m itself 4e7 8d9230cce623b607
-subsidised_liner_type_m vs sloan 4e7 10774fdd6fc631c9
-subsidised_liner_type_m sloan vs 4e7 6e39f6ad8a13d13b
-subsidised_merchant_type_r itself 5e3 92165c1f250f1622
-subsidised_merchant_type_r vs sloan 5e3 a80692a776276ac9
-subsidised_merchant_type_r sloan vs 5e3 1812d3ff3e26f5d8
-subsidised_merchant_type_r itself 5e5 2468e2fa21e18dfa
-subsidised_merchant_type_r vs sloan 5e5 ec61df11d2abdf85
-subsidised_merchant_type_r sloan vs 5e5 aa9db015dc040468
-subsidised_merchant_type_r itself 5e6 25c29658c41f8964
-subsidised_merchant_type_r vs sloan 5e6 7e8f3eda79111647
-subsidised_merchant_type_r sloan vs 5e6 28b9a8a0ac117ca6
-subsidised_merchant_type_r itself 2e7 e7a144da347a28f7
-subsidised_merchant_type_r vs sloan 2e7 c47ed0149dbe5cd4
-subsidised_merchant_type_r sloan vs 2e7 852a946af3addc29
-subsidised_merchant_type_r itself 4e7 5a88be80240b1307
-subsidised_merchant_type_r vs sloan 4e7 45648b0fa415d3e4
-subsidised_merchant_type_r sloan vs 4e7 fd2edcd5890cc011
-subsidised_merchant_type_rq itself 5e3 6a76745c605384a8
-subsidised_merchant_type_rq vs sloan 5e3 91191c2a9067c476
-subsidised_merchant_type_rq sloan vs 5e3 8c109a43c6172a39
-subsidised_merchant_type_rq itself 5e5 052ee19074680f0c
-subsidised_merchant_type_rq vs sloan 5e5 4c58dd188154bf6a
-subsidised_merchant_type_rq sloan vs 5e5 0601c4aaf989b61d
-subsidised_merchant_type_rq itself 5e6 3e945e9c11454c3e
-subsidised_merchant_type_rq vs sloan 5e6 fbce48977e629940
-subsidised_merchant_type_rq sloan vs 5e6 b954eb45db747c8b
-subsidised_merchant_type_rq itself 2e7 4d1c226145d75f95
-subsidised_merchant_type_rq vs sloan 2e7 88c4f085f38285db
-subsidised_merchant_type_rq sloan vs 2e7 c44f8fae60421068
-subsidised_merchant_type_rq itself 4e7 ebffc5a7781e077d
-subsidised_merchant_type_rq vs sloan 4e7 95a146247029007b
-subsidised_merchant_type_rq sloan vs 4e7 3a7bb52b621b9bf0
-survey_scout_donosev itself 5e3 7ff004bfb058f109
-survey_scout_donosev vs sloan 5e3 836bb670e06df6f4
-survey_scout_donosev sloan vs 5e3 b2c13e42d3747c0a
-survey_scout_donosev itself 5e5 51777fe88de06359
-survey_scout_donosev vs sloan 5e5 fbb22ad8a1eb2270
-survey_scout_donosev sloan vs 5e5 5c5d4c46a1d5599a
-survey_scout_donosev itself 5e6 371095f20831abc7
-survey_scout_donosev vs sloan 5e6 b7c80ce4619706c6
-survey_scout_donosev sloan vs 5e6 d8ff005912bd248c
-survey_scout_donosev itself 2e7 5d5b1eb8c206408c
-survey_scout_donosev vs sloan 2e7 f3aaa72a5a850db1
-survey_scout_donosev sloan vs 2e7 334f270f0a30af6f
-survey_scout_donosev itself 4e7 7118a8758292b294
-survey_scout_donosev vs sloan 4e7 32f827dbd21d62c1
-survey_scout_donosev sloan vs 4e7 8c93badb3db865af
-system_defence_boat_dragon itself 5e3 73baff63bb58b70f
-system_defence_boat_dragon vs sloan 5e3 7e3329440aaeb4f5
-system_defence_boat_dragon sloan vs 5e3 15c4899fe5c6dd5b
-system_defence_boat_dragon itself 5e5 c84ea186d7999a23
-system_defence_boat_dragon vs sloan 5e5 6751036c88335cb9
-system_defence_boat_dragon sloan vs 5e5 7c5882b5710dc47f
-system_defence_boat_dragon itself 5e6 42e6bab45f20fb4d
-system_defence_boat_dragon vs sloan 5e6 90f2c5f75ec4dc3f
-system_defence_boat_dragon sloan vs 5e6 666ce291f88432d9
-system_defence_boat_dragon itself 2e7 0ea95fd9c11191da
-system_defence_boat_dragon vs sloan 2e7 4068a149e2acfc50
-system_defence_boat_dragon sloan vs 2e7 f16b3114ac377466
-system_defence_boat_dragon itself 4e7 e883c5bbb2642c62
-system_defence_boat_dragon vs sloan 4e7 e0130de21577abc0
-system_defence_boat_dragon sloan vs 4e7 95575546315a587e
-system_defense_boat itself 5e3 16c348bffd57f4a1
-system_defense_boat vs sloan 5e3 d5ba91878e97e373
-system_defense_boat sloan vs 5e3 614f29cf94701d8a
-system_defense_boat itself 5e5 91aaf2ff2b22ef29
-system_defense_boat vs sloan 5e5 a5b6d3a007709e67
-system_defense_boat sloan vs 5e5 4af73e8c908cff2a
-system_defense_boat itself 5e6 6e3e628b78ec3e73
-system_defense_boat vs sloan 5e6 45e37d1a7e346645
-system_defense_boat sloan vs 5e6 75fee99b546555b4
-system_defense_boat itself 2e7 61e32ca2b9ee20e0
-system_defense_boat vs sloan 2e7 53a1aee030e73602
-system_defense_boat sloan vs 2e7 8944e81459ef805b
-system_defense_boat itself 4e7 e7c72266ef737f90
-system_defense_boat vs sloan 4e7 6047e61c71c1698a
-system_defense_boat sloan vs 4e7 9e89b7560811dcdb
-tai_ao itself 5e3 07fdc67e9ea27729
-tai_ao vs sloan 5e3 eb153f32db6ab5a9
-tai_ao sloan vs 5e3 48adee3603d3c6e1
-tai_ao itself 5e5 5aa52da65a69a509
-tai_ao vs sloan 5e5 5b80ee516cc22b2d
-tai_ao sloan vs 5e5 f7af978e6421f3d1
-tai_ao itself 5e6 e1d03af573dda187
-tai_ao vs sloan 5e6 1ad1f459ec4bab6b
-tai_ao sloan vs 5e6 69dd70fdcade2657
-tai_ao itself 2e7 6b1b073bc32e10a0
-tai_ao vs sloan 2e7 5ed295c4b2de6f44
-tai_ao sloan vs 2e7 2540e3eba1eae598
-tai_ao itself 4e7 015a9fd8b3b3bec8
-tai_ao vs sloan 4e7 deb0b5e339b9906c
-tai_ao sloan vs 4e7 a44a9b7cfac22420
-tender_owatarl itself 5e3 217c04faec1d4a61
-tender_owatarl vs sloan 5e3 de36a21ccc89623d
-tender_owatarl sloan vs 5e3 2171c38751973586
-tender_owatarl itself 5e5 edd0b2982d8859fd
-tender_owatarl vs sloan 5e5 91b5227659d80549
-tender_owatarl sloan vs 5e5 ef80ef840b617082
-tender_owatarl itself 5e6 a09afebb607728d7
-tender_owatarl vs sloan 5e6 b85ca546095d163f
-tender_owatarl sloan vs 5e6 9ac4675aef3fa2cc
-tender_owatarl itself 2e7 c93eb2ba9074aec8
-tender_owatarl vs sloan 2e7 4b5a3717e4c224dc
-tender_owatarl sloan vs 2e7 b3a78ec1d4e57097
-tender_owatarl itself 4e7 80be64d6e9e6b448
-tender_owatarl vs sloan 4e7 4a42f679bd75aca4
-tender_owatarl sloan vs 4e7 f12c8b809d331bef
-the_ghost_of_the_reach itself 5e3 2ce73b8767646c76
-the_ghost_of_the_reach vs sloan 5e3 437b53f2563790dd
-the_ghost_of_the_reach sloan vs 5e3 15c4899fe5c6dd5b
-the_ghost_of_the_reach itself 5e5 d3c71efc257137fa
-the_ghost_of_the_reach vs sloan 5e5 af92d4e793da0b51
-the_ghost_of_the_reach sloan vs 5e5 7c5882b5710dc47f
-the_ghost_of_the_reach itself 5e6 d2aa2023e4338c44
-the_ghost_of_the_reach vs sloan 5e6 0ca5cd494a268683
-the_ghost_of_the_reach sloan vs 5e6 666ce291f88432d9
-the_ghost_of_the_reach itself 2e7 6affd4f802a70b8b
-the_ghost_of_the_reach vs sloan 2e7 58584c64ec246cec
-the_ghost_of_the_reach sloan vs 2e7 f16b3114ac377466
-the_ghost_of_the_reach itself 4e7 774b4a2140441493
-the_ghost_of_the_reach vs sloan 4e7 a58a0a4089d69cd4
-the_ghost_of_the_reach sloan vs 4e7 95575546315a587e
-threshing_oar itself 5e3 854c035c33922915
-threshing_oar vs sloan 5e3 0bcb29360ffd9635
-threshing_oar sloan vs 5e3 15c4899fe5c6dd5b
-threshing_oar itself 5e5 c5563684dafedeb9
-threshing_oar vs sloan 5e5 772f78c660f3a979
-threshing_oar sloan vs 5e5 7c5882b5710dc47f
-threshing_oar itself 5e6 54cacf5884ace46f
-threshing_oar vs sloan 5e6 4b4d03e8e495789b
-threshing_oar sloan vs 5e6 666ce291f88432d9
-threshing_oar itself 2e7 fdd3d380112ab2d4
-threshing_oar vs sloan 2e7 da7e2117ef32a270
-threshing_oar sloan vs 2e7 f16b3114ac377466
-threshing_oar itself 4e7 4670402a0c6df3dc
-threshing_oar vs sloan 4e7 fe699323bdd870c0
-threshing_oar sloan vs 4e7 95575546315a587e
-torpedo_boat itself 5e3 3dc1e7ff80075c58
-torpedo_boat vs sloan 5e3 988031221793ea59
-torpedo_boat sloan vs 5e3 c16245ed77cf7604
-torpedo_boat itself 5e5 224af6f9250e9068
-torpedo_boat vs sloan 5e5 2e1c00a61fe44075
-torpedo_boat sloan vs 5e5 69c9e334fd4ba98c
-torpedo_boat itself 5e6 5f86381759d85f22
-torpedo_boat vs sloan 5e6 4e53ef627f898e0f
-torpedo_boat sloan vs 5e6 3d9b3ab7b241498a
-torpedo_boat itself 2e7 e2f4384c15052c45
-torpedo_boat vs sloan 2e7 49cd4ca19e7dc17c
-torpedo_boat sloan vs 2e7 3f4880939c541565
-torpedo_boat itself 4e7 7bc0d1c3d699e14d
-torpedo_boat vs sloan 4e7 b43db1e4adf46bdc
-torpedo_boat sloan vs 4e7 8f1668fdf35e11d5
-trader_eakhau itself 5e3 92165c1f250f1622
-trader_eakhau vs sloan 5e3 a80692a776276ac9
-trader_eakhau sloan vs 5e3 1812d3ff3e26f5d8
-trader_eakhau itself 5e5 2468e2fa21e18dfa
-trader_eakhau vs sloan 5e5 ec61df11d2abdf85
-trader_eakhau sloan vs 5e5 aa9db015dc040468
-trader_eakhau itself 5e6 25c29658c41f8964
-trader_eakhau vs sloan 5e6 7e8f3eda79111647
-trader_eakhau sloan vs 5e6 28b9a8a0ac117ca6
-trader_eakhau itself 2e7 e7a144da347a28f7
-trader_eakhau vs sloan 2e7 c47ed0149dbe5cd4
-trader_eakhau sloan vs 2e7 852a946af3addc29
-trader_eakhau itself 4e7 5a88be80240b1307
-trader_eakhau vs sloan 4e7 45648b0fa415d3e4
-trader_eakhau sloan vs 4e7 fd2edcd5890cc011
-treasure_ship_martin_ii_refit itself 5e3 57945fcfefc8e63a
-treasure_ship_martin_ii_refit vs sloan 5e3 4f58a547965a33cb
-treasure_ship_martin_ii_refit sloan vs 5e3 2a5b3644b6e8a4bd
-treasure_ship_martin_ii_refit itself 5e5 16a55550fb1251ce
-treasure_ship_martin_ii_refit vs sloan 5e5 7644687d43e85707
-treasure_ship_martin_ii_refit sloan vs 5e5 6e50921e28cf2449
-treasure_ship_martin_ii_refit itself 5e6 87242539a09eac08
-treasure_ship_martin_ii_refit vs sloan 5e6 c30a07dddcbb73ad
-treasure_ship_martin_ii_refit sloan vs 5e6 3ed54a651eca5573
-treasure_ship_martin_ii_refit itself 2e7 7a0a5bc969d82a03
-treasure_ship_martin_ii_refit vs sloan 2e7 b2f36d20c5a66d72
-treasure_ship_martin_ii_refit sloan vs 2e7 2300f843e9f26c98
-treasure_ship_martin_ii_refit itself 4e7 0141c825ede84e2b
-treasure_ship_martin_ii_refit vs sloan 4e7 c4fa43142bf2e392
-treasure_ship_martin_ii_refit sloan vs 4e7 914899862f4e69a8
-troop_transport itself 5e3 33fafd0dd45d0378
-troop_transport vs sloan 5e3 b0693a8fdc575afc
-troop_transport sloan vs 5e3 15c4899fe5c6dd5b
-troop_transport itself 5e5 094fc489e51c8bbc
-troop_transport vs sloan 5e5 8d79c1003f604878
-troop_transport sloan vs 5e5 7c5882b5710dc47f
-troop_transport itself 5e6 b7f16f36e02ab89a
-troop_transport vs sloan 5e6 b011b8226f8df122
-troop_transport sloan vs 5e6 666ce291f88432d9
-troop_transport itself 2e7 35c5cb728c5bd841
-troop_transport vs sloan 2e7 d6dc93affeeee969
-troop_transport sloan vs 2e7 f16b3114ac377466
-troop_transport itself 4e7 31a2e7d2402d3679
-troop_transport vs sloan 4e7 71c7a4e6c8821739
-troop_transport sloan vs 4e7 95575546315a587e
-trout_v2 itself 5e3 424499524754f0d8
-trout_v2 vs sloan 5e3 dc47382444212e8d
-trout_v2 sloan vs 5e3 e9468e8157cad489
-trout_v2 itself 5e5 5cf9c7874b932fb0
-trout_v2 vs sloan 5e5 be6aee787a925751
-trout_v2 sloan vs 5e5 c5dc6bf7d3e36cb1
-trout_v2 itself 5e6 025b118ca393450e
-trout_v2 vs sloan 5e6 401f3d79170208cf
-trout_v2 sloan vs 5e6 8160eeff96c57c2f
-trout_v2 itself 2e7 600982dfa1539321
-trout_v2 vs sloan 2e7 481c60b56e455a3c
-trout_v2 sloan vs 2e7 f2f5151d46db6e88
-trout_v2 itself 4e7 50a6d458e9eb6c89
-trout_v2 vs sloan 4e7 5fbfd3013bc83bb4
-trout_v2 sloan vs 4e7 7fa95ea2c78a9470
-ultralight_fighter itself 5e3 bb4965508d8c5ca0
-ultralight_fighter vs sloan 5e3 b431b4fafb849307
-ultralight_fighter sloan vs 5e3 15c4899fe5c6dd5b
-ultralight_fighter itself 5e5 6957045b203dfd34
-ultralight_fighter vs sloan 5e5 acf26ce58cf11ea3
-ultralight_fighter sloan vs 5e5 7c5882b5710dc47f
-ultralight_fighter itself 5e6 49836236ecdbe9ee
-ultralight_fighter vs sloan 5e6 a10861827585a931
-ultralight_fighter sloan vs 5e6 666ce291f88432d9
-ultralight_fighter itself 2e7 29f2fed4775a3da9
-ultralight_fighter vs sloan 2e7 b4af268ee86fce4e
-ultralight_fighter sloan vs 2e7 f16b3114ac377466
-ultralight_fighter itself 4e7 2fd39a2c0e2bfff1
-ultralight_fighter vs sloan 4e7 e9d883333f839bbe
-ultralight_fighter sloan vs 4e7 95575546315a587e
-void_trader itself 5e3 413a428f14b69c1f
-void_trader vs sloan 5e3 1e9e754e8b4a29c4
-void_trader sloan vs 5e3 b349d288596f94f9
-void_trader itself 5e5 5705a8de99acdea3
-void_trader vs sloan 5e5 cc0596951c74a0d0
-void_trader sloan vs 5e5 fdf36a2fbdc90aad
-void_trader itself 5e6 633fea27d617ecc5
-void_trader vs sloan 5e6 6ec352b29631bcb6
-void_trader sloan vs 5e6 c306c6609f2d2cd7
-void_trader itself 2e7 d36dc7a011aff436
-void_trader vs sloan 2e7 c0f9a502bc3bf701
-void_trader sloan vs 2e7 07b2fa45d1f9dea8
-void_trader itself 4e7 9a4727959e6a4d5e
-void_trader vs sloan 4e7 c55b6bac958bf6a1
-void_trader sloan vs 4e7 e810c8f6f4a27d90
-x_boat_tender_xt itself 5e3 33cc3b22ed1fc23b
-x_boat_tender_xt vs sloan 5e3 d9268f6490ba937d
-x_boat_tender_xt sloan vs 5e3 9f584974c8a16743
-x_boat_tender_xt itself 5e5 c3e372810f26461b
-x_boat_tender_xt vs sloan 5e5 273a1b485726c041
-x_boat_tender_xt sloan vs 5e5 d5371ea936aa515b
-x_boat_tender_xt itself 5e6 2b7ffcc4a8372219
-x_boat_tender_xt vs sloan 5e6 00bddbeb3b48e8e3
-x_boat_tender_xt sloan vs 5e6 42a58a064bcb45f1
-x_boat_tender_xt itself 2e7 ad7e2ed9191ef5f2
-x_boat_tender_xt vs sloan 2e7 d60f3bc2c173cdb8
-x_boat_tender_xt sloan vs 2e7 8e4c642ffd9c46da
-x_boat_tender_xt itself 4e7 9d6b0f5c9d1c4322
-x_boat_tender_xt vs sloan 4e7 ada570794fae3328
-x_boat_tender_xt sloan vs 4e7 0c4673b0c0a376c2
-yacht_type_y itself 5e3 ff863ea00c1c7c5b
-yacht_type_y vs sloan 5e3 8e6e975542ba5908
-yacht_type_y sloan vs 5e3 c20a170da90a231c
-yacht_type_y itself 5e5 622e96e76d1e4fb7
-yacht_type_y vs sloan 5e5 69e324bafb776c84
-yacht_type_y sloan vs 5e5 6c224692eeb9cd40
-yacht_type_y itself 5e6 90c8e65f145537a9
-yacht_type_y vs sloan 5e6 787b7b10735f9d72
-yacht_type_y sloan vs 5e6 d8afb2ffe14610b2
-yacht_type_y itself 2e7 e9853aab30c22366
-yacht_type_y vs sloan 2e7 49d42e85c231b3fd
-yacht_type_y sloan vs 2e7 f8b69e4e4b8d1b75
-yacht_type_y itself 4e7 fc21b00e030d3816
-yacht_type_y vs sloan 4e7 2b036886f0d5bb05
-yacht_type_y sloan vs 4e7 2721564af4d04825
+assault_carrier_sakhai itself 5e3 1f641d7daf9a836b
+assault_carrier_sakhai vs sloan 5e3 a1ddc80c76b668cf
+assault_carrier_sakhai sloan vs 5e3 c0edec0229434763
+assault_carrier_sakhai itself 5e5 3f76b165dca665b3
+assault_carrier_sakhai vs sloan 5e5 c58ce112f63bba43
+assault_carrier_sakhai sloan vs 5e5 63968750685cb2f3
+assault_carrier_sakhai itself 5e6 2b09275b634feee5
+assault_carrier_sakhai vs sloan 5e6 6d6b1cd5617d9a75
+assault_carrier_sakhai sloan vs 5e6 cef6b54c12366c9d
+assault_carrier_sakhai itself 2e7 44b013783683eaae
+assault_carrier_sakhai vs sloan 2e7 f2e9bb45545bab3a
+assault_carrier_sakhai sloan vs 2e7 c5e0f6514e74dc0e
+assault_carrier_sakhai itself 4e7 f769519e6e1e02a6
+assault_carrier_sakhai vs sloan 4e7 31d00a2075d48ff2
+assault_carrier_sakhai sloan vs 4e7 23c8c95d397c0d96
+battle_rider_hadrian itself 5e3 5a17511925e7301d
+battle_rider_hadrian vs sloan 5e3 4753f1d26dd8d6f9
+battle_rider_hadrian sloan vs 5e3 797251edb3214c52
+battle_rider_hadrian itself 5e5 fdb6100be2325986
+battle_rider_hadrian vs sloan 5e5 858e233820ccd38d
+battle_rider_hadrian sloan vs 5e5 6caa518abf6391b2
+battle_rider_hadrian itself 5e6 3f616f49bfe47752
+battle_rider_hadrian vs sloan 5e6 cd6ad857bf968bd7
+battle_rider_hadrian sloan vs 5e6 030acac7dcf05998
+battle_rider_hadrian itself 2e7 b61f3faad22d3050
+battle_rider_hadrian vs sloan 2e7 271e2d777a87bec4
+battle_rider_hadrian sloan vs 2e7 eaf06b0556aac4f7
+battle_rider_hadrian itself 4e7 f89bdd014f1dd5bb
+battle_rider_hadrian vs sloan 4e7 eddba95bab0e580c
+battle_rider_hadrian sloan vs 4e7 37a92a693dd30b8f
+battle_rider_hadrian_alpha itself 5e3 2de266d72a3008e1
+battle_rider_hadrian_alpha vs sloan 5e3 888a4c6e7bda29d8
+battle_rider_hadrian_alpha sloan vs 5e3 f74635fdcbb249fb
+battle_rider_hadrian_alpha itself 5e5 15dac9cd10ccf2e0
+battle_rider_hadrian_alpha vs sloan 5e5 f0cabf09a38899cc
+battle_rider_hadrian_alpha sloan vs 5e5 ee17ef71da28435b
+battle_rider_hadrian_alpha itself 5e6 522a88b69213dda8
+battle_rider_hadrian_alpha vs sloan 5e6 20199ed40d60e46e
+battle_rider_hadrian_alpha sloan vs 5e6 6c47f54d748c254d
+battle_rider_hadrian_alpha itself 2e7 e1eec1800495b1dc
+battle_rider_hadrian_alpha vs sloan 2e7 ee5f76dd647c846d
+battle_rider_hadrian_alpha sloan vs 2e7 97b5c258ff56114e
+battle_rider_hadrian_alpha itself 4e7 66dcfdc51f96bbd7
+battle_rider_hadrian_alpha vs sloan 4e7 caccf9c7fef4627d
+battle_rider_hadrian_alpha sloan vs 4e7 a1536f98c98e3136
+buccaneer itself 5e3 17cff45cebab8cd7
+buccaneer vs sloan 5e3 028ed5c10fe82f0f
+buccaneer sloan vs 5e3 319659e7749358dd
+buccaneer itself 5e5 017ea0375694066f
+buccaneer vs sloan 5e5 93bcc91148a1dbdb
+buccaneer sloan vs 5e5 d951bb609688b1ed
+buccaneer itself 5e6 ec26ae55f63a3f8d
+buccaneer vs sloan 5e6 6dd3d971e274d211
+buccaneer sloan vs 5e6 c000baac9c6b6ac3
+buccaneer itself 2e7 87e5778d18a48192
+buccaneer vs sloan 2e7 ba673b53876ff5da
+buccaneer sloan vs 2e7 794a267164fb9218
+buccaneer itself 4e7 0f11e2020d4fc332
+buccaneer vs sloan 4e7 a30129eb64bc43f2
+buccaneer sloan vs 4e7 1d0f3ebce3abd358
+bulk_freighter_type_n itself 5e3 9eb975efe5bf4a8f
+bulk_freighter_type_n vs sloan 5e3 55d75142d405d448
+bulk_freighter_type_n sloan vs 5e3 69e4e59c195b2f5b
+bulk_freighter_type_n itself 5e5 882d46bfdc33a843
+bulk_freighter_type_n vs sloan 5e5 09520a609757d494
+bulk_freighter_type_n sloan vs 5e5 c05bf87be8311e7f
+bulk_freighter_type_n itself 5e6 1798865e113b2789
+bulk_freighter_type_n vs sloan 5e6 4ea2be7b6e66717e
+bulk_freighter_type_n sloan vs 5e6 51c519d0bc7e20d9
+bulk_freighter_type_n itself 2e7 663c70a80f9fdf52
+bulk_freighter_type_n vs sloan 2e7 2cc4a124fad660a5
+bulk_freighter_type_n sloan vs 2e7 84ffe14cd2d92c66
+bulk_freighter_type_n itself 4e7 1463a4a29061762a
+bulk_freighter_type_n vs sloan 4e7 e0c463ab49b779bd
+bulk_freighter_type_n sloan vs 4e7 8409a9c0fb24c07e
+cargo_carrier_mk_mora itself 5e3 a79a5eefb4ef32b4
+cargo_carrier_mk_mora vs sloan 5e3 402ead1a8bf814fb
+cargo_carrier_mk_mora sloan vs 5e3 87cc3e80ff1ff2bb
+cargo_carrier_mk_mora itself 5e5 42510d68b9ba694c
+cargo_carrier_mk_mora vs sloan 5e5 1c8b17c9311bfc87
+cargo_carrier_mk_mora sloan vs 5e5 37a47f70c9645133
+cargo_carrier_mk_mora itself 5e6 7d0b5f8e2923ce02
+cargo_carrier_mk_mora vs sloan 5e6 1a078e5191b787e9
+cargo_carrier_mk_mora sloan vs 5e6 257938560ff78d4d
+cargo_carrier_mk_mora itself 2e7 2482ba96ec529e11
+cargo_carrier_mk_mora vs sloan 2e7 ad8c0215c9d1220a
+cargo_carrier_mk_mora sloan vs 2e7 805c565a901dfd46
+cargo_carrier_mk_mora itself 4e7 7dd4bc7ad1b848c9
+cargo_carrier_mk_mora vs sloan 4e7 a6cefa58861815ea
+cargo_carrier_mk_mora sloan vs 4e7 8b38f6044be9825e
+clan_transport_khtukhao itself 5e3 42b6037070c40a4a
+clan_transport_khtukhao vs sloan 5e3 d1322fb5c3b56309
+clan_transport_khtukhao sloan vs 5e3 ca8cdbe55af7e3eb
+clan_transport_khtukhao itself 5e5 392638758a5f6542
+clan_transport_khtukhao vs sloan 5e5 e2e5272e669ac945
+clan_transport_khtukhao sloan vs 5e5 5919ead3965ace33
+clan_transport_khtukhao itself 5e6 77340b3bfdd73b44
+clan_transport_khtukhao vs sloan 5e6 4d20eb8aa0b998db
+clan_transport_khtukhao sloan vs 5e6 715ab302a038a0a5
+clan_transport_khtukhao itself 2e7 eafcd3b1cb889bd3
+clan_transport_khtukhao vs sloan 2e7 b1ff9f0a1add95cc
+clan_transport_khtukhao sloan vs 2e7 f52c6eed767b5c1a
+clan_transport_khtukhao itself 4e7 e9b2986fb70ca3db
+clan_transport_khtukhao vs sloan 4e7 59a22ab7875179c4
+clan_transport_khtukhao sloan vs 4e7 af0f0399a9d9b3f2
+colonial_cruiser_kinunir itself 5e3 77d3d7424c965683
+colonial_cruiser_kinunir vs sloan 5e3 a8ea05001388fb36
+colonial_cruiser_kinunir sloan vs 5e3 f56b041d060a4f8c
+colonial_cruiser_kinunir itself 5e5 c92d6cb5d1922db3
+colonial_cruiser_kinunir vs sloan 5e5 b58350b82895606a
+colonial_cruiser_kinunir sloan vs 5e5 37d8a058f87dca9c
+colonial_cruiser_kinunir itself 5e6 006fecdd9597f99d
+colonial_cruiser_kinunir vs sloan 5e6 23e2cfd40de391e4
+colonial_cruiser_kinunir sloan vs 5e6 4033024bce4f4c0a
+colonial_cruiser_kinunir itself 2e7 74fdd3498e5e9032
+colonial_cruiser_kinunir vs sloan 2e7 89eaf16c90df6d77
+colonial_cruiser_kinunir sloan vs 2e7 6a40690c7b0e752d
+colonial_cruiser_kinunir itself 4e7 e04426adcd802e6a
+colonial_cruiser_kinunir vs sloan 4e7 c0bdb9af92f83dd7
+colonial_cruiser_kinunir sloan vs 4e7 1596f12f5adaf03d
+corsair itself 5e3 44bb177f79f89ddd
+corsair vs sloan 5e3 2669afc093f9621f
+corsair sloan vs 5e3 0e420534364e384c
+corsair itself 5e5 53dd9bde2620a201
+corsair vs sloan 5e5 e22b0c1dcb810beb
+corsair sloan vs 5e5 044ee1bad20ae858
+corsair itself 5e6 e40a6d4dc2b9bd33
+corsair vs sloan 5e6 84e3789436ff17cd
+corsair sloan vs 5e6 3a80feda119b029e
+corsair itself 2e7 d34705020e306ce4
+corsair vs sloan 2e7 22e4832028c5c0a6
+corsair sloan vs 2e7 4ef3aab1612ae891
+corsair itself 4e7 0e9c79e6b5e3be2c
+corsair vs sloan 4e7 03ed4c294d52e7ee
+corsair sloan vs 4e7 b5a1d3a06842d069
+corsair_big_bad_wolf itself 5e3 f0f634c1b9d7c112
+corsair_big_bad_wolf vs sloan 5e3 72555cb12a940ad4
+corsair_big_bad_wolf sloan vs 5e3 7f76943f2fb5aac7
+corsair_big_bad_wolf itself 5e5 88f73ce878aa205a
+corsair_big_bad_wolf vs sloan 5e5 6e7a326da86f65b8
+corsair_big_bad_wolf sloan vs 5e5 f8026ea7a7a917b7
+corsair_big_bad_wolf itself 5e6 d4f8604e8296e68c
+corsair_big_bad_wolf vs sloan 5e6 d72471f6c190864e
+corsair_big_bad_wolf sloan vs 5e6 99d684d06f8dcbb1
+corsair_big_bad_wolf itself 2e7 ba4f6a74514452d3
+corsair_big_bad_wolf vs sloan 2e7 67297e979bc51ad5
+corsair_big_bad_wolf sloan vs 2e7 3cd1aeecfb8cd016
+corsair_big_bad_wolf itself 4e7 f9c2cd7e11b9b723
+corsair_big_bad_wolf vs sloan 4e7 265ebd42755df29d
+corsair_big_bad_wolf sloan vs 4e7 dc66115e01aec4d6
+corsair_lionsbane itself 5e3 970cf02899f58a54
+corsair_lionsbane vs sloan 5e3 6f8f9a6b60fb7f09
+corsair_lionsbane sloan vs 5e3 62ad7504ebfab97f
+corsair_lionsbane itself 5e5 a36abdd7711c6950
+corsair_lionsbane vs sloan 5e5 72424cbeef2567ed
+corsair_lionsbane sloan vs 5e5 9534b18b340e1633
+corsair_lionsbane itself 5e6 aa1e088dbc697ece
+corsair_lionsbane vs sloan 5e6 93c518fb7179416f
+corsair_lionsbane sloan vs 5e6 b5eba87d587e780d
+corsair_lionsbane itself 2e7 ace7ced06bc93365
+corsair_lionsbane vs sloan 2e7 824166f2738b9dfc
+corsair_lionsbane sloan vs 2e7 e175ea78aefb40a2
+corsair_lionsbane itself 4e7 a106ef93ee6582bd
+corsair_lionsbane vs sloan 4e7 a8438b23435f22d4
+corsair_lionsbane sloan vs 4e7 33f1dedffd25a9ba
+corsair_type_p itself 5e3 15b9ac446ec21cf0
+corsair_type_p vs sloan 5e3 8736dc041893d4d0
+corsair_type_p sloan vs 5e3 9790311630fa01fa
+corsair_type_p itself 5e5 ffb575534e5fd428
+corsair_type_p vs sloan 5e5 8db914d3c433a50c
+corsair_type_p sloan vs 5e5 48cfa3f651568f4a
+corsair_type_p itself 5e6 75d1c804933dae5e
+corsair_type_p vs sloan 5e6 1a9482fad308eafa
+corsair_type_p sloan vs 5e6 a672c24b2e61a68c
+corsair_type_p itself 2e7 6c135bcb6fa020b9
+corsair_type_p vs sloan 2e7 36ed74803e76d775
+corsair_type_p sloan vs 2e7 84c70cc147fe9c53
+corsair_type_p itself 4e7 4e3cb211763ad239
+corsair_type_p vs sloan 4e7 2ba7ca1332c71f95
+corsair_type_p sloan vs 4e7 4fd4977349f73493
+courier_ktiyhui itself 5e3 e6d66a1d3ca31153
+courier_ktiyhui vs sloan 5e3 35bbbd6817179e91
+courier_ktiyhui sloan vs 5e3 344a452a53bd945a
+courier_ktiyhui itself 5e5 35fd8e573b6ddbbb
+courier_ktiyhui vs sloan 5e5 60ec7be39aa7cf85
+courier_ktiyhui sloan vs 5e5 45d843262ba83e42
+courier_ktiyhui itself 5e6 7440130a315fb9c1
+courier_ktiyhui vs sloan 5e6 31a95b336a363c5b
+courier_ktiyhui sloan vs 5e6 72569f791fb9ebe0
+courier_ktiyhui itself 2e7 09e4e5b6bbdf7142
+courier_ktiyhui vs sloan 2e7 da6117eca93640c4
+courier_ktiyhui sloan vs 2e7 889f9d3b34967fd3
+courier_ktiyhui itself 4e7 c2284cb4614cd7ca
+courier_ktiyhui vs sloan 4e7 6ddab4c6490a294c
+courier_ktiyhui sloan vs 4e7 df0b323650b456fb
+cruiser_aositaoh itself 5e3 a62f20314dbaa282
+cruiser_aositaoh vs sloan 5e3 ba70c421e5d0cb6b
+cruiser_aositaoh sloan vs 5e3 978d2c72bc909c86
+cruiser_aositaoh itself 5e5 abb49dc356996b76
+cruiser_aositaoh vs sloan 5e5 b35b52fde8e4a2ff
+cruiser_aositaoh sloan vs 5e5 db5247f5837f009a
+cruiser_aositaoh itself 5e6 91b8e5ff3a4b0038
+cruiser_aositaoh vs sloan 5e6 53d70c26f0641015
+cruiser_aositaoh sloan vs 5e6 b7ec3b58a6d62c14
+cruiser_aositaoh itself 2e7 f803ab88e9d140ab
+cruiser_aositaoh vs sloan 2e7 b45b16d3780999d2
+cruiser_aositaoh sloan vs 2e7 71df7ce1be2cfbff
+cruiser_aositaoh itself 4e7 0a810fb3f870dbd3
+cruiser_aositaoh vs sloan 4e7 e64658c6c13a5a72
+cruiser_aositaoh sloan vs 4e7 c77689f59a931157
+customs_patrol_boat_ion itself 5e3 7faf9f82d04a57ab
+customs_patrol_boat_ion vs sloan 5e3 6e5e9738b23ce94f
+customs_patrol_boat_ion sloan vs 5e3 2dabf4d5338be3eb
+customs_patrol_boat_ion itself 5e5 9929cf1474808fdf
+customs_patrol_boat_ion vs sloan 5e5 eb2185e0885f53f3
+customs_patrol_boat_ion sloan vs 5e5 1ec12372a7200ef7
+customs_patrol_boat_ion itself 5e6 1330d6beeca1fb45
+customs_patrol_boat_ion vs sloan 5e6 40f445367e7be521
+customs_patrol_boat_ion sloan vs 5e6 82d60ec82d9116f1
+customs_patrol_boat_ion itself 2e7 701c75311abba656
+customs_patrol_boat_ion vs sloan 2e7 87edb02e032be262
+customs_patrol_boat_ion sloan vs 2e7 d50503eef422626e
+customs_patrol_boat_ion itself 4e7 fdea3549bdc05a86
+customs_patrol_boat_ion vs sloan 4e7 067a4f70446bca9a
+customs_patrol_boat_ion sloan vs 4e7 17b071e2215cf77e
+destroyer_escort_chrysanthemum itself 5e3 39bd7be5477e97cc
+destroyer_escort_chrysanthemum vs sloan 5e3 ecd7cd1eb83d70e1
+destroyer_escort_chrysanthemum sloan vs 5e3 8be8edf7ce822b89
+destroyer_escort_chrysanthemum itself 5e5 736b48eeb878c7d0
+destroyer_escort_chrysanthemum vs sloan 5e5 8cbd4492806cdfbd
+destroyer_escort_chrysanthemum sloan vs 5e5 889619227207a80d
+destroyer_escort_chrysanthemum itself 5e6 15320fd2d7416956
+destroyer_escort_chrysanthemum vs sloan 5e6 3a8208e212341cb7
+destroyer_escort_chrysanthemum sloan vs 5e6 cd097210a2293d43
+destroyer_escort_chrysanthemum itself 2e7 d2ba0af4f9e4f3c9
+destroyer_escort_chrysanthemum vs sloan 2e7 1f79de18fe38e3e8
+destroyer_escort_chrysanthemum sloan vs 2e7 e0a846d0a64d7e38
+destroyer_escort_chrysanthemum itself 4e7 0570540743f9f251
+destroyer_escort_chrysanthemum vs sloan 4e7 fc998fd3da97c1d8
+destroyer_escort_chrysanthemum sloan vs 4e7 60d16884d9805c40
+destroyer_escort_fer_de_lance itself 5e3 6157706cd81ee833
+destroyer_escort_fer_de_lance vs sloan 5e3 e548b0034abff4aa
+destroyer_escort_fer_de_lance sloan vs 5e3 e0a168ff903444ca
+destroyer_escort_fer_de_lance itself 5e5 651e880e4e500313
+destroyer_escort_fer_de_lance vs sloan 5e5 ff7802a1f460e2f6
+destroyer_escort_fer_de_lance sloan vs 5e5 8618e8f1f3fdc24a
+destroyer_escort_fer_de_lance itself 5e6 88afcf66d7219485
+destroyer_escort_fer_de_lance vs sloan 5e6 0fad5254e3226388
+destroyer_escort_fer_de_lance sloan vs 5e6 ba8122aa578e7574
+destroyer_escort_fer_de_lance itself 2e7 5c1e5d97ee904826
+destroyer_escort_fer_de_lance vs sloan 2e7 eafc8be911e5445b
+destroyer_escort_fer_de_lance sloan vs 2e7 685750eeb596c14f
+destroyer_escort_fer_de_lance itself 4e7 62cc16172162ef36
+destroyer_escort_fer_de_lance vs sloan 4e7 5f527a8d4fd857cb
+destroyer_escort_fer_de_lance sloan vs 4e7 78f13d57e9137e9f
+ekawsiykua_escort itself 5e3 84900a9c2dfc6a2f
+ekawsiykua_escort vs sloan 5e3 53a397d8ffb43bf9
+ekawsiykua_escort sloan vs 5e3 b36a410bc1deeaf5
+ekawsiykua_escort itself 5e5 0a9d2ea11f4d68bf
+ekawsiykua_escort vs sloan 5e5 e895ea5173955f85
+ekawsiykua_escort sloan vs 5e5 99a4e99fabc7a275
+ekawsiykua_escort itself 5e6 b53658442dea3e59
+ekawsiykua_escort vs sloan 5e6 f7f5a5d9e9efb36f
+ekawsiykua_escort sloan vs 5e6 0ce453fe779b6ae3
+ekawsiykua_escort itself 2e7 4eeff91949f7253a
+ekawsiykua_escort vs sloan 2e7 01e9e732b5d497b0
+ekawsiykua_escort sloan vs 2e7 0444ca1e6f072b80
+ekawsiykua_escort itself 4e7 d5a5ed4095ef2402
+ekawsiykua_escort vs sloan 4e7 42c387e0ed4d9fe0
+ekawsiykua_escort sloan vs 4e7 d46f17ebc53a4300
+escort_carrier_ulfhednar itself 5e3 8a4d90e883e2baf4
+escort_carrier_ulfhednar vs sloan 5e3 f4c4e52ae056e1d5
+escort_carrier_ulfhednar sloan vs 5e3 2f3af068861dc52c
+escort_carrier_ulfhednar itself 5e5 04b2a2c8209b6508
+escort_carrier_ulfhednar vs sloan 5e5 d871eaad40b769a1
+escort_carrier_ulfhednar sloan vs 5e5 e2f49c563e3be440
+escort_carrier_ulfhednar itself 5e6 9b0821b22fd23086
+escort_carrier_ulfhednar vs sloan 5e6 3b98b8c0b4b6b7bb
+escort_carrier_ulfhednar sloan vs 5e6 b1995920ad1540ea
+escort_carrier_ulfhednar itself 2e7 5fb09912f31599c5
+escort_carrier_ulfhednar vs sloan 2e7 c409de02233435d4
+escort_carrier_ulfhednar sloan vs 2e7 f4ab4684d4ba1295
+escort_carrier_ulfhednar itself 4e7 d6fdfe179048802d
+escort_carrier_ulfhednar vs sloan 4e7 9777c7ad038d1304
+escort_carrier_ulfhednar sloan vs 4e7 6037bc98a0c3be85
+executor itself 5e3 76cf39fdeb1a4c9b
+executor vs sloan 5e3 08fbcd4919a9af41
+executor sloan vs 5e3 69e4e59c195b2f5b
+executor itself 5e5 a444ac6e4a70435f
+executor vs sloan 5e5 58ae81d74942288d
+executor sloan vs 5e5 c05bf87be8311e7f
+executor itself 5e6 c75f7cf3a43d83f1
+executor vs sloan 5e6 8fb395dfee665733
+executor sloan vs 5e6 51c519d0bc7e20d9
+executor itself 2e7 1b7c62ae42b6ffb6
+executor vs sloan 2e7 f3931cfc101ffa14
+executor sloan vs 2e7 84ffe14cd2d92c66
+executor itself 4e7 f74af82315fa7b2e
+executor vs sloan 4e7 65ab5f2bc5453abc
+executor sloan vs 4e7 8409a9c0fb24c07e
+express_boat itself 5e3 4c49146a4a46a275
+express_boat vs sloan 5e3 fab2b3f7699dbc13
+express_boat sloan vs 5e3 4493ccd75ee579da
+express_boat itself 5e5 bc1ba4f91bb5146d
+express_boat vs sloan 5e5 d3ac1346efae7f17
+express_boat sloan vs 5e5 4033a09d111a15f2
+express_boat itself 5e6 d9451c131f702317
+express_boat vs sloan 5e6 f164db24489a08f1
+express_boat sloan vs 5e6 6e0358a576afdff0
+express_boat itself 2e7 2c2c94b3331e5ddc
+express_boat vs sloan 2e7 21aedff337c11e36
+express_boat sloan vs 2e7 866557bb741f8257
+express_boat itself 4e7 b8d82cc4cc6c7ec4
+express_boat vs sloan 4e7 36f1c170b3aafcde
+express_boat sloan vs 4e7 f297dc21440773ef
+far_trader itself 5e3 b92871e228129655
+far_trader vs sloan 5e3 f75a36e3c266c593
+far_trader sloan vs 5e3 efee7fcd4fdd9712
+far_trader itself 5e5 988a2d38f76b9951
+far_trader vs sloan 5e5 0833a2f17688c2f7
+far_trader sloan vs 5e5 6639e5eca857918e
+far_trader itself 5e6 1a27de5b184d48d7
+far_trader vs sloan 5e6 b428e629d5c2ddcd
+far_trader sloan vs 5e6 3990480b76d4ee4c
+far_trader itself 2e7 8babc8d204ab5658
+far_trader vs sloan 2e7 29877ef1a6fc3cf2
+far_trader sloan vs 2e7 88b3138fa6157ddb
+far_trader itself 4e7 999b2b9b48cf8e38
+far_trader vs sloan 4e7 8295f6ea9a1bc222
+far_trader sloan vs 4e7 518ac8cd52dd14ab
+far_trader_type_a2 itself 5e3 9ba2a01181892288
+far_trader_type_a2 vs sloan 5e3 40b808071ac116c3
+far_trader_type_a2 sloan vs 5e3 12422a7917f0a71c
+far_trader_type_a2 itself 5e5 525c207fbbd3e8dc
+far_trader_type_a2 vs sloan 5e5 cbe953c160f6278f
+far_trader_type_a2 sloan vs 5e5 ef94147b0ac55940
+far_trader_type_a2 itself 5e6 f0b184aa306aee6e
+far_trader_type_a2 vs sloan 5e6 d2635622ff12240d
+far_trader_type_a2 sloan vs 5e6 9ed36b527ee2e0b2
+far_trader_type_a2 itself 2e7 27c17c863abd1789
+far_trader_type_a2 vs sloan 2e7 d81ca33fb5f2416a
+far_trader_type_a2 sloan vs 2e7 10c82b3e88f11975
+far_trader_type_a2 itself 4e7 ee30d011d2d3a5c1
+far_trader_type_a2 vs sloan 4e7 281f56afa9474d8a
+far_trader_type_a2 sloan vs 4e7 4fe7e4ee8366a625
+fast_trader_type_a3 itself 5e3 fd6fe705d2ca97c2
+fast_trader_type_a3 vs sloan 5e3 83928aaa0ae14228
+fast_trader_type_a3 sloan vs 5e3 1a7d19e8721da941
+fast_trader_type_a3 itself 5e5 de00bb302f73b652
+fast_trader_type_a3 vs sloan 5e5 17a3c0233f51cff4
+fast_trader_type_a3 sloan vs 5e5 71715626c031c4c1
+fast_trader_type_a3 itself 5e6 13c6bfcd3f3f2c60
+fast_trader_type_a3 vs sloan 5e6 7036c422237ab432
+fast_trader_type_a3 sloan vs 5e6 4ec9c4c93bbd48d7
+fast_trader_type_a3 itself 2e7 9384100e35fecdef
+fast_trader_type_a3 vs sloan 2e7 93b6ca8b7917c205
+fast_trader_type_a3 sloan vs 2e7 908674cdb4811300
+fast_trader_type_a3 itself 4e7 7bcb1a795cea5faf
+fast_trader_type_a3 vs sloan 4e7 d39915fdd956fe25
+fast_trader_type_a3 sloan vs 4e7 7fa8e069baeec5d0
+fleet_courier itself 5e3 cf2cebc94d870103
+fleet_courier vs sloan 5e3 08b3ed4cafe73c96
+fleet_courier sloan vs 5e3 8d448e8addaf90bd
+fleet_courier itself 5e5 b89072b733673b77
+fleet_courier vs sloan 5e5 2d8d32b42072940a
+fleet_courier sloan vs 5e5 2a089a4ebf1b7791
+fleet_courier itself 5e6 a0e1e7473fb0c7b1
+fleet_courier vs sloan 5e6 981649c96da1ea44
+fleet_courier sloan vs 5e6 2109cbfdea9f76d7
+fleet_courier itself 2e7 510126acf7337b02
+fleet_courier vs sloan 2e7 9b278b9682a5da93
+fleet_courier sloan vs 2e7 a8bb34ac1d0a71d4
+fleet_courier itself 4e7 4cd38c07033f58a2
+fleet_courier vs sloan 4e7 28406804f2bbf363
+fleet_courier sloan vs 4e7 6d3040a956a2de14
+fleet_escort_p_f_sloan itself 5e3 b3df03d2d9ee87a7
+fleet_escort_p_f_sloan vs sloan 5e3 b3df03d2d9ee87a7
+fleet_escort_p_f_sloan sloan vs 5e3 b3df03d2d9ee87a7
+fleet_escort_p_f_sloan itself 5e5 08feb4bd66f4e75b
+fleet_escort_p_f_sloan vs sloan 5e5 08feb4bd66f4e75b
+fleet_escort_p_f_sloan sloan vs 5e5 08feb4bd66f4e75b
+fleet_escort_p_f_sloan itself 5e6 b8be322c8a359699
+fleet_escort_p_f_sloan vs sloan 5e6 b8be322c8a359699
+fleet_escort_p_f_sloan sloan vs 5e6 b8be322c8a359699
+fleet_escort_p_f_sloan itself 2e7 1f77a8ce8f70572a
+fleet_escort_p_f_sloan vs sloan 2e7 1f77a8ce8f70572a
+fleet_escort_p_f_sloan sloan vs 2e7 1f77a8ce8f70572a
+fleet_escort_p_f_sloan itself 4e7 f84cf2afc43c4912
+fleet_escort_p_f_sloan vs sloan 4e7 f84cf2afc43c4912
+fleet_escort_p_f_sloan sloan vs 4e7 f84cf2afc43c4912
+fleet_picket_watchdog itself 5e3 9da3e009dc12653d
+fleet_picket_watchdog vs sloan 5e3 7651e87f2005e26b
+fleet_picket_watchdog sloan vs 5e3 d25f18f76be9858b
+fleet_picket_watchdog itself 5e5 87278c8931334a31
+fleet_picket_watchdog vs sloan 5e5 d7e0bf8f7fe8b3af
+fleet_picket_watchdog sloan vs 5e5 d3f3f54479adeb8f
+fleet_picket_watchdog itself 5e6 cd1b6255ab17c057
+fleet_picket_watchdog vs sloan 5e6 186ea75d25cb2a0d
+fleet_picket_watchdog sloan vs 5e6 acbd3c02c06b7be5
+fleet_picket_watchdog itself 2e7 463c9fab5387cd14
+fleet_picket_watchdog vs sloan 2e7 aa9f7b58a0f9161a
+fleet_picket_watchdog sloan vs 2e7 21570afabcd593ce
+fleet_picket_watchdog itself 4e7 4c7b4e32afa7c88c
+fleet_picket_watchdog vs sloan 4e7 cf10e8af84cffe0a
+fleet_picket_watchdog sloan vs 4e7 4649f8aa6c64e7be
+free_trader itself 5e3 0b14d6237dad752a
+free_trader vs sloan 5e3 e5c878380c1467ab
+free_trader sloan vs 5e3 b7fe7ce14e6e64a0
+free_trader itself 5e5 da5977d9b90d8a2e
+free_trader vs sloan 5e5 09e1580b62bf4977
+free_trader sloan vs 5e5 7d684fe7e78f8af4
+free_trader itself 5e6 61ea15fe34519c14
+free_trader vs sloan 5e6 077ac02be7d48885
+free_trader sloan vs 5e6 0b7ecd5917c5e322
+free_trader itself 2e7 04c969e3832bf8cf
+free_trader vs sloan 2e7 519e9f832b80ed26
+free_trader sloan vs 2e7 05a9b2275309dff1
+free_trader itself 4e7 bf020e18341c9ef7
+free_trader vs sloan 4e7 456595258880d81e
+free_trader sloan vs 4e7 946f2a8a2ce787a1
+gazelle itself 5e3 45648f907b471e04
+gazelle vs sloan 5e3 e2711960e64c54c2
+gazelle sloan vs 5e3 e604fe92311c33b2
+gazelle itself 5e5 2f14322c1f91f6a8
+gazelle vs sloan 5e5 91687de62e57cc2e
+gazelle sloan vs 5e5 619dc17b3984e3ee
+gazelle itself 5e6 820a13c932c6f48e
+gazelle vs sloan 5e6 ed02c30076a3c880
+gazelle sloan vs 5e6 761922fb37a5800c
+gazelle itself 2e7 ba2efc1d471b58a9
+gazelle vs sloan 2e7 4ff91f5630e08927
+gazelle sloan vs 2e7 867ae543ae0f7d1f
+gazelle itself 4e7 9c3758d1867ab3c9
+gazelle vs sloan 4e7 87872bd034c7fb0f
+gazelle sloan vs 4e7 1db0906396b2e25f
+gazulin itself 5e3 842b06b47796c6ca
+gazulin vs sloan 5e3 2d2a8a1384f7ea58
+gazulin sloan vs 5e3 4d7af633b7703809
+gazulin itself 5e5 eb98702b8e843086
+gazulin vs sloan 5e5 197fc2163aedf77c
+gazulin sloan vs 5e5 a460c759dedc6065
+gazulin itself 5e6 a19c10419302539c
+gazulin vs sloan 5e6 d4231acf53634d96
+gazulin sloan vs 5e6 b33b56a17c1bc59b
+gazulin itself 2e7 bacb5d50c447b3f3
+gazulin vs sloan 2e7 b69f33562cfa85c5
+gazulin sloan vs 2e7 61eb819317df991c
+gazulin itself 4e7 48eaebb4b60e426b
+gazulin vs sloan 4e7 7aeb387044f622ad
+gazulin sloan vs 4e7 ac106ba6c40ddb8c
+gunship_fiery itself 5e3 212c32b30c285775
+gunship_fiery vs sloan 5e3 532555e66139d9f1
+gunship_fiery sloan vs 5e3 2acab06b8c72a0e7
+gunship_fiery itself 5e5 5a050f79d7ee9835
+gunship_fiery vs sloan 5e5 0ee8b6b0fd517bcd
+gunship_fiery sloan vs 5e5 bf5966818d165987
+gunship_fiery itself 5e6 25d5afd4ca15b063
+gunship_fiery vs sloan 5e6 ced981e211100513
+gunship_fiery sloan vs 5e6 a690994119b9f725
+gunship_fiery itself 2e7 a9d1a09bdb2c7e28
+gunship_fiery vs sloan 2e7 16753351f8509180
+gunship_fiery sloan vs 2e7 c44a0cbf08e90a32
+gunship_fiery itself 4e7 85a07af377488e70
+gunship_fiery vs sloan 4e7 fb7f11c2c56ad238
+gunship_fiery sloan vs 4e7 2cbb890be5b3de62
+gunship_fiery_refit itself 5e3 cf9d8113d0557cd4
+gunship_fiery_refit vs sloan 5e3 6f923fa40508f801
+gunship_fiery_refit sloan vs 5e3 f47bea1504c41712
+gunship_fiery_refit itself 5e5 01418ce5d67d4b14
+gunship_fiery_refit vs sloan 5e5 b73612e039a91cdd
+gunship_fiery_refit sloan vs 5e5 68c37b5a0849f632
+gunship_fiery_refit itself 5e6 e2d4ade0e6cdd556
+gunship_fiery_refit vs sloan 5e6 2fc6d9b36dcd668b
+gunship_fiery_refit sloan vs 5e6 a6c60648349ce898
+gunship_fiery_refit itself 2e7 e1ed75fa3dd5f24d
+gunship_fiery_refit vs sloan 2e7 89bc429acfa85988
+gunship_fiery_refit sloan vs 2e7 4515fecda2b8cd6b
+gunship_fiery_refit itself 4e7 db67e1013ce213f5
+gunship_fiery_refit vs sloan 4e7 1720e831e2167f70
+gunship_fiery_refit sloan vs 4e7 9c4efda280d58b7b
+harrier itself 5e3 fedc57d2a48bd1c6
+harrier vs sloan 5e3 03c44319c55d18ec
+harrier sloan vs 5e3 69e4e59c195b2f5b
+harrier itself 5e5 88996aaa5969ccfa
+harrier vs sloan 5e5 96604099e88570d0
+harrier sloan vs 5e5 c05bf87be8311e7f
+harrier itself 5e6 e1b70e67f6042db0
+harrier vs sloan 5e6 123fd86c907c9eea
+harrier sloan vs 5e6 51c519d0bc7e20d9
+harrier itself 2e7 a538e88adc65473b
+harrier vs sloan 2e7 3653b330bc9b4b25
+harrier sloan vs 2e7 84ffe14cd2d92c66
+harrier itself 4e7 f7ee08ef67a5f293
+harrier vs sloan 4e7 a427ca90a13a199d
+harrier sloan vs 4e7 8409a9c0fb24c07e
+harrier_triple_missile itself 5e3 fedc57d2a48bd1c6
+harrier_triple_missile vs sloan 5e3 65ac89c9c2ba7da5
+harrier_triple_missile sloan vs 5e3 69e4e59c195b2f5b
+harrier_triple_missile itself 5e5 88996aaa5969ccfa
+harrier_triple_missile vs sloan 5e5 604560fb8428e161
+harrier_triple_missile sloan vs 5e5 c05bf87be8311e7f
+harrier_triple_missile itself 5e6 e1b70e67f6042db0
+harrier_triple_missile vs sloan 5e6 8c999a547ec2af3f
+harrier_triple_missile sloan vs 5e6 51c519d0bc7e20d9
+harrier_triple_missile itself 2e7 a538e88adc65473b
+harrier_triple_missile vs sloan 2e7 dc2be58a1b1630c4
+harrier_triple_missile sloan vs 2e7 84ffe14cd2d92c66
+harrier_triple_missile itself 4e7 f7ee08ef67a5f293
+harrier_triple_missile vs sloan 4e7 11a2ea2c65ce90ac
+harrier_triple_missile sloan vs 4e7 8409a9c0fb24c07e
+heavy_fighter itself 5e3 44515291c66ce156
+heavy_fighter vs sloan 5e3 9b796fd3bbada7dd
+heavy_fighter sloan vs 5e3 756a195189772a46
+heavy_fighter itself 5e5 c207cab9f541cd6e
+heavy_fighter vs sloan 5e5 1637912c8933da19
+heavy_fighter sloan vs 5e5 1e86598f3ec741b6
+heavy_fighter itself 5e6 dcb4f83e72f968b4
+heavy_fighter vs sloan 5e6 7b663a28dd7bd74b
+heavy_fighter sloan vs 5e6 96932502fb016720
+heavy_fighter itself 2e7 ac7ef1d2f18a50b7
+heavy_fighter vs sloan 2e7 da8314fcc925ad44
+heavy_fighter sloan vs 2e7 5e337b377bd8d0c3
+heavy_fighter itself 4e7 d084eabecbb65f8f
+heavy_fighter vs sloan 4e7 911ec150554259f4
+heavy_fighter sloan vs 4e7 10e201178be99cb3
+herald_fast_messenger itself 5e3 4f941aceb01237cd
+herald_fast_messenger vs sloan 5e3 ac9d00561adf7a4b
+herald_fast_messenger sloan vs 5e3 118bad379202df82
+herald_fast_messenger itself 5e5 52bdc307e1f7be85
+herald_fast_messenger vs sloan 5e5 6747d3cf619028ff
+herald_fast_messenger sloan vs 5e5 6c2cd1b6b3f7d8c2
+herald_fast_messenger itself 5e6 602d5a2951ff896b
+herald_fast_messenger vs sloan 5e6 1eaf310414d74b49
+herald_fast_messenger sloan vs 5e6 7ed8ff38b80f50e8
+herald_fast_messenger itself 2e7 b9447a57fb8c072c
+herald_fast_messenger vs sloan 2e7 a5e390311ddc3da2
+herald_fast_messenger sloan vs 2e7 9759ec99eede82d3
+herald_fast_messenger itself 4e7 ccaafbedd101e8bc
+herald_fast_messenger vs sloan 4e7 55b3fae772428cf2
+herald_fast_messenger sloan vs 4e7 10e747233451ce03
+indigo_pirate_carrier itself 5e3 87ef8fb3c8816dba
+indigo_pirate_carrier vs sloan 5e3 83f9450ac3ea4d0f
+indigo_pirate_carrier sloan vs 5e3 82e002903b63b15b
+indigo_pirate_carrier itself 5e5 a4cf3db3f7a44e2a
+indigo_pirate_carrier vs sloan 5e5 04cc158806027c53
+indigo_pirate_carrier sloan vs 5e5 aea5ce67f9bce6db
+indigo_pirate_carrier itself 5e6 d374fc58da8eda88
+indigo_pirate_carrier vs sloan 5e6 234207d7554fd531
+indigo_pirate_carrier sloan vs 5e6 cbb18f66b09985c9
+indigo_pirate_carrier itself 2e7 606e086a7d6e87e3
+indigo_pirate_carrier vs sloan 2e7 45fd7c66eba71b96
+indigo_pirate_carrier sloan vs 2e7 5467ed44b2666f72
+indigo_pirate_carrier itself 4e7 12f385e038781afb
+indigo_pirate_carrier vs sloan 4e7 e2eeb51083bb7ee6
+indigo_pirate_carrier sloan vs 4e7 f2744652c4af69ea
+jump_shuttle itself 5e3 c4d487a09e7ef5e4
+jump_shuttle vs sloan 5e3 076c0ce70a41f070
+jump_shuttle sloan vs 5e3 1cc4e4d2791122e4
+jump_shuttle itself 5e5 107a7e3f1b15d5d0
+jump_shuttle vs sloan 5e5 9c7c9431ccc2a4a4
+jump_shuttle sloan vs 5e5 4205ceaa65210af0
+jump_shuttle itself 5e6 b7288be76e8ed49a
+jump_shuttle vs sloan 5e6 4e7193d2b4b77f2e
+jump_shuttle sloan vs 5e6 a04fcc6f419b115e
+jump_shuttle itself 2e7 1c1da9b4679c8f91
+jump_shuttle vs sloan 2e7 b01c7a7a8dff5521
+jump_shuttle sloan vs 2e7 f29d4206429157f1
+jump_shuttle itself 4e7 781ca61355ab5cf1
+jump_shuttle vs sloan 4e7 e42fb4d667e4b9d1
+jump_shuttle sloan vs 4e7 d13c7bcf17976329
+laboratory_ship_type_l itself 5e3 658b34c68f39483f
+laboratory_ship_type_l vs sloan 5e3 9eaa8f5d08473c04
+laboratory_ship_type_l sloan vs 5e3 ad0bc3f7e0192d44
+laboratory_ship_type_l itself 5e5 f22d6315e7a54853
+laboratory_ship_type_l vs sloan 5e5 2ab4bb3fb4850000
+laboratory_ship_type_l sloan vs 5e5 3057fe4c19ed8c40
+laboratory_ship_type_l itself 5e6 b7b15f98b1c590dd
+laboratory_ship_type_l vs sloan 5e6 20bdbd144c359c72
+laboratory_ship_type_l sloan vs 5e6 916a65bc320c4bb6
+laboratory_ship_type_l itself 2e7 a6f40357645678c6
+laboratory_ship_type_l vs sloan 2e7 74dc24eeabd503d9
+laboratory_ship_type_l sloan vs 2e7 b0f33a39e98a22d9
+laboratory_ship_type_l itself 4e7 de0f6d8b852ba9d6
+laboratory_ship_type_l vs sloan 4e7 ff88b47c2bcae269
+laboratory_ship_type_l sloan vs 4e7 ac42920b886bbfd1
+launch itself 5e3 856c59f541bc7321
+launch vs sloan 5e3 b8e4a268efa00b48
+launch sloan vs 5e3 53108a100000da4e
+launch itself 5e5 fd0cf1a9345089d5
+launch vs sloan 5e5 fa22ca4dd768ee14
+launch sloan vs 5e5 11566315a5c4501a
+launch itself 5e6 a5ad2d296a8a535f
+launch vs sloan 5e6 6248814b3fb95ee2
+launch sloan vs 5e6 cf35ab2aa6fdbb04
+launch itself 2e7 769ababf7297b8ac
+launch vs sloan 2e7 45cc18d3f53b3ed9
+launch sloan vs 2e7 73bc166895f45b87
+launch itself 4e7 6a2d8d56081c2e2c
+launch vs sloan 4e7 b02d255e48d6f249
+launch sloan vs 4e7 0c2181f27df294f7
+light_cruiser_valiant itself 5e3 4935db54086cb31b
+light_cruiser_valiant vs sloan 5e3 470128e04d056095
+light_cruiser_valiant sloan vs 5e3 0dd99247ee7a22d2
+light_cruiser_valiant itself 5e5 b833d0c367831574
+light_cruiser_valiant vs sloan 5e5 e2b93596aa4afd21
+light_cruiser_valiant sloan vs 5e5 33641e4ef8587216
+light_cruiser_valiant itself 5e6 48201dd3cef3dc01
+light_cruiser_valiant vs sloan 5e6 421ad0702c12980f
+light_cruiser_valiant sloan vs 5e6 7adb95b8641ce790
+light_cruiser_valiant itself 2e7 a790c4153cc44e07
+light_cruiser_valiant vs sloan 2e7 61db46c92485d864
+light_cruiser_valiant sloan vs 2e7 a3c74228924a669f
+light_cruiser_valiant itself 4e7 ec8b4f79b6526a41
+light_cruiser_valiant vs sloan 4e7 b2e2552b0d96d5bc
+light_cruiser_valiant sloan vs 4e7 6921e6079cedb8a7
+light_cruiser_valiant_alpha itself 5e3 041f57bcc4f9ba43
+light_cruiser_valiant_alpha vs sloan 5e3 9f2036c36bbeb6e5
+light_cruiser_valiant_alpha sloan vs 5e3 8d3aa7549124e0a1
+light_cruiser_valiant_alpha itself 5e5 631e7fecc5d90887
+light_cruiser_valiant_alpha vs sloan 5e5 565616f6d5f8e2b1
+light_cruiser_valiant_alpha sloan vs 5e5 6099406b74d53875
+light_cruiser_valiant_alpha itself 5e6 0206cc56917c6830
+light_cruiser_valiant_alpha vs sloan 5e6 a5a7ddd412e0e727
+light_cruiser_valiant_alpha sloan vs 5e6 04c4e5a22a3df863
+light_cruiser_valiant_alpha itself 2e7 47279464e0e12851
+light_cruiser_valiant_alpha vs sloan 2e7 b05dfcd1ed8df330
+light_cruiser_valiant_alpha sloan vs 2e7 69698641e1e23344
+light_cruiser_valiant_alpha itself 4e7 ace4a1d97574d421
+light_cruiser_valiant_alpha vs sloan 4e7 1af899504fde9d68
+light_cruiser_valiant_alpha sloan vs 4e7 d46e29fe7e36adcc
+light_fighter itself 5e3 b113773a83ef849a
+light_fighter vs sloan 5e3 cc8e76f03abb5b64
+light_fighter sloan vs 5e3 3b46757729acbb39
+light_fighter itself 5e5 a7235a48d958ebb2
+light_fighter vs sloan 5e5 5b751c48e2c4ddf8
+light_fighter sloan vs 5e5 caa45db5bada0661
+light_fighter itself 5e6 2bc24476c8349294
+light_fighter vs sloan 5e6 77a1b6cf6c4c79e6
+light_fighter sloan vs 5e6 fec6fb53da5aea97
+light_fighter itself 2e7 db7307a64d7972a3
+light_fighter vs sloan 2e7 ca01a6217252cee9
+light_fighter sloan vs 2e7 679eb47b26e9c850
+light_fighter itself 4e7 9cf068338d862feb
+light_fighter vs sloan 4e7 a08488cce9d04479
+light_fighter sloan vs 4e7 8d9e22ae45684a98
+light_fighter_hy_if itself 5e3 9be9bd6f19897143
+light_fighter_hy_if vs sloan 5e3 fbf2d7ba16c6d03b
+light_fighter_hy_if sloan vs 5e3 1d4df0d27f20edee
+light_fighter_hy_if itself 5e5 eb51abef5bb92e7b
+light_fighter_hy_if vs sloan 5e5 4fd70b92eb531437
+light_fighter_hy_if sloan vs 5e5 1e7490c2569c8906
+light_fighter_hy_if itself 5e6 4cfc5a998c079901
+light_fighter_hy_if vs sloan 5e6 5eb6223f3066f125
+light_fighter_hy_if sloan vs 5e6 36c3ed509650644c
+light_fighter_hy_if itself 2e7 5d4be3f29735728a
+light_fighter_hy_if vs sloan 2e7 8826fb9152e9f8ea
+light_fighter_hy_if sloan vs 2e7 46c6587ab0b670db
+light_fighter_hy_if itself 4e7 621c596ab6c1d872
+light_fighter_hy_if vs sloan 4e7 923569df50e5a19a
+light_fighter_hy_if sloan vs 4e7 e68fa5e05f2cedd3
+light_trader_aoa_iw itself 5e3 8a002df7b0fb01d0
+light_trader_aoa_iw vs sloan 5e3 602c991d5e9bf8ee
+light_trader_aoa_iw sloan vs 5e3 505bc9f8b09ea5f8
+light_trader_aoa_iw itself 5e5 3e4a8a963f6e8fe4
+light_trader_aoa_iw vs sloan 5e5 8a80bc7e6e31cc9a
+light_trader_aoa_iw sloan vs 5e5 91d4706494a35a54
+light_trader_aoa_iw itself 5e6 b0a27900915b111a
+light_trader_aoa_iw vs sloan 5e6 e6a20d53173504cc
+light_trader_aoa_iw sloan vs 5e6 87d59df5d6637c8a
+light_trader_aoa_iw itself 2e7 4052138b8769bc85
+light_trader_aoa_iw vs sloan 2e7 c84474d159e58343
+light_trader_aoa_iw sloan vs 2e7 9e843050d88257e5
+light_trader_aoa_iw itself 4e7 91ca9893b84de3dd
+light_trader_aoa_iw vs sloan 4e7 20731321f287cb0b
+light_trader_aoa_iw sloan vs 4e7 a502547c4392ea95
+liner_queen_elizabeth itself 5e3 8a8d5123bc241426
+liner_queen_elizabeth vs sloan 5e3 9baae07dd96a038e
+liner_queen_elizabeth sloan vs 5e3 311015d5b281fda2
+liner_queen_elizabeth itself 5e5 637c7b77d35e5afa
+liner_queen_elizabeth vs sloan 5e5 29d205d292fe3c3a
+liner_queen_elizabeth sloan vs 5e5 c96192c1516dc5e6
+liner_queen_elizabeth itself 5e6 52ef04f59601aa90
+liner_queen_elizabeth vs sloan 5e6 8bfda383a2dc3f74
+liner_queen_elizabeth sloan vs 5e6 e5f2f2ecf2ba6690
+liner_queen_elizabeth itself 2e7 9272ff444614430f
+liner_queen_elizabeth vs sloan 2e7 cfebc57cc513356b
+liner_queen_elizabeth sloan vs 2e7 2681c560900e0373
+liner_queen_elizabeth itself 4e7 a5d30c59067a9557
+liner_queen_elizabeth vs sloan 4e7 e5c372d69be9b073
+liner_queen_elizabeth sloan vs 4e7 d2dbbe9866ce5e2b
+mantis_fighter itself 5e3 36f4c4e9add7d488
+mantis_fighter vs sloan 5e3 bc770b62c6562aff
+mantis_fighter sloan vs 5e3 7c158112b6405e0c
+mantis_fighter itself 5e5 3a80bc29589f8bfc
+mantis_fighter vs sloan 5e5 bd5bda150d65f5c3
+mantis_fighter sloan vs 5e5 2b15fff6801e4288
+mantis_fighter itself 5e6 038f38a593a20306
+mantis_fighter vs sloan 5e6 7c33d6ee20d27465
+mantis_fighter sloan vs 5e6 0343548a8c58687e
+mantis_fighter itself 2e7 0e6eb0452fe08b7d
+mantis_fighter vs sloan 2e7 53df9ef4b7d9d18a
+mantis_fighter sloan vs 2e7 dcb9e9f5b9264469
+mantis_fighter itself 4e7 e9f357a8c37510fd
+mantis_fighter vs sloan 4e7 988bd3cc2a27c3f2
+mantis_fighter sloan vs 4e7 ed8d6e59968c4e49
+mercenary_cruiser_type_c itself 5e3 d1b3c50a88d9742a
+mercenary_cruiser_type_c vs sloan 5e3 f7c1f9b39414eae8
+mercenary_cruiser_type_c sloan vs 5e3 0a9a386b00103326
+mercenary_cruiser_type_c itself 5e5 6dac5d80bc8aed7a
+mercenary_cruiser_type_c vs sloan 5e5 1a4e5cf39e264f5c
+mercenary_cruiser_type_c sloan vs 5e5 f1d75dcc83310cee
+mercenary_cruiser_type_c itself 5e6 f3917c4ae3b007b4
+mercenary_cruiser_type_c vs sloan 5e6 b20eb9414cf83686
+mercenary_cruiser_type_c sloan vs 5e6 18f61d45ed1bf0c0
+mercenary_cruiser_type_c itself 2e7 70b61a26e79f5eaf
+mercenary_cruiser_type_c vs sloan 2e7 b1b2388d0703f501
+mercenary_cruiser_type_c sloan vs 2e7 33094950b05f8deb
+mercenary_cruiser_type_c itself 4e7 25b4b5e4b747ec3f
+mercenary_cruiser_type_c vs sloan 4e7 1250c5fe263176b1
+mercenary_cruiser_type_c sloan vs 4e7 6948e7a23709b37b
+mercenary_cruiser_type_c_armed itself 5e3 75a58d5dea98c56e
+mercenary_cruiser_type_c_armed vs sloan 5e3 19eed9f641ddeee6
+mercenary_cruiser_type_c_armed sloan vs 5e3 9c646e0c979a9264
+mercenary_cruiser_type_c_armed itself 5e5 43320dbbe8a4ad1e
+mercenary_cruiser_type_c_armed vs sloan 5e5 77b7c128c554f4ba
+mercenary_cruiser_type_c_armed sloan vs 5e5 b0a02da993867bfc
+mercenary_cruiser_type_c_armed itself 5e6 3eb184d200329244
+mercenary_cruiser_type_c_armed vs sloan 5e6 ad054dd33cbfa600
+mercenary_cruiser_type_c_armed sloan vs 5e6 b5bb473e3091bcb6
+mercenary_cruiser_type_c_armed itself 2e7 8f471fa3277c9e67
+mercenary_cruiser_type_c_armed vs sloan 2e7 d5b3a91dfc4c3acf
+mercenary_cruiser_type_c_armed sloan vs 2e7 2a018ccce454dbdd
+mercenary_cruiser_type_c_armed itself 4e7 9df01dc1fa134e97
+mercenary_cruiser_type_c_armed vs sloan 4e7 cadfceec857a9e9f
+mercenary_cruiser_type_c_armed sloan vs 4e7 7566b7a849a91dcd
+merchant_cruiser_leviathan itself 5e3 f70a96d5d49f8cf9
+merchant_cruiser_leviathan vs sloan 5e3 e59c32fe0c793b3a
+merchant_cruiser_leviathan sloan vs 5e3 df8ed34c940049d8
+merchant_cruiser_leviathan itself 5e5 9836cde382b50ffd
+merchant_cruiser_leviathan vs sloan 5e5 76892354e8aab58e
+merchant_cruiser_leviathan sloan vs 5e5 562455a31c817edc
+merchant_cruiser_leviathan itself 5e6 a5c4a417504a4813
+merchant_cruiser_leviathan vs sloan 5e6 c28c2d945f54eaa0
+merchant_cruiser_leviathan sloan vs 5e6 44a20fe70439a0b2
+merchant_cruiser_leviathan itself 2e7 f092dffeefe5cc68
+merchant_cruiser_leviathan vs sloan 2e7 4c1530c3e5765a5b
+merchant_cruiser_leviathan sloan vs 2e7 0e9fe1e703a095c1
+merchant_cruiser_leviathan itself 4e7 9cbab2ccd6ce2410
+merchant_cruiser_leviathan vs sloan 4e7 89788b3ff7207843
+merchant_cruiser_leviathan sloan vs 4e7 29634223f51b6049
+messenger_iyeliy itself 5e3 89bd642720647d90
+messenger_iyeliy vs sloan 5e3 bf1ed240df7610d8
+messenger_iyeliy sloan vs 5e3 010f4d0003d8af81
+messenger_iyeliy itself 5e5 0b99e390995ffdbc
+messenger_iyeliy vs sloan 5e5 18ab4acdf212d284
+messenger_iyeliy sloan vs 5e5 5e9b0ed2054d876d
+messenger_iyeliy itself 5e6 8daf8742475c33a2
+messenger_iyeliy vs sloan 5e6 3d350d9b9a17e02a
+messenger_iyeliy sloan vs 5e6 f945a02d4c833bcf
+messenger_iyeliy itself 2e7 57c3031f47a4442d
+messenger_iyeliy vs sloan 2e7 1ae9441403a35dd5
+messenger_iyeliy sloan vs 2e7 050c79a7aff47d90
+messenger_iyeliy itself 4e7 b5c0167fa2134a3d
+messenger_iyeliy vs sloan 4e7 d5159ed423c63e6d
+messenger_iyeliy sloan vs 4e7 e7853ab94ac2df20
+midu_agasham itself 5e3 cdabf99cc99ee38b
+midu_agasham vs sloan 5e3 5f864999851962a8
+midu_agasham sloan vs 5e3 394f84ae2262d90c
+midu_agasham itself 5e5 297f31ed6ab4f32f
+midu_agasham vs sloan 5e5 fd4b99e67a8636dc
+midu_agasham sloan vs 5e5 08f5fd45e948c720
+midu_agasham itself 5e6 66a4be1162b6b61d
+midu_agasham vs sloan 5e6 44e6e14ff4ac1aee
+midu_agasham sloan vs 5e6 9b15ebc5f22e9e9e
+midu_agasham itself 2e7 6e322fe57232cf9e
+midu_agasham vs sloan 2e7 04f5dcf191fa6cb1
+midu_agasham sloan vs 2e7 28254cb0d6511791
+midu_agasham itself 4e7 2ee1df57e9688b06
+midu_agasham vs sloan 4e7 148d37e32a609be1
+midu_agasham sloan vs 4e7 083e5adc1bc9bdd1
+military_gig_close_escort_variant itself 5e3 f2dc962dcc972744
+military_gig_close_escort_variant vs sloan 5e3 d921bd99f0f160c6
+military_gig_close_escort_variant sloan vs 5e3 69e4e59c195b2f5b
+military_gig_close_escort_variant itself 5e5 d5032bc88f59c7c8
+military_gig_close_escort_variant vs sloan 5e5 42bf5be4ea87518a
+military_gig_close_escort_variant sloan vs 5e5 c05bf87be8311e7f
+military_gig_close_escort_variant itself 5e6 f82cf223f5b806d6
+military_gig_close_escort_variant vs sloan 5e6 d4a99b916e9014fc
+military_gig_close_escort_variant sloan vs 5e6 51c519d0bc7e20d9
+military_gig_close_escort_variant itself 2e7 29501138df5e001d
+military_gig_close_escort_variant vs sloan 2e7 78970a9ae0afc6ef
+military_gig_close_escort_variant sloan vs 2e7 84ffe14cd2d92c66
+military_gig_close_escort_variant itself 4e7 0ca023a4e1671f55
+military_gig_close_escort_variant vs sloan 4e7 e4c14a17cd0674b7
+military_gig_close_escort_variant sloan vs 4e7 8409a9c0fb24c07e
+minnow_fighter itself 5e3 9007660fd242a3a6
+minnow_fighter vs sloan 5e3 c73ac9ebc64602b2
+minnow_fighter sloan vs 5e3 f0c4a2e3655bfb0b
+minnow_fighter itself 5e5 fa5ce85156a3dea2
+minnow_fighter vs sloan 5e5 2a063171fd8657de
+minnow_fighter sloan vs 5e5 b3a729289157e6a7
+minnow_fighter itself 5e6 395272939132c04c
+minnow_fighter vs sloan 5e6 6f760c8cde78dcb0
+minnow_fighter sloan vs 5e6 740343ffb8a213f1
+minnow_fighter itself 2e7 4d6f59185c9d038f
+minnow_fighter vs sloan 2e7 3d29aeebabc45b6b
+minnow_fighter sloan vs 2e7 ef65c62dca3df286
+minnow_fighter itself 4e7 0562fc6d9168e9f7
+minnow_fighter vs sloan 4e7 31de61da81cccc93
+minnow_fighter sloan vs 4e7 b839d50116a0a00e
+modular_cutter itself 5e3 36b01e0f852b790b
+modular_cutter vs sloan 5e3 5bb5ca5418f33070
+modular_cutter sloan vs 5e3 26fe972cf43be266
+modular_cutter itself 5e5 ae4fbf23c813296f
+modular_cutter vs sloan 5e5 05983ed8f97d427c
+modular_cutter sloan vs 5e5 84d090c40562a962
+modular_cutter itself 5e6 9f0030d051a8a285
+modular_cutter vs sloan 5e6 ff362684c73aa4d2
+modular_cutter sloan vs 5e6 5cf8b258d9b09644
+modular_cutter itself 2e7 b5978cb1ff2e2542
+modular_cutter vs sloan 2e7 d53b2de13931a549
+modular_cutter sloan vs 2e7 63aa881c0295584f
+modular_cutter itself 4e7 f57ae483fd5a0352
+modular_cutter vs sloan 4e7 ff7aea4554d0e599
+modular_cutter sloan vs 4e7 ee35b032d31bd49f
+passenger_shuttle itself 5e3 551cc6b41bc8b04e
+passenger_shuttle vs sloan 5e3 3c49982f1c85f373
+passenger_shuttle sloan vs 5e3 5637fd9420838768
+passenger_shuttle itself 5e5 aa57b0ad5efb34c6
+passenger_shuttle vs sloan 5e5 ad335a288d68f2df
+passenger_shuttle sloan vs 5e5 8e38726af7b17338
+passenger_shuttle itself 5e6 fac0f37a1203c8f0
+passenger_shuttle vs sloan 5e6 fe9b02d545df3b45
+passenger_shuttle sloan vs 5e6 55467fad568d87de
+passenger_shuttle itself 2e7 a35dcdc9f5401647
+passenger_shuttle vs sloan 2e7 e0cc4be5f46acba6
+passenger_shuttle sloan vs 2e7 b0306eecfe7ca6cd
+passenger_shuttle itself 4e7 f1608c4bace59b67
+passenger_shuttle vs sloan 4e7 d5098700a670b4f6
+passenger_shuttle sloan vs 4e7 6f2368fb82665f2d
+patrol_corvette_type_t itself 5e3 68f98344c8ecb6b4
+patrol_corvette_type_t vs sloan 5e3 193c347ed5332b83
+patrol_corvette_type_t sloan vs 5e3 f0264d31bd0665f1
+patrol_corvette_type_t itself 5e5 d14e6cd7fe0564a8
+patrol_corvette_type_t vs sloan 5e5 7c00b39403660bdf
+patrol_corvette_type_t sloan vs 5e5 d4021901070b0e9d
+patrol_corvette_type_t itself 5e6 625a247af84d106a
+patrol_corvette_type_t vs sloan 5e6 322b723eac9fb435
+patrol_corvette_type_t sloan vs 5e6 bb02926fdffdce37
+patrol_corvette_type_t itself 2e7 0fc9ed68f2012e71
+patrol_corvette_type_t vs sloan 2e7 62574775d43baede
+patrol_corvette_type_t sloan vs 2e7 1818180e02c018cc
+patrol_corvette_type_t itself 4e7 897ee7eb2d302c89
+patrol_corvette_type_t vs sloan 4e7 5ce67c29349600fe
+patrol_corvette_type_t sloan vs 4e7 d357f4573a759894
+patrol_tender itself 5e3 ec0ca05c16671037
+patrol_tender vs sloan 5e3 1ff13daca1b08414
+patrol_tender sloan vs 5e3 e66372c3d9404f7c
+patrol_tender itself 5e5 3513f9ae7d70213b
+patrol_tender vs sloan 5e5 1f479529262f38a8
+patrol_tender sloan vs 5e5 1896ca5defa09cd0
+patrol_tender itself 5e6 56e89ce812d35ea1
+patrol_tender vs sloan 5e6 ffeb13d018ff907e
+patrol_tender sloan vs 5e6 98b15397d3a914d6
+patrol_tender itself 2e7 5e89c126e11f7f32
+patrol_tender vs sloan 2e7 e83bca740df6df45
+patrol_tender sloan vs 2e7 2b6f521628b448c9
+patrol_tender itself 4e7 47e76fbda1614a8a
+patrol_tender vs sloan 4e7 d5e95521a078da25
+patrol_tender sloan vs 4e7 e1040bf0d0ab6711
+pinnace itself 5e3 57f3ffe7da07109a
+pinnace vs sloan 5e3 6b593b231d11dacc
+pinnace sloan vs 5e3 a2f62372ab47577a
+pinnace itself 5e5 df5e1f48180d86de
+pinnace vs sloan 5e5 a8f29b5078f1a528
+pinnace sloan vs 5e5 67977cdfa4b5a536
+pinnace itself 5e6 b85e35412d5eec1c
+pinnace vs sloan 5e6 7f62d9177f21dea6
+pinnace sloan vs 5e6 373d78b2edc9a32c
+pinnace itself 2e7 81c954be5d8bd51b
+pinnace vs sloan 2e7 e897bcbee7b36bbd
+pinnace sloan vs 2e7 c13fcf822ef9dd0f
+pinnace itself 4e7 fec8005d82c8172b
+pinnace vs sloan 4e7 3a1fc794b57f51dd
+pinnace sloan vs 4e7 26edf176d9b2f23f
+planetoid_monitor_jaellemo itself 5e3 c4d59298ce24b746
+planetoid_monitor_jaellemo vs sloan 5e3 122a893f0194386f
+planetoid_monitor_jaellemo sloan vs 5e3 dbd6d24f75535977
+planetoid_monitor_jaellemo itself 5e5 d4d6a7c1c74e9977
+planetoid_monitor_jaellemo vs sloan 5e5 a2a6eb0d67494bc3
+planetoid_monitor_jaellemo sloan vs 5e5 c0ea7abb6109a137
+planetoid_monitor_jaellemo itself 5e6 9416135b8df660aa
+planetoid_monitor_jaellemo vs sloan 5e6 4066d7bec0588831
+planetoid_monitor_jaellemo sloan vs 5e6 9688a58466294349
+planetoid_monitor_jaellemo itself 2e7 8649b50ced5995a5
+planetoid_monitor_jaellemo vs sloan 2e7 cd9302f603845bde
+planetoid_monitor_jaellemo sloan vs 2e7 c38b1321650f68fe
+planetoid_monitor_jaellemo itself 4e7 2f4bb64576e9dc41
+planetoid_monitor_jaellemo vs sloan 4e7 acc1d625ff7fa5ce
+planetoid_monitor_jaellemo sloan vs 4e7 378ca62b89044a2e
+planetoid_monitor_jaellemo_alpha itself 5e3 f2976c1a48410a9a
+planetoid_monitor_jaellemo_alpha vs sloan 5e3 a1a7a1e9201f1e44
+planetoid_monitor_jaellemo_alpha sloan vs 5e3 1f2d6860eab70a26
+planetoid_monitor_jaellemo_alpha itself 5e5 fc6607aef6f8610c
+planetoid_monitor_jaellemo_alpha vs sloan 5e5 3c9a8b04f20680f8
+planetoid_monitor_jaellemo_alpha sloan vs 5e5 579160c87688aae6
+planetoid_monitor_jaellemo_alpha itself 5e6 c4e2b71aaf1d3339
+planetoid_monitor_jaellemo_alpha vs sloan 5e6 36596e6e6733798a
+planetoid_monitor_jaellemo_alpha sloan vs 5e6 1a09c0a175865f68
+planetoid_monitor_jaellemo_alpha itself 2e7 4553ef01598f0d59
+planetoid_monitor_jaellemo_alpha vs sloan 2e7 5a21d9eee838bf79
+planetoid_monitor_jaellemo_alpha sloan vs 2e7 c43d23aa0a0f12e3
+planetoid_monitor_jaellemo_alpha itself 4e7 cbe3d79713460e0e
+planetoid_monitor_jaellemo_alpha vs sloan 4e7 f2cc50b06d8e6811
+planetoid_monitor_jaellemo_alpha sloan vs 4e7 de8366ac3ea727d3
+pocket_warship_halaheike itself 5e3 07c9be2668e348c3
+pocket_warship_halaheike vs sloan 5e3 7da845780033b5a2
+pocket_warship_halaheike sloan vs 5e3 aa5a363e391e75e8
+pocket_warship_halaheike itself 5e5 41d52d48c0d527d7
+pocket_warship_halaheike vs sloan 5e5 6082b3444cc289e6
+pocket_warship_halaheike sloan vs 5e5 46a2aedab25db24c
+pocket_warship_halaheike itself 5e6 6d45bfe1694c3c15
+pocket_warship_halaheike vs sloan 5e6 5175e17a91de2a98
+pocket_warship_halaheike sloan vs 5e6 5aa9d48be34efd56
+pocket_warship_halaheike itself 2e7 478d4f6c4b49da4e
+pocket_warship_halaheike vs sloan 2e7 ab2598daeae9f36f
+pocket_warship_halaheike sloan vs 2e7 8cd79378a42cd055
+pocket_warship_halaheike itself 4e7 9d34c06be0aa730e
+pocket_warship_halaheike vs sloan 4e7 d1f33dfc8d5112b7
+pocket_warship_halaheike sloan vs 4e7 66252bc712ad5025
+repair_ship_magenta itself 5e3 72ba1ca3c0080229
+repair_ship_magenta vs sloan 5e3 481c8e48604bbec7
+repair_ship_magenta sloan vs 5e3 64b354977ca347b8
+repair_ship_magenta itself 5e5 ee3ac251295915cd
+repair_ship_magenta vs sloan 5e5 6f8dc94579023ca3
+repair_ship_magenta sloan vs 5e5 f5020ceddd487d9c
+repair_ship_magenta itself 5e6 b522d72a2be32a73
+repair_ship_magenta vs sloan 5e6 3ba2925542942f71
+repair_ship_magenta sloan vs 5e6 0b44efc5ef299e1a
+repair_ship_magenta itself 2e7 19e2bcb008295974
+repair_ship_magenta vs sloan 2e7 43e189a2644ea4e6
+repair_ship_magenta sloan vs 2e7 a863cd304be2a90d
+repair_ship_magenta itself 4e7 9e48b962b6d6709c
+repair_ship_magenta vs sloan 4e7 c4188b60e9a8132e
+repair_ship_magenta sloan vs 4e7 1a51789904f231e5
+researcher_hkiyrerao itself 5e3 d889ce906c296ae7
+researcher_hkiyrerao vs sloan 5e3 3ae37f52ad6d9822
+researcher_hkiyrerao sloan vs 5e3 e15d0340bfe2a20d
+researcher_hkiyrerao itself 5e5 130b17bd87fea65f
+researcher_hkiyrerao vs sloan 5e5 8b12440523d12aee
+researcher_hkiyrerao sloan vs 5e5 eed96ade02735f7d
+researcher_hkiyrerao itself 5e6 25f34f248f91061d
+researcher_hkiyrerao vs sloan 5e6 b176f97d53c3e58c
+researcher_hkiyrerao sloan vs 5e6 418bc67e3432ad7f
+researcher_hkiyrerao itself 2e7 d34e6dd59e787d9e
+researcher_hkiyrerao vs sloan 2e7 9a77681eec5333d3
+researcher_hkiyrerao sloan vs 2e7 2daefb267b1f1b20
+researcher_hkiyrerao itself 4e7 9484bce28b3cffce
+researcher_hkiyrerao vs sloan 4e7 445dbea87bb089a3
+researcher_hkiyrerao sloan vs 4e7 23d864855af0f3c8
+safari_ship_type_k itself 5e3 56d7ba3717c9e05b
+safari_ship_type_k vs sloan 5e3 5b48f7f2bb029b08
+safari_ship_type_k sloan vs 5e3 12422a7917f0a71c
+safari_ship_type_k itself 5e5 d2320a96a5e9abb7
+safari_ship_type_k vs sloan 5e5 dce2b0adb433e684
+safari_ship_type_k sloan vs 5e5 ef94147b0ac55940
+safari_ship_type_k itself 5e6 46b38288d012d7a9
+safari_ship_type_k vs sloan 5e6 a58cd1a07db59372
+safari_ship_type_k sloan vs 5e6 9ed36b527ee2e0b2
+safari_ship_type_k itself 2e7 6c5e03715bf3c166
+safari_ship_type_k vs sloan 2e7 745893545259bbfd
+safari_ship_type_k sloan vs 2e7 10c82b3e88f11975
+safari_ship_type_k itself 4e7 86e2be366ec13616
+safari_ship_type_k vs sloan 4e7 6c066d2f10115305
+safari_ship_type_k sloan vs 4e7 4fe7e4ee8366a625
+salvage_hauler_vulture itself 5e3 18e30bdc133bb059
+salvage_hauler_vulture vs sloan 5e3 fdb64c086604bf1a
+salvage_hauler_vulture sloan vs 5e3 48ed80578f5958bc
+salvage_hauler_vulture itself 5e5 d93c350cd341c2e9
+salvage_hauler_vulture vs sloan 5e5 855b89a20d5a71be
+salvage_hauler_vulture sloan vs 5e5 772a0e57c09e090c
+salvage_hauler_vulture itself 5e6 7aa2ec32eec5f823
+salvage_hauler_vulture vs sloan 5e6 f90175897ff01448
+salvage_hauler_vulture sloan vs 5e6 8e7d874b514b4756
+salvage_hauler_vulture itself 2e7 f94e81bd1dd1df84
+salvage_hauler_vulture vs sloan 2e7 f7e805c9f787ecf7
+salvage_hauler_vulture sloan vs 2e7 a4358e7e8a9bf445
+salvage_hauler_vulture itself 4e7 287d3211306aea6c
+salvage_hauler_vulture vs sloan 4e7 a26f0e61abb6af3f
+salvage_hauler_vulture sloan vs 4e7 65b54b6351c7669d
+scout_courier itself 5e3 41ea0e6839f5c6bf
+scout_courier vs sloan 5e3 515f46fa35f80674
+scout_courier sloan vs 5e3 348a100c6d4e6853
+scout_courier itself 5e5 19a5209ff79a41ab
+scout_courier vs sloan 5e5 e1712422e280c1d0
+scout_courier sloan vs 5e5 9b580b411772d9af
+scout_courier itself 5e6 13785896c266e0c5
+scout_courier vs sloan 5e6 fe994f9533bd3b1a
+scout_courier sloan vs 5e6 529cfa824aad5e55
+scout_courier itself 2e7 8881e658b8de5b2a
+scout_courier vs sloan 2e7 edd625dbc3ac02ed
+scout_courier sloan vs 2e7 1134ad2388f8ce9a
+scout_courier itself 4e7 8b43b70cffe2c122
+scout_courier vs sloan 4e7 52fc007482394975
+scout_courier sloan vs 4e7 7fd0d489bbafa3e2
+scout_hraye itself 5e3 cf6722901e5e2aa6
+scout_hraye vs sloan 5e3 0e8ec42a1c52d4bf
+scout_hraye sloan vs 5e3 84015c9cfb952602
+scout_hraye itself 5e5 f162a341aa774b5a
+scout_hraye vs sloan 5e5 b3e90f05aff557d3
+scout_hraye sloan vs 5e5 1dd8f7a6f9e5901e
+scout_hraye itself 5e6 c375f9795b76e3e4
+scout_hraye vs sloan 5e6 2f577078882195e9
+scout_hraye sloan vs 5e6 8868808e29443c38
+scout_hraye itself 2e7 ffa5ba4988d96a83
+scout_hraye vs sloan 2e7 8786832816a4b4b6
+scout_hraye sloan vs 2e7 54e7ab3748c2d683
+scout_hraye itself 4e7 178e004e105c71db
+scout_hraye vs sloan 4e7 034e6970b28931c6
+scout_hraye sloan vs 4e7 6d4a02d2c7ee6bcb
+scout_ihateisho itself 5e3 94a117a2d594bd08
+scout_ihateisho vs sloan 5e3 e02fa9fe775f2c5f
+scout_ihateisho sloan vs 5e3 da7f08260260032f
+scout_ihateisho itself 5e5 1771a4ccaa26fd44
+scout_ihateisho vs sloan 5e5 3ef1af5cd65a9b13
+scout_ihateisho sloan vs 5e5 6c7c6d0e31cd40b3
+scout_ihateisho itself 5e6 2c7198edade9dd1e
+scout_ihateisho vs sloan 5e6 76b3ff99a740b659
+scout_ihateisho sloan vs 5e6 afaf5050f749f799
+scout_ihateisho itself 2e7 81566bd49f79fdf1
+scout_ihateisho vs sloan 2e7 671181868d9d8c82
+scout_ihateisho sloan vs 2e7 c78f6e7e841ce0c6
+scout_ihateisho itself 4e7 241dddbf93610ee9
+scout_ihateisho vs sloan 4e7 d51bf424736e4e0a
+scout_ihateisho sloan vs 4e7 4f4f67fc4ed3ac4e
+scout_serpent itself 5e3 2af324f12593d130
+scout_serpent vs sloan 5e3 ad26b34d5c512e27
+scout_serpent sloan vs 5e3 0febdff4736277c3
+scout_serpent itself 5e5 797e482b9773e04c
+scout_serpent vs sloan 5e5 fb36d7eed69abdd3
+scout_serpent sloan vs 5e5 1b0393642cb7510f
+scout_serpent itself 5e6 e77ddc58e9e95aa2
+scout_serpent vs sloan 5e6 cd4ceeeb7e90f181
+scout_serpent sloan vs 5e6 d3282bb12a4914b1
+scout_serpent itself 2e7 0fd29cc0e93916f5
+scout_serpent vs sloan 2e7 ee0d4294236c64ae
+scout_serpent sloan vs 2e7 09a867a414e69f12
+scout_serpent itself 4e7 e91f953615508cdd
+scout_serpent vs sloan 4e7 7f186486f2891cfe
+scout_serpent sloan vs 4e7 9146044457e5040a
+seeker_kteiroa itself 5e3 3eecd0ec5b49051e
+seeker_kteiroa vs sloan 5e3 8412d4ee38a5732c
+seeker_kteiroa sloan vs 5e3 9939a4aeaa7de8c1
+seeker_kteiroa itself 5e5 e1559340bbe71ef6
+seeker_kteiroa vs sloan 5e5 809de04d727513e8
+seeker_kteiroa sloan vs 5e5 fa8d7ceb28362441
+seeker_kteiroa itself 5e6 0656e1dbaa28fb18
+seeker_kteiroa vs sloan 5e6 78bd1ed6e15aabea
+seeker_kteiroa sloan vs 5e6 3988fa09be2c7c57
+seeker_kteiroa itself 2e7 f64502c70373661b
+seeker_kteiroa vs sloan 2e7 aeb95b37c149a6f1
+seeker_kteiroa sloan vs 2e7 7a2588d180efdf80
+seeker_kteiroa itself 4e7 3eb7dc522cae35bb
+seeker_kteiroa vs sloan 4e7 c85d750e5df87981
+seeker_kteiroa sloan vs 4e7 b1b1c0dcf997fa50
+seeker_mining_ship_type_j itself 5e3 2af324f12593d130
+seeker_mining_ship_type_j vs sloan 5e3 88f163580af9b8a4
+seeker_mining_ship_type_j sloan vs 5e3 0febdff4736277c3
+seeker_mining_ship_type_j itself 5e5 797e482b9773e04c
+seeker_mining_ship_type_j vs sloan 5e5 040fd7c942e389a0
+seeker_mining_ship_type_j sloan vs 5e5 1b0393642cb7510f
+seeker_mining_ship_type_j itself 5e6 e77ddc58e9e95aa2
+seeker_mining_ship_type_j vs sloan 5e6 73d42478d992b852
+seeker_mining_ship_type_j sloan vs 5e6 d3282bb12a4914b1
+seeker_mining_ship_type_j itself 2e7 0fd29cc0e93916f5
+seeker_mining_ship_type_j vs sloan 2e7 7f1757a7cc389639
+seeker_mining_ship_type_j sloan vs 2e7 09a867a414e69f12
+seeker_mining_ship_type_j itself 4e7 e91f953615508cdd
+seeker_mining_ship_type_j vs sloan 4e7 868fb5b3c4167049
+seeker_mining_ship_type_j sloan vs 4e7 9146044457e5040a
+sentinel_escort_fighter itself 5e3 f145e2ce75528258
+sentinel_escort_fighter vs sloan 5e3 6e42767154de637b
+sentinel_escort_fighter sloan vs 5e3 69abffff77a7521b
+sentinel_escort_fighter itself 5e5 a46c95a7df714898
+sentinel_escort_fighter vs sloan 5e5 75c20fcd554131ef
+sentinel_escort_fighter sloan vs 5e5 2d7da12802c07aa3
+sentinel_escort_fighter itself 5e6 b3a1be579a6d84a6
+sentinel_escort_fighter vs sloan 5e6 3cf7976ce0ff1d99
+sentinel_escort_fighter sloan vs 5e6 dbc69ea17af7bde5
+sentinel_escort_fighter itself 2e7 0bd5b8367ece32a1
+sentinel_escort_fighter vs sloan 2e7 062f4bbb2aaaad82
+sentinel_escort_fighter sloan vs 2e7 9e2b07b7cf83f65e
+sentinel_escort_fighter itself 4e7 c96298c04a12fe69
+sentinel_escort_fighter vs sloan 4e7 092a88526d925dea
+sentinel_escort_fighter sloan vs 4e7 bd7b6274ee5dc6c6
+ship_s_boat itself 5e3 aba89613abbb48d6
+ship_s_boat vs sloan 5e3 76b9ee9ded3cdb8d
+ship_s_boat sloan vs 5e3 cd44d80be192c1ab
+ship_s_boat itself 5e5 1d58baca543c6b32
+ship_s_boat vs sloan 5e5 c23044fad3d00cd9
+ship_s_boat sloan vs 5e5 4f96968fc9c5caef
+ship_s_boat itself 5e6 754ef00edce2a0ec
+ship_s_boat vs sloan 5e6 5a4e71321cd69fc3
+ship_s_boat sloan vs 5e6 3ee39b85648618ad
+ship_s_boat itself 2e7 009ccf630cd4fa6f
+ship_s_boat vs sloan 2e7 e1b963d9d3016da4
+ship_s_boat sloan vs 2e7 d525964ac609573e
+ship_s_boat itself 4e7 d77aca0cc5757de7
+ship_s_boat vs sloan 4e7 9f274b7b383ddd6c
+ship_s_boat sloan vs 4e7 c177b5dff43dd82e
+shrimp_fighter itself 5e3 628a5eba813aae9a
+shrimp_fighter vs sloan 5e3 b32a82c457535e8e
+shrimp_fighter sloan vs 5e3 a2508daeeb7a9d95
+shrimp_fighter itself 5e5 ceb7eb206094db86
+shrimp_fighter vs sloan 5e5 f654184e1c76c59a
+shrimp_fighter sloan vs 5e5 d78b0117efeaa731
+shrimp_fighter itself 5e6 59f8152a5d87a64c
+shrimp_fighter vs sloan 5e6 76f09fb5a6014d3c
+shrimp_fighter sloan vs 5e6 4755aedc8073cdef
+shrimp_fighter itself 2e7 790b1679c8d2f59b
+shrimp_fighter vs sloan 2e7 526ca9bd2b0f714b
+shrimp_fighter sloan vs 2e7 b33caedf98c8f9f0
+shrimp_fighter itself 4e7 ef7d69b53ea2357b
+shrimp_fighter vs sloan 4e7 61c0cad3285d753b
+shrimp_fighter sloan vs 4e7 9fdeffc15020f8e0
+shuttle itself 5e3 13077efc490ba9ab
+shuttle vs sloan 5e3 dac647a792388e8d
+shuttle sloan vs 5e3 5b1d0311de5b309b
+shuttle itself 5e5 b8ce3694cbc422ab
+shuttle vs sloan 5e5 4bb009a1031b8df9
+shuttle sloan vs 5e5 88145a07d092dc13
+shuttle itself 5e6 6e1f7bfdf6b4e755
+shuttle vs sloan 5e6 9d17b24dbb91d65f
+shuttle sloan vs 5e6 a63f008a5f12a041
+shuttle itself 2e7 f5c4b841255d7f02
+shuttle vs sloan 2e7 d1f01a0fc458be8c
+shuttle sloan vs 2e7 c2a56a23cae998ea
+shuttle itself 4e7 05361b22404a2262
+shuttle vs sloan 4e7 c62d552a765ea7dc
+shuttle sloan vs 4e7 cc647704ce634782
+slaver_hkisyeleaa itself 5e3 1f02a3bfc0f40673
+slaver_hkisyeleaa vs sloan 5e3 5a93062febf99457
+slaver_hkisyeleaa sloan vs 5e3 3540db2d2efd5503
+slaver_hkisyeleaa itself 5e5 58cb73246efe5fc7
+slaver_hkisyeleaa vs sloan 5e5 787d961971a2357b
+slaver_hkisyeleaa sloan vs 5e5 e06d190f439579a7
+slaver_hkisyeleaa itself 5e6 238929a3133ba009
+slaver_hkisyeleaa vs sloan 5e6 35ba989df63e62e9
+slaver_hkisyeleaa sloan vs 5e6 4b2c3ef6aa929009
+slaver_hkisyeleaa itself 2e7 715facccfd1dd8d6
+slaver_hkisyeleaa vs sloan 2e7 d374a271dec9e63e
+slaver_hkisyeleaa sloan vs 2e7 68b015af66e97c0a
+slaver_hkisyeleaa itself 4e7 76e98ede3cc5f03e
+slaver_hkisyeleaa vs sloan 4e7 200f341f1631d876
+slaver_hkisyeleaa sloan vs 4e7 886711f0464a69d2
+slow_boat itself 5e3 07544b6518b4c8a3
+slow_boat vs sloan 5e3 738c43990f1e926f
+slow_boat sloan vs 5e3 4d6ee33ab6c70fc0
+slow_boat itself 5e5 5f15ae923d4126f3
+slow_boat vs sloan 5e5 a5346db9e1b3ea1b
+slow_boat sloan vs 5e5 4f2829c2c59dbd18
+slow_boat itself 5e6 0728cf12c68b4365
+slow_boat vs sloan 5e6 cdb863e42320339d
+slow_boat sloan vs 5e6 43d638753c6d0a4e
+slow_boat itself 2e7 d3554cb13378628e
+slow_boat vs sloan 2e7 b012c0277b133992
+slow_boat sloan vs 2e7 14204e12e21299cd
+slow_boat itself 4e7 1bfd125ce92de496
+slow_boat vs sloan 4e7 89acc1aec9f8f47a
+slow_boat sloan vs 4e7 b7390c99c7bda21d
+slow_pinnace itself 5e3 5aa19864001cf797
+slow_pinnace vs sloan 5e3 a1ad2bab81ffc05a
+slow_pinnace sloan vs 5e3 507c1330b79ce0b9
+slow_pinnace itself 5e5 e0a654aec2821c1f
+slow_pinnace vs sloan 5e5 212bb437288b36d6
+slow_pinnace sloan vs 5e5 b8eddd02e9c11fe9
+slow_pinnace itself 5e6 db1ed3b1fbaef1d5
+slow_pinnace vs sloan 5e6 7141934c5f363e7c
+slow_pinnace sloan vs 5e6 42c0902ccd03fb7f
+slow_pinnace itself 2e7 a87a2a1c4c6adfaa
+slow_pinnace vs sloan 2e7 aa295fb23ce13fbf
+slow_pinnace sloan vs 2e7 69fe9d52a2fa9fbc
+slow_pinnace itself 4e7 bf67ca5648c7d10a
+slow_pinnace vs sloan 4e7 6e08793bee1f55cf
+slow_pinnace sloan vs 4e7 25fa78edfabbeedc
+star_ray_interceptor itself 5e3 f2ab04ff748502a8
+star_ray_interceptor vs sloan 5e3 76d806ee1bbdbcf2
+star_ray_interceptor sloan vs 5e3 e06624b8f8af44c5
+star_ray_interceptor itself 5e5 399c312ee7f464c4
+star_ray_interceptor vs sloan 5e5 7f2f23d34011ea06
+star_ray_interceptor sloan vs 5e5 255b9faa075a6209
+star_ray_interceptor itself 5e6 5b4caa3e073fc766
+star_ray_interceptor vs sloan 5e6 38e1eacc1a96b704
+star_ray_interceptor sloan vs 5e6 c329f7302123dfbb
+star_ray_interceptor itself 2e7 64ce3519154e7061
+star_ray_interceptor vs sloan 2e7 3b4e1f61584ab89b
+star_ray_interceptor sloan vs 2e7 b6a1e98f2fdcbae4
+star_ray_interceptor itself 4e7 134ddc6eebfed981
+star_ray_interceptor vs sloan 4e7 8e5187375bdd0573
+star_ray_interceptor sloan vs 4e7 76a80c821fe57a4c
+stretched_trader itself 5e3 93991d4488c0df44
+stretched_trader vs sloan 5e3 0a9297012da400ca
+stretched_trader sloan vs 5e3 829dfa6669302d67
+stretched_trader itself 5e5 6eb4b533d4d0dbcc
+stretched_trader vs sloan 5e5 dc5493eb658d8446
+stretched_trader sloan vs 5e5 2bf9f4a2f6ecfa17
+stretched_trader itself 5e6 b019022cfb135812
+stretched_trader vs sloan 5e6 4cc80bb290a068c0
+stretched_trader sloan vs 5e6 a1011e400255b565
+stretched_trader itself 2e7 2a921a1ec12a0da5
+stretched_trader vs sloan 2e7 eccd6378e1cfbfd3
+stretched_trader sloan vs 2e7 f77798c6f1a2b99e
+stretched_trader itself 4e7 f2e8c0909fb22035
+stretched_trader vs sloan 4e7 03f5a1ca22fd8da3
+stretched_trader sloan vs 4e7 f0ceccd537e6b076
+strike_carrier_wind itself 5e3 c7d310f334cb8e9c
+strike_carrier_wind vs sloan 5e3 64c5c4cb7ef8768b
+strike_carrier_wind sloan vs 5e3 37ee552f9de9a7b7
+strike_carrier_wind itself 5e5 fdac5f4316cd0d63
+strike_carrier_wind vs sloan 5e5 84ae92cfe71d7d47
+strike_carrier_wind sloan vs 5e5 da9db2394e841a8b
+strike_carrier_wind itself 5e6 df268ab891ef6333
+strike_carrier_wind vs sloan 5e6 ad1dcfd9811712ed
+strike_carrier_wind sloan vs 5e6 d8414d2241279961
+strike_carrier_wind itself 2e7 15788d2e50f08611
+strike_carrier_wind vs sloan 2e7 e00e72c43fb7ae26
+strike_carrier_wind sloan vs 2e7 408dbad6ad86862a
+strike_carrier_wind itself 4e7 fe60ba99a053d02d
+strike_carrier_wind vs sloan 4e7 d11bd52f05fed9c6
+strike_carrier_wind sloan vs 4e7 af339cba3c60d102
+strike_carrier_wind_alpha itself 5e3 94dcec4d70fe85a9
+strike_carrier_wind_alpha vs sloan 5e3 befcafbcd17daadf
+strike_carrier_wind_alpha sloan vs 5e3 9e26bf648269a096
+strike_carrier_wind_alpha itself 5e5 69ed0971c0171b2d
+strike_carrier_wind_alpha vs sloan 5e5 4e748aa54af9a6b3
+strike_carrier_wind_alpha sloan vs 5e5 77a0ad871996d862
+strike_carrier_wind_alpha itself 5e6 7f10d6d0f57fd295
+strike_carrier_wind_alpha vs sloan 5e6 5616fdb37c20ba9d
+strike_carrier_wind_alpha sloan vs 5e6 7e3ca1f38a1f9edc
+strike_carrier_wind_alpha itself 2e7 0f4d8510d00e4049
+strike_carrier_wind_alpha vs sloan 2e7 2b5ae21d65cc6636
+strike_carrier_wind_alpha sloan vs 2e7 db780171d88c604b
+strike_carrier_wind_alpha itself 4e7 1ebe5f25f019a117
+strike_carrier_wind_alpha vs sloan 4e7 34c4f55fb4ddcfa6
+strike_carrier_wind_alpha sloan vs 4e7 5d09cc3ed302aad3
+subsidised_liner_type_m itself 5e3 1925c9bf10ad852e
+subsidised_liner_type_m vs sloan 5e3 4706a7a212f95be4
+subsidised_liner_type_m sloan vs 5e3 f31db3f0aad01072
+subsidised_liner_type_m itself 5e5 d5bc7fe1b5c4b28a
+subsidised_liner_type_m vs sloan 5e5 7df3f046fa3a7dc0
+subsidised_liner_type_m sloan vs 5e5 ac20cf59f964e08e
+subsidised_liner_type_m itself 5e6 2ca90d83a8a297a0
+subsidised_liner_type_m vs sloan 5e6 5106c9d4b6671a46
+subsidised_liner_type_m sloan vs 5e6 5d289057b3c95a54
+subsidised_liner_type_m itself 2e7 d5a66b9271c9857f
+subsidised_liner_type_m vs sloan 2e7 997325dbdca28111
+subsidised_liner_type_m sloan vs 2e7 bd0db3a2b7c54b93
+subsidised_liner_type_m itself 4e7 02cd8b4664c46a07
+subsidised_liner_type_m vs sloan 4e7 af41e4fba4ffc9c9
+subsidised_liner_type_m sloan vs 4e7 96b54163b67f7b3b
+subsidised_merchant_type_r itself 5e3 252689afb5de3622
+subsidised_merchant_type_r vs sloan 5e3 bcecc4f10ca014c9
+subsidised_merchant_type_r sloan vs 5e3 d5bb08e0bbfc31d8
+subsidised_merchant_type_r itself 5e5 9d72724c2114ddfa
+subsidised_merchant_type_r vs sloan 5e5 7187075b52b74185
+subsidised_merchant_type_r sloan vs 5e5 7243247595596068
+subsidised_merchant_type_r itself 5e6 d3a3034ace9e8d64
+subsidised_merchant_type_r vs sloan 5e6 d14c3ca177bb5c47
+subsidised_merchant_type_r sloan vs 5e6 04468753be75f4a6
+subsidised_merchant_type_r itself 2e7 1e92e1384242cef7
+subsidised_merchant_type_r vs sloan 2e7 c8755db9dbe140d4
+subsidised_merchant_type_r sloan vs 2e7 b98aa1d537470229
+subsidised_merchant_type_r itself 4e7 73968a7120f2d907
+subsidised_merchant_type_r vs sloan 4e7 faccec942d61d7e4
+subsidised_merchant_type_r sloan vs 4e7 0da7590e168d3611
+subsidised_merchant_type_rq itself 5e3 2f2162c6c57f8aa8
+subsidised_merchant_type_rq vs sloan 5e3 5721f614e2c50676
+subsidised_merchant_type_rq sloan vs 5e3 d85d2159c6577039
+subsidised_merchant_type_rq itself 5e5 40e30a29ac259d0c
+subsidised_merchant_type_rq vs sloan 5e5 38558314f7e7a96a
+subsidised_merchant_type_rq sloan vs 5e5 184e1923b266841d
+subsidised_merchant_type_rq itself 5e6 4d3ad7fd32bb9e3e
+subsidised_merchant_type_rq vs sloan 5e6 47c4a79763704f40
+subsidised_merchant_type_rq sloan vs 5e6 cfa496adb2ddc68b
+subsidised_merchant_type_rq itself 2e7 7b72cdd2d2e83f95
+subsidised_merchant_type_rq vs sloan 2e7 e9956114e8d411db
+subsidised_merchant_type_rq sloan vs 2e7 99935cf985ef6c68
+subsidised_merchant_type_rq itself 4e7 589f08db0d5e377d
+subsidised_merchant_type_rq vs sloan 4e7 a67ca882e67dcc7b
+subsidised_merchant_type_rq sloan vs 4e7 6a20de7de7fd87f0
+survey_scout_donosev itself 5e3 573ef86e3abd9f09
+survey_scout_donosev vs sloan 5e3 1379dd59bdbac6f4
+survey_scout_donosev sloan vs 5e3 fec60b2f03c47c0a
+survey_scout_donosev itself 5e5 d350de7163a0b159
+survey_scout_donosev vs sloan 5e5 40ed6eb4e05c2a70
+survey_scout_donosev sloan vs 5e5 52616ca88d93799a
+survey_scout_donosev itself 5e6 23e20cde4ee275c7
+survey_scout_donosev vs sloan 5e6 bb6a0b1db0cfdac6
+survey_scout_donosev sloan vs 5e6 290b6798d143888c
+survey_scout_donosev itself 2e7 94ce786ac40ec08c
+survey_scout_donosev vs sloan 2e7 a84cb0ed74c68bb1
+survey_scout_donosev sloan vs 2e7 19d38bb9ba54816f
+survey_scout_donosev itself 4e7 951545c03014c294
+survey_scout_donosev vs sloan 4e7 fcc0f7cc85e400c1
+survey_scout_donosev sloan vs 4e7 8eae0e0d5014b7af
+system_defence_boat_dragon itself 5e3 5a78b56548a2ab0f
+system_defence_boat_dragon vs sloan 5e3 8b448c82da1cfcf5
+system_defence_boat_dragon sloan vs 5e3 69e4e59c195b2f5b
+system_defence_boat_dragon itself 5e5 fc6238c3b13f7623
+system_defence_boat_dragon vs sloan 5e5 cb3c2215eedfecb9
+system_defence_boat_dragon sloan vs 5e5 c05bf87be8311e7f
+system_defence_boat_dragon itself 5e6 ad977e65ef520b4d
+system_defence_boat_dragon vs sloan 5e6 73c3f05a2f40983f
+system_defence_boat_dragon sloan vs 5e6 51c519d0bc7e20d9
+system_defence_boat_dragon itself 2e7 71605ec3eddd9fda
+system_defence_boat_dragon vs sloan 2e7 c88520ba11f8d650
+system_defence_boat_dragon sloan vs 2e7 84ffe14cd2d92c66
+system_defence_boat_dragon itself 4e7 ac886aeac5d2ca62
+system_defence_boat_dragon vs sloan 4e7 7f60c2811f5f65c0
+system_defence_boat_dragon sloan vs 4e7 8409a9c0fb24c07e
+system_defense_boat itself 5e3 1071d0afcef364a1
+system_defense_boat vs sloan 5e3 44416755f32d5773
+system_defense_boat sloan vs 5e3 1116a3e1040b1d8a
+system_defense_boat itself 5e5 a102d431d620ef29
+system_defense_boat vs sloan 5e5 f9a828c8fbbbba67
+system_defense_boat sloan vs 5e5 92663f813ec93f2a
+system_defense_boat itself 5e6 643bd36ba6c7b273
+system_defense_boat vs sloan 5e6 1325a7eb4cabde45
+system_defense_boat sloan vs 5e6 db197f6de40989b4
+system_defense_boat itself 2e7 064ee92100fd8ae0
+system_defense_boat vs sloan 2e7 82394eb01d744402
+system_defense_boat sloan vs 2e7 f625d255c0df6a5b
+system_defense_boat itself 4e7 e6636751ba794990
+system_defense_boat vs sloan 4e7 50fcdafe2353078a
+system_defense_boat sloan vs 4e7 8db5e0d2fe52c6db
+tai_ao itself 5e3 624177376411dd29
+tai_ao vs sloan 5e3 997bb86fd34f1ba9
+tai_ao sloan vs 5e3 372edade0cf0dce1
+tai_ao itself 5e5 f86a46fb50fecb09
+tai_ao vs sloan 5e5 cff6bcd9a174592d
+tai_ao sloan vs 5e5 ddbc6ea4261de9d1
+tai_ao itself 5e6 62c65cece4f66387
+tai_ao vs sloan 5e6 96ce0879e79cf56b
+tai_ao sloan vs 5e6 4f2dfcfbd91f4857
+tai_ao itself 2e7 7af5ab78062bc4a0
+tai_ao vs sloan 2e7 e2f84bd7db822b44
+tai_ao sloan vs 2e7 21210be03af3a198
+tai_ao itself 4e7 310cbb8db6b942c8
+tai_ao vs sloan 4e7 254ac6283e5b1c6c
+tai_ao sloan vs 4e7 3dd8fad88c757020
+tender_owatarl itself 5e3 95c3d42cb8e24261
+tender_owatarl vs sloan 5e3 c75cd6cdc50d523d
+tender_owatarl sloan vs 5e3 de5fdc0d53c76d86
+tender_owatarl itself 5e5 a45e05297ccfc9fd
+tender_owatarl vs sloan 5e5 95987c8a56024d49
+tender_owatarl sloan vs 5e5 69fa66bbe07ce082
+tender_owatarl itself 5e6 0088ef5672ae2cd7
+tender_owatarl vs sloan 5e6 a60c9bf603166a3f
+tender_owatarl sloan vs 5e6 d106df191f0e86cc
+tender_owatarl itself 2e7 49ccff991eda50c8
+tender_owatarl vs sloan 2e7 f98fa906efb9aedc
+tender_owatarl sloan vs 2e7 e0fc8dc572471297
+tender_owatarl itself 4e7 22a4aaef611f5648
+tender_owatarl vs sloan 4e7 683de5f6638646a4
+tender_owatarl sloan vs 4e7 a99c867b07c7edef
+the_ghost_of_the_reach itself 5e3 ba096ac8da6b8c76
+the_ghost_of_the_reach vs sloan 5e3 a4b87b95060f9add
+the_ghost_of_the_reach sloan vs 5e3 69e4e59c195b2f5b
+the_ghost_of_the_reach itself 5e5 06186610ef121ffa
+the_ghost_of_the_reach vs sloan 5e5 0696544e178ebd51
+the_ghost_of_the_reach sloan vs 5e5 c05bf87be8311e7f
+the_ghost_of_the_reach itself 5e6 1c0fa840742be844
+the_ghost_of_the_reach vs sloan 5e6 d36449ec84affc83
+the_ghost_of_the_reach sloan vs 5e6 51c519d0bc7e20d9
+the_ghost_of_the_reach itself 2e7 2c3f424308b4e98b
+the_ghost_of_the_reach vs sloan 2e7 a382ee513aec18ec
+the_ghost_of_the_reach sloan vs 2e7 84ffe14cd2d92c66
+the_ghost_of_the_reach itself 4e7 5144001b04c98293
+the_ghost_of_the_reach vs sloan 4e7 f40bf1fcd55d98d4
+the_ghost_of_the_reach sloan vs 4e7 8409a9c0fb24c07e
+threshing_oar itself 5e3 744603acdad34115
+threshing_oar vs sloan 5e3 98d668cacba62e35
+threshing_oar sloan vs 5e3 69e4e59c195b2f5b
+threshing_oar itself 5e5 612a7dd46663feb9
+threshing_oar vs sloan 5e5 fc4449b195998979
+threshing_oar sloan vs 5e5 c05bf87be8311e7f
+threshing_oar itself 5e6 9aa62e3e844e906f
+threshing_oar vs sloan 5e6 f72a12656c0cfc9b
+threshing_oar sloan vs 5e6 51c519d0bc7e20d9
+threshing_oar itself 2e7 b01f5b4fce0de0d4
+threshing_oar vs sloan 2e7 3852881036a03070
+threshing_oar sloan vs 2e7 84ffe14cd2d92c66
+threshing_oar itself 4e7 3defd4d36ab8b1dc
+threshing_oar vs sloan 4e7 7014ea4794999ec0
+threshing_oar sloan vs 4e7 8409a9c0fb24c07e
+torpedo_boat itself 5e3 e6531fa1b6cd2258
+torpedo_boat vs sloan 5e3 6166ecf129207259
+torpedo_boat sloan vs 5e3 d1475c7c03cb4a04
+torpedo_boat itself 5e5 d4b49fce46677668
+torpedo_boat vs sloan 5e5 85686e6745f84075
+torpedo_boat sloan vs 5e5 a1703659f24c0d8c
+torpedo_boat itself 5e6 67e52a49234a9922
+torpedo_boat vs sloan 5e6 793d9f0d852ea20f
+torpedo_boat sloan vs 5e6 c9ffaa4f9a74498a
+torpedo_boat itself 2e7 bb720c4195efcc45
+torpedo_boat vs sloan 2e7 d502786c126e8f7c
+torpedo_boat sloan vs 2e7 6db2a4895f20f365
+torpedo_boat itself 4e7 35b9035c5394114d
+torpedo_boat vs sloan 4e7 9443a451c29bf9dc
+torpedo_boat sloan vs 4e7 56af6ae16250cfd5
+trader_eakhau itself 5e3 252689afb5de3622
+trader_eakhau vs sloan 5e3 bcecc4f10ca014c9
+trader_eakhau sloan vs 5e3 d5bb08e0bbfc31d8
+trader_eakhau itself 5e5 9d72724c2114ddfa
+trader_eakhau vs sloan 5e5 7187075b52b74185
+trader_eakhau sloan vs 5e5 7243247595596068
+trader_eakhau itself 5e6 d3a3034ace9e8d64
+trader_eakhau vs sloan 5e6 d14c3ca177bb5c47
+trader_eakhau sloan vs 5e6 04468753be75f4a6
+trader_eakhau itself 2e7 1e92e1384242cef7
+trader_eakhau vs sloan 2e7 c8755db9dbe140d4
+trader_eakhau sloan vs 2e7 b98aa1d537470229
+trader_eakhau itself 4e7 73968a7120f2d907
+trader_eakhau vs sloan 4e7 faccec942d61d7e4
+trader_eakhau sloan vs 4e7 0da7590e168d3611
+treasure_ship_martin_ii_refit itself 5e3 9fca02760fc06e3a
+treasure_ship_martin_ii_refit vs sloan 5e3 2f105eea943f81cb
+treasure_ship_martin_ii_refit sloan vs 5e3 a1e6f7dbe970b2bd
+treasure_ship_martin_ii_refit itself 5e5 bcbdc7d7094ec1ce
+treasure_ship_martin_ii_refit vs sloan 5e5 251c4a127db55d07
+treasure_ship_martin_ii_refit sloan vs 5e5 cecc6d72a14e8a49
+treasure_ship_martin_ii_refit itself 5e6 54274cb160f37008
+treasure_ship_martin_ii_refit vs sloan 5e6 4aa03b602e57e5ad
+treasure_ship_martin_ii_refit sloan vs 5e6 60e46da1b474ef73
+treasure_ship_martin_ii_refit itself 2e7 d1cd2dac2a406803
+treasure_ship_martin_ii_refit vs sloan 2e7 32386de580f2e572
+treasure_ship_martin_ii_refit sloan vs 2e7 c435aa87e8d92898
+treasure_ship_martin_ii_refit itself 4e7 e8e686e878645c2b
+treasure_ship_martin_ii_refit vs sloan 4e7 11c5187036219b92
+treasure_ship_martin_ii_refit sloan vs 4e7 4c4bb9d7c28a45a8
+troop_transport itself 5e3 c3572c1c5494eb78
+troop_transport vs sloan 5e3 e5fd9b689c439afc
+troop_transport sloan vs 5e3 69e4e59c195b2f5b
+troop_transport itself 5e5 01a12ec8afabbbbc
+troop_transport vs sloan 5e5 73bbdb3c1954c078
+troop_transport sloan vs 5e5 c05bf87be8311e7f
+troop_transport itself 5e6 6da566ee9d20449a
+troop_transport vs sloan 5e6 b78eaaaecac49d22
+troop_transport sloan vs 5e6 51c519d0bc7e20d9
+troop_transport itself 2e7 6ed06f10f7d12641
+troop_transport vs sloan 2e7 c136e5a281853f69
+troop_transport sloan vs 2e7 84ffe14cd2d92c66
+troop_transport itself 4e7 35f64f16dc757479
+troop_transport vs sloan 4e7 de5ea5c8a3d30d39
+troop_transport sloan vs 4e7 8409a9c0fb24c07e
+trout_v2 itself 5e3 8d1afd20df3194d8
+trout_v2 vs sloan 5e3 fad0ac216a20048d
+trout_v2 sloan vs 5e3 09a52f29b256ba89
+trout_v2 itself 5e5 0d444993ec3203b0
+trout_v2 vs sloan 5e5 30b2e44aaf817551
+trout_v2 sloan vs 5e5 1a958c24912b22b1
+trout_v2 itself 5e6 449fd2bb5d41750e
+trout_v2 vs sloan 5e6 295ad36e084ec2cf
+trout_v2 sloan vs 5e6 91c93f42c9c6ce2f
+trout_v2 itself 2e7 f64a7c9988b95121
+trout_v2 vs sloan 2e7 0c4b04cbf3c1863c
+trout_v2 sloan vs 2e7 fc7893faa4bb0a88
+trout_v2 itself 4e7 0ae39380f6eb7a89
+trout_v2 vs sloan 4e7 378461d832d9d7b4
+trout_v2 sloan vs 4e7 402d2c23c9358070
+ultralight_fighter itself 5e3 6b7a2b62b2edf0a0
+ultralight_fighter vs sloan 5e3 56b07507416d7507
+ultralight_fighter sloan vs 5e3 69e4e59c195b2f5b
+ultralight_fighter itself 5e5 dc3388ebe6be7934
+ultralight_fighter vs sloan 5e5 a04f7f4f459478a3
+ultralight_fighter sloan vs 5e5 c05bf87be8311e7f
+ultralight_fighter itself 5e6 18eec6788c51b9ee
+ultralight_fighter vs sloan 5e6 920989fd4fd3bf31
+ultralight_fighter sloan vs 5e6 51c519d0bc7e20d9
+ultralight_fighter itself 2e7 6eee02466deecba9
+ultralight_fighter vs sloan 2e7 880625f46d35fe4e
+ultralight_fighter sloan vs 2e7 84ffe14cd2d92c66
+ultralight_fighter itself 4e7 d240a67583869df1
+ultralight_fighter vs sloan 4e7 239efd8329c1abbe
+ultralight_fighter sloan vs 4e7 8409a9c0fb24c07e
+void_trader itself 5e3 0890fe4b1824ac1f
+void_trader vs sloan 5e3 cf1106bc4075abc4
+void_trader sloan vs 5e3 fb70f8ca94695af9
+void_trader itself 5e5 981ae5921272b6a3
+void_trader vs sloan 5e5 75718257a6ae7ad0
+void_trader sloan vs 5e5 42cb68a6aad1f8ad
+void_trader itself 5e6 5fefba95097d68c5
+void_trader vs sloan 5e6 070457a8a73582b6
+void_trader sloan vs 5e6 b3aeedff46f34ed7
+void_trader itself 2e7 ca03a76bb24aba36
+void_trader vs sloan 2e7 c568306ad0272b01
+void_trader sloan vs 2e7 2a659f7e5a8fbaa8
+void_trader itself 4e7 e3e3084b9ff2e35e
+void_trader vs sloan 4e7 2663e7c226f46aa1
+void_trader sloan vs 4e7 a153323e6d25a990
+x_boat_tender_xt itself 5e3 85a250d1ccc1183b
+x_boat_tender_xt vs sloan 5e3 54974b655367cd7d
+x_boat_tender_xt sloan vs 5e3 7cf1fef3438ea143
+x_boat_tender_xt itself 5e5 4c9e62922db95c1b
+x_boat_tender_xt vs sloan 5e5 0e829748c98c4241
+x_boat_tender_xt sloan vs 5e5 7a1d5a8068ec3b5b
+x_boat_tender_xt itself 5e6 d6b8191b11b4d419
+x_boat_tender_xt vs sloan 5e6 d76ca290d7bb0ee3
+x_boat_tender_xt sloan vs 5e6 e81a024715a17bf1
+x_boat_tender_xt itself 2e7 5f4631790c1c1df2
+x_boat_tender_xt vs sloan 2e7 12472984c31ca1b8
+x_boat_tender_xt sloan vs 2e7 f7f34b2d89d0e6da
+x_boat_tender_xt itself 4e7 e2b2cfe78ee4cb22
+x_boat_tender_xt vs sloan 4e7 135e68ee1c7ee728
+x_boat_tender_xt sloan vs 4e7 ff02bb71639766c2
+yacht_type_y itself 5e3 56d7ba3717c9e05b
+yacht_type_y vs sloan 5e3 5b48f7f2bb029b08
+yacht_type_y sloan vs 5e3 12422a7917f0a71c
+yacht_type_y itself 5e5 d2320a96a5e9abb7
+yacht_type_y vs sloan 5e5 dce2b0adb433e684
+yacht_type_y sloan vs 5e5 ef94147b0ac55940
+yacht_type_y itself 5e6 46b38288d012d7a9
+yacht_type_y vs sloan 5e6 a58cd1a07db59372
+yacht_type_y sloan vs 5e6 9ed36b527ee2e0b2
+yacht_type_y itself 2e7 6c5e03715bf3c166
+yacht_type_y vs sloan 2e7 745893545259bbfd
+yacht_type_y sloan vs 2e7 10c82b3e88f11975
+yacht_type_y itself 4e7 86e2be366ec13616
+yacht_type_y vs sloan 4e7 6c066d2f10115305
+yacht_type_y sloan vs 4e7 4fe7e4ee8366a625

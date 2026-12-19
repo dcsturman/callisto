@@ -209,6 +209,7 @@ impl SideBatch {
               scenario: game.scenario().name.clone(),
               seed: game.seed,
               rounds: game.rounds,
+              crashes: game.crashes,
               end,
               sides: [game.side_name(0).to_string(), game.side_name(1).to_string()],
               agent: [game.network_side(0), game.network_side(1)],

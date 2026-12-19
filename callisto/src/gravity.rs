@@ -36,7 +36,7 @@ use crate::planet::Planet;
 use crate::ship::{AccelPair, FlightPlan, Operation};
 
 /// The Gravitational Constant, in m^3 / (kg s^2).
-const G_CONST: f64 = 6.673e-11;
+pub const G_CONST: f64 = 6.673e-11;
 
 /// A pull weaker than this, in m/s^2, is ignored: 0.01 G moves a ship 6 km
 /// in a turn, which is nothing at the ranges ships fight at.
@@ -1265,6 +1265,45 @@ pub fn avoid(bodies: &[Body], body: &Body, position: Vec3, velocity: Vec3, thrus
   } else {
     Avoidance::Flee(flee.plan)
   }
+}
+
+/// The body a ship at `position` and `velocity`, with `thrust` m/s^2 of
+/// drive, meets if she flies `plan` among `bodies` over the coming `turns`,
+/// if she meets one. The bodies are taken to go on as they are going now,
+/// which is near enough over a few turns.
+#[must_use]
+pub fn plan_impact(
+  bodies: &[Body], position: Vec3, velocity: Vec3, plan: &FlightPlan, thrust: f64, turns: u32,
+) -> Option<String> {
+  let horizon = f64::from(turns) * DELTA_TIME_F64;
+  if !within_reach(bodies, position, velocity.magnitude(), thrust, horizon) {
+    return None;
+  }
+  let mut left = horizon;
+  let mut legs: Vec<Leg> = Vec::new();
+  for operation in plan.operations() {
+    #[allow(clippy::cast_precision_loss)]
+    let seconds = operation.seconds().map_or(left, |seconds| (seconds as f64).min(left));
+    if seconds > 0.0 {
+      legs.push(Leg {
+        acceleration: operation.acceleration(),
+        seconds,
+        grav_comp_off: operation.grav_comp_off(),
+      });
+      left -= seconds;
+    }
+  }
+  if left > 0.0 {
+    // With her plan done she coasts, held against any pull.
+    legs.push(Leg {
+      acceleration: Vec3::zero(),
+      seconds: left,
+      grav_comp_off: false,
+    });
+  }
+  fly_legs(bodies, position, velocity, &legs, Some(thrust))
+    .impact
+    .map(|impact| impact.body)
 }
 
 /// How many turns ahead a held burn is drawn.

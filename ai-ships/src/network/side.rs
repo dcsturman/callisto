@@ -17,6 +17,7 @@
 
 use crate::observation::{Contact, Observation};
 use callisto::entity::{Entity, Vec3, G};
+use callisto::gravity::{self, Body};
 use callisto::ship::{Goal, Ship};
 use callisto::software::SoftwareKind;
 use callisto::tactics::{self, Posture, BANDS};
@@ -37,10 +38,10 @@ use crate::network::orders;
 /// fleet, so small scenarios do not pay for the empty rows.
 pub const OWN: usize = 20;
 pub const FOES: usize = 20;
-pub const OWN_FEATS: usize = 93;
+pub const OWN_FEATS: usize = 101;
 pub const FOE_FEATS: usize = 26;
 pub const SIDE_FEATS: usize = 17;
-pub const PAIR_FEATS: usize = 40;
+pub const PAIR_FEATS: usize = 42;
 
 /// Where the capital-ship and carrier inputs start in an own row, a pair row
 /// and the side row: everything before them is what the network read before
@@ -48,6 +49,12 @@ pub const PAIR_FEATS: usize = 40;
 pub const OWN_CAPITAL_AT: usize = 78;
 pub const PAIR_CAPITAL_AT: usize = 39;
 pub const SIDE_CAPITAL_AT: usize = 16;
+
+/// Where the inputs about planets and moons start in an own row and a pair
+/// row: everything before them is what the network read before gravity, so a
+/// network trained then loads with zero weight on the rest.
+pub const OWN_WORLD_AT: usize = 93;
+pub const PAIR_WORLD_AT: usize = 40;
 
 /// The heads, as the per-side network sizes them: the targets point at enemy
 /// tokens (with "none" first for fire, lock and the second operator), the
@@ -278,11 +285,16 @@ pub fn encode_side(ctx: &SideContext, buffers: &mut Buffers) -> Tokens {
   foes.truncate(FOES);
   let frame = frame.facing(&foes.iter().map(|foe| foe.position).collect::<Vec<_>>());
 
+  let bodies: Vec<Body> = view.planets.iter().map(|planet| Body::at_turn_start(planet, 0.0)).collect();
   for (i, ship) in own.iter().enumerate() {
-    own_token(ctx, ship, frame, &mut buffers.own[i * OWN_FEATS..(i + 1) * OWN_FEATS]);
+    let row = &mut buffers.own[i * OWN_FEATS..(i + 1) * OWN_FEATS];
+    own_token(ctx, ship, frame, row);
+    own_world(&bodies, frame, ship, &mut row[OWN_WORLD_AT..]);
     for (j, foe) in foes.iter().enumerate() {
       let at = (i * FOES + j) * PAIR_FEATS;
-      pair(ctx, frame, ship, foe, &mut buffers.pairs[at..at + PAIR_FEATS]);
+      let row = &mut buffers.pairs[at..at + PAIR_FEATS];
+      pair(ctx, frame, ship, foe, row);
+      pair_world(&bodies, ship.get_position(), foe.position, &mut row[PAIR_WORLD_AT..]);
     }
     ship_mask(
       view,
@@ -402,6 +414,69 @@ fn own_token(ctx: &SideContext, me: &Ship, frame: Frame, row: &mut [f32]) {
     row[77] = f32::from(u8::from(offset.magnitude() <= radius));
   }
   capital_features(ctx, me, &mut row[OWN_CAPITAL_AT..]);
+}
+
+/// What a ship's row says of the planets and moons, from [`OWN_WORLD_AT`]:
+/// all zero in a fight with none. Otherwise, of the body that fills most of
+/// her sky:
+///
+/// 0. that there is one;
+/// 1. to 3. the way to it;
+/// 4. her height above its ground;
+/// 5. how much of her sky it fills: its radius over her distance from its
+///    centre, 1 on the ground;
+/// 6. how fast she closes on it, less than nothing if she is drawing away;
+/// 7. the pull of every body on her as a share of her drive, 1 where her
+///    drive can no longer hold her.
+fn own_world(bodies: &[Body], frame: Frame, me: &Ship, row: &mut [f32]) {
+  let at = me.get_position();
+  let filling = |body: &Body| body.radius / (body.position - at).magnitude().max(body.radius);
+  let Some(body) = bodies.iter().max_by(|a, b| filling(a).total_cmp(&filling(b))) else {
+    return;
+  };
+  let to_body = body.position - at;
+  let distance = to_body.magnitude();
+  row[0] = 1.0;
+  row[1..4].copy_from_slice(&direction(frame.turned(to_body)));
+  row[4] = log_distance((distance - body.radius).max(0.0));
+  row[5] = filling(body) as f32;
+  row[6] = if distance > 1e-9 {
+    log_speed((me.get_velocity() - body.velocity).dot(to_body) / distance)
+  } else {
+    0.0
+  };
+  let pull = gravity::field(bodies, at, 0.0).magnitude();
+  let drive = f64::from(me.max_acceleration()) * G;
+  row[7] = if drive > 0.0 {
+    (pull / drive).min(1.0) as f32
+  } else {
+    f32::from(u8::from(pull > 0.0))
+  };
+}
+
+/// What a pair's row says of the planets and moons, from [`PAIR_WORLD_AT`]:
+///
+/// 0. that one stands between her and the enemy, so neither can see or
+///    fire on the other;
+/// 1. how nearly one does: the radius of the body nearest the line between
+///    them over how far that line passes from its centre, 1 where it is hid.
+fn pair_world(bodies: &[Body], from: Vec3, to: Vec3, row: &mut [f32]) {
+  let along = to - from;
+  let length = along.magnitude2();
+  let nearly = bodies
+    .iter()
+    .map(|body| {
+      let fraction = if length > 0.0 {
+        ((body.position - from).dot(along) / length).clamp(0.0, 1.0)
+      } else {
+        0.0
+      };
+      let miss = (from + along * fraction - body.position).magnitude();
+      (body.radius / miss.max(body.radius)) as f32
+    })
+    .fold(0.0, f32::max);
+  row[0] = f32::from(u8::from(callisto::cover::blocking(bodies, from, to).is_some()));
+  row[1] = nearly;
 }
 
 /// A ship's spinal mounts, by index.
@@ -1358,5 +1433,57 @@ mod capital_tests {
     world.ships["Fighter"].write().unwrap().set_position(Vec3::new(6.0e6, 0.0, 0.0));
     let share = encode(&world, &["Monitor"]).row("Monitor")[OWN_CAPITAL_AT + 1];
     assert!(share > 0.9 && share <= 1.0, "{share}");
+  }
+
+  /// With no planet in the fight a ship is told nothing of one; with one, she
+  /// is told where it is, how much of her sky it fills, how hard it pulls
+  /// against her drive, and which enemies it hides from her.
+  #[test]
+  fn a_world_is_read_by_each_ship_and_against_each_enemy() {
+    let mut world = Entities::default();
+    add(&mut world, "Scout", Team::Blue, Vec3::zero(), &fighter());
+    add(&mut world, "Beyond", Team::Red, Vec3::new(5.0e7, 0.0, 0.0), &fighter());
+    add(&mut world, "Aside", Team::Red, Vec3::new(0.0, 5.0e7, 0.0), &fighter());
+    world.establish_initial_contacts();
+    let encoded = encode(&world, &["Scout"]);
+    assert!(encoded.row("Scout")[OWN_WORLD_AT..].iter().all(|told| *told == 0.0));
+    assert_eq!(encoded.pair("Scout", "Beyond")[PAIR_WORLD_AT..], [0.0, 0.0]);
+
+    // A world that pulls at 1 G on its ground, two of its radii from her on
+    // the way to Beyond.
+    let radius = 6.0e6;
+    world
+      .add_planet(
+        "World".to_string(),
+        Vec3::new(2.0 * radius, 0.0, 0.0),
+        "blue".to_string(),
+        None,
+        radius,
+        G * radius * radius / gravity::G_CONST,
+        vec![],
+      )
+      .unwrap();
+    let encoded = encode(&world, &["Scout"]);
+    let row = &encoded.row("Scout")[OWN_WORLD_AT..];
+    assert_eq!(row[0], 1.0);
+    let way: f32 = row[1..4].iter().map(|part| part * part).sum();
+    assert!((way - 1.0).abs() < 1e-5, "the way to it is a direction: {:?}", &row[1..4]);
+    assert_eq!(row[4], log_distance(radius), "one radius up");
+    assert!((row[5] - 0.5).abs() < 1e-6, "it fills half her sky: {}", row[5]);
+    assert_eq!(row[6], 0.0, "she is not closing on it");
+    // A quarter of a G at two radii, against her drive.
+    let drive = f32::from(world.ships["Scout"].read().unwrap().max_acceleration());
+    assert!(drive > 0.0);
+    assert!((row[7] - 0.25 / drive).abs() < 1e-3, "{} of a {drive} G drive", row[7]);
+    // It hides Beyond, and the line to Aside passes two radii from it.
+    assert_eq!(encoded.pair("Scout", "Beyond")[PAIR_WORLD_AT..], [1.0, 1.0]);
+    let aside = &encoded.pair("Scout", "Aside")[PAIR_WORLD_AT..];
+    assert_eq!(aside[0], 0.0);
+    assert!((aside[1] - 0.5).abs() < 1e-6, "{}", aside[1]);
+
+    // Falling toward it, she is told how fast.
+    world.ships["Scout"].write().unwrap().set_velocity(Vec3::new(1_000.0, 0.0, 0.0));
+    let closing = encode(&world, &["Scout"]).row("Scout")[OWN_WORLD_AT + 6];
+    assert_eq!(closing, log_speed(1_000.0));
   }
 }

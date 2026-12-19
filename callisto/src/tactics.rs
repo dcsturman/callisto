@@ -19,8 +19,9 @@ use crate::action::{BoostTarget, ShipAction};
 use crate::combat::{
   attack_terms, find_range_band, point_defense_score, AttackSituation, HitMods, STANDARD_ROLL_THRESHOLD,
 };
-use crate::computer::{plot_course, PathMode};
+use crate::computer::{plot_course, FlightPathResult, PathMode};
 use crate::entity::{detection_terms, emissions_of, Entities, Entity, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
+use crate::gravity::{self, Body};
 use crate::payloads::{
   CaptainActionMsg, RequestMsg, SetPilotActions, SetPlanMsg, SetShipEmissions, SetSoftwareRunning,
 };
@@ -650,9 +651,98 @@ pub fn detection(observer: &Ship, target: &Ship) -> Vec<DetectionOdds> {
 /// does: a blip's thrust is not known, so a course to one assumes she holds
 /// her velocity (FAQ, "a course can be plotted toward a ship with no
 /// contact").
-fn rendezvous(own: &Ship, target: &Ship, distance: f64, thrust: f64) -> FlightPlan {
+fn rendezvous(bodies: &[Body], own: &Ship, target: &Ship, distance: f64, thrust: f64) -> FlightPlan {
   let burn = own.detects(target).then_some(target.plan.first().0);
-  rendezvous_with(own, target, distance, thrust, burn)
+  rendezvous_with(bodies, own, target, distance, thrust, burn)
+}
+
+/// How far out from a body's centre, in its radii, a ship going round it aims
+/// to pass.
+const ROUND_A_BODY: f64 = 2.0;
+
+/// A course among `bodies`, as [`plot_course`] plots one where there are
+/// none: planned with what her drive has left once it holds her against
+/// their pull, and round a body that the straight course would meet.
+///
+/// Going round is a course to a point beside the body, on the side the
+/// straight course passes it, moving with the body and on toward where she
+/// is bound. The course is plotted again every round, so once she is past
+/// the body the straight one is clear and she takes it.
+#[allow(clippy::too_many_arguments)]
+fn course_among(
+  bodies: &[Body], start: Vec3, velocity: Vec3, thrust: f64, end: Vec3, end_velocity: Vec3,
+  target_velocity: Option<Vec3>, target_burn: Option<Vec3>,
+) -> FlightPathResult {
+  if bodies.is_empty() {
+    return plot_course(start, velocity, thrust, end, end_velocity, target_velocity, target_burn);
+  }
+  let (course, pull) =
+    gravity::plot_course_among(bodies, start, velocity, thrust, end, end_velocity, target_velocity, target_burn);
+  let Some(body) = pull
+    .and_then(|pull| pull.impact)
+    .and_then(|name| bodies.iter().find(|body| body.name == name))
+  else {
+    return course;
+  };
+  // Where the straight line comes nearest the body, pushed out to a safe
+  // distance from it.
+  let line = end - start;
+  let along = if line.magnitude2() > 0.0 {
+    ((body.position - start).dot(line) / line.magnitude2()).clamp(0.0, 1.0)
+  } else {
+    0.0
+  };
+  let aside = start + line * along - body.position;
+  let aside = if aside.magnitude() > 1.0 {
+    aside.normalize()
+  } else {
+    // Straight through the middle: any way round is as good as another.
+    let any = line.cross(Vec3::unit_y());
+    if any.magnitude() > 1.0 {
+      any.normalize()
+    } else {
+      Vec3::unit_x()
+    }
+  };
+  let clear = body.radius * ROUND_A_BODY;
+  let beside = body.position + aside * clear;
+  let onward = end - beside;
+  // Fast enough to be on her way, slow enough to turn within the room she
+  // leaves the body.
+  let passing = if onward.magnitude() > 1.0 {
+    onward.normalize_to((thrust * clear).sqrt())
+  } else {
+    Vec3::zero()
+  };
+  gravity::plot_course_among(
+    bodies,
+    start,
+    velocity,
+    thrust,
+    beside,
+    body.velocity + passing,
+    Some(body.velocity),
+    body.bending(),
+  )
+  .0
+}
+
+/// `plan`, unless flying it would take her into a body within the turns the
+/// safeties look ahead: then the way out of it her own computer would take,
+/// a stop above the body if there is time and a burn straight away if not.
+/// `None` is the plan she already has.
+fn keep_clear(bodies: &[Body], own: &Ship, plan: Option<FlightPlan>, thrust: f64) -> Option<FlightPlan> {
+  if bodies.is_empty() || thrust <= 0.0 {
+    return plan;
+  }
+  let (position, velocity) = (own.get_position(), own.get_velocity());
+  let flying = plan.as_ref().unwrap_or(&own.plan);
+  let Some(body) = gravity::plan_impact(bodies, position, velocity, flying, thrust, gravity::ASSIGN_LOOKAHEAD)
+    .and_then(|name| bodies.iter().find(|body| body.name == name))
+  else {
+    return plan;
+  };
+  Some(gravity::avoid(bodies, body, position, velocity, thrust).plan().clone())
 }
 
 /// A rendezvous, given what is known of the target's burn.
@@ -664,7 +754,9 @@ fn rendezvous(own: &Ship, target: &Ship, distance: f64, thrust: f64) -> FlightPl
 /// a pursuit, plot against her velocity instead -- a course that burns, turns
 /// and brakes, which every round's re-plot then corrects for her burn, as a
 /// navigator would.
-fn rendezvous_with(own: &Ship, target: &Ship, distance: f64, thrust: f64, burn: Option<Vec3>) -> FlightPlan {
+fn rendezvous_with(
+  bodies: &[Body], own: &Ship, target: &Ship, distance: f64, thrust: f64, burn: Option<Vec3>,
+) -> FlightPlan {
   let start = own.get_position();
   let aim = target.get_position();
   let line = aim - start;
@@ -682,7 +774,8 @@ fn rendezvous_with(own: &Ship, target: &Ship, distance: f64, thrust: f64, burn: 
     aim
   };
   let plot = |burn: Option<Vec3>| {
-    plot_course(
+    course_among(
+      bodies,
       start,
       own.get_velocity(),
       thrust,
@@ -848,8 +941,20 @@ fn running(world: &Entities, own: &Ship, helm: &Helm) -> bool {
   }
 }
 
+/// The plan a helm order gives her this round, `None` for the plan she has:
+/// plotted among the planets, and never one that flies her into one.
 fn helm_plan(
   world: &Entities, own: &Ship, helm: &Helm, cap: Option<f64>, reserve: u8,
+) -> Result<Option<FlightPlan>, String> {
+  let bodies = world.bodies_now();
+  let plan = helm_course(world, &bodies, own, helm, cap, reserve)?;
+  // Keeping off the ground comes before a commander's cap on her thrust.
+  let drive = G * f64::from(whole_drive(own).saturating_sub(reserve));
+  Ok(keep_clear(&bodies, own, plan, drive))
+}
+
+fn helm_course(
+  world: &Entities, bodies: &[Body], own: &Ship, helm: &Helm, cap: Option<f64>, reserve: u8,
 ) -> Result<Option<FlightPlan>, String> {
   let thrust = helm_thrust(own, cap, reserve);
   if thrust <= 0.0 && !matches!(helm, Helm::Hold) {
@@ -865,7 +970,7 @@ fn helm_plan(
   };
   Ok(match helm {
     Helm::Hold => None,
-    Helm::Intercept { target, band } => Some(rendezvous(own, &ship(target)?, aim_point(*band), thrust)),
+    Helm::Intercept { target, band } => Some(rendezvous(bodies, own, &ship(target)?, aim_point(*band), thrust)),
     Helm::HoldRange { target, band } => {
       let target = ship(target)?;
       let (near, far) = band_edges(*band);
@@ -890,7 +995,7 @@ fn helm_plan(
       } else {
         aim_point(*band)
       };
-      Some(rendezvous(own, &target, keep, thrust))
+      Some(rendezvous(bodies, own, &target, keep, thrust))
     }
     Helm::OpenRange { target } => {
       let away = own.get_position() - ship(target)?.get_position();
@@ -904,7 +1009,19 @@ fn helm_plan(
     }
     Helm::Station { position } => {
       let end = Vec3::new(position[0], position[1], position[2]);
-      Some(plot_course(own.get_position(), own.get_velocity(), thrust, end, Vec3::zero(), None, None).plan)
+      Some(
+        course_among(
+          bodies,
+          own.get_position(),
+          own.get_velocity(),
+          thrust,
+          end,
+          Vec3::zero(),
+          None,
+          None,
+        )
+        .plan,
+      )
     }
     Helm::Follow {
       guide,
@@ -3235,6 +3352,105 @@ mod tests {
       ..Intent::default()
     };
     assert!(orders(&world, "Hunter", &intent).is_err());
+  }
+
+  /// The two Buccaneers at rest `distance` metres apart, with a world the
+  /// size of the Moon at `at`, and Hunter moving at `velocity`.
+  async fn beside_a_world(distance: f64, at: Vec3, velocity: Vec3) -> Entities {
+    let mut world = two_ships(distance).await;
+    world
+      .add_planet("World".to_string(), at, "grey".to_string(), None, 1.7e6, 7.35e22, vec![])
+      .unwrap();
+    world.fixup_pointers().unwrap();
+    world.ships["Quarry"].write().unwrap().set_velocity(Vec3::zero());
+    world.ships["Hunter"].write().unwrap().set_velocity(velocity);
+    world
+  }
+
+  /// Give Hunter the plan her intent asks for and play the round out. `false`
+  /// once she is lost.
+  fn fly_a_round(world: &mut Entities, intent: &Intent, rng: &mut rand::rngs::SmallRng) -> bool {
+    let requests = orders(world, "Hunter", intent).unwrap();
+    for request in &requests {
+      if let RequestMsg::SetPlan(plan) = request {
+        world.ships["Hunter"].write().unwrap().set_flight_plan(&plan.plan).unwrap();
+      }
+    }
+    let snapshot = world.ship_deep_copy();
+    world.update_all(&snapshot, &crate::action::BoostMap::default(), rng);
+    world.ships.contains_key("Hunter")
+  }
+
+  /// A world square in the way of an intercept is gone round: she neither
+  /// flies into it nor sits behind it, and comes up on her quarry.
+  #[tokio::test]
+  async fn an_intercept_goes_round_a_world_in_the_way() {
+    use rand::SeedableRng;
+    let apart = 40_000.0 * KM;
+    let mut world = beside_a_world(apart, Vec3::new(apart / 2.0, 0.0, 0.0), Vec3::zero()).await;
+    let intent = Intent {
+      helm: Helm::Intercept {
+        target: "Quarry".to_string(),
+        band: Range::Short,
+      },
+      ..Intent::default()
+    };
+    // Plotted as if space were empty, the course runs her into the world.
+    let own = hunter(&world);
+    let quarry = world.ships["Quarry"].read().unwrap().clone();
+    let straight = rendezvous(&[], &own, &quarry, aim_point(Range::Short), 3.0 * G);
+    let bodies = world.bodies_now();
+    assert_eq!(
+      gravity::plan_impact(&bodies, own.get_position(), own.get_velocity(), &straight, 3.0 * G, 20),
+      Some("World".to_string())
+    );
+
+    let mut rng = rand::rngs::SmallRng::seed_from_u64(1);
+    let range = |world: &Entities| (hunter(world).get_position() - Vec3::new(apart, 0.0, 0.0)).magnitude();
+    let mut rounds = 0;
+    while range(&world) > 2_000.0 * KM {
+      rounds += 1;
+      assert!(fly_a_round(&mut world, &intent, &mut rng), "she was lost in round {rounds}");
+      assert!(rounds < 40, "still {:.0} km off after {rounds} rounds", range(&world) / KM);
+    }
+  }
+
+  /// A ship whose plan would take her into a world is flown clear of it,
+  /// whatever her orders: holding her course, or running from an enemy
+  /// straight at the ground.
+  #[tokio::test]
+  async fn a_ship_bound_for_the_ground_is_flown_clear_of_it() {
+    use rand::SeedableRng;
+    let up = 1.7e6 + 5_000.0 * KM;
+    for helm in [
+      Helm::Hold,
+      Helm::OpenRange {
+        target: "Quarry".to_string(),
+      },
+    ] {
+      // The world is ahead of her and her quarry behind, and she is closing
+      // on the world at 3 km/s: under half an hour from the ground.
+      let mut world = beside_a_world(-30_000.0 * KM, Vec3::new(up, 0.0, 0.0), Vec3::new(3_000.0, 0.0, 0.0)).await;
+      let intent = Intent {
+        helm: helm.clone(),
+        ..Intent::default()
+      };
+      let own = hunter(&world);
+      let bodies = world.bodies_now();
+      let ahead =
+        |plan: &FlightPlan| gravity::plan_impact(&bodies, own.get_position(), own.get_velocity(), plan, 3.0 * G, 10);
+      assert_eq!(ahead(&own.plan), Some("World".to_string()), "{helm:?}");
+      let plan = plan_of(&orders(&world, "Hunter", &intent).unwrap());
+      assert_eq!(ahead(&plan), None, "{helm:?}: {plan:?}");
+
+      let mut rng = rand::rngs::SmallRng::seed_from_u64(1);
+      for round in 0..12 {
+        assert!(
+          fly_a_round(&mut world, &intent, &mut rng),
+          "{helm:?}: she was lost in round {round}"
+        );
+      }
+    }
   }
 }
 

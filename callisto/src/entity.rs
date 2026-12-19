@@ -3740,7 +3740,8 @@ impl Entities {
   ///
   /// # Panics
   /// Panics if the lock cannot be obtained to read a planet.
-  pub(crate) fn bodies_now(&self) -> Vec<Body> {
+  #[must_use]
+  pub fn bodies_now(&self) -> Vec<Body> {
     self
       .planets
       .values()

@@ -39,6 +39,7 @@ fn finished_dict<'py>(py: Python<'py>, finished: &Finished) -> PyResult<Bound<'p
   dict.set_item("scenario", &finished.scenario)?;
   dict.set_item("seed", finished.seed)?;
   dict.set_item("rounds", finished.rounds)?;
+  dict.set_item("crashes", finished.crashes)?;
   dict.set_item("end", end)?;
   dict.set_item("loser", loser)?;
   dict.set_item("sides", finished.sides.to_vec())?;

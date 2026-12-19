@@ -16,6 +16,11 @@
 //! escorts, support ships and craft aboard; and three fighter fights --
 //! dogfights, ships with fighters in support, and fighters against ships
 //! (see [`Kind`]).
+//!
+//! Any of them can be fought beside a world: a pool entry whose kind is
+//! marked `+world`, as `gen:skirmish+world`, has a planet or a moon put
+//! near the fleets for each game, and now and then a moon going round it
+//! (see [`add_worlds`]).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -89,6 +94,7 @@ impl Kind {
   pub fn parse_entry(entry: &str) -> Option<(Kind, u64)> {
     let rest = entry.strip_prefix("gen:")?;
     let (kind, seed) = rest.split_once(':').unwrap_or((rest, "0"));
+    let kind = kind.strip_suffix(WORLD_MARK).unwrap_or(kind);
     Some((Kind::parse(&format!("gen:{kind}"))?, seed.parse().ok()?))
   }
 
@@ -115,6 +121,177 @@ impl Kind {
       self,
       Kind::Skirmish | Kind::Battle | Kind::Dogfight | Kind::Escort | Kind::Strike
     )
+  }
+}
+
+/// The mark on a pool entry's kind for a fight beside a world:
+/// `gen:skirmish+world:3`.
+pub const WORLD_MARK: &str = "+world";
+
+/// Whether pool entry `entry` is a generated fight beside a world.
+#[must_use]
+pub fn beside_a_world(entry: &str) -> bool {
+  entry
+    .strip_prefix("gen:")
+    .is_some_and(|rest| rest.split(':').next().is_some_and(|kind| kind.ends_with(WORLD_MARK)))
+}
+
+/// A kind of body a fight is fought beside: its radius in metres, drawn
+/// evenly between the two, and its density in kg/m^3, which with the radius
+/// gives its mass and so its pull.
+struct BodyKind {
+  radius: (f64, f64),
+  density: f64,
+  color: &'static str,
+}
+
+/// A rock too small to pull on anything, but big enough to hide behind.
+const ROCK: BodyKind = BodyKind {
+  radius: (2.0e5, 6.0e5),
+  density: 2_500.0,
+  color: "grey",
+};
+/// A moon: a sixth of a G on its surface at the size of ours.
+const MOON: BodyKind = BodyKind {
+  radius: (1.0e6, 2.5e6),
+  density: 3_300.0,
+  color: "grey",
+};
+/// A world: one G on its surface at the size of the Earth.
+const WORLD: BodyKind = BodyKind {
+  radius: (4.0e6, 7.0e6),
+  density: 5_500.0,
+  color: "blue",
+};
+
+/// The nearest a ship starts to a body's centre, in its radii: a world of
+/// the Earth's size pulls at a quarter of a G there, which any drive holds.
+pub const WORLD_CLEARANCE: f64 = 2.0;
+/// How long a ship holding her opening velocity must stay that clear of a
+/// body, in seconds: ten rounds, time enough for any drive to turn aside.
+pub const WORLD_WARNING: f64 = 3_600.0;
+/// How often a world has a moon going round it.
+pub const MOON_SHARE: f64 = 0.3;
+
+/// The mass of a ball of `radius` metres and `density` kg/m^3.
+fn ball(radius: f64, density: f64) -> f64 {
+  4.0 / 3.0 * std::f64::consts::PI * radius.powi(3) * density
+}
+
+/// Whether every ship of `world` starts, and stays for [`WORLD_WARNING`]
+/// holding her velocity, at least [`WORLD_CLEARANCE`] radii from a body of
+/// `radius` at `at` moving at `moving`.
+fn clear_of(world: &Entities, at: Vec3, moving: Vec3, radius: f64) -> bool {
+  use cgmath::InnerSpace;
+  world.ships.values().all(|ship| {
+    let ship = ship.read().unwrap();
+    let out = ship.get_position() - at;
+    let drift = ship.get_velocity() - moving;
+    // Nearest she comes over the warning, on a straight line.
+    let when = if drift.magnitude2() > 0.0 {
+      (-out.dot(drift) / drift.magnitude2()).clamp(0.0, WORLD_WARNING)
+    } else {
+      0.0
+    };
+    (out + drift * when).magnitude() >= radius * WORLD_CLEARANCE
+  })
+}
+
+/// Put a body near the fleets of `world`, whose two `sides` are its ships by
+/// name, drawn from `seed`: a fight beside a world.
+///
+/// One time in three it sits between the fleets, near enough the line from
+/// one to the other to hide them from each other; otherwise it is off to
+/// one side, near enough that its pull is felt where they meet. It is a
+/// world, a moon or a rock, whichever of those fits between the fleets, and
+/// a world now and then has a moon going round it. No ship starts close to
+/// a body or bound for one (see [`clear_of`]); if no place can be found for
+/// one, the fight is left in empty space.
+///
+/// # Panics
+/// Panics if the lock cannot be obtained to read a ship.
+pub fn add_worlds(world: &mut Entities, sides: &[(String, Vec<String>); 2], seed: u64) {
+  use cgmath::InnerSpace;
+  let mut rng = SmallRng::seed_from_u64(seed ^ 0x0B0D_1E5F_7E57_0001);
+  let middle = |names: &[String]| {
+    let at: Vec<Vec3> = names
+      .iter()
+      .filter_map(|name| world.ships.get(name))
+      .map(|ship| ship.read().unwrap().get_position())
+      .collect();
+    #[allow(clippy::cast_precision_loss)]
+    let count = at.len().max(1) as f64;
+    at.iter().fold(Vec3::new(0.0, 0.0, 0.0), |sum, at| sum + at) / count
+  };
+  let from = [middle(&sides[0].1), middle(&sides[1].1)];
+  let line = from[1] - from[0];
+  let apart = line.magnitude();
+  if apart < 1.0 {
+    return;
+  }
+  let along = line / apart;
+  for _ in 0..20 {
+    // The biggest kinds are the ones worth meeting, where they fit: a body
+    // between the fleets leaves each of them room to start clear of it.
+    let between = rng.gen_bool(1.0 / 3.0);
+    let kinds: Vec<&BodyKind> = [&WORLD, &MOON, &ROCK]
+      .into_iter()
+      .filter(|kind| !between || kind.radius.1 * WORLD_CLEARANCE * 3.0 <= apart)
+      .collect();
+    let Some(kind) = kinds.get(rng.gen_range(0..kinds.len().max(1))) else {
+      continue;
+    };
+    let radius = rng.gen_range(kind.radius.0..=kind.radius.1);
+    // Some way off the line, in any direction round it.
+    let any = Vec3::new(rng.gen_range(-1.0..=1.0), rng.gen_range(-1.0..=1.0), rng.gen_range(-1.0..=1.0));
+    let across = any - along * any.dot(along);
+    if across.magnitude() < 0.1 {
+      continue;
+    }
+    let across = across.normalize();
+    let at = if between {
+      from[0] + line * rng.gen_range(0.3..=0.7) + across * radius * rng.gen_range(0.0..=1.5)
+    } else {
+      from[0] + line * rng.gen_range(0.0..=1.0) + across * radius * rng.gen_range(WORLD_CLEARANCE..=10.0)
+    };
+    if !clear_of(world, at, Vec3::new(0.0, 0.0, 0.0), radius) {
+      continue;
+    }
+    world
+      .add_planet(
+        "World".to_string(),
+        at,
+        kind.color.to_string(),
+        None,
+        radius,
+        ball(radius, kind.density),
+        vec![],
+      )
+      .expect("a world with no primary can be added");
+    if radius >= WORLD.radius.0 && rng.gen_bool(MOON_SHARE) {
+      let small = rng.gen_range(ROCK.radius.0..=MOON.radius.0);
+      let out = Vec3::new(rng.gen_range(-1.0..=1.0), 0.0, rng.gen_range(-1.0..=1.0));
+      if out.magnitude() > 0.1 {
+        let moon_at = at + out.normalize() * radius * rng.gen_range(6.0..=15.0);
+        // Going round the world at up to a few kilometres a second, so
+        // only where it starts is asked to be clear.
+        if clear_of(world, moon_at, Vec3::new(0.0, 0.0, 0.0), small) {
+          world
+            .add_planet(
+              "Moon".to_string(),
+              moon_at,
+              MOON.color.to_string(),
+              Some("World".to_string()),
+              small,
+              ball(small, MOON.density),
+              vec![],
+            )
+            .expect("a moon of the world just added can be added");
+        }
+      }
+    }
+    world.fixup_pointers().expect("the worlds just added name each other rightly");
+    return;
   }
 }
 
@@ -348,10 +525,15 @@ fn buy(rng: &mut SmallRng, pool: &[Arc<ShipDesignTemplate>], budget: f64, most: 
   let mut side: Vec<Arc<ShipDesignTemplate>> = Vec::new();
   let mut spent = 0.0;
   while side.len() < most {
-    let design = picks[side.len() % picks.len()];
-    if !side.is_empty() && spent + price(design) / 2.0 > budget {
+    // The picks in turn, passing over one too dear for what is left: a mix
+    // of a cheap design and a dear one would otherwise stop at the first
+    // ship, far short of the budget.
+    let Some(design) = (0..picks.len())
+      .map(|turn| picks[(side.len() + turn) % picks.len()])
+      .find(|design| side.is_empty() || spent + price(design) / 2.0 <= budget)
+    else {
       break;
-    }
+    };
     spent += price(design);
     side.push(Arc::clone(design));
   }
