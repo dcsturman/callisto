@@ -191,6 +191,12 @@ Everything below is a smaller deviation within the tonnage we do support.
   pirates waiting just inside the 100-diameter limit had no teeth: a ship could cross it at any speed and
   jump at once. The other fix, carrying velocity through jump, was rejected because it makes any rock
   with a jump drive and thrusters a planet-killer.
+  * The jump panel shows the ship's speed against the nearest star and the DM it gives, before she tries.
+  * **Stop** on the Helm brakes straight to rest against the star, as fast as the drive allows: the way
+    to shed the DM. It does not fly her back to where she was.
+  * **The jump shadow** is always a Helm target: the nearest point clear of every body's 100-diameter
+    limit, with a little to spare as the bodies move on. Navigate there and she arrives at rest, ready
+    to jump with no speed DM; Toward and Away burn along the line to it.
 
 ## Sensors, detection and stealth
 

@@ -35,7 +35,12 @@ export interface CourseTargetState {
 }
 
 /** What a course is plotted to: a ship or planet by name, or a point in metres. */
-export type CourseTarget = { Entity: string } | { Point: [number, number, number] };
+/**
+ * What a course is plotted to: a ship or planet, a point, or the jump shadow's
+ * edge, the nearest place clear of every 100-diameter limit, which the server
+ * works out.
+ */
+export type CourseTarget = { Entity: string } | { Point: [number, number, number] } | "JumpShadow";
 
 /** What the pilot asks of the navigation computer; SI units throughout. */
 export type CourseOrder =

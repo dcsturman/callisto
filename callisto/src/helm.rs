@@ -51,6 +51,15 @@ fn know(entities: &Entities, ship: &Ship, target: &CourseTarget) -> Result<Known
       standoff: 0.0,
       moves: false,
     }),
+    // Where she can jump: arrived at rest relative to the star, so her speed
+    // spoils nothing.
+    CourseTarget::JumpShadow => Ok(Known {
+      position: entities.jump_shadow(ship.get_position()),
+      velocity: Vec3::zero(),
+      acceleration: None,
+      standoff: 0.0,
+      moves: false,
+    }),
     CourseTarget::Entity(name) if name == ship.get_name() => Err(format!("{name} cannot plot a course to herself.")),
     CourseTarget::Entity(name) => {
       if let Some(planet) = entities.planets.get(name) {
@@ -128,14 +137,7 @@ pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, Strin
     }
     CourseOrder::Toward { thrust: thrust_g } => (burn(*thrust_g, 1.0, needs_target()?), None),
     CourseOrder::Away { thrust: thrust_g } => (burn(*thrust_g, -1.0, needs_target()?), None),
-    CourseOrder::Stop if msg.grav_comp_off => (
-      (plot_course(start, velocity, thrust, start, Vec3::zero(), None, None), None),
-      None,
-    ),
-    CourseOrder::Stop => (
-      plot_course_among(&bodies, start, velocity, thrust, start, Vec3::zero(), None, None),
-      None,
-    ),
+    CourseOrder::Stop => (stop(entities, &bodies, start, velocity, thrust), None),
     CourseOrder::Manual { acceleration } => (held_burn(&bodies, start, velocity, *acceleration, thrust), None),
     CourseOrder::Orbit { altitude } => {
       let body = target_planet(&bodies, msg.target.as_ref(), "Orbit", "only a planet can be orbited")?;
@@ -162,8 +164,10 @@ pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, Strin
     }
   };
 
-  // Orbit and Land work out grav-comp for themselves, burn by burn.
-  let (course, gravity) = if msg.grav_comp_off && !matches!(msg.order, CourseOrder::Orbit { .. } | CourseOrder::Land) {
+  // Orbit and Land work out grav-comp for themselves, burn by burn, and a
+  // stop must hold against the pull or she never stops.
+  let compensated = matches!(msg.order, CourseOrder::Orbit { .. } | CourseOrder::Land | CourseOrder::Stop);
+  let (course, gravity) = if msg.grav_comp_off && !compensated {
     with_grav_comp_off(entities, &course, start, velocity, thrust)
   } else {
     (course, gravity)
@@ -254,8 +258,24 @@ fn with_grav_comp_off(
       })
       .chain(std::iter::once(Operation::drive_idle(None))),
   );
-  // Drawn until a turn after her last burn once no body reaches her, as
-  // nothing then bends her path, and for no more than GRAV_COMP_OFF_TURNS.
+  let (path, end_velocity, gravity) = fly_turns(entities, &plan, start, velocity, thrust);
+  let flown = FlightPathResult {
+    path,
+    end_velocity,
+    plan,
+    mode: course.mode,
+  };
+  (flown, gravity)
+}
+
+/// `plan` flown turn by turn among the planets as the coming turns will
+/// have them, for drawing: the path, a point a turn; her velocity at its
+/// end; and what gravity did on the way. Drawn until a turn after her last
+/// burn once no body reaches her, as nothing then changes her course, and
+/// for no more than [`GRAV_COMP_OFF_TURNS`].
+fn fly_turns(
+  entities: &Entities, plan: &FlightPlan, start: Vec3, velocity: Vec3, thrust: f64,
+) -> (Vec<Vec3>, Vec3, Option<CourseGravity>) {
   let burns_end = plan.duration() / DELTA_TIME + 1;
   let mut flying = plan.clone();
   let (mut position, mut moving) = (start, velocity);
@@ -263,12 +283,21 @@ fn with_grav_comp_off(
   let mut strongest: f64 = 0.0;
   let mut impact = None;
   for (turn, bodies) in (1..).zip(entities.bodies_ahead().take(GRAV_COMP_OFF_TURNS as usize)) {
-    let legs: Vec<Leg> = flying
+    let mut legs: Vec<Leg> = flying
       .advance_time(DELTA_TIME)
       .operations()
       .iter()
       .filter_map(Leg::of)
       .collect();
+    // With her plan done she holds against any pull, as she will.
+    let flown_for: f64 = legs.iter().map(|leg| leg.seconds).sum();
+    if flown_for < DELTA_TIME_F64 {
+      legs.push(Leg {
+        acceleration: Vec3::zero(),
+        seconds: DELTA_TIME_F64 - flown_for,
+        grav_comp_off: false,
+      });
+    }
     let flown = fly_legs(&bodies, position, moving, &legs, Some(thrust));
     strongest = strongest.max(flown.strongest_pull);
     (position, moving) = (flown.position, flown.velocity);
@@ -289,13 +318,37 @@ fn with_grav_comp_off(
     thrust: thrust / G,
     impact,
   });
-  let flown = FlightPathResult {
-    path,
-    end_velocity: moving,
-    plan,
-    mode: course.mode,
+  (path, moving, gravity)
+}
+
+/// The quickest stop: one burn straight against her motion, with all her
+/// drive can spare once it holds her against the pull where she is, for just
+/// as long as it takes to bring her to rest. Rest is relative to the system,
+/// and so to its star, which is what a jump is measured against. She does not
+/// come back to where she was: that is Navigate to a point.
+fn stop(entities: &Entities, bodies: &[Body], start: Vec3, velocity: Vec3, thrust: f64) -> Plotted {
+  let speed = velocity.magnitude();
+  // Holding against the pull comes first; a drive that cannot do even that
+  // still brakes with a tenth of itself.
+  let spare = (thrust - field(bodies, start, 0.0).magnitude()).max(thrust / 10.0);
+  let plan = if speed < 0.5 || spare <= 0.0 {
+    FlightPlan::of([])
+  } else {
+    // Whole seconds, so the burn is eased to end exactly at rest.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let seconds = (speed / spare).ceil().max(1.0) as u64;
+    #[allow(clippy::cast_precision_loss)]
+    let acceleration = -velocity / seconds as f64;
+    FlightPlan::of([Operation::Burn { acceleration, seconds }])
   };
-  (flown, gravity)
+  let (path, end_velocity, gravity) = fly_turns(entities, &plan, start, velocity, thrust);
+  let course = FlightPathResult {
+    path,
+    end_velocity,
+    plan,
+    mode: PathMode::default(),
+  };
+  (course, gravity)
 }
 
 /// A ship's whole way onto the orbit `order` asks for, as a course: every
@@ -498,7 +551,7 @@ mod tests {
   fn stop_and_manual_need_no_target_and_the_others_do() {
     let entities = world();
     let stop = ask(&entities, None, CourseOrder::Stop).unwrap();
-    assert_eq!(stop.end_velocity, Vec3::zero());
+    assert!(stop.end_velocity.magnitude() < 1e-6, "{:?}", stop.end_velocity);
     let manual = ask(
       &entities,
       None,
@@ -515,6 +568,34 @@ mod tests {
       CourseOrder::Toward { thrust: None }
     )
     .is_err());
+  }
+
+  /// The jump shadow is a target like any other: Navigate brings her to rest
+  /// just past the nearest body's 100-diameter limit, ready to jump, and
+  /// Toward and Away burn along the line to it.
+  #[test]
+  fn the_jump_shadow_is_the_nearest_place_she_can_jump() {
+    let entities = world();
+    // Hunter is 100,000 km from the world's centre; its limit is 200 radii.
+    let edge = Vec3::new(0.0, 0.0, 1.0e8 - 200.0 * 6.0e6 * crate::entity::JUMP_SHADOW_MARGIN);
+    assert_relative_eq!(entities.jump_shadow(Vec3::zero()), edge, epsilon = 1.0);
+    let shadow = || Some(CourseTarget::JumpShadow);
+    let there = ask(
+      &entities,
+      shadow(),
+      CourseOrder::Navigate {
+        standoff: None,
+        overrides: TargetOverrides::default(),
+      },
+    )
+    .unwrap();
+    assert_relative_eq!(*there.path.last().unwrap(), edge, max_relative = 1e-4);
+    assert!(there.end_velocity.magnitude() < 1.0, "{:?}", there.end_velocity);
+    let toward = ask(&entities, shadow(), CourseOrder::Toward { thrust: None }).unwrap();
+    assert!(toward.plan.first().0.z < 0.0, "{:?}", toward.plan.first());
+    // Clear of every limit already, it is where she is.
+    let far = Vec3::new(0.0, 0.0, -5.0e9);
+    assert_eq!(entities.jump_shadow(far), far);
   }
 
   #[test]
@@ -600,6 +681,40 @@ mod tests {
     assert!(ask_for("Lander", &entities, quarry, CourseOrder::Land).is_err());
   }
 
+  /// Stop takes the speed off her as fast as her drive allows: one burn
+  /// straight against her motion, for as long as that takes, ending at rest
+  /// wherever that leaves her, not back where she started.
+  #[test]
+  fn stop_brakes_straight_to_rest_as_fast_as_the_drive_allows() {
+    let entities = world();
+    // Hunter is a 2 G ship; at 30 km/s she needs 30,000 / 19.6 seconds.
+    entities.ships["Hunter"]
+      .write()
+      .unwrap()
+      .set_velocity(Vec3::new(30_000.0, 0.0, 0.0));
+    let stop = ask(&entities, None, CourseOrder::Stop).unwrap();
+    let [Operation::Burn { acceleration, seconds }] = stop.plan.operations() else {
+      panic!("one burn: {:?}", stop.plan.operations());
+    };
+    #[allow(clippy::cast_precision_loss)]
+    let burn_for = *seconds as f64;
+    assert_relative_eq!(burn_for, (30_000.0 / (2.0 * G)).ceil());
+    assert!(
+      acceleration.x < 0.0 && acceleration.y == 0.0 && acceleration.z == 0.0,
+      "{acceleration:?}"
+    );
+    assert!(acceleration.magnitude() <= 2.0 * G + 1e-9);
+    assert!(stop.end_velocity.magnitude() < 1e-6, "{:?}", stop.end_velocity);
+    // She carries on 46,000 km while she brakes, and stays there.
+    let end = stop.path.last().unwrap();
+    assert_relative_eq!(end.x, 30_000.0 * burn_for / 2.0, max_relative = 1e-3);
+
+    // Already at rest there is nothing to do.
+    entities.ships["Hunter"].write().unwrap().set_velocity(Vec3::zero());
+    let still = ask(&entities, None, CourseOrder::Stop).unwrap();
+    assert!(still.plan.empty());
+  }
+
   /// A gas giant going round its sun at about 13 km/s, and a 6 G ship at
   /// rest `ahead` metres along its path and `aside` metres off it.
   fn in_a_giants_path(ahead: f64, aside: f64) -> Entities {
@@ -631,6 +746,7 @@ mod tests {
     let along = giant.get_velocity().normalize();
     let design = Arc::new(ShipDesignTemplate {
       maneuver: 6,
+      power: 10_000,
       ..Default::default()
     });
     entities.add_ship(
@@ -644,49 +760,53 @@ mod tests {
     entities
   }
 
-  /// With grav-comp off, a ship the giant sweeps past is flung on at a speed
-  /// she could not have reached on her drive; with it on, her computer holds
-  /// her where she is. Either way the plan is all she will do.
+  /// A hard burn made with grav-comp off past a giant going round its sun:
+  /// she comes away far faster than the same burn takes her in empty space,
+  /// the giant's motion added to her drive's. The plan says it all: the
+  /// burn, then the drive idle. Assigned, it is flown where it was drawn.
   #[test]
-  fn grav_comp_off_lets_a_passing_giant_fling_her() {
-    let entities = in_a_giants_path(1.0e8, -2.5e8);
-    let drift = |grav_comp_off| {
-      plot(
-        &entities,
-        &PlotCourseMsg {
-          ship: "Runner".to_string(),
-          target: None,
-          grav_comp_off,
-          order: CourseOrder::Manual {
-            acceleration: Vec3::zero(),
-          },
-        },
-      )
-      .unwrap()
+  fn a_hard_burn_past_a_moving_giant_gains_her_more_than_her_drive_does() {
+    // Starting just behind the giant and 400,000 km off its path, she burns
+    // flat out for two turns, across its path and a little ahead.
+    let mut entities = in_a_giants_path(-1.0e8, -4.0e8);
+    let angle = 15_f64.to_radians();
+    let burn = Vec3::new(angle.cos(), 0.0, angle.sin()) * 6.0 * G;
+    let course = FlightPathResult {
+      path: vec![],
+      end_velocity: Vec3::zero(),
+      plan: FlightPlan::of([Operation::Burn {
+        acceleration: burn,
+        seconds: 2 * DELTA_TIME,
+      }]),
+      mode: PathMode::default(),
     };
-    let flung = drift(true);
-    let held = drift(false);
-    let speed = flung.end_velocity.magnitude();
-    println!(
-      "flung to {:.0} m/s over {} turns; held at {:.0} m/s",
-      speed,
-      flung.path.len() - 1,
-      held.end_velocity.magnitude()
-    );
+    let runner = entities.ships["Runner"].read().unwrap().clone();
+    let fly = |entities: &Entities| {
+      with_grav_comp_off(entities, &course, runner.get_position(), runner.get_velocity(), 6.0 * G)
+    };
+    let (flung, gravity) = fly(&entities);
+    let mut empty = in_a_giants_path(-1.0e8, -4.0e8);
+    empty.planets.remove("Giant");
+    let (alone, _) = fly(&empty);
+    let (speed, drive) = (flung.end_velocity.magnitude(), alone.end_velocity.magnitude());
+    assert!(gravity.as_ref().is_some_and(|gravity| gravity.impact.is_none()), "{gravity:?}");
+    // Two turns at 6 G is 42 km/s; the giant adds more than half as much again.
+    assert!((drive - 2.0 * DELTA_TIME_F64 * 6.0 * G).abs() < 100.0, "{drive:.0} m/s");
     assert!(
-      flung.gravity.as_ref().is_some_and(|gravity| gravity.impact.is_none()),
-      "{:?}",
-      flung.gravity
+      speed > drive + 20_000.0,
+      "{speed:.0} m/s against {drive:.0} m/s on her drive alone"
     );
-    assert!(speed > 10_000.0, "flung to only {speed:.0} m/s");
-    assert!(held.end_velocity.magnitude() < 100.0, "{:?}", held.end_velocity);
-    // The plan says what she does: drift with the pull, for as long as it is
-    // hers.
-    assert_eq!(flung.plan.operations(), [Operation::drive_idle(None)]);
-    assert!(held.plan.operations().iter().all(|operation| !operation.grav_comp_off()));
+    assert_eq!(
+      flung.plan.operations(),
+      [
+        Operation::GravCompOff {
+          acceleration: burn,
+          seconds: Some(2 * DELTA_TIME)
+        },
+        Operation::drive_idle(None)
+      ]
+    );
 
-    // Assigned, it is flown where it was drawn.
-    let mut entities = entities;
     entities.ships["Runner"].write().unwrap().set_flight_plan(&flung.plan).unwrap();
     let mut rng = <rand::rngs::SmallRng as rand::SeedableRng>::seed_from_u64(1);
     for (turn, drawn) in flung.path.iter().enumerate().skip(1) {

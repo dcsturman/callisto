@@ -25,14 +25,25 @@ const MODE_HELP: Record<HelmMode, string> = {
   Away: "Burn straight away from the target as it is now, and keep burning.",
   Orbit: "Work out her whole way into a circular orbit round the target planet: every step goes in the plan, with grav-comp off so the planet's pull bends her path, and it ends with her going round, drive idle.",
   Land: "Come to a stop just above the target planet, straight below you, and set down: the plan ends by setting her down. Streamlined hulls only.",
-  Stop: "Come to a stop where you are.",
+  Stop: "Brake straight to rest as fast as the drive allows, relative to the system's star: the way to get ready to jump.",
   Manual: "Burn in the direction you give, and keep burning.",
 };
 
 type Triple = [string, string, string];
 
-/** Whether the pilot chooses grav-comp for this mode: Orbit and Land work it out burn by burn. */
-const choosesGravComp = (mode: HelmMode) => mode !== "Orbit" && mode !== "Land";
+/**
+ * The jump shadow's edge, offered as a target beside the ships and planets:
+ * the server finds the nearest place clear of every 100-diameter limit. Its
+ * position here is a stand-in; the server's is the one used.
+ */
+const JUMP_SHADOW: Entity = { name: "<Jump shadow>", position: [0, 0, 0], velocity: [0, 0, 0] };
+
+/**
+ * Whether the pilot chooses grav-comp for this mode. Orbit and Land work it
+ * out burn by burn, and Stop always holds against the pull: with it off the
+ * pull would keep her moving, and she would never stop.
+ */
+const choosesGravComp = (mode: HelmMode) => mode !== "Orbit" && mode !== "Land" && mode !== "Stop";
 
 const GRAV_COMP_HELP =
   "On, the computer burns against every pull so the course keeps the shape it has in empty space, at a cost in thrust. " +
@@ -106,7 +117,11 @@ export function Helm(args: { ship: Ship }) {
   }, [entities.ships, target, ship]);
 
   const courseTarget = (): CourseTarget | null =>
-    target != null ? { Entity: target } : { Point: toNumbers(boxes.position, POSITION_SCALE) };
+    target === JUMP_SHADOW.name
+      ? "JumpShadow"
+      : target != null
+        ? { Entity: target }
+        : { Point: toNumbers(boxes.position, POSITION_SCALE) };
 
   function order(forMode: HelmMode, withEdits: boolean): CourseOrder {
     switch (forMode) {
@@ -219,7 +234,8 @@ export function Helm(args: { ship: Ship }) {
         Target:
         <EntitySelector
           filter={[EntitySelectorType.Ship, EntitySelectorType.Planet]}
-          current={target}
+          current={target === JUMP_SHADOW.name ? JUMP_SHADOW : target}
+          extra={JUMP_SHADOW}
           setChoice={chooseTarget}
           exclude={ship.name}
           observer={ship}
@@ -228,6 +244,11 @@ export function Helm(args: { ship: Ship }) {
         />
       </label>
       {target == null && <p className="helm-note">No target: a point in space.</p>}
+      {target === JUMP_SHADOW.name && (
+        <p className="helm-note">
+          The nearest place clear of every 100-diameter limit. Navigate there to arrive at rest, ready to jump.
+        </p>
+      )}
 
       <div className="helm-mode" data-tutorial="pilot-mode" style={{ "--stops": HELM_MODES.length } as React.CSSProperties}>
         <input
@@ -255,15 +276,22 @@ export function Helm(args: { ship: Ship }) {
         <p className="helm-note">{MODE_HELP[mode]}</p>
       </div>
       {choosesGravComp(mode) && (
-        <label className="control-label helm-grav-comp" title={GRAV_COMP_HELP}>
-          <input
-            type="checkbox"
-            aria-label="Grav-comp"
-            checked={gravComp}
-            onChange={(event) => setGravComp(event.target.checked)}
-          />
-          Grav-comp {gravComp ? "on" : "off: the pull bends her path"}
-        </label>
+        <div className="helm-grav-comp" title={GRAV_COMP_HELP}>
+          <label>
+            <input
+              type="checkbox"
+              aria-label="Grav-comp"
+              checked={gravComp}
+              onChange={(event) => setGravComp(event.target.checked)}
+            />
+            Grav-comp
+          </label>
+          <p className="helm-note">
+            {gravComp
+              ? "On: the computer burns against planets' pull, so the course keeps its shape."
+              : "Off: planets' pull bends her path. Use it to slingshot."}
+          </p>
+        </div>
       )}
 
       <form

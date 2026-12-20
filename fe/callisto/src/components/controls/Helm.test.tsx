@@ -137,9 +137,31 @@ describe("the helm", () => {
     expect(container.textContent).toContain("Grav-comp off: up to 0.80 G of pull bends her path");
     expect(container.querySelector('[data-testid="end-speed"]')!.textContent).toContain("32.0 km/s at the end");
     expect(container.textContent).toContain("then drive idle, grav-comp off");
-    // Orbit and Land work grav-comp out for themselves.
+    // Orbit and Land work grav-comp out for themselves, and a stop always
+    // holds against the pull, even when the switch was left off.
     act(() => stop("Orbit").click());
     expect(container.querySelector('input[aria-label="Grav-comp"]')).toBeNull();
+    act(() => stop("Stop").click());
+    expect(container.querySelector('input[aria-label="Grav-comp"]')).toBeNull();
+    expect(sent.courses.at(-1)).toEqual(["Killer", null, "Stop", false]);
+  });
+
+  it("offers the jump shadow as a target, and asks the server for it", () => {
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Target"]')!;
+    expect(Array.from(select.options).map((o) => o.text)).toContain("<Jump shadow>");
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+      setter.call(select, "<Jump shadow>");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(select.value).toBe("<Jump shadow>");
+    expect(sent.courses.at(-1)).toEqual([
+      "Killer",
+      "JumpShadow",
+      { Navigate: { standoff: undefined, overrides: {} } },
+      false,
+    ]);
+    expect(container.textContent).toContain("Navigate there to arrive at rest, ready to jump");
   });
 
   it("assigns the course it was shown", () => {

@@ -339,6 +339,10 @@ pub enum CourseTarget {
   Entity(String),
   /// A point in space, in metres. A point does not move.
   Point(#[serde_as(as = "Vec3asVec")] Vec3),
+  /// The jump shadow's edge: the nearest point to her clear of every body's
+  /// 100-diameter limit, at rest relative to the system's star (see
+  /// [`crate::entity::Entities::jump_shadow`]).
+  JumpShadow,
 }
 
 /// The pilot's changes to the target as the computer filled it in: each one
@@ -419,7 +423,8 @@ pub struct PlotCourseMsg {
   pub target: Option<CourseTarget>,
   /// Fly the course with grav-comp off: her drive adds the course's burns and
   /// no more, and the pull bends her path, as a slingshot round a planet
-  /// needs. Orbit and Land work grav-comp out for themselves and ignore it.
+  /// needs. Orbit and Land work grav-comp out for themselves, and Stop always
+  /// holds against the pull, so all three ignore it.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub grav_comp_off: bool,
   pub order: CourseOrder,
@@ -1282,6 +1287,15 @@ mod tests {
           order: CourseOrder::Stop,
         },
         json!({"ship": "ship1", "order": "Stop"}),
+      ),
+      (
+        PlotCourseMsg {
+          ship: "ship1".to_string(),
+          target: Some(CourseTarget::JumpShadow),
+          grav_comp_off: false,
+          order: CourseOrder::Toward { thrust: None },
+        },
+        json!({"ship": "ship1", "target": "JumpShadow", "order": {"Toward": {}}}),
       ),
       (
         PlotCourseMsg {

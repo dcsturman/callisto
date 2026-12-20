@@ -66,7 +66,11 @@ export function JumpBoard(args: {ship: Ship}) {
   const astrogationOut = stations.some((state) => state.startsWith("Astrogation"));
   const computerOut = stations.some((state) => state.startsWith("Computer"));
 
-  const conditions: {label: string; met: boolean; warn?: boolean; detail: string}[] = [
+  // Speed relative to the nearest star never stops a jump, but it spoils the
+  // check: the server says how much.
+  const speed = entities.jump_speed?.[args.ship.name];
+
+  const conditions: {label: string; met: boolean; warn?: boolean; risk?: boolean; detail: string}[] = [
     {
       label: "Fuel",
       met: jumpAvailable > 0,
@@ -113,10 +117,26 @@ export function JumpBoard(args: {ship: Ship}) {
       met: args.ship.current_jump > 0,
       detail: `jump ${args.ship.current_jump} of ${design.jump}`,
     },
+    ...(speed == null
+      ? []
+      : [
+          {
+            label: "Speed",
+            met: true,
+            warn: speed.dm < 0,
+            risk: true,
+            detail:
+              `${(speed.speed / 1000).toFixed(1)} km/s from ${speed.star}: ` +
+              (speed.dm < 0 ? `DM${speed.dm} to the jump check` : "no DM (under 10 km/s)"),
+          },
+        ]),
   ];
 
   const ready = conditions.every((condition) => condition.met);
-  const limited = ready && conditions.some((condition) => condition.warn);
+  // A shorter jump than the drive's: fuel or Jump Control. Speed does not
+  // shorten a jump, it only makes a misjump likelier.
+  const limited = ready && conditions.some((condition) => condition.warn && !condition.risk);
+  const speedDm = speed != null && speed.dm < 0 ? speed.dm : 0;
 
   return (
     <div className="jump-board" data-tutorial="jump-board">
@@ -129,6 +149,7 @@ export function JumpBoard(args: {ship: Ship}) {
               : "jump-verdict jump-not-ready"
         }>
         {limited ? `Ready — jump-${jumpAvailable} only` : ready ? "Ready to jump" : "Cannot jump"}
+        {ready && speedDm < 0 && ` (DM${speedDm} for speed)`}
       </div>
       <ul className="jump-conditions" data-tutorial="jump-conditions">
         {conditions.map((condition) => (

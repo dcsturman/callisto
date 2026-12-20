@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import * as React from "react";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { Provider } from "react-redux";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The store before the component: entering the slice ring through a slice
+// leaves the store with no `actions` reducer.
+import { store } from "state/store";
+import { JumpBoard } from "components/controls/JumpBoard";
+import { setEntities, setTemplates } from "state/serverSlice";
+import { Ship } from "lib/entities";
+
+let container: HTMLDivElement;
+let root: Root;
+
+const courier = {
+  name: "Swift Reply",
+  design: "Courier",
+  position: [0, 0, 0],
+  velocity: [0, 0, 0],
+  current_jump: 2,
+  current_fuel: 40,
+  plan: [[[0, 0, 0], 0]],
+} as unknown as Ship;
+
+function show(jumpSpeed?: { star: string; speed: number; dm: number }) {
+  store.dispatch(
+    setEntities({
+      ships: [courier],
+      missiles: [],
+      planets: [],
+      metadata: { name: "test", description: "" },
+      filename: "",
+      ...(jumpSpeed == null ? {} : { jump_speed: { "Swift Reply": jumpSpeed } }),
+    }),
+  );
+  act(() => {
+    root.render(
+      <Provider store={store}>
+        <JumpBoard ship={courier} />
+      </Provider>,
+    );
+  });
+}
+
+const speedLine = () =>
+  Array.from(container.querySelectorAll(".jump-condition")).find((line) => line.textContent?.includes("Speed"));
+
+beforeEach(() => {
+  store.dispatch(setTemplates({ Courier: { name: "Courier", jump: 2, displacement: 100 } } as never));
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+describe("the jump panel", () => {
+  it("shows the DM her speed puts on the jump, without calling it a shorter jump", () => {
+    show({ star: "Halcyon", speed: 32_000, dm: -1 });
+    const line = speedLine()!;
+    expect(line.textContent).toContain("32.0 km/s from Halcyon: DM-1 to the jump check");
+    expect(line.className).toContain("jump-condition-limited");
+    expect(container.textContent).not.toContain("only");
+  });
+
+  it("says there is no DM under 10 km/s", () => {
+    show({ star: "Halcyon", speed: 4_000, dm: 0 });
+    expect(speedLine()!.textContent).toContain("no DM (under 10 km/s)");
+    expect(speedLine()!.className).not.toContain("jump-condition-limited");
+  });
+
+  it("leaves speed out where there is no star", () => {
+    show();
+    expect(speedLine()).toBeUndefined();
+  });
+});
