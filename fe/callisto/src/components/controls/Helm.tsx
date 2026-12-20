@@ -25,11 +25,32 @@ const MODE_HELP: Record<HelmMode, string> = {
   Away: "Burn straight away from the target as it is now, and keep burning.",
   Orbit: "Work out her whole way into a circular orbit round the target planet: every step goes in the plan, with grav-comp off so the planet's pull bends her path, and it ends with her going round, drive idle.",
   Land: "Come to a stop just above the target planet, straight below you, and set down: the plan ends by setting her down. Streamlined hulls only.",
-  Stop: "Come to a stop where you are.",
+  Stop: "Brake straight to rest as fast as the drive allows, relative to the system's star: the way to get ready to jump.",
   Manual: "Burn in the direction you give, and keep burning.",
 };
 
 type Triple = [string, string, string];
+
+/**
+ * The jump shadow's edge, offered as a target beside the ships and planets:
+ * the server finds the nearest place clear of every 100-diameter limit. Its
+ * position here is a stand-in; the server's is the one used.
+ */
+const JUMP_SHADOW: Entity = { name: "<Jump shadow>", position: [0, 0, 0], velocity: [0, 0, 0] };
+
+/**
+ * Whether the pilot chooses grav-comp for this mode. Orbit and Land work it
+ * out burn by burn, and Stop always holds against the pull: with it off the
+ * pull would keep her moving, and she would never stop.
+ */
+const choosesGravComp = (mode: HelmMode) => mode !== "Orbit" && mode !== "Land" && mode !== "Stop";
+
+const GRAV_COMP_HELP =
+  "On, the computer burns against every pull so the course keeps the shape it has in empty space, at a cost in thrust. " +
+  "Off, her drive makes the course's burns and no more and the pull bends her path, which is how a slingshot round a planet is flown.";
+
+/** A velocity's speed in km/s, to one place. */
+const kms = (v: [number, number, number]) => (Math.hypot(...v) / 1000).toFixed(1);
 const ZERO: Triple = ["0", "0", "0"];
 
 /** What the pilot has typed, as text so a half-typed number is not lost. */
@@ -80,6 +101,9 @@ export function Helm(args: { ship: Ship }) {
   // The Navigate figures the pilot has changed: only these replace what the
   // computer would use, so the rest follow the target as it moves.
   const [edited, setEdited] = useState<Set<NavigateField>>(new Set());
+  // Grav-comp: on, the computer burns against the pull so the course keeps
+  // its shape; off, the pull bends her path, as a slingshot needs.
+  const [gravComp, setGravComp] = useState(true);
 
   const spare = Math.max(0, ship.current_maneuver - ship.dodge_thrust - (ship.assist_gunners ? 1 : 0));
   const entity = useMemo(
@@ -93,7 +117,11 @@ export function Helm(args: { ship: Ship }) {
   }, [entities.ships, target, ship]);
 
   const courseTarget = (): CourseTarget | null =>
-    target != null ? { Entity: target } : { Point: toNumbers(boxes.position, POSITION_SCALE) };
+    target === JUMP_SHADOW.name
+      ? "JumpShadow"
+      : target != null
+        ? { Entity: target }
+        : { Point: toNumbers(boxes.position, POSITION_SCALE) };
 
   function order(forMode: HelmMode, withEdits: boolean): CourseOrder {
     switch (forMode) {
@@ -128,7 +156,7 @@ export function Helm(args: { ship: Ship }) {
 
   function compute(forMode: HelmMode = mode, withEdits = true) {
     const needsTarget = forMode === "Navigate" || forMode === "Toward" || forMode === "Away" || forMode === "Orbit" || forMode === "Land";
-    plotCourse(ship.name, needsTarget ? courseTarget() : null, order(forMode, withEdits));
+    plotCourse(ship.name, needsTarget ? courseTarget() : null, order(forMode, withEdits), !gravComp && choosesGravComp(forMode));
   }
 
   // A new target or mode starts afresh from the computer's own figures and
@@ -141,7 +169,7 @@ export function Helm(args: { ship: Ship }) {
     compute(mode, edited.size > 0);
     // `compute` reads the boxes; only a change of target, mode or the target's
     // motion should trigger a new course here.
-  }, [ship.name, target, mode, where]);
+  }, [ship.name, target, mode, where, gravComp]);
 
   // Fill the Navigate boxes with the computer's figures, leaving the pilot's own.
   useEffect(() => {
@@ -206,7 +234,8 @@ export function Helm(args: { ship: Ship }) {
         Target:
         <EntitySelector
           filter={[EntitySelectorType.Ship, EntitySelectorType.Planet]}
-          current={target}
+          current={target === JUMP_SHADOW.name ? JUMP_SHADOW : target}
+          extra={JUMP_SHADOW}
           setChoice={chooseTarget}
           exclude={ship.name}
           observer={ship}
@@ -215,6 +244,11 @@ export function Helm(args: { ship: Ship }) {
         />
       </label>
       {target == null && <p className="helm-note">No target: a point in space.</p>}
+      {target === JUMP_SHADOW.name && (
+        <p className="helm-note">
+          The nearest place clear of every 100-diameter limit. Navigate there to arrive at rest, ready to jump.
+        </p>
+      )}
 
       <div className="helm-mode" data-tutorial="pilot-mode" style={{ "--stops": HELM_MODES.length } as React.CSSProperties}>
         <input
@@ -241,6 +275,24 @@ export function Helm(args: { ship: Ship }) {
         </div>
         <p className="helm-note">{MODE_HELP[mode]}</p>
       </div>
+      {choosesGravComp(mode) && (
+        <div className="helm-grav-comp" title={GRAV_COMP_HELP}>
+          <label>
+            <input
+              type="checkbox"
+              aria-label="Grav-comp"
+              checked={gravComp}
+              onChange={(event) => setGravComp(event.target.checked)}
+            />
+            Grav-comp
+          </label>
+          <p className="helm-note">
+            {gravComp
+              ? "On: the computer burns against planets' pull, so the course keeps its shape."
+              : "Off: planets' pull bends her path. Use it to slingshot."}
+          </p>
+        </div>
+      )}
 
       <form
         className="target-entry-form"
@@ -312,7 +364,14 @@ export function Helm(args: { ship: Ship }) {
           {course.target != null && target != null && (
             <CourseBanner mode={course.mode} target={target} blip={blip} />
           )}
-          {course.gravity != null && <CourseGravityLine gravity={course.gravity} />}
+          {course.gravity != null && (
+            <CourseGravityLine gravity={course.gravity} gravCompOff={!gravComp && choosesGravComp(mode)} />
+          )}
+          {!gravComp && choosesGravComp(mode) && (
+            <p className="helm-note" data-testid="end-speed">
+              Speed {kms(ship.velocity)} km/s now, {kms(course.end_velocity)} km/s at the end of the path.
+            </p>
+          )}
           {impact != null && (
             <p className="course-banner course-banner-danger" data-testid="safeties">
               {ship.safeties_off ? (

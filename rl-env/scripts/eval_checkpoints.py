@@ -31,6 +31,8 @@ SUITE = {
     "small": ["Gazelle Duel", "Martin II vs Halaheike", "Martin II vs Five Patrol Corvettes"],
     "fighters": ["Fighter Screen", "Fighter Swarm"],
     "capital": ["Keelhaven All Alphas", "Keelhaven Hadrian Alpha"],
+    # Fights beside a gas giant and its moons, where gravity and cover count.
+    "planets": ["Thebus", "jupiter"],
 }
 
 

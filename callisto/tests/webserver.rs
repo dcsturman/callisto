@@ -1669,6 +1669,7 @@ async fn integration_plot_course_basic() {
     RequestMsg::PlotCourse(PlotCourseMsg {
       ship: "ship1".to_string(),
       target: Some(CourseTarget::Point([58_842_000.0, 0.0, 0.0].into())),
+      grav_comp_off: false,
       order: CourseOrder::Navigate {
         standoff: Some(0.0),
         overrides: TargetOverrides::default(),
@@ -1774,6 +1775,7 @@ async fn integration_plot_course_with_standoff() {
     RequestMsg::PlotCourse(PlotCourseMsg {
       ship: "ship1".to_string(),
       target: Some(CourseTarget::Point([58_842_000.0, 0.0, 0.0].into())),
+      grav_comp_off: false,
       order: CourseOrder::Navigate {
         standoff: Some(60000.0),
         overrides: TargetOverrides::default(),
@@ -1893,6 +1895,7 @@ async fn integration_malformed_requests() {
     RequestMsg::PlotCourse(PlotCourseMsg {
       ship: "nonexistent_ship".to_string(),
       target: Some(CourseTarget::Point([0.0, 0.0, 0.0].into())),
+      grav_comp_off: false,
       order: CourseOrder::Navigate {
         standoff: Some(0.0),
         overrides: TargetOverrides::default(),

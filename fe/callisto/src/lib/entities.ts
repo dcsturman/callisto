@@ -613,6 +613,21 @@ export interface EntityList {
   next_turn?: Record<string, NextTurn>;
   /** Each ship whose plan runs her into a body in the next few turns, by her name. */
   collisions?: Record<string, CollisionWarning>;
+  /**
+   * Each jump-capable ship's speed relative to the nearest star, and the DM
+   * it puts on her jump check, by her name. Worked out by the server as it
+   * sends the world; absent in a scenario with no star.
+   */
+  jump_speed?: Record<string, JumpSpeed>;
+}
+
+/** A ship's speed relative to the nearest star, and the jump DM it gives (house rule: speed spoils a jump). */
+export interface JumpSpeed {
+  star: string;
+  /** In m/s. */
+  speed: number;
+  /** 0, or less. */
+  dm: number;
 }
 
 export const defaultEntityList = () => {

@@ -48,12 +48,20 @@ export function GravityLine(args: {report: GravityReport}) {
  * against the pull takes, and so what the course was planned with. Red when
  * the course runs into a body.
  */
-export function CourseGravityLine(args: {gravity: CourseGravity}) {
+export function CourseGravityLine(args: {gravity: CourseGravity; gravCompOff?: boolean}) {
   const {strongest_pull, planned_thrust, thrust, impact} = args.gravity;
   if (impact != null) {
     return (
       <p className="course-banner course-banner-danger" data-testid="course-gravity">
         <span className="course-banner-headline">Collision course:</span> this course runs into {impact}.
+      </p>
+    );
+  }
+  if (args.gravCompOff) {
+    return (
+      <p className="course-banner course-banner-quiet" data-testid="course-gravity">
+        <span className="course-banner-headline">Grav-comp off:</span> up to {strongest_pull.toFixed(2)} G of pull
+        bends her path; all {thrust.toFixed(2)} G of her drive is hers.
       </p>
     );
   }

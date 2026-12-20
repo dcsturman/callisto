@@ -9,6 +9,8 @@ static LINES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::n
 
 struct Count;
 impl std::io::Write for Count {
+  // A handful of log lines: no need for a crate to count them.
+  #[allow(clippy::naive_bytecount)]
   fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
     LINES.fetch_add(buf.iter().filter(|b| **b == b'\n').count(), std::sync::atomic::Ordering::Relaxed);
     Ok(buf.len())

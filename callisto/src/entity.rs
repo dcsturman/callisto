@@ -57,6 +57,23 @@ pub const STAR_MASS_KG: f64 = 1e29;
 /// just inside it. Carrying speed through jump was rejected: it would make any
 /// rock with a jump drive a planet-killer.
 pub const JUMP_SPEED_FIRST_DM: f64 = 10_000.0;
+
+/// How far past a body's 100-diameter limit the jump shadow is put, as a
+/// share of the limit: the body moves on while she flies there, and a point
+/// just on its edge would be inside again by the time she arrived.
+pub const JUMP_SHADOW_MARGIN: f64 = 1.02;
+
+/// A ship's speed relative to the nearest star, and the DM it puts on her
+/// jump check (house rule: speed spoils a jump).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct JumpSpeed {
+  /// The star she is measured against.
+  pub star: String,
+  /// Her speed relative to it, in m/s.
+  pub speed: f64,
+  /// The DM on her jump check: 0, or less.
+  pub dm: i16,
+}
 // We will use 4 sig figs for every physics constant we import.
 // This is the value of 1 (earth) gravity in m/s^2
 pub const G: f64 = 9.807_000_000;
@@ -1425,6 +1442,44 @@ impl Entities {
       .collect::<Vec<Fire>>();
     battery_effects.extend(land_fire(fire, &self.ships, rng));
     battery_effects
+  }
+
+  /// The nearest point to `from` clear of every body's 100-diameter limit,
+  /// with [`JUMP_SHADOW_MARGIN`] to spare, or `from` itself if she is clear
+  /// already: where a ship must be to jump. A limit inside another's (a
+  /// moon's in its planet's) is cleared too, the widest first.
+  ///
+  /// # Panics
+  /// Panics if the lock cannot be obtained to read a planet.
+  #[must_use]
+  pub fn jump_shadow(&self, from: Vec3) -> Vec3 {
+    let limits: Vec<(Vec3, f64)> = self
+      .planets
+      .values()
+      .map(|planet| {
+        let planet = planet.read().unwrap();
+        (planet.get_position(), planet.radius * 200.0)
+      })
+      .collect();
+    let mut at = from;
+    // Each push clears one limit; a few more than there are bodies settles it.
+    for _ in 0..=limits.len() * 2 {
+      let Some(&(centre, limit)) = limits
+        .iter()
+        .filter(|(centre, limit)| (at - centre).magnitude() <= *limit)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+      else {
+        return at;
+      };
+      let out = at - centre;
+      let away = if out.magnitude() > 1.0 {
+        out.normalize()
+      } else {
+        Vec3::unit_x()
+      };
+      at = centre + away * limit * JUMP_SHADOW_MARGIN;
+    }
+    at
   }
 
   /// Check which ships are jump enabled.  This is done at the end of each round.  It is done
@@ -4057,6 +4112,12 @@ impl Entities {
   /// [`JUMP_SPEED_FIRST_DM`] and -1 more for each tenfold after. None in a
   /// scenario with no star.
   fn jump_speed_dm(&self, position: Vec3, velocity: Vec3) -> i16 {
+    self.jump_speed(position, velocity).map_or(0, |speed| speed.dm)
+  }
+
+  /// A ship's speed relative to the nearest star and the jump DM it gives,
+  /// or `None` in a scenario with no star.
+  fn jump_speed(&self, position: Vec3, velocity: Vec3) -> Option<JumpSpeed> {
     self
       .planets
       .values()
@@ -4067,16 +4128,38 @@ impl Entities {
           .magnitude()
           .total_cmp(&(b.get_position() - position).magnitude())
       })
-      .map_or(0, |star| {
+      .map(|star| {
         let speed = (velocity - star.get_velocity()).magnitude();
-        if speed < JUMP_SPEED_FIRST_DM {
-          return 0;
-        }
         // Light speed is under 10^9 m/s, so this stays in single digits.
         #[allow(clippy::cast_possible_truncation)]
-        let steps = (speed / JUMP_SPEED_FIRST_DM).log10().floor().min(100.0) as i16 + 1;
-        -steps
+        let dm = if speed < JUMP_SPEED_FIRST_DM {
+          0
+        } else {
+          -((speed / JUMP_SPEED_FIRST_DM).log10().floor().min(100.0) as i16 + 1)
+        };
+        JumpSpeed {
+          star: star.get_name().to_string(),
+          speed,
+          dm,
+        }
       })
+  }
+
+  /// Each jump-capable ship's speed relative to the nearest star and the
+  /// jump DM it gives, by her name: worked out as the world is sent, for her
+  /// crew to see before they try, and never stored.
+  fn jump_speeds(&self) -> std::collections::BTreeMap<String, JumpSpeed> {
+    self
+      .ships
+      .values()
+      .filter_map(|ship| {
+        let ship = ship.read().unwrap();
+        (ship.design.jump > 0)
+          .then(|| self.jump_speed(ship.get_position(), ship.get_velocity()))
+          .flatten()
+          .map(|speed| (ship.get_name().to_string(), speed))
+      })
+      .collect()
   }
 
   /// Process a jump engineer action. Returns the result plus a flag indicating
@@ -4703,6 +4786,10 @@ impl Serialize for Entities {
       /// Each ship whose plan runs her into a body in the next few turns.
       #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
       collisions: std::collections::BTreeMap<String, CollisionWarning>,
+      /// Each jump-capable ship's speed relative to the nearest star, and
+      /// the jump DM it gives.
+      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+      jump_speed: std::collections::BTreeMap<String, JumpSpeed>,
     }
 
     /// A planet with the rings a client draws round it, which are worked out
@@ -4755,6 +4842,7 @@ impl Serialize for Entities {
       gravity,
       next_turn,
       collisions,
+      jump_speed: self.jump_speeds(),
     };
 
     //The following sort_by is not necessary and adds inefficiency BUT ensures we serialize each item in the same order
@@ -7562,6 +7650,31 @@ mod tests {
     assert_eq!(dm(100.0), -2);
     assert_eq!(dm(1_000.0), -3);
     assert_eq!(dm(11_000.0), -4, "6G all the way out from Salif");
+
+    // Her crew see it before they try: a jump-capable ship's speed and DM go
+    // out with the world, and one with no jump drive is told nothing.
+    let jumper = Arc::new(ShipDesignTemplate {
+      jump: 2,
+      ..Default::default()
+    });
+    let fast = Vec3::new(1e6 + 150_000.0, 0.0, 0.0);
+    entities.add_ship("Courier".to_string(), Vec3::zero(), fast, &jumper, None, None);
+    entities.add_ship(
+      "Fighter".to_string(),
+      Vec3::zero(),
+      fast,
+      &Arc::new(ShipDesignTemplate {
+        jump: 0,
+        ..Default::default()
+      }),
+      None,
+      None,
+    );
+    let sent = serde_json::to_value(&entities).unwrap();
+    assert_eq!(sent["jump_speed"]["Courier"]["star"], "Near");
+    assert_eq!(sent["jump_speed"]["Courier"]["dm"], -2);
+    assert!((sent["jump_speed"]["Courier"]["speed"].as_f64().unwrap() - 150_000.0).abs() < 1.0);
+    assert!(sent["jump_speed"].get("Fighter").is_none());
   }
 
   /// The missiles lesson opens with Raider's salvo already inbound, which

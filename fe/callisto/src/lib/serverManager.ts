@@ -622,7 +622,7 @@ export function captainAction(shipName: string) {
  * Ask the navigation computer for a course (see `CourseOrder`). The answer
  * comes back as the proposed plan; nothing is flown until it is assigned.
  */
-export function plotCourse(ship: string, target: CourseTarget | null, order: CourseOrder) {
+export function plotCourse(ship: string, target: CourseTarget | null, order: CourseOrder, gravCompOff = false) {
   // A ship that jumped out or was destroyed is no longer in the scenario, and
   // the server answers a course request for it with an error. Asking at all is
   // the bug: the console has nothing left to fly.
@@ -631,7 +631,9 @@ export function plotCourse(ship: string, target: CourseTarget | null, order: Cou
     console.warn(`(plotCourse) ${ship} is no longer in the scenario; no course plotted.`);
     return;
   }
-  const payload = { PlotCourse: target == null ? { ship, order } : { ship, target, order } };
+  // Grav-comp is on unless the pilot turns it off, and only then is it said.
+  const request = gravCompOff ? { ship, grav_comp_off: true, order } : { ship, order };
+  const payload = { PlotCourse: target == null ? request : { ...request, target } };
   console.log("(plotCourse) Sending course request: " + JSON.stringify(payload));
   socket.send(JSON.stringify(payload));
 }

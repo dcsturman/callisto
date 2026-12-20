@@ -339,6 +339,10 @@ pub enum CourseTarget {
   Entity(String),
   /// A point in space, in metres. A point does not move.
   Point(#[serde_as(as = "Vec3asVec")] Vec3),
+  /// The jump shadow's edge: the nearest point to her clear of every body's
+  /// 100-diameter limit, at rest relative to the system's star (see
+  /// [`crate::entity::Entities::jump_shadow`]).
+  JumpShadow,
 }
 
 /// The pilot's changes to the target as the computer filled it in: each one
@@ -417,6 +421,12 @@ pub struct PlotCourseMsg {
   pub ship: String,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub target: Option<CourseTarget>,
+  /// Fly the course with grav-comp off: her drive adds the course's burns and
+  /// no more, and the pull bends her path, as a slingshot round a planet
+  /// needs. Orbit and Land work grav-comp out for themselves, and Stop always
+  /// holds against the pull, so all three ignore it.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub grav_comp_off: bool,
   pub order: CourseOrder,
 }
 
@@ -1239,6 +1249,7 @@ mod tests {
         PlotCourseMsg {
           ship: "ship1".to_string(),
           target: Some(CourseTarget::Entity("Earth".to_string())),
+          grav_comp_off: false,
           order: CourseOrder::Navigate {
             standoff: Some(2.0e6),
             overrides: TargetOverrides {
@@ -1254,6 +1265,7 @@ mod tests {
         PlotCourseMsg {
           ship: "ship1".to_string(),
           target: Some(CourseTarget::Point(Vec3::new(1.0, 2.0, 3.0))),
+          grav_comp_off: false,
           order: CourseOrder::Toward { thrust: Some(2.0) },
         },
         json!({"ship": "ship1", "target": {"Point": [1.0, 2.0, 3.0]}, "order": {"Toward": {"thrust": 2.0}}}),
@@ -1262,6 +1274,7 @@ mod tests {
         PlotCourseMsg {
           ship: "ship1".to_string(),
           target: Some(CourseTarget::Entity("Raider".to_string())),
+          grav_comp_off: false,
           order: CourseOrder::Away { thrust: None },
         },
         json!({"ship": "ship1", "target": {"Entity": "Raider"}, "order": {"Away": {}}}),
@@ -1270,6 +1283,7 @@ mod tests {
         PlotCourseMsg {
           ship: "ship1".to_string(),
           target: None,
+          grav_comp_off: false,
           order: CourseOrder::Stop,
         },
         json!({"ship": "ship1", "order": "Stop"}),
@@ -1277,7 +1291,17 @@ mod tests {
       (
         PlotCourseMsg {
           ship: "ship1".to_string(),
+          target: Some(CourseTarget::JumpShadow),
+          grav_comp_off: false,
+          order: CourseOrder::Toward { thrust: None },
+        },
+        json!({"ship": "ship1", "target": "JumpShadow", "order": {"Toward": {}}}),
+      ),
+      (
+        PlotCourseMsg {
+          ship: "ship1".to_string(),
           target: None,
+          grav_comp_off: false,
           order: CourseOrder::Manual {
             acceleration: Vec3::new(-9.807, 0.0, 0.0),
           },

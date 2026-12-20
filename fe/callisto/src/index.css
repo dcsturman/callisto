@@ -790,6 +790,32 @@ select.control-input,
    centred at (k + 1/2)/n of it; the range is inset half a column each side
    (less half the thumb, which its centre never passes) so its stops land
    there too. `--stops` is set from the component. */
+/* The grav-comp switch: the box and its name on one line, left-aligned,
+   with a line under it saying what the setting does. */
+.helm-grav-comp {
+    margin: 2px 0 6px 0;
+}
+
+.helm-grav-comp label {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--font-lg);
+    color: white;
+    cursor: pointer;
+}
+
+.helm-grav-comp input[type="checkbox"] {
+    margin: 0;
+    width: 16px;
+    height: 16px;
+}
+
+.helm-grav-comp .helm-note {
+    margin: 2px 0 0 24px;
+}
+
 .helm-mode {
     --stops: 5;
     --thumb: 14px;
