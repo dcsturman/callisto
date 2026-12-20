@@ -158,6 +158,13 @@ Everything below is a smaller deviation within the tonnage we do support.
     is what being in orbit is. With grav-comp off the pull costs her no thrust, so a ship can hold an orbit
     below her red line, and a 1 G ship can take up a low orbit of a world that pulls nearly 1 G there. Nothing corrects her on the way: a ship that loses thrust to damage part way in is
     off her plan, and her pilot must work out another.
+  * **Grav-comp off and slingshots.** The Helm has a Grav-comp switch, on by default. Turned off, the
+    course's burns are made with grav-comp off and the drive then idles until a new plan: the pull bends
+    her path, and the path drawn is the one she will fly, among the planets as they will move, with her
+    speed at its end. A planet going round its star can throw a ship passing behind it on at far more than
+    she came in with, for no thrust at all: in the Slingshot at Vesper scenario a courier drifting past a
+    gas giant comes away at 32 km/s. The safeties still refuse a plan into the ground. Orbit and Land work
+    grav-comp out for themselves.
   * **Land** on the Helm, for a streamlined hull whose drive beats the planet's pull at its surface, plots
     the course to a stop just above the ground, straight below where she is, and ends the plan by setting
     her down. She lands only if she is then stopped just above the ground; if she is not, she is not set

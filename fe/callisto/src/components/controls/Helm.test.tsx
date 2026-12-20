@@ -97,7 +97,7 @@ describe("the helm", () => {
 
   it("asks for a stop straight away when slid to Stop", () => {
     act(() => stop("Stop").click());
-    expect(sent.courses).toEqual([["Killer", null, "Stop"]]);
+    expect(sent.courses).toEqual([["Killer", null, "Stop", false]]);
   });
 
   it("sends a manual burn in m/s^2 on Compute", () => {
@@ -105,7 +105,7 @@ describe("the helm", () => {
     expect(sent.courses).toEqual([]);
     type("Accel (G's) x", "6");
     compute();
-    expect(sent.courses).toEqual([["Killer", null, { Manual: { acceleration: [6 * G, 0, 0] } }]]);
+    expect(sent.courses).toEqual([["Killer", null, { Manual: { acceleration: [6 * G, 0, 0] } }, false]]);
   });
 
   it("burns toward a point in space when there is no target", () => {
@@ -113,7 +113,33 @@ describe("the helm", () => {
     type("Point (km) x", "1000");
     type("Thrust (G)", "2");
     compute();
-    expect(sent.courses.at(-1)).toEqual(["Killer", { Point: [1_000_000, 0, 0] }, { Toward: { thrust: 2 } }]);
+    expect(sent.courses.at(-1)).toEqual(["Killer", { Point: [1_000_000, 0, 0] }, { Toward: { thrust: 2 } }, false]);
+  });
+
+  it("turns grav-comp off for a slingshot, says what the pull does and how fast she ends", () => {
+    act(() => stop("Manual").click());
+    const toggle = container.querySelector<HTMLInputElement>('input[aria-label="Grav-comp"]')!;
+    expect(toggle.checked).toBe(true);
+    act(() => toggle.click());
+    compute();
+    expect(sent.courses.at(-1)).toEqual(["Killer", null, { Manual: { acceleration: [0, 0, 0] } }, true]);
+    act(() => {
+      store.dispatch(
+        setProposedPlan({
+          ship: "Killer",
+          path: [[0, 0, 0]],
+          end_velocity: [32_000, 0, 0],
+          plan: [{ GravCompOff: { acceleration: [0, 0, 0] } }] as never,
+          gravity: { strongest_pull: 0.8, planned_thrust: 6, thrust: 6 },
+        }),
+      );
+    });
+    expect(container.textContent).toContain("Grav-comp off: up to 0.80 G of pull bends her path");
+    expect(container.querySelector('[data-testid="end-speed"]')!.textContent).toContain("32.0 km/s at the end");
+    expect(container.textContent).toContain("then drive idle, grav-comp off");
+    // Orbit and Land work grav-comp out for themselves.
+    act(() => stop("Orbit").click());
+    expect(container.querySelector('input[aria-label="Grav-comp"]')).toBeNull();
   });
 
   it("assigns the course it was shown", () => {
@@ -164,7 +190,7 @@ describe("the helm", () => {
     });
     sent.courses.length = 0;
     act(() => stop("Orbit").click());
-    expect(sent.courses).toEqual([["Killer", { Entity: "Earth" }, { Orbit: { altitude: undefined } }]]);
+    expect(sent.courses).toEqual([["Killer", { Entity: "Earth" }, { Orbit: { altitude: undefined } }, false]]);
     // The plan that comes back is her whole way onto the orbit.
     const plan = [
       { GravCompOff: { acceleration: [0, 0, 1], seconds: 321 } },
@@ -220,7 +246,7 @@ describe("the helm", () => {
     sent.courses.length = 0;
     act(() => stop("Land").click());
     expect(container.textContent).toContain("Only a streamlined hull can land.");
-    expect(sent.courses).toEqual([["Killer", { Entity: "Earth" }, "Land"]]);
+    expect(sent.courses).toEqual([["Killer", { Entity: "Earth" }, "Land", false]]);
     act(() => {
       store.dispatch(setTemplates({ Harrier: { name: "Harrier", streamlined: true } as never }));
     });

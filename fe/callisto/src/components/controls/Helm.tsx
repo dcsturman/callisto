@@ -30,6 +30,16 @@ const MODE_HELP: Record<HelmMode, string> = {
 };
 
 type Triple = [string, string, string];
+
+/** Whether the pilot chooses grav-comp for this mode: Orbit and Land work it out burn by burn. */
+const choosesGravComp = (mode: HelmMode) => mode !== "Orbit" && mode !== "Land";
+
+const GRAV_COMP_HELP =
+  "On, the computer burns against every pull so the course keeps the shape it has in empty space, at a cost in thrust. " +
+  "Off, her drive makes the course's burns and no more and the pull bends her path, which is how a slingshot round a planet is flown.";
+
+/** A velocity's speed in km/s, to one place. */
+const kms = (v: [number, number, number]) => (Math.hypot(...v) / 1000).toFixed(1);
 const ZERO: Triple = ["0", "0", "0"];
 
 /** What the pilot has typed, as text so a half-typed number is not lost. */
@@ -80,6 +90,9 @@ export function Helm(args: { ship: Ship }) {
   // The Navigate figures the pilot has changed: only these replace what the
   // computer would use, so the rest follow the target as it moves.
   const [edited, setEdited] = useState<Set<NavigateField>>(new Set());
+  // Grav-comp: on, the computer burns against the pull so the course keeps
+  // its shape; off, the pull bends her path, as a slingshot needs.
+  const [gravComp, setGravComp] = useState(true);
 
   const spare = Math.max(0, ship.current_maneuver - ship.dodge_thrust - (ship.assist_gunners ? 1 : 0));
   const entity = useMemo(
@@ -128,7 +141,7 @@ export function Helm(args: { ship: Ship }) {
 
   function compute(forMode: HelmMode = mode, withEdits = true) {
     const needsTarget = forMode === "Navigate" || forMode === "Toward" || forMode === "Away" || forMode === "Orbit" || forMode === "Land";
-    plotCourse(ship.name, needsTarget ? courseTarget() : null, order(forMode, withEdits));
+    plotCourse(ship.name, needsTarget ? courseTarget() : null, order(forMode, withEdits), !gravComp && choosesGravComp(forMode));
   }
 
   // A new target or mode starts afresh from the computer's own figures and
@@ -141,7 +154,7 @@ export function Helm(args: { ship: Ship }) {
     compute(mode, edited.size > 0);
     // `compute` reads the boxes; only a change of target, mode or the target's
     // motion should trigger a new course here.
-  }, [ship.name, target, mode, where]);
+  }, [ship.name, target, mode, where, gravComp]);
 
   // Fill the Navigate boxes with the computer's figures, leaving the pilot's own.
   useEffect(() => {
@@ -241,6 +254,17 @@ export function Helm(args: { ship: Ship }) {
         </div>
         <p className="helm-note">{MODE_HELP[mode]}</p>
       </div>
+      {choosesGravComp(mode) && (
+        <label className="control-label helm-grav-comp" title={GRAV_COMP_HELP}>
+          <input
+            type="checkbox"
+            aria-label="Grav-comp"
+            checked={gravComp}
+            onChange={(event) => setGravComp(event.target.checked)}
+          />
+          Grav-comp {gravComp ? "on" : "off: the pull bends her path"}
+        </label>
+      )}
 
       <form
         className="target-entry-form"
@@ -312,7 +336,14 @@ export function Helm(args: { ship: Ship }) {
           {course.target != null && target != null && (
             <CourseBanner mode={course.mode} target={target} blip={blip} />
           )}
-          {course.gravity != null && <CourseGravityLine gravity={course.gravity} />}
+          {course.gravity != null && (
+            <CourseGravityLine gravity={course.gravity} gravCompOff={!gravComp && choosesGravComp(mode)} />
+          )}
+          {!gravComp && choosesGravComp(mode) && (
+            <p className="helm-note" data-testid="end-speed">
+              Speed {kms(ship.velocity)} km/s now, {kms(course.end_velocity)} km/s at the end of the path.
+            </p>
+          )}
           {impact != null && (
             <p className="course-banner course-banner-danger" data-testid="safeties">
               {ship.safeties_off ? (

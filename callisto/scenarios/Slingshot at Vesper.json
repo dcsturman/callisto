@@ -1,0 +1,128 @@
+{
+  "metadata": {
+    "name": "Slingshot at Vesper",
+    "owner": "dcsturman@gmail.com",
+    "description": "The courier Swift Reply is caught near the gas giant Vesper with a corsair 60,000 km off and closing, three G to her two. In open space she would be run down. But Vesper is coming, sweeping round its sun at 13 km/s, and it will pass within 250,000 km of her.\n\nTry a slingshot: at the Helm, turn Grav-comp off and Compute. The path drawn is the one she will fly, bent by Vesper's pull, and the Proposed Course gives her speed at the end of it. Drift past with the drive idle, or burn as she goes, and see how fast Vesper can throw her."
+  },
+  "planets": [
+    {
+      "name": "Halcyon",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#fdb813",
+      "radius": 700000000.0,
+      "mass": 1.989e+30
+    },
+    {
+      "name": "Vesper",
+      "position": [
+        780000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!jupiter",
+      "primary": "Halcyon",
+      "radius": 70000000.0,
+      "mass": 1.9e+27
+    }
+  ],
+  "ships": [
+    {
+      "name": "Swift Reply",
+      "position": [
+        779750000000.0,
+        0.0,
+        100000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Scout/Courier",
+      "team": "Blue",
+      "goal": "escape",
+      "current_jump": 0,
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 1,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 0
+      },
+      "contacts": [
+        "Red Hand"
+      ]
+    },
+    {
+      "name": "Red Hand",
+      "position": [
+        779690000000.0,
+        0.0,
+        100000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Corsair",
+      "team": "Red",
+      "goal": "destroy",
+      "current_jump": 0,
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 1,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 1,
+        "gunnery": [
+          1
+        ],
+        "leadership": 0
+      },
+      "contacts": [
+        "Swift Reply"
+      ]
+    }
+  ]
+}
