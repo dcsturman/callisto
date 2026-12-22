@@ -39,7 +39,7 @@ const templates = {
   Pinnace: {name: "Pinnace", displacement: 40, hull: 16, crew: 2, weapons: []},
 } as unknown as ShipDesignTemplates;
 
-const still: Ship["plan"] = [[[0, 0, 0], 0], null];
+const still: Ship["plan"] = [[[0, 0, 0], 0]];
 
 const ship = (name: string, extra: Partial<Ship> = {}): Ship =>
   ({
@@ -180,8 +180,8 @@ describe("the landing", () => {
     // 1 G for the round against the carrier's 2 G the same way: 535 km
     // apart at the end and 3.5 km/s relative, inside Short and inside a 9 G
     // craft's limit.
-    const burning = gale({plan: [[[1, 0, 0], 360], null]});
-    const sirocco = carrier("Sirocco", [], {plan: [[[2, 0, 0], 360], null]});
+    const burning = gale({plan: [[[1, 0, 0], 360]]});
+    const sirocco = carrier("Sirocco", [], {plan: [[[2, 0, 0], 360]]});
     const check = landingCheck(burning, sirocco, templates, burning.plan, 2);
     expect(check.ok).toBe(true);
     expect(check.terms).toEqual([
@@ -218,7 +218,7 @@ describe("the landing", () => {
   });
 
   it("knows a berth docking from a deck landing, and a pinned carrier", () => {
-    const noDeck = carrier("Sirocco", [], {flight_deck: {...deck, recover_per_round: 0}, pinned: true, plan: [[[0, 3, 0], 360], null]});
+    const noDeck = carrier("Sirocco", [], {flight_deck: {...deck, recover_per_round: 0}, pinned: true, plan: [[[0, 3, 0], 360]]});
     const check = landingCheck(gale(), noDeck, templates);
     expect(check.deck).toBe(false);
     expect(check.terms).toEqual([]);

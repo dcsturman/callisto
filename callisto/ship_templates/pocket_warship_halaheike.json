@@ -11,6 +11,7 @@
   "crew": 32,
   "sensors": "Improved",
   "computer": 30,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Particle",

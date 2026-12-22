@@ -3,10 +3,14 @@ import { Weapon } from "lib/weapon";
 import { Team } from "lib/teams";
 export { availablePower } from "lib/power";
 import { PowerSystem } from "lib/power";
+import { CollisionWarning, GravityReport } from "lib/gravity";
+import { NextTurn } from "lib/nextTurn";
 import {Software} from "lib/software";
 import {Magazine} from "lib/magazine";
 
-export type Acceleration = [[number, number, number], number];
+import {FlightPlan} from "lib/plan";
+
+export type {Acceleration} from "lib/plan";
 
 // Planet visual effects enum
 export enum PlanetVisualEffect {
@@ -71,7 +75,7 @@ export interface AiReport {
 }
 
 export interface Ship extends Entity {
-  plan: [Acceleration, Acceleration | null];
+  plan: FlightPlan;
   design: string;
   // Per-ship armament.  Absent means the ship uses its design's weapons, which
   // is what every ship built before this field existed does.  Read it through
@@ -112,6 +116,14 @@ export interface Ship extends Entity {
    * Absent when false.
    */
   held_still?: boolean;
+  /**
+   * The pilot has turned the flight computer's safeties off: it will fly a
+   * course into a planet and will not take the helm to avoid one. Absent when
+   * they are on.
+   */
+  safeties_off?: boolean;
+  /** Where she rests when down on a planet: the planet, and where on it. */
+  landed?: { body: string; at: [number, number, number] };
   assist_gunners: boolean;
   can_jump: boolean;
   sensor_locks: string[];
@@ -354,7 +366,7 @@ const createShip = (
   name: string,
   position: [number, number, number],
   velocity: [number, number, number],
-  plan: [Acceleration, Acceleration | null],
+  plan: FlightPlan,
   design: string,
   current_hull: number,
   current_armor: number,
@@ -400,7 +412,7 @@ export const defaultShip = () => {
     "New Ship",
     [0, 0, 0],
     [0, 0, 0],
-    [[[0, 0, 0], 0], null],
+    [[[0, 0, 0], 0]],
     "Buccaneer",
     0,
     0,
@@ -592,6 +604,30 @@ export interface EntityList {
   departed?: Departure[];
   /** Ships the referee is holding back. Sent to the referee only; absent when none. */
   reserves?: Ship[];
+  /**
+   * What gravity is doing to each ship near a body, by her name. Worked out by
+   * the server as it sends the world; absent when no ship feels a pull.
+   */
+  gravity?: Record<string, GravityReport>;
+  /** Where each ship will be at the end of next turn, by her name, as the server flies it. */
+  next_turn?: Record<string, NextTurn>;
+  /** Each ship whose plan runs her into a body in the next few turns, by her name. */
+  collisions?: Record<string, CollisionWarning>;
+  /**
+   * Each jump-capable ship's speed relative to the nearest star, and the DM
+   * it puts on her jump check, by her name. Worked out by the server as it
+   * sends the world; absent in a scenario with no star.
+   */
+  jump_speed?: Record<string, JumpSpeed>;
+}
+
+/** A ship's speed relative to the nearest star, and the jump DM it gives (house rule: speed spoils a jump). */
+export interface JumpSpeed {
+  star: string;
+  /** In m/s. */
+  speed: number;
+  /** 0, or less. */
+  dm: number;
 }
 
 export const defaultEntityList = () => {

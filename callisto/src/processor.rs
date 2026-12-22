@@ -1196,9 +1196,9 @@ impl Processor {
 
         self.advance_round(player, server_id.as_deref())
       }
-      RequestMsg::ComputePath(path_goal) => player
-        .compute_path(&path_goal)
-        .map_or_else(error_msg, |path| vec![ResponseMsg::FlightPath(path)]),
+      RequestMsg::PlotCourse(order) => player
+        .plot_course(&order)
+        .map_or_else(error_msg, |course| vec![ResponseMsg::Course(Box::new(course))]),
       RequestMsg::Exit => {
         info!("Received and processing Exit request.");
         let mut old_server = None;

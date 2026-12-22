@@ -1,0 +1,292 @@
+{
+  "name": "Fleet Security Vessel - Pe'chiaievl Variant Alpha",
+  "displacement": 30000,
+  "cost_mcr": 15662.27,
+  "hull": 15000,
+  "armor": 6,
+  "maneuver": 4,
+  "jump": 3,
+  "power": 18000,
+  "fuel": 9384,
+  "crew": 499,
+  "sensors": "Improved",
+  "countermeasures": "Standard",
+  "computer": 60,
+  "weapons": [
+    {
+      "kind": "Particle",
+      "mount": {
+        "Spinal": 1
+      }
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Bay": "Large"
+      },
+      "count": 4
+    },
+    {
+      "kind": "Particle",
+      "mount": "Barbette",
+      "count": 25
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 50
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    }
+  ],
+  "screens": [
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson"
+  ],
+  "tl": 14,
+  "role": "Cruiser",
+  "source": "War Fleets of the Fifth Frontier War",
+  "software": [
+    {
+      "kind": "AdvancedFireControl",
+      "level": 3
+    },
+    {
+      "kind": "AntiHijack",
+      "level": 3
+    },
+    {
+      "kind": "BroadSpectrumEw",
+      "level": 0
+    },
+    {
+      "kind": "ElectronicWarfare",
+      "level": 2
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    },
+    {
+      "kind": "JumpControl",
+      "level": 3
+    },
+    {
+      "kind": "LaunchSolution",
+      "level": 3
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    },
+    {
+      "kind": "PointDefence",
+      "level": 2
+    },
+    {
+      "kind": "ScreenOptimiser",
+      "level": 0
+    },
+    {
+      "kind": "VirtualCrew",
+      "level": 1
+    },
+    {
+      "kind": "VirtualGunner",
+      "level": 1
+    }
+  ],
+  "magazine": {
+    "missiles": 17760,
+    "torpedoes": 0,
+    "sand": 0
+  },
+  "features": [
+    {
+      "name": "Repair drones",
+      "kind": "RepairDrones"
+    },
+    {
+      "name": "Full hangar (8 t) x50",
+      "kind": {
+        "FullHangar": {
+          "craft_tons": 8,
+          "count": 50
+        }
+      }
+    },
+    {
+      "name": "Full hangar (50 t) x20",
+      "kind": {
+        "FullHangar": {
+          "craft_tons": 50,
+          "count": 20
+        }
+      }
+    }
+  ],
+  "drive_energy_efficient": 3
+}

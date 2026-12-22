@@ -11,6 +11,7 @@
   "crew": 41,
   "sensors": "Military",
   "computer": 20,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Fusion",

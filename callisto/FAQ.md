@@ -120,7 +120,68 @@ Everything below is a smaller deviation within the tonnage we do support.
   is a cumulative DM-1 on everything the crew does, every 40% if the design has `radiation_shielding`,
   which meson weapons ignore.  See *Critical hits* below.  Rads on individuals are not tracked.
 * _Boarding actions_ are outside the scope of Callisto.
-* Planets currently do not support gravity.  Currently we found the movement of ships near planets was just difficult hard to get right and there'd often be collisions.  This may be addressed in a future release.
+* **Planets pull, and the flight computer flies through it.** The books give no rules for gravity in a
+  space battle, so Callisto models it plainly: every planet, moon and star pulls with its real mass, and
+  a ship that meets a surface is destroyed. Far from every body (none pulling at 0.01 G or more) nothing
+  changes. What keeps it playable is the flight computer:
+  * It burns against the pull, so a plotted course keeps its shape: this is **grav-comp**, and it is on
+    unless a plan says otherwise. That burn comes out of her thrust: a 2 G ship holding against 0.5 G has
+    1.5 G left to manoeuvre with, and the Helm plans with what is left.
+  * A ship whose plan has run out holds station against the pull, and her plan says so. One whose drive is
+    out, or whose pilot or computer station is down, falls.
+  * Her **red line** is the height at which a body pulls harder than her drive; below it she cannot hold
+    her height.
+  * A planet goes round its star, and a moon round its planet, so their paths curve. A course plotted to
+    one leads the curve. A ship near a planet feels the star's pull as the planet does, slight as it is, so
+    the two go round the star together and an orbit round the planet keeps its shape. No rule moves her
+    with the planet: it is the star's own gravity on her.
+  * **Her plan is everything she will do.** A plan is a list of operations flown in order, as many as it
+    takes, and nothing is added to it as she flies. An operation is one of:
+    * a **burn**, with grav-comp on, as the legs of a plotted course are;
+    * the same with **grav-comp off**: the drive adds the burn and no more, so the pull acts on her. With
+      no burn the drive is idle and she falls. It lasts a set time, or until she is given another plan;
+    * a **setting down** on a planet.
+
+    The computer works a plan out only when the pilot asks it to (*Compute*) and she takes it only when it
+    is assigned. Her standing in orbit, or her being about to land, is nothing more than what her plan
+    says: the ship keeps no order beside it.
+  * **Orbit** on the Helm works out her whole way onto a circle at the height asked for, flown against the
+    planets as the coming turns will have them. The computer takes the quickest of three ways in:
+    * one burn round the planet that puts the far end of her fall on the orbit, then a burn at that far
+      end to make the path a circle (what a navigator would call a transfer);
+    * a course under power straight onto the orbit;
+    * for a drive too weak for that, a course under power to a point above the orbit, from which she
+      falls.
+
+    A course under power is flown with grav-comp on, like any other. The burns that shape her fall, and
+    the fall itself, are with grav-comp off, and the plan ends that way with the drive idle for good: that
+    is what being in orbit is. With grav-comp off the pull costs her no thrust, so a ship can hold an orbit
+    below her red line, and a 1 G ship can take up a low orbit of a world that pulls nearly 1 G there. Nothing corrects her on the way: a ship that loses thrust to damage part way in is
+    off her plan, and her pilot must work out another.
+  * **Grav-comp off and slingshots.** The Helm has a Grav-comp switch, on by default. Turned off, the
+    course's burns are made with grav-comp off and the drive then idles until a new plan: the pull bends
+    her path, and the path drawn is the one she will fly, among the planets as they will move, with her
+    speed at its end. A planet going round its star can throw a ship passing behind it on at far more than
+    she came in with, for no thrust at all: in the Slingshot at Vesper scenario a courier drifting past a
+    gas giant comes away at 32 km/s. The safeties still refuse a plan into the ground. Orbit and Land work
+    grav-comp out for themselves.
+  * **Land** on the Helm, for a streamlined hull whose drive beats the planet's pull at its surface, plots
+    the course to a stop just above the ground, straight below where she is, and ends the plan by setting
+    her down. She lands only if she is then stopped just above the ground; if she is not, she is not set
+    down and her pilot is told. Meeting the ground at any speed is a crash. Once down she moves with the
+    planet and spends no thrust, until a new plan lifts her off.
+  * **Safeties**, on unless the pilot turns them off: the computer will not take a plan that flies her into
+    a planet within five turns, and when a crash is two turns off it takes the helm, stopping her above the
+    planet if it can and burning hard away if not. The pilot is warned of a coming crash, and told when
+    nothing will avoid it.
+* **Planets block.** Again the books are silent, so this is common sense: no sensor contact can be found or
+  kept through a planet or moon, direct fire cannot pass through one, and a missile or torpedo whose flight
+  takes it into one hits that instead. A team-mate who can see past it can still hand the contact off, so
+  ordnance can be launched over the horizon if its path goes round.
+* **House rule: a landed ship is hard to find.** Detection checks against a ship down on a planet's surface
+  take DM-4, for the ground's own heat and clutter. The books have no such DM, but a grounded ship with her
+  power down should be very hard to find, and a stealthy one next to impossible: the DM adds to her low
+  emissions and her stealth. Contact held as she lands is kept, since the watch saw her go down.
 * _Astrogation_ checks for jump are considered to automatically succeed.  _Engineering (Jump)_ skill is used for the check to see if the jump is successful.  
 * **House rule: speed spoils a jump.** The jump check takes a DM for the ship's speed relative to the
   nearest star (a body of at least 0.05 Suns; gas giants do not count): none under 10 km/s, then DM-1 at
@@ -130,6 +191,12 @@ Everything below is a smaller deviation within the tonnage we do support.
   pirates waiting just inside the 100-diameter limit had no teeth: a ship could cross it at any speed and
   jump at once. The other fix, carrying velocity through jump, was rejected because it makes any rock
   with a jump drive and thrusters a planet-killer.
+  * The jump panel shows the ship's speed against the nearest star and the DM it gives, before she tries.
+  * **Stop** on the Helm brakes straight to rest against the star, as fast as the drive allows: the way
+    to shed the DM. It does not fly her back to where she was.
+  * **The jump shadow** is always a Helm target: the nearest point clear of every body's 100-diameter
+    limit, with a little to spare as the bodies move on. Navigate there and she arrives at rest, ready
+    to jump with no speed DM; Toward and Away burn along the line to it.
 
 ## Sensors, detection and stealth
 

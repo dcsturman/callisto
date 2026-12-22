@@ -12,6 +12,7 @@
   "sensors": "Advanced",
   "countermeasures": "Standard",
   "computer": 70,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Particle",

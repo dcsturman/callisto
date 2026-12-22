@@ -50,18 +50,44 @@ CAPITAL_POOL = SIDE_POOL + GEN_POOL
 #: design, small craft among them, the sides bought to about the same price,
 #: their fittings varied, at any range, drawn afresh every game, so the
 #: network learns from what a ship is rather than which scenario it is in.
-SKIRMISH_POOL = [f"gen:skirmish:{seed}" for seed in range(24)]
+SKIRMISH_POOL = [f"gen:skirmish:{seed}" for seed in range(16)]
 #: Fleet actions (``gen:battle``): capital ships from every capital design,
 #: a screen of escorts, a train of support ships and craft aboard, in
 #: squadrons, the sides bought to about the same price, drawn afresh every
 #: game as the skirmishes are.
-BATTLE_POOL = [f"gen:battle:{seed}" for seed in range(24)]
-#: The per-side network's pool from side-skirmish-1 on: the scenario files,
-#: there to measure goals against, and 24 entries each of skirmishes and
-#: fleet actions, so four games in five are fights never seen before. The
-#: fixed capital, carrier and fleet fights are left out: the fleet actions
-#: cover them with every capital design, refitted.
-GENERAL_POOL = SIDE_POOL + SKIRMISH_POOL + BATTLE_POOL
+BATTLE_POOL = [f"gen:battle:{seed}" for seed in range(16)]
+#: Fighter fights, drawn afresh every game: mostly fighters on both sides
+#: (``gen:dogfight``), ships with fighters in support (``gen:escort``), and
+#: fighters against ships of about the same price (``gen:strike``).
+FIGHTER_POOL = [f"gen:{kind}:{seed}" for kind in ("dogfight", "escort", "strike") for seed in range(8)]
+#: The per-side network's pool from side-fighters-1 on: the scenario files,
+#: there to measure goals against; the fixed capital, carrier and fleet
+#: fights, which side-skirmish-1 went without and lost its capital and
+#: carrier play; and skirmishes, fleet actions and fighter fights, drawn
+#: afresh. Fighters are in about half the games.
+GENERAL_POOL = SIDE_POOL + GEN_POOL + SKIRMISH_POOL + BATTLE_POOL + FIGHTER_POOL
+#: Fights beside a world (a kind marked ``+world``): every kind of generated
+#: fight with a planet, a moon or a rock put near the fleets for each game,
+#: and now and then a moon going round it, so the network meets pull, ground
+#: to keep off and bodies that hide ships from each other.
+WORLD_POOL = (
+    [f"gen:skirmish+world:{seed}" for seed in range(8)]
+    + [f"gen:battle+world:{seed}" for seed in range(8)]
+    + [f"gen:{kind}+world:{seed}" for kind in ("dogfight", "escort", "strike") for seed in range(4)]
+    + [f"gen:{kind}+world:{seed}" for kind in ("capital", "carrier", "fleet") for seed in range(2)]
+)
+#: The per-side network's pool from side-gravity-1 on: everything before,
+#: and fights beside a world in about three games in ten. Several of the
+#: scenario files have planets too, which pull from this build on.
+GRAVITY_POOL = GENERAL_POOL + WORLD_POOL
+
+
+def pool_file(path: str | Path) -> list[str]:
+    """The pool entries in a pool file, one a line, skipping blank lines and
+    ``#`` comments: as ``src/bin/calibrate.rs`` writes the even generated
+    fights (``gen:skirmish@17``, each played as drawn)."""
+    lines = Path(path).read_text().splitlines()
+    return [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
 
 
 def default_pool(names: Sequence[str] = POOL) -> list[str]:

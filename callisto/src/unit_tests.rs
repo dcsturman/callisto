@@ -16,6 +16,19 @@ use test_log::test;
 use assert_json_diff::assert_json_eq;
 use serde_json::json;
 
+/// An entities value as a client receives it, less what the server works out
+/// for display as it sends it (the gravity on each ship, and where each will
+/// be next turn): those have their own tests, and these compare game state.
+fn sent_state<T: serde::Serialize>(entities: &T) -> serde_json::Value {
+  let mut value = serde_json::to_value(entities).unwrap();
+  if let Some(map) = value.as_object_mut() {
+    map.remove("gravity");
+    map.remove("next_turn");
+    map.remove("collisions");
+  }
+  value
+}
+
 use crate::authentication::Authenticator;
 use crate::authentication::MockAuthenticator;
 use crate::entity::G;
@@ -144,7 +157,7 @@ async fn test_add_ship() {
         }],
         "missiles":[],"planets":[],"actions":[]});
 
-  assert_json_eq!(entities, compare);
+  assert_json_eq!(sent_state(&entities), compare);
 }
 
 /*
@@ -218,7 +231,7 @@ async fn test_add_planet_ship() {
           "planets":[],
           "actions":[]});
 
-  assert_json_eq!(entities, compare);
+  assert_json_eq!(sent_state(&entities), compare);
 
   let planet = r#"{"name":"planet1","position":[0,0,0],"color":"red","radius":1.5e6,"mass":3e24}"#;
   let response = server.add_planet(serde_json::from_str(planet).unwrap()).unwrap();
@@ -284,7 +297,7 @@ async fn test_add_planet_ship() {
        "software_running": software_running_of("Buccaneer")
       }]});
 
-  assert_json_eq!(result, compare);
+  assert_json_eq!(sent_state(&result), compare);
 
   let planet =
     r#"{"name":"planet2","position":[1000000,0,0],"primary":"planet1", "color":"red","radius":1.5e6,"mass":1e23}"#;
@@ -354,7 +367,7 @@ async fn test_add_planet_ship() {
        "software_running": software_running_of("Buccaneer")
       }]});
 
-  assert_json_eq!(&start, &compare);
+  assert_json_eq!(sent_state(&start), &compare);
 }
 
 /*
@@ -501,7 +514,10 @@ async fn test_update_missile() {
             }],
              "missiles":[],"planets":[],"actions":[["ship1", [{"FireAction" :{"weapon_id": 1, "target": "ship2"}}]]]});
 
-  assert_json_eq!(serde_json::from_str::<Entities>(entities.as_str()).unwrap(), compare);
+  assert_json_eq!(
+    sent_state(&serde_json::from_str::<Entities>(entities.as_str()).unwrap()),
+    compare
+  );
 }
 
 /*
@@ -548,8 +564,8 @@ async fn test_set_acceleration() {
 
   let ship = entities.ships.get("ship1").unwrap().read().unwrap();
   let flight_plan = &ship.plan;
-  assert_eq!(flight_plan.0 .0, [0.0, 0.0, 0.0].into());
-  assert_eq!(flight_plan.0 .1, DEFAULT_ACCEL_DURATION);
+  assert_eq!(flight_plan.first().0, [0.0, 0.0, 0.0].into());
+  assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
   assert!(!flight_plan.has_second());
 
   let response = server.set_plan(&serde_json::from_str(r#"{"name":"ship1","plan":[[[1,2,2],50000]]}"#).unwrap());
@@ -559,8 +575,8 @@ async fn test_set_acceleration() {
   let entities = serde_json::from_str::<Entities>(response.as_str()).unwrap();
   let ship = entities.ships.get("ship1").unwrap().read().unwrap();
   let flight_plan = &ship.plan;
-  assert_eq!(flight_plan.0 .0, [1.0, 2.0, 2.0].into());
-  assert_eq!(flight_plan.0 .1, DEFAULT_ACCEL_DURATION);
+  assert_eq!(flight_plan.first().0, [1.0, 2.0, 2.0].into());
+  assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
   assert!(!flight_plan.has_second());
 }
 
@@ -568,7 +584,7 @@ async fn test_set_acceleration() {
  * Test that will compute a simple path and return it, checking if the simple computation is correct.
  */
 #[test(tokio::test)]
-async fn test_compute_path_basic() {
+async fn test_plot_course_basic() {
   let authenticator = setup_authenticator();
   let server = setup_test_with_server(authenticator).await;
 
@@ -576,8 +592,8 @@ async fn test_compute_path_basic() {
   let response = server.add_ship(serde_json::from_str(ship).unwrap()).unwrap();
   assert_eq!(response, "Add ship action executed");
 
-  let path_request = r#"{"entity_name":"ship1","end_pos":[29430000,0,0],"end_vel":[0,0,0],"standoff_distance" : 0}"#;
-  let plan = server.compute_path(&serde_json::from_str(path_request).unwrap()).unwrap();
+  let path_request = r#"{"ship":"ship1","target":{"Point":[29430000,0,0]},"order":{"Navigate":{"standoff":0}}}"#;
+  let plan = server.plot_course(&serde_json::from_str(path_request).unwrap()).unwrap();
 
   assert_eq!(plan.path.len(), 8);
   assert_eq!(plan.path[0], Vec3::zero());
@@ -600,11 +616,11 @@ async fn test_compute_path_basic() {
     epsilon = 1e-4
   );
   assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-7);
-  let (a, t) = plan.plan.0.into();
+  let (a, t) = plan.course.plan.first().into();
   assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-7);
   assert_eq!(t, 1000);
 
-  if let Some(accel) = plan.plan.1 {
+  if let Some(accel) = plan.course.plan.second() {
     let (a, _t) = accel.into();
     assert_ulps_eq!(
       a,
@@ -622,7 +638,7 @@ async fn test_compute_path_basic() {
 }
 
 #[test(tokio::test)]
-async fn test_compute_path_with_standoff() {
+async fn test_plot_course_with_standoff() {
   let authenticator = setup_authenticator();
   let server = setup_test_with_server(authenticator).await;
 
@@ -631,9 +647,9 @@ async fn test_compute_path_with_standoff() {
   assert_eq!(response, "Add ship action executed");
 
   let plan = server
-    .compute_path(
+    .plot_course(
       &serde_json::from_str(
-        r#"{"entity_name":"ship1","end_pos":[58842000,0,0],"end_vel":[0,0,0],"standoff_distance" : 60000}"#,
+        r#"{"ship":"ship1","target":{"Point":[58842000,0,0]},"order":{"Navigate":{"standoff":60000}}}"#,
       )
       .unwrap(),
     )
@@ -660,11 +676,11 @@ async fn test_compute_path_with_standoff() {
     epsilon = 1e-4
   );
   assert_ulps_eq!(plan.end_velocity, Vec3::zero(), epsilon = 1e-5);
-  let (a, t) = plan.plan.0.into();
+  let (a, t) = plan.course.plan.first().into();
   assert_ulps_eq!(a, Vec3 { x: 3.0, y: 0.0, z: 0.0 } * G, epsilon = 1e-5);
   assert_eq!(t, 1413);
 
-  if let Some(accel) = plan.plan.1 {
+  if let Some(accel) = plan.course.plan.second() {
     let (a, _t) = accel.into();
     assert_ulps_eq!(
       a,
@@ -1106,7 +1122,10 @@ async fn test_big_fight() {
       {"FireAction" : {"weapon_id": 2, "target": "ship1"}},
       {"FireAction" :{"weapon_id": 3, "target": "ship1"}},
   ]]]});
-  assert_json_eq!(serde_json::from_str::<Entities>(entities.as_str()).unwrap(), compare);
+  assert_json_eq!(
+    sent_state(&serde_json::from_str::<Entities>(entities.as_str()).unwrap()),
+    compare
+  );
 }
 
 #[test(tokio::test)]
@@ -1235,7 +1254,10 @@ async fn test_fight_with_crew() {
       {"FireAction" : {"weapon_id": 2, "target": "ship1"}},
       {"FireAction" : {"weapon_id": 3, "target": "ship1"}},
   ]]]});
-  assert_json_eq!(serde_json::from_str::<Entities>(entities.as_str()).unwrap(), compare);
+  assert_json_eq!(
+    sent_state(&serde_json::from_str::<Entities>(entities.as_str()).unwrap()),
+    compare
+  );
 }
 
 #[test(tokio::test)]

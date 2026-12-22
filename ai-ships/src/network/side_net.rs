@@ -119,12 +119,21 @@ impl SideNet {
     let header: Header =
       serde_json::from_slice(rest.get(..length).ok_or("truncated header")?).map_err(|e| e.to_string())?;
     let l = &header.layout;
-    if (l.own, l.foes, l.own_feats, l.foe_feats, l.side_feats, l.pair_feats)
-      != (OWN, FOES, OWN_FEATS, FOE_FEATS, SIDE_FEATS, PAIR_FEATS)
+    // Inputs are only ever added at the end of a row, so a network trained
+    // before some were added is this build's with no weight on them.
+    if (l.own, l.foes, l.foe_feats) != (OWN, FOES, FOE_FEATS)
+      || l.own_feats > OWN_FEATS
+      || l.side_feats > SIDE_FEATS
+      || l.pair_feats > PAIR_FEATS
       || l.head_sizes != HEAD_SIZES
     {
       return Err(format!("{path}: trained for another layout than this build's"));
     }
+    let widen = [
+      ("own_in.0.weight", l.own_feats, OWN_FEATS),
+      ("side_in.0.weight", l.side_feats, SIDE_FEATS),
+      ("pair_in.0.weight", l.pair_feats, PAIR_FEATS),
+    ];
     let mut floats = rest
       .get(length..)
       .ok_or("truncated")?
@@ -140,6 +149,14 @@ impl SideNet {
         return Err(format!("{path}: truncated at {name}"));
       }
       tensors.insert(name, values);
+    }
+    for (name, had, now) in widen {
+      if let Some(weight) = tensors.get_mut(name).filter(|_| had < now) {
+        *weight = weight
+          .chunks(had)
+          .flat_map(|row| row.iter().copied().chain(std::iter::repeat_n(0.0, now - had)))
+          .collect();
+      }
     }
     Ok(SideNet {
       width: header.config.width,

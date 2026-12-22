@@ -11,6 +11,7 @@
   "crew": 1,
   "sensors": "Improved",
   "computer": 5,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Pulse",

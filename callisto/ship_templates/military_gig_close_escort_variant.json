@@ -12,6 +12,7 @@
   "sensors": "Basic",
   "stealth": "Improved",
   "computer": 5,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Pulse",

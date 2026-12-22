@@ -12,6 +12,7 @@
   "sensors": "Improved",
   "stealth": "Improved",
   "computer": 25,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Sand",

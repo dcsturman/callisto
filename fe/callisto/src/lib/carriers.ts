@@ -8,6 +8,7 @@
  * engine will say before the order is sent.
  */
 import {FlightOp, Ship} from "lib/entities";
+import {emptyPlan, loudestBurn} from "lib/plan";
 import {ShipDesignTemplate, ShipDesignTemplates, shipWeapons} from "lib/shipDesignTemplates";
 import {MUNITIONS, mountCapacity} from "lib/magazine";
 import {FeatureKind} from "lib/power";
@@ -190,9 +191,7 @@ export const thrustInG = (ship: Ship, plan = ship.plan): number => {
   if (ship.pinned) {
     return 0;
   }
-  const magnitude = (a: [number, number, number]) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-  const loudest = Math.max(magnitude(plan[0][0]), plan[1] == null ? 0 : magnitude(plan[1][0]));
-  return Math.max(0, Math.floor(loudest));
+  return Math.max(0, Math.floor(loudestBurn(plan)));
 };
 
 /** The relative velocity a craft of `thrust` G may come in at, in m/s. */
@@ -250,8 +249,8 @@ export const landingCheck = (
 
   const at = (ship: Ship, p: Ship["plan"]) => projectPosition(ship.position, ship.velocity, p, TURN_IN_SECONDS);
   const going = (ship: Ship, p: Ship["plan"]) => projectVelocity(ship.velocity, p, TURN_IN_SECONDS);
-  const carrierPlan: Ship["plan"] = carrier.pinned ? [[[0, 0, 0], 0], null] : carrier.plan;
-  const craftPlan: Ship["plan"] = craft.pinned ? [[[0, 0, 0], 0], null] : plan;
+  const carrierPlan: Ship["plan"] = carrier.pinned ? emptyPlan() : carrier.plan;
+  const craftPlan: Ship["plan"] = craft.pinned ? [[[0, 0, 0], 0]] : plan;
   const distance = vectorDistance(at(craft, craftPlan), at(carrier, carrierPlan));
   const closing = vectorDistance(going(craft, craftPlan), going(carrier, carrierPlan));
   const limit = landingVelocityLimit(craft.current_maneuver ?? 0);

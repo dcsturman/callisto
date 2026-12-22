@@ -1,26 +1,9 @@
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
-import { bearing, burnAlong, sideView } from "lib/bearing";
+import { sideView } from "lib/bearing";
 import { SCALE } from "lib/universal";
 
 type Vec = [number, number, number];
-
-describe("bearing", () => {
-  it("points from one place to the other, with the distance", () => {
-    const result = bearing([0, 0, 0], [3000, 0, 4000]);
-    expect(result?.metres).toBe(5000);
-    expect(result?.direction).toEqual([0.6, 0, 0.8]);
-  });
-
-  it("has no direction between two things in the same place", () => {
-    expect(bearing([1, 2, 3], [1, 2, 3])).toBeNull();
-  });
-
-  it("burns toward or away at the thrust given", () => {
-    expect(burnAlong([0.6, 0, 0.8], 5, 1)).toEqual([3, 0, 4]);
-    expect(burnAlong([0.6, 0, 0.8], 5, -1)).toEqual([-3, -0, -4]);
-  });
-});
 
 describe("sideView", () => {
   const check = (a: Vec, b: Vec) => {

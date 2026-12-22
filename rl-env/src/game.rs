@@ -23,6 +23,7 @@ use ai_ships::harness::{apply, hull_of, sides, Retreats};
 use ai_ships::observation::{observe, Observation};
 use callisto::authentication::MockAuthenticator;
 use callisto::entity::{Entities, Entity, Vec3};
+use callisto::payloads::EffectMsg;
 use callisto::player::PlayerManager;
 use callisto::server::Server;
 use callisto::ship::{Goal, Post, Ship};
@@ -41,6 +42,9 @@ pub struct Scenario {
   pub entities: Entities,
   /// The two sides, in name order, and their ships.
   pub sides: [(String, Vec<String>); 2],
+  /// Each game of it is fought beside a world, put there as the game opens
+  /// (see [`crate::generate::add_worlds`]).
+  pub worlds: bool,
 }
 
 impl Scenario {
@@ -84,6 +88,7 @@ impl Scenario {
       return Err(format!("{name}: side {side} has {} ships, more than {MAX_SHIPS}", ships.len()));
     }
     Ok(Scenario {
+      worlds: crate::generate::beside_a_world(&name),
       name,
       entities,
       sides: [a, b],
@@ -429,6 +434,8 @@ pub struct Game {
   variation: f64,
   /// The firepower of each ship that jumped out, as she left.
   departed_firepower: HashMap<String, f32>,
+  /// How many ships have flown into a planet or a moon this game.
+  pub crashes: u32,
 }
 
 fn player_for(scenario: &Scenario, seed: u64, variation: f64) -> PlayerManager {
@@ -447,7 +454,18 @@ const MAX_DRIFT: f64 = 1000.0;
 /// to 15% of that distance, each fleet's formation is turned about its own
 /// middle by up to 27 degrees, and each fleet is given a drift of up to 300 m/s.
 /// Planets stay where they are. `amount` 0 is the scenario as written.
+///
+/// A fight beside a world has its world put in once the fleets are where
+/// they open, so it is drawn afresh for every game.
 fn varied(scenario: &Scenario, amount: f64, seed: u64) -> Entities {
+  let mut opening = varied_fleets(scenario, amount, seed);
+  if scenario.worlds {
+    crate::generate::add_worlds(&mut opening, &scenario.sides, seed);
+  }
+  opening
+}
+
+fn varied_fleets(scenario: &Scenario, amount: f64, seed: u64) -> Entities {
   use cgmath::{Matrix3, Rad};
   let opening = scenario.entities.deep_copy().expect("the scenario has dangling references");
   if amount <= 0.0 {
@@ -623,6 +641,7 @@ impl Game {
       variation,
       shaping: Shaping::default(),
       departed_firepower: HashMap::new(),
+      crashes: 0,
     }
   }
 
@@ -703,7 +722,8 @@ impl Game {
 
   /// The same scenario and sides again, from the start, with a new seed. A
   /// kind of fight drawn afresh each game ([`crate::generate::Kind::redrawn`])
-  /// is drawn again.
+  /// is drawn again, unless its entry keeps one fight
+  /// ([`crate::generate::fixed`]).
   ///
   /// # Panics
   /// Panics if a redrawn fight does not have two sides within [`MAX_SHIPS`].
@@ -713,10 +733,11 @@ impl Game {
     let (destroy, random) = self.goal_mix;
     let shaping = self.shaping;
     // A kind of fight drawn afresh each game is drawn again here, from its
-    // entry's seed and this game's together.
-    let scenario = match crate::generate::Kind::parse_entry(&self.scenario.name) {
-      Some((kind, entry)) if kind.redrawn() => Arc::new(
-        Scenario::generated(&self.scenario.name, kind, entry ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+    // entry's seed and this game's together; one fight kept as drawn is not.
+    let name = &self.scenario.name;
+    let scenario = match crate::generate::Kind::parse_entry(name) {
+      Some((kind, entry)) if kind.redrawn() && !crate::generate::fixed(name) => Arc::new(
+        Scenario::generated(name, kind, entry ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
           .unwrap_or_else(|e| panic!("redrawing a generated fight: {e}")),
       ),
       _ => Arc::clone(&self.scenario),
@@ -976,7 +997,13 @@ impl Game {
       .map(|(ship, _)| ship.as_str())
       .collect();
     let before = std::mem::take(&mut self.world);
-    let _ = self.player.update();
+    let crashed = self
+      .player
+      .update()
+      .iter()
+      .filter(|effect| matches!(effect, EffectMsg::Message { content, .. } if content.contains("crashed into")))
+      .count();
+    self.crashes += u32::try_from(crashed).unwrap_or(u32::MAX);
     self.rounds += 1;
     self.world = entities(&self.player);
     for ship in jumping {

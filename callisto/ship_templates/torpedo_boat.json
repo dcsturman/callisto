@@ -11,6 +11,7 @@
   "crew": 2,
   "sensors": "Improved",
   "computer": 20,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Torpedo",

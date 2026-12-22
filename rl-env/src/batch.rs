@@ -63,6 +63,8 @@ pub struct Finished {
   /// Whether each side had a ship at its post when the game ended (or when
   /// its last ship went), for Hold.
   pub at_post: [bool; 2],
+  /// How many ships, of either side, flew into a planet or a moon.
+  pub crashes: u32,
 }
 
 struct Running {
@@ -279,6 +281,7 @@ impl Batch {
               scenario: game.scenario().name.clone(),
               seed: game.seed,
               rounds: game.rounds,
+              crashes: game.crashes,
               end,
               sides: [game.side_name(0).to_string(), game.side_name(1).to_string()],
               agent: [0, 1]

@@ -7,6 +7,7 @@ pub mod ai_service;
 pub mod authentication;
 pub mod combat;
 mod computer;
+pub mod cover;
 /// The flight computer's course solver, for measuring it on recorded problems.
 pub mod solver {
   #[cfg(feature = "solver_corpus")]
@@ -17,6 +18,8 @@ pub mod crew;
 pub mod entity;
 pub mod flight;
 pub mod game_log;
+pub mod gravity;
+pub mod helm;
 pub mod missile;
 pub mod payloads;
 pub mod planet;

@@ -8,6 +8,7 @@ use super::action::{ShipAction, ShipActionList};
 use super::computer::FlightPathResult;
 use super::crew::Crew;
 use super::entity::{Entities, MetaData, OpeningView};
+use super::gravity::CourseGravity;
 use super::planet::PlanetVisualEffect;
 use super::ship::{AiReport, Controller, ShipDesignTemplate, Team, Weapon, WeaponMount, WeaponType};
 use super::software::Software;
@@ -159,6 +160,11 @@ pub struct SetPilotActions {
   pub ship_name: String,
   pub dodge_thrust: Option<u8>,
   pub assist_gunners: Option<bool>,
+  /// Turn the flight computer's safeties off (`true`) or back on: with them
+  /// off it will fly a course into a planet and will not take the helm to
+  /// avoid one.
+  #[serde(default)]
+  pub safeties_off: Option<bool>,
 }
 
 impl SetPilotActions {
@@ -168,6 +174,7 @@ impl SetPilotActions {
       ship_name: ship_name.to_string(),
       dodge_thrust: None,
       assist_gunners: None,
+      safeties_off: None,
     }
   }
 }
@@ -323,30 +330,151 @@ pub struct SetPlanMsg {
   pub plan: FlightPlan,
 }
 
+/// What a course is plotted to.
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug)]
-pub struct ComputePathMsg {
-  pub entity_name: String,
-  #[serde_as(as = "Vec3asVec")]
-  pub end_pos: Vec3,
-  #[serde_as(as = "Vec3asVec")]
-  pub end_vel: Vec3,
-  #[serde(
-    default,
-    skip_serializing_if = "Option::is_none",
-    with = "::serde_with:: As :: < Option < Vec3asVec > >"
-  )]
-  pub target_velocity: Option<Vec3>,
-  #[serde(
-    default,
-    skip_serializing_if = "Option::is_none",
-    with = "::serde_with:: As :: < Option < Vec3asVec > >"
-  )]
-  pub target_acceleration: Option<Vec3>,
-  pub standoff_distance: f64,
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum CourseTarget {
+  /// A ship or planet, by name: the server knows where it is, how it is
+  /// moving, and what the pilot's sensors can tell of it.
+  Entity(String),
+  /// A point in space, in metres. A point does not move.
+  Point(#[serde_as(as = "Vec3asVec")] Vec3),
+  /// The jump shadow's edge: the nearest point to her clear of every body's
+  /// 100-diameter limit, at rest relative to the system's star (see
+  /// [`crate::entity::Entities::jump_shadow`]).
+  JumpShadow,
 }
 
-pub type FlightPathMsg = FlightPathResult;
+/// The pilot's changes to the target as the computer filled it in: each one
+/// given replaces what the computer would use.
+#[serde_as]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct TargetOverrides {
+  #[serde(
+    default,
+    skip_serializing_if = "Option::is_none",
+    with = "::serde_with:: As :: < Option < Vec3asVec > >"
+  )]
+  pub position: Option<Vec3>,
+  #[serde(
+    default,
+    skip_serializing_if = "Option::is_none",
+    with = "::serde_with:: As :: < Option < Vec3asVec > >"
+  )]
+  pub velocity: Option<Vec3>,
+  /// In m/s^2.
+  #[serde(
+    default,
+    skip_serializing_if = "Option::is_none",
+    with = "::serde_with:: As :: < Option < Vec3asVec > >"
+  )]
+  pub acceleration: Option<Vec3>,
+}
+
+/// What the pilot asks of the navigation computer, as the helm's mode slider
+/// offers it.
+#[serde_as]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum CourseOrder {
+  /// Meet the target and match its velocity, stopping `standoff` metres short
+  /// of it. A standoff of `None` is the computer's default for the target.
+  Navigate {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    standoff: Option<f64>,
+    #[serde(default)]
+    overrides: TargetOverrides,
+  },
+  /// Burn straight at the target as it is now, and hold the burn. `thrust`
+  /// in G; `None` is all the drive has after evasion and assisting gunners.
+  Toward {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    thrust: Option<f64>,
+  },
+  /// Burn straight away from the target as it is now, and hold the burn.
+  Away {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    thrust: Option<f64>,
+  },
+  /// Come to a stop where she is. Needs no target.
+  Stop,
+  /// Go into a circular orbit round the target planet, `altitude` metres
+  /// above its surface, and fall round it. `None` is the computer's default
+  /// height for the planet.
+  Orbit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    altitude: Option<f64>,
+  },
+  /// Land on the target planet: come to a stop just above it, straight
+  /// below where she is, and set down. Only a streamlined hull can land.
+  Land,
+  /// Burn as given, in m/s^2, and hold the burn. Needs no target.
+  Manual {
+    #[serde_as(as = "Vec3asVec")]
+    acceleration: Vec3,
+  },
+}
+
+/// Ask the navigation computer for a course. Nothing is flown until the
+/// course's plan is assigned with [`SetPlanMsg`].
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PlotCourseMsg {
+  pub ship: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub target: Option<CourseTarget>,
+  /// Fly the course with grav-comp off: her drive adds the course's burns and
+  /// no more, and the pull bends her path, as a slingshot round a planet
+  /// needs. Orbit and Land work grav-comp out for themselves, and Stop always
+  /// holds against the pull, so all three ignore it.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub grav_comp_off: bool,
+  pub order: CourseOrder,
+}
+
+/// The target as the navigation computer took it for a Navigate order, for the
+/// pilot to see and change.
+#[serde_as]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct CourseTargetState {
+  #[serde_as(as = "Vec3asVec")]
+  pub position: Vec3,
+  #[serde_as(as = "Vec3asVec")]
+  pub velocity: Vec3,
+  /// In m/s^2. Absent where the pilot's sensors cannot tell it: a ship she has
+  /// no contact on, whose course is assumed steady.
+  #[serde(
+    default,
+    skip_serializing_if = "Option::is_none",
+    with = "::serde_with:: As :: < Option < Vec3asVec > >"
+  )]
+  pub acceleration: Option<Vec3>,
+  /// How far short of the target the course ends, in metres.
+  pub standoff: f64,
+}
+
+/// A plotted course: the plan to assign, the route it flies, and what gravity
+/// does to it.
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct CourseMsg {
+  pub ship: String,
+  #[serde(flatten)]
+  pub course: FlightPathResult,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub gravity: Option<CourseGravity>,
+  /// For a Navigate order: the target as the computer took it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub target: Option<CourseTargetState>,
+  /// For an Orbit order: when the plan has her on the orbit, in seconds
+  /// from now. Absent where it does not get her there.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub on_orbit_after: Option<f64>,
+}
+
+impl std::ops::Deref for CourseMsg {
+  type Target = FlightPathResult;
+  fn deref(&self) -> &FlightPathResult {
+    &self.course
+  }
+}
 pub type ShipActionMsg = ShipActionList;
 
 pub const EMPTY_FIRE_ACTIONS_MSG: ShipActionMsg = vec![];
@@ -913,7 +1041,7 @@ pub enum RequestMsg {
   Remove(RemoveEntityMsg),
   RenameEntity(RenameEntityMsg),
   SetPlan(SetPlanMsg),
-  ComputePath(ComputePathMsg),
+  PlotCourse(PlotCourseMsg),
   SetPilotActions(SetPilotActions),
   SetShipEmissions(SetShipEmissions),
   SetSoftwareRunning(SetSoftwareRunning),
@@ -962,7 +1090,7 @@ pub enum ResponseMsg {
   // Boxed: the game's state is by far the largest response, and every
   // other message would otherwise be as big as it.
   EntityResponse(Box<Entities>),
-  FlightPath(FlightPathMsg),
+  Course(Box<CourseMsg>),
   Effects(EffectsMsg),
   Users(Vec<UserData>),
   LaunchMissile(LaunchMissileMsg),
@@ -1112,81 +1240,79 @@ mod tests {
     assert_eq!(msg.mass.to_bits(), 5.972e24_f64.to_bits());
   }
 
+  /// The wire form of a course request, one for each mode on the helm, as
+  /// the front end writes it.
   #[test_log::test]
-  fn test_compute_path_msg() {
-    let msg = ComputePathMsg {
-      entity_name: "ship1".to_string(),
-      end_pos: Vec3::zero(),
-      end_vel: Vec3::zero(),
-      target_velocity: None,
-      target_acceleration: None,
-      standoff_distance: 0.0,
-    };
-
-    let json = json!({
-        "entity_name": "ship1",
-        "end_pos": [0.0, 0.0, 0.0],
-        "end_vel": [0.0, 0.0, 0.0],
-        "standoff_distance": 0.0
-    });
-
-    let json_str = serde_json::to_string(&msg).unwrap();
-    assert_eq!(json_str, json.to_string());
-
-    let _response_msg = serde_json::from_str::<ComputePathMsg>(json_str.as_str()).unwrap();
-
-    let msg2 = ComputePathMsg {
-      entity_name: "ship1".to_string(),
-      end_pos: Vec3::zero(),
-      end_vel: Vec3::zero(),
-      target_velocity: Some(Vec3 {
-        x: 10.0,
-        y: 20.0,
-        z: 30.0,
-      }),
-      target_acceleration: None,
-      standoff_distance: 100.0,
-    };
-
-    let json2 = json!({
-        "entity_name": "ship1",
-        "end_pos": [0.0, 0.0, 0.0],
-        "end_vel": [0.0, 0.0, 0.0],
-        "target_velocity": [10.0, 20.0, 30.0],
-        "standoff_distance": 100.0,
-    });
-
-    let json_str2 = serde_json::to_string(&msg2).unwrap();
-    assert_eq!(json_str2, json2.to_string());
-
-    let _response_msg2 = serde_json::from_str::<ComputePathMsg>(json_str2.as_str()).unwrap();
-
-    let msg3 = ComputePathMsg {
-      entity_name: "ship1".to_string(),
-      end_pos: Vec3::zero(),
-      end_vel: Vec3::zero(),
-      target_velocity: Some(Vec3 {
-        x: 10.0,
-        y: 20.0,
-        z: 30.0,
-      }),
-      target_acceleration: Some(Vec3 { x: -10.0, y: 0., z: 0. }),
-      standoff_distance: 100.0,
-    };
-
-    let json3 = json!({
-        "entity_name": "ship1",
-        "end_pos": [0.0, 0.0, 0.0],
-        "end_vel": [0.0, 0.0, 0.0],
-        "target_velocity": [10.0, 20.0, 30.0],
-        "target_acceleration": [-10.0, 0.0, 0.0],
-        "standoff_distance": 100.0,
-    });
-
-    let json_str3 = serde_json::to_string(&msg3).unwrap();
-    assert_eq!(json_str3, json3.to_string());
-
-    let _response_msg3 = serde_json::from_str::<ComputePathMsg>(json_str3.as_str()).unwrap();
+  fn plot_course_msg_round_trips_every_order() {
+    let cases = [
+      (
+        PlotCourseMsg {
+          ship: "ship1".to_string(),
+          target: Some(CourseTarget::Entity("Earth".to_string())),
+          grav_comp_off: false,
+          order: CourseOrder::Navigate {
+            standoff: Some(2.0e6),
+            overrides: TargetOverrides {
+              velocity: Some(Vec3::new(10.0, 20.0, 30.0)),
+              ..TargetOverrides::default()
+            },
+          },
+        },
+        json!({"ship": "ship1", "target": {"Entity": "Earth"},
+               "order": {"Navigate": {"standoff": 2.0e6, "overrides": {"velocity": [10.0, 20.0, 30.0]}}}}),
+      ),
+      (
+        PlotCourseMsg {
+          ship: "ship1".to_string(),
+          target: Some(CourseTarget::Point(Vec3::new(1.0, 2.0, 3.0))),
+          grav_comp_off: false,
+          order: CourseOrder::Toward { thrust: Some(2.0) },
+        },
+        json!({"ship": "ship1", "target": {"Point": [1.0, 2.0, 3.0]}, "order": {"Toward": {"thrust": 2.0}}}),
+      ),
+      (
+        PlotCourseMsg {
+          ship: "ship1".to_string(),
+          target: Some(CourseTarget::Entity("Raider".to_string())),
+          grav_comp_off: false,
+          order: CourseOrder::Away { thrust: None },
+        },
+        json!({"ship": "ship1", "target": {"Entity": "Raider"}, "order": {"Away": {}}}),
+      ),
+      (
+        PlotCourseMsg {
+          ship: "ship1".to_string(),
+          target: None,
+          grav_comp_off: false,
+          order: CourseOrder::Stop,
+        },
+        json!({"ship": "ship1", "order": "Stop"}),
+      ),
+      (
+        PlotCourseMsg {
+          ship: "ship1".to_string(),
+          target: Some(CourseTarget::JumpShadow),
+          grav_comp_off: false,
+          order: CourseOrder::Toward { thrust: None },
+        },
+        json!({"ship": "ship1", "target": "JumpShadow", "order": {"Toward": {}}}),
+      ),
+      (
+        PlotCourseMsg {
+          ship: "ship1".to_string(),
+          target: None,
+          grav_comp_off: false,
+          order: CourseOrder::Manual {
+            acceleration: Vec3::new(-9.807, 0.0, 0.0),
+          },
+        },
+        json!({"ship": "ship1", "order": {"Manual": {"acceleration": [-9.807, 0.0, 0.0]}}}),
+      ),
+    ];
+    for (msg, json) in cases {
+      assert_eq!(serde_json::to_value(&msg).unwrap(), json);
+      assert_eq!(serde_json::from_value::<PlotCourseMsg>(json).unwrap(), msg);
+    }
   }
 
   #[test_log::test]

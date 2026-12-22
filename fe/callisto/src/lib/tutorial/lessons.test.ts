@@ -110,7 +110,7 @@ describe("the lessons' checks", () => {
 
   it("see a new plan assigned", () => {
     const ships = start.entities.ships.map((s) =>
-      s.name === "Killer" ? { ...s, plan: [[[1, 0, 0], 360], null] } : s,
+      s.name === "Killer" ? { ...s, plan: [[[1, 0, 0], 360]] } : s,
     );
     const now = { ...start, entities: { ...start.entities, ships } as EntityList };
     expect(step("assign").done!(now, start)).toBe(true);

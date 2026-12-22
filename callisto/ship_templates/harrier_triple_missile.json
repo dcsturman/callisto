@@ -13,6 +13,7 @@
   "countermeasures": "Military",
   "stealth": "Advanced",
   "computer": 20,
+  "streamlined": true,
   "weapons": [
     {
       "kind": "Particle",
