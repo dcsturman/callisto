@@ -69,6 +69,17 @@ fn distance_travelled(velocity: f64, acceleration: f64, seconds: f64) -> f64 {
 - **Use enums and newtypes** rather than bools, strings and bare numbers where a caller could mix values up.
 - **Match this project's own enums without `_`**, so that adding a variant causes a compile error everywhere it matters.
 
+### Panics
+
+There should be almost no way to get an unexpected panic. One task runs every game on the server, so a panic while handling one player's request ends the game for everyone.
+
+- **Never let input cause a panic.** A client message, a scenario or design file, or a reply from another service can be wrong. Return an error instead.
+- **Treat `panic!`, `unreachable!` and `assert!` like `unwrap()`.** Use them only where we know they can't be reached, with a comment that says why.
+- **Look up by index or key with `get()`** unless the code nearby shows that the entry exists. `list[i]`, `map[&key]` and `&text[a..b]` all panic when it doesn't, and slicing text also panics in the middle of a character.
+- **Check a divisor before an integer division or `%`.** Dividing by zero panics.
+- **Use `checked_` or `saturating_` arithmetic when integers come from input or could go below zero.** Overflow panics in debug builds and silently wraps to a wrong number in release builds.
+- **Expect a panic to spread through locks.** A panic while a `std` lock is held for writing poisons it, so every later `unwrap()` on that lock panics too.
+
 ### Concurrency and reproducibility
 
 - **Hold locks briefly, and never across an `.await`.** Copy out what is needed, then release the lock.

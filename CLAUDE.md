@@ -78,6 +78,7 @@ Logging uses `tracing` with `tracing-stackdriver` so structured fields land in G
 - Ownership: borrow by default and plan for the borrow checker instead of cloning. Use `Arc` only for data really shared between threads or tasks, and `Rc` only for real shared ownership.
 - Prefer iterators for transforming data, and plain loops for early exits and side effects.
 - Outside tests, handle errors with `Result` and `?`. Use `unwrap()` or `expect()` only in the rare case where we know it is safe, with a comment above it explaining why and an `#[allow(clippy::unwrap_used)]` (or `expect_used`) on that statement.
+- There should be almost no way to get an unexpected panic. Never let input cause one, including through `panic!`, indexing, slicing or dividing by zero.
 - Match the project's own enums without `_`. Never hold a lock across an `.await`. Never let `HashMap` order affect a game.
 - Older code doesn't all follow these rules. Follow them in new and changed code, and clean up older code in separate PRs.
 
