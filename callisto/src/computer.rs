@@ -1,3 +1,7 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::expect_used)]
+#![cfg_attr(feature = "solver_corpus", expect(clippy::unwrap_used))]
+
 use cgmath::{InnerSpace, Zero};
 use gomez::nalgebra as na;
 use gomez::{Domain, Problem, SolverDriver, System};

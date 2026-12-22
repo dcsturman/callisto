@@ -19,6 +19,9 @@
 //! -- a redeploy, Cloud Run's hour-long request limit -- the backend holds the
 //! side again, with a new tunnel, and the crew plays on over that.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::wildcard_enum_match_arm)]
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;

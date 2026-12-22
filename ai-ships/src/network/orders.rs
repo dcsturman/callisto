@@ -9,6 +9,9 @@
 //! shut systems down so the drive is powered the round the ship is clear,
 //! then make the jump check. The ship's state is the order's memory.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm)]
+
 use crate::commander::REPAIR_PRIORITY;
 use crate::observation::Observation;
 use callisto::entity::{Entity, Vec3, DELTA_TIME_F64, G};

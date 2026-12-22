@@ -1,3 +1,6 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use std::sync::{Arc, RwLock};
 
 use cgmath::{InnerSpace, Zero};

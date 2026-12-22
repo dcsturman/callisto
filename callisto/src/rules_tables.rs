@@ -1,3 +1,6 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm)]
+
 use crate::ship::{CounterMeasures, MountClass, Salvo, Stealth, WeaponProfile, WeaponType, AP_INFINITE};
 use crate::ship::{Range, WeaponMount};
 

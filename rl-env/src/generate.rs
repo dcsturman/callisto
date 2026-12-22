@@ -22,6 +22,14 @@
 //! near the fleets for each game, and now and then a moon going round it
 //! (see [`add_worlds`]).
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::panic
+)]
+
 use std::collections::HashMap;
 use std::sync::Arc;
 

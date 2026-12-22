@@ -36,6 +36,9 @@
 //! an earlier results file again against the cases as they are now, calling
 //! no model; `--dry-run` prints each case's situation.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm, clippy::clone_on_ref_ptr)]
+
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::Arc;

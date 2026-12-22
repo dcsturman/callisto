@@ -1,3 +1,12 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic
+)]
+
 use async_trait::async_trait;
 use base64::{engine::general_purpose, Engine as _};
 use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};

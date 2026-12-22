@@ -3,6 +3,14 @@
 //! (for reverting).
 //! `ServerMembersTable` holds membership indexed by the same unique id as used in `Server`, and stores
 //! the details for each current player in that server.
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr
+)]
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;

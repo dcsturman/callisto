@@ -1,3 +1,6 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::panic)]
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

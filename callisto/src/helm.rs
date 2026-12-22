@@ -8,6 +8,9 @@
 //! what the ship will really do, collision included. Nothing is flown until
 //! the plan is assigned.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::wildcard_enum_match_arm)]
+
 use cgmath::{InnerSpace, Zero};
 
 use crate::computer::{plot_course, FlightPathResult, PathMode};
