@@ -9,6 +9,7 @@
 //! See `docs/rl_plan.md` for the why.
 
 pub mod batch;
+pub mod calibrate;
 pub mod game;
 pub mod generate;
 #[cfg(feature = "python")]

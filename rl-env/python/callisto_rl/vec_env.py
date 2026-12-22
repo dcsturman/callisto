@@ -82,6 +82,14 @@ WORLD_POOL = (
 GRAVITY_POOL = GENERAL_POOL + WORLD_POOL
 
 
+def pool_file(path: str | Path) -> list[str]:
+    """The pool entries in a pool file, one a line, skipping blank lines and
+    ``#`` comments: as ``src/bin/calibrate.rs`` writes the even generated
+    fights (``gen:skirmish@17``, each played as drawn)."""
+    lines = Path(path).read_text().splitlines()
+    return [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+
+
 def default_pool(names: Sequence[str] = POOL) -> list[str]:
     """The pool's scenarios, as paths: a file by its path in the scenarios
     directory, a generated fight (``gen:...``) by its name."""

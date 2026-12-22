@@ -43,6 +43,21 @@ battle_rider_hadrian_alpha sloan vs 2e7 97b5c258ff56114e
 battle_rider_hadrian_alpha itself 4e7 66dcfdc51f96bbd7
 battle_rider_hadrian_alpha vs sloan 4e7 caccf9c7fef4627d
 battle_rider_hadrian_alpha sloan vs 4e7 a1536f98c98e3136
+battleship_nechtliaz_alpha itself 5e3 0cba43132a205b44
+battleship_nechtliaz_alpha vs sloan 5e3 5215a7c518841f9b
+battleship_nechtliaz_alpha sloan vs 5e3 3ad9013a8607d9a6
+battleship_nechtliaz_alpha itself 5e5 41c4b1da4b572745
+battleship_nechtliaz_alpha vs sloan 5e5 b5c0ef448671cc77
+battleship_nechtliaz_alpha sloan vs 5e5 f21cad50801765de
+battleship_nechtliaz_alpha itself 5e6 6b17e88ae2ade229
+battleship_nechtliaz_alpha vs sloan 5e6 50d8ef9fc6183221
+battleship_nechtliaz_alpha sloan vs 5e6 4d019e6fb99aad6c
+battleship_nechtliaz_alpha itself 2e7 f5b325b8933cc3ac
+battleship_nechtliaz_alpha vs sloan 2e7 d93b5f20207eb526
+battleship_nechtliaz_alpha sloan vs 2e7 3ca97061f39ebb23
+battleship_nechtliaz_alpha itself 4e7 8a1547a987029679
+battleship_nechtliaz_alpha vs sloan 4e7 d9066f5648124a9e
+battleship_nechtliaz_alpha sloan vs 4e7 450954ea2cc9219b
 buccaneer itself 5e3 17cff45cebab8cd7
 buccaneer vs sloan 5e3 028ed5c10fe82f0f
 buccaneer sloan vs 5e3 319659e7749358dd
@@ -358,6 +373,21 @@ fast_trader_type_a3 sloan vs 2e7 908674cdb4811300
 fast_trader_type_a3 itself 4e7 7bcb1a795cea5faf
 fast_trader_type_a3 vs sloan 4e7 d39915fdd956fe25
 fast_trader_type_a3 sloan vs 4e7 7fa8e069baeec5d0
+fleet_battleship_chiqrr_alpha itself 5e3 55492f37493a13de
+fleet_battleship_chiqrr_alpha vs sloan 5e3 2f5e12b79ec1bfc3
+fleet_battleship_chiqrr_alpha sloan vs 5e3 f192da88f5404e15
+fleet_battleship_chiqrr_alpha itself 5e5 ecfb71a094d8b4c3
+fleet_battleship_chiqrr_alpha vs sloan 5e5 aa061d20c140532f
+fleet_battleship_chiqrr_alpha sloan vs 5e5 6b3334a0314159e5
+fleet_battleship_chiqrr_alpha itself 5e6 63e2c68e2be577f3
+fleet_battleship_chiqrr_alpha vs sloan 5e6 96de08bb364cbe01
+fleet_battleship_chiqrr_alpha sloan vs 5e6 b8400723673ec59f
+fleet_battleship_chiqrr_alpha itself 2e7 118766270bc1addd
+fleet_battleship_chiqrr_alpha vs sloan 2e7 faabc289241fb63e
+fleet_battleship_chiqrr_alpha sloan vs 2e7 592af4d5b482dc14
+fleet_battleship_chiqrr_alpha itself 4e7 005ef69ed8f02d77
+fleet_battleship_chiqrr_alpha vs sloan 4e7 b934a1fab85691d6
+fleet_battleship_chiqrr_alpha sloan vs 4e7 db38e0ad25d13a04
 fleet_courier itself 5e3 cf2cebc94d870103
 fleet_courier vs sloan 5e3 08b3ed4cafe73c96
 fleet_courier sloan vs 5e3 8d448e8addaf90bd
@@ -373,6 +403,21 @@ fleet_courier sloan vs 2e7 a8bb34ac1d0a71d4
 fleet_courier itself 4e7 4cd38c07033f58a2
 fleet_courier vs sloan 4e7 28406804f2bbf363
 fleet_courier sloan vs 4e7 6d3040a956a2de14
+fleet_destroyer_sedapl_alpha itself 5e3 90a0ef64e3a75d5e
+fleet_destroyer_sedapl_alpha vs sloan 5e3 f94a3a90163ac01d
+fleet_destroyer_sedapl_alpha sloan vs 5e3 54e610fe3f40dae9
+fleet_destroyer_sedapl_alpha itself 5e5 7184ced5d6e9c64a
+fleet_destroyer_sedapl_alpha vs sloan 5e5 5177a5a61a908979
+fleet_destroyer_sedapl_alpha sloan vs 5e5 f5307df30ad7d6e5
+fleet_destroyer_sedapl_alpha itself 5e6 6d683cce0df53338
+fleet_destroyer_sedapl_alpha vs sloan 5e6 b374d0cc9b50a71b
+fleet_destroyer_sedapl_alpha sloan vs 5e6 03b4ce369cfc2c53
+fleet_destroyer_sedapl_alpha itself 2e7 3911fc9ea6c5496f
+fleet_destroyer_sedapl_alpha vs sloan 2e7 8c28823d152818e4
+fleet_destroyer_sedapl_alpha sloan vs 2e7 fb4569a8995ba880
+fleet_destroyer_sedapl_alpha itself 4e7 eb923d92e6c24ac7
+fleet_destroyer_sedapl_alpha vs sloan 4e7 7d0eafaea833d114
+fleet_destroyer_sedapl_alpha sloan vs 4e7 9346608719c17d70
 fleet_escort_p_f_sloan itself 5e3 b3df03d2d9ee87a7
 fleet_escort_p_f_sloan vs sloan 5e3 b3df03d2d9ee87a7
 fleet_escort_p_f_sloan sloan vs 5e3 b3df03d2d9ee87a7
@@ -403,6 +448,21 @@ fleet_picket_watchdog sloan vs 2e7 21570afabcd593ce
 fleet_picket_watchdog itself 4e7 4c7b4e32afa7c88c
 fleet_picket_watchdog vs sloan 4e7 cf10e8af84cffe0a
 fleet_picket_watchdog sloan vs 4e7 4649f8aa6c64e7be
+fleet_security_vessel_pechiaievl_alpha itself 5e3 f886f1b4dff80711
+fleet_security_vessel_pechiaievl_alpha vs sloan 5e3 4799543ddeee3bf1
+fleet_security_vessel_pechiaievl_alpha sloan vs 5e3 ebcf1287260b4493
+fleet_security_vessel_pechiaievl_alpha itself 5e5 5632f69ba8bf2dfe
+fleet_security_vessel_pechiaievl_alpha vs sloan 5e5 86ab9873e4ea1a3d
+fleet_security_vessel_pechiaievl_alpha sloan vs 5e5 2b63cbb10e53968b
+fleet_security_vessel_pechiaievl_alpha itself 5e6 6b3a20b537454341
+fleet_security_vessel_pechiaievl_alpha vs sloan 5e6 f8b49e055e93c4af
+fleet_security_vessel_pechiaievl_alpha sloan vs 5e6 7ff06d26e8b72d95
+fleet_security_vessel_pechiaievl_alpha itself 2e7 658c6c9411fa4ad3
+fleet_security_vessel_pechiaievl_alpha vs sloan 2e7 f9ac905b2dd14820
+fleet_security_vessel_pechiaievl_alpha sloan vs 2e7 2d5e05765d9a2fee
+fleet_security_vessel_pechiaievl_alpha itself 4e7 8ef4710a644eb6d2
+fleet_security_vessel_pechiaievl_alpha vs sloan 4e7 589d143253b19978
+fleet_security_vessel_pechiaievl_alpha sloan vs 4e7 be75b58601c823fe
 free_trader itself 5e3 0b14d6237dad752a
 free_trader vs sloan 5e3 e5c878380c1467ab
 free_trader sloan vs 5e3 b7fe7ce14e6e64a0
@@ -598,6 +658,21 @@ launch sloan vs 2e7 73bc166895f45b87
 launch itself 4e7 6a2d8d56081c2e2c
 launch vs sloan 4e7 b02d255e48d6f249
 launch sloan vs 4e7 0c2181f27df294f7
+light_carrier_aairlu_ii_alpha itself 5e3 51547acac9881ce4
+light_carrier_aairlu_ii_alpha vs sloan 5e3 db826bc5011acf6f
+light_carrier_aairlu_ii_alpha sloan vs 5e3 2fe1c835f0e927ea
+light_carrier_aairlu_ii_alpha itself 5e5 1ba1e4e50d9afb2c
+light_carrier_aairlu_ii_alpha vs sloan 5e5 b7c3757287fe21b3
+light_carrier_aairlu_ii_alpha sloan vs 5e5 4733d60c62e9f312
+light_carrier_aairlu_ii_alpha itself 5e6 0f8ded28eb2cf652
+light_carrier_aairlu_ii_alpha vs sloan 5e6 5828e8d3f29b1c91
+light_carrier_aairlu_ii_alpha sloan vs 5e6 763a7e2fcb773c8c
+light_carrier_aairlu_ii_alpha itself 2e7 f9bfcdbf3980c415
+light_carrier_aairlu_ii_alpha vs sloan 2e7 9a4542d43c51da8a
+light_carrier_aairlu_ii_alpha sloan vs 2e7 92b6d6cbc0ae843b
+light_carrier_aairlu_ii_alpha itself 4e7 ea03ea85205a3f25
+light_carrier_aairlu_ii_alpha vs sloan 4e7 a135324713934e42
+light_carrier_aairlu_ii_alpha sloan vs 4e7 4d1d3e746a771f4b
 light_cruiser_valiant itself 5e3 4935db54086cb31b
 light_cruiser_valiant vs sloan 5e3 470128e04d056095
 light_cruiser_valiant sloan vs 5e3 0dd99247ee7a22d2
@@ -958,6 +1033,21 @@ researcher_hkiyrerao sloan vs 2e7 2daefb267b1f1b20
 researcher_hkiyrerao itself 4e7 9484bce28b3cffce
 researcher_hkiyrerao vs sloan 4e7 445dbea87bb089a3
 researcher_hkiyrerao sloan vs 4e7 23d864855af0f3c8
+reserve_battleship_kirkamshush_alpha itself 5e3 3db603a1787736c9
+reserve_battleship_kirkamshush_alpha vs sloan 5e3 5d6c8791711fc8c8
+reserve_battleship_kirkamshush_alpha sloan vs 5e3 e5abb40f435f95b3
+reserve_battleship_kirkamshush_alpha itself 5e5 17f19c1a471cff49
+reserve_battleship_kirkamshush_alpha vs sloan 5e5 6647e78750c18734
+reserve_battleship_kirkamshush_alpha sloan vs 5e5 89ae3149dd77662b
+reserve_battleship_kirkamshush_alpha itself 5e6 07d2d368161bf87c
+reserve_battleship_kirkamshush_alpha vs sloan 5e6 eeed8b693a8b6492
+reserve_battleship_kirkamshush_alpha sloan vs 5e6 377385dc8cef8485
+reserve_battleship_kirkamshush_alpha itself 2e7 c63d385379b224db
+reserve_battleship_kirkamshush_alpha vs sloan 2e7 7fe52dd72b0384f1
+reserve_battleship_kirkamshush_alpha sloan vs 2e7 b4bd558533253236
+reserve_battleship_kirkamshush_alpha itself 4e7 fd0e156f64c07010
+reserve_battleship_kirkamshush_alpha vs sloan 4e7 4e6f0eccd47b5199
+reserve_battleship_kirkamshush_alpha sloan vs 4e7 46959a18b2623a56
 safari_ship_type_k itself 5e3 56d7ba3717c9e05b
 safari_ship_type_k vs sloan 5e3 5b48f7f2bb029b08
 safari_ship_type_k sloan vs 5e3 12422a7917f0a71c

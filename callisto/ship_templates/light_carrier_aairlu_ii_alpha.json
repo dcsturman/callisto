@@ -1,0 +1,133 @@
+{
+  "name": "Light Carrier - Aairlu II Variant Alpha",
+  "displacement": 8000,
+  "cost_mcr": 2919.96,
+  "hull": 3200,
+  "armor": 0,
+  "maneuver": 3,
+  "jump": 2,
+  "power": 6000,
+  "fuel": 1800,
+  "crew": 118,
+  "sensors": "Military",
+  "computer": 30,
+  "weapons": [
+    {
+      "kind": "Missile",
+      "mount": {
+        "Bay": "Medium"
+      },
+      "count": 4
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 20
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    }
+  ],
+  "screens": [
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "Meson",
+    "Meson",
+    "Meson"
+  ],
+  "tl": 14,
+  "role": "Carrier",
+  "source": "War Fleets of the Fifth Frontier War",
+  "software": [
+    {
+      "kind": "AntiHijack",
+      "level": 2
+    },
+    {
+      "kind": "JumpControl",
+      "level": 2
+    },
+    {
+      "kind": "VirtualCrew",
+      "level": 1
+    },
+    {
+      "kind": "VirtualGunner",
+      "level": 1
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    }
+  ],
+  "magazine": {
+    "missiles": 2352,
+    "torpedoes": 0,
+    "sand": 0
+  },
+  "features": [
+    {
+      "name": "Docking space (600 t) x2",
+      "kind": {
+        "DockingSpace": {
+          "craft_tons": 600,
+          "count": 2
+        }
+      }
+    },
+    {
+      "name": "Full hangar (200 t) x2",
+      "kind": {
+        "FullHangar": {
+          "craft_tons": 200,
+          "count": 2
+        }
+      }
+    },
+    {
+      "name": "Launch tube (10 t) x4",
+      "power": 400,
+      "default_on": true,
+      "kind": {
+        "LaunchTube": {
+          "craft_tons": 10,
+          "count": 4
+        }
+      }
+    },
+    {
+      "name": "Recovery deck (10 t) x4",
+      "power": 400,
+      "default_on": true,
+      "kind": {
+        "RecoveryDeck": {
+          "craft_tons": 10,
+          "count": 4
+        }
+      }
+    }
+  ]
+}

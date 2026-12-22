@@ -1,0 +1,434 @@
+{
+  "name": "Reserve Battleship - Kirkamshush Variant Alpha",
+  "displacement": 120000,
+  "cost_mcr": 75550.86,
+  "hull": 80000,
+  "armor": 24,
+  "maneuver": 4,
+  "jump": 2,
+  "power": 105000,
+  "fuel": 27500,
+  "crew": 804,
+  "sensors": "Improved",
+  "computer": 70,
+  "weapons": [
+    {
+      "kind": "Particle",
+      "mount": {
+        "Spinal": 2
+      }
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Bay": "Large"
+      },
+      "count": 6
+    },
+    {
+      "kind": "Torpedo",
+      "mount": {
+        "Bay": "Large"
+      },
+      "count": 2
+    },
+    {
+      "kind": "Particle",
+      "mount": {
+        "Bay": "Medium"
+      },
+      "count": 100
+    },
+    {
+      "kind": "Fusion",
+      "mount": {
+        "Bay": "Small"
+      },
+      "count": 60
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 200
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 2
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 2
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 2
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 2
+      }
+    }
+  ],
+  "screens": [
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson"
+  ],
+  "tl": 12,
+  "role": "Warship",
+  "source": "War Fleets of the Fifth Frontier War",
+  "software": [
+    {
+      "kind": "AdvancedFireControl",
+      "level": 2
+    },
+    {
+      "kind": "AntiHijack",
+      "level": 2
+    },
+    {
+      "kind": "ElectronicWarfare",
+      "level": 1
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    },
+    {
+      "kind": "JumpControl",
+      "level": 2
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    },
+    {
+      "kind": "PointDefence",
+      "level": 2
+    },
+    {
+      "kind": "ScreenOptimiser",
+      "level": 0
+    },
+    {
+      "kind": "VirtualCrew",
+      "level": 0
+    },
+    {
+      "kind": "VirtualGunner",
+      "level": 1
+    }
+  ],
+  "magazine": {
+    "missiles": 10440,
+    "torpedoes": 870,
+    "sand": 0
+  },
+  "features": [
+    {
+      "name": "Repair drones",
+      "kind": "RepairDrones"
+    },
+    {
+      "name": "Docking space (50 t) x12",
+      "kind": {
+        "DockingSpace": {
+          "craft_tons": 50,
+          "count": 12
+        }
+      }
+    },
+    {
+      "name": "Full hangar (2,000 t)",
+      "kind": {
+        "FullHangar": {
+          "craft_tons": 2000
+        }
+      }
+    }
+  ]
+}

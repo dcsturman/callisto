@@ -44,7 +44,8 @@ pub enum Kind {
   /// Either, drawn game by game: capitals with their craft aboard when the
   /// design has berths, most of the time.
   Fleet,
-  /// Small ships, drawn from every armed design up to [`SKIRMISH_TONS`], the
+  /// Small ships, drawn from every armed fighting design up to
+  /// [`SKIRMISH_TONS`] (see [`skirmishers`]), the
   /// sides roughly matched by price, each ship's fittings varied (see
   /// [`vary`]), at any range from Medium to Distant. Drawn afresh for every
   /// game (see [`Kind::redrawn`]), so the network meets thousands of
@@ -88,12 +89,13 @@ impl Kind {
     }
   }
 
-  /// A pool entry `gen:<kind>:<seed>`: the kind and the seed it draws
-  /// its fight from. A bare `gen:<kind>` is seed 0.
+  /// A pool entry `gen:<kind>:<seed>`, or `gen:<kind>@<seed>` for one
+  /// fight kept as it is (see [`fixed`]): the kind and the seed it draws its
+  /// fight from. A bare `gen:<kind>` is seed 0.
   #[must_use]
   pub fn parse_entry(entry: &str) -> Option<(Kind, u64)> {
     let rest = entry.strip_prefix("gen:")?;
-    let (kind, seed) = rest.split_once(':').unwrap_or((rest, "0"));
+    let (kind, seed) = rest.split_once([':', FIXED_MARK]).unwrap_or((rest, "0"));
     let kind = kind.strip_suffix(WORLD_MARK).unwrap_or(kind);
     Some((Kind::parse(&format!("gen:{kind}"))?, seed.parse().ok()?))
   }
@@ -128,12 +130,26 @@ impl Kind {
 /// `gen:skirmish+world:3`.
 pub const WORLD_MARK: &str = "+world";
 
+/// The mark before a pool entry's seed for one fight played every game, as
+/// drawn, rather than a kind drawn afresh each game: `gen:skirmish@3`. A
+/// pool of fights found to be even ([`crate::calibrate`]) is written so.
+pub const FIXED_MARK: char = '@';
+
+/// Whether pool entry `entry` is one fight kept as drawn (see [`FIXED_MARK`]).
+#[must_use]
+pub fn fixed(entry: &str) -> bool {
+  entry.strip_prefix("gen:").is_some_and(|rest| rest.contains(FIXED_MARK))
+}
+
 /// Whether pool entry `entry` is a generated fight beside a world.
 #[must_use]
 pub fn beside_a_world(entry: &str) -> bool {
-  entry
-    .strip_prefix("gen:")
-    .is_some_and(|rest| rest.split(':').next().is_some_and(|kind| kind.ends_with(WORLD_MARK)))
+  entry.strip_prefix("gen:").is_some_and(|rest| {
+    rest
+      .split([':', FIXED_MARK])
+      .next()
+      .is_some_and(|kind| kind.ends_with(WORLD_MARK))
+  })
 }
 
 /// A kind of body a fight is fought beside: its radius in metres, drawn
@@ -295,12 +311,22 @@ pub fn add_worlds(world: &mut Entities, sides: &[(String, Vec<String>); 2], seed
   }
 }
 
-/// The capital designs, as `docs/capital_ships_plan.md` step 7 built them.
-pub const CAPITALS: [&str; 4] = [
+/// The capital designs: the four `docs/capital_ships_plan.md` step 7 built,
+/// and War Fleets of the Fifth Frontier War ships refitted with meson screens
+/// enough to stop half their own meson gun's average hit. A capital is only
+/// matched with another within [`MATCHED_TONS`] of it, so the biggest may
+/// meet only their own class.
+pub const CAPITALS: [&str; 10] = [
   "Battle Rider - Hadrian",
   "Planetoid Monitor - Jaellemo",
   "Strike Carrier - Wind",
   "Light Cruiser - Valiant",
+  "Light Carrier - Aairlu II Variant Alpha",
+  "Fleet Destroyer - Sedapl Variant Alpha",
+  "Fleet Security Vessel - Pe'chiaievl Variant Alpha",
+  "Reserve Battleship - Kirkamshush Variant Alpha",
+  "Battleship - Nechtliaz Variant Alpha",
+  "Fleet Battleship - Chiqrr Variant Alpha",
 ];
 /// The carriers among them, the craft they carry and how many berths they
 /// have for them.
@@ -401,10 +427,34 @@ struct Draw {
   aboard: Vec<(usize, &'static str, u32)>,
 }
 
-fn draw(kind: Kind, rng: &mut SmallRng, team: Team) -> Draw {
-  let mut ships: Vec<(&'static str, String)> = Vec::new();
-  let mut aboard = Vec::new();
-  let line = format!("{team:?} Line");
+/// How far apart in tonnage two ships may be and still face each other in
+/// a matched capital fight: Red's ship in each place is one within this
+/// ratio of Blue's.
+pub const MATCHED_TONS: f64 = 1.25;
+
+/// A design from `pool` within [`MATCHED_TONS`] of `blue`'s tonnage, `blue`
+/// itself among them.
+fn matching(rng: &mut SmallRng, pool: &[&'static str], blue: &str, tons: &dyn Fn(&str) -> u32) -> &'static str {
+  let blue = f64::from(tons(blue));
+  let near: Vec<&'static str> = pool
+    .iter()
+    .copied()
+    .filter(|design| (f64::from(tons(design)) / blue).ln().abs() <= MATCHED_TONS.ln())
+    .collect();
+  near[rng.gen_range(0..near.len())]
+}
+
+/// Both sides of a capital, carrier or fleet fight, matched place by place:
+/// the same number of capitals, carriers in the same places with the same
+/// number of craft aboard, the same number of escorts, and in each place a
+/// ship of about the same tonnage (see [`MATCHED_TONS`]). Unmatched, one
+/// side drew two capitals and six escorts while the other drew one and two
+/// often enough that most such fights were settled before a shot.
+fn draw_pair(kind: Kind, rng: &mut SmallRng, tons: &dyn Fn(&str) -> u32) -> [Draw; 2] {
+  let mut sides = [Team::Blue, Team::Red].map(|_| Draw {
+    ships: Vec::new(),
+    aboard: Vec::new(),
+  });
   let capitals = rng.gen_range(1..=2);
   for n in 0..capitals {
     let carrier = match kind {
@@ -412,31 +462,40 @@ fn draw(kind: Kind, rng: &mut SmallRng, team: Team) -> Draw {
       Kind::Fleet => rng.gen_bool(0.7),
       _ => false,
     };
-    let design = if carrier {
-      CARRIERS[rng.gen_range(0..CARRIERS.len())].0
-    } else {
-      CAPITALS[rng.gen_range(0..CAPITALS.len())]
-    };
-    if let Some((_, craft, _)) = CARRIERS.iter().find(|(name, _, _)| *name == design && carrier) {
-      aboard.push((ships.len(), *craft, 0));
+    let carriers: Vec<&'static str> = CARRIERS.iter().map(|(name, _, _)| *name).collect();
+    let pool: &[&'static str] = if carrier { &carriers } else { &CAPITALS };
+    let blue = pool[rng.gen_range(0..pool.len())];
+    let red = matching(rng, pool, blue, tons);
+    for (side, (design, team)) in sides.iter_mut().zip([(blue, Team::Blue), (red, Team::Red)]) {
+      if carrier {
+        let craft = CARRIERS.iter().find(|(name, _, _)| *name == design).map(|(_, craft, _)| *craft);
+        side.aboard.extend(craft.map(|craft| (side.ships.len(), craft, 0)));
+      }
+      side.ships.push((design, format!("{team:?} Line")));
     }
-    ships.push((design, line.clone()));
   }
-  let screen = format!("{team:?} Screen");
-  let escorts = rng.gen_range(2..=if aboard.is_empty() { 6 } else { 4 });
+  let escorts = rng.gen_range(2..=if sides[0].aboard.is_empty() { 6 } else { 4 });
   for _ in 0..escorts {
-    ships.push((ESCORTS[rng.gen_range(0..ESCORTS.len())], screen.clone()));
+    let blue = ESCORTS[rng.gen_range(0..ESCORTS.len())];
+    let red = matching(rng, &ESCORTS, blue, tons);
+    for (side, (design, team)) in sides.iter_mut().zip([(blue, Team::Blue), (red, Team::Red)]) {
+      side.ships.push((design, format!("{team:?} Screen")));
+    }
   }
   // A training game has at most MAX_SIDE ships a side, the network's slots,
   // and the craft aboard are the side's ships too: the air groups share what
-  // the ships on the plot leave, at least LEAST_CRAFT a carrier.
-  let room = (MAX_SIDE - ships.len()) as u32;
-  let carriers = aboard.len() as u32;
-  for (_, _, count) in &mut aboard {
+  // the ships on the plot leave, at least LEAST_CRAFT a carrier, the same on
+  // both sides place by place.
+  let room = (MAX_SIDE - sides[0].ships.len()) as u32;
+  let carriers = sides[0].aboard.len() as u32;
+  for place in 0..sides[0].aboard.len() {
     let most = (room / carriers.max(1)).max(LEAST_CRAFT);
-    *count = rng.gen_range(LEAST_CRAFT..=most);
+    let count = rng.gen_range(LEAST_CRAFT..=most);
+    for side in &mut sides {
+      side.aboard[place].2 = count;
+    }
   }
-  Draw { ships, aboard }
+  sides
 }
 
 fn place(rng: &mut SmallRng, fleet: &Fleet) -> Vec3 {
@@ -456,9 +515,6 @@ pub const SKIRMISH_SIDE: usize = 10;
 /// What a skirmish side has to spend, in megacredits, drawn evenly on a log scale:
 /// from a flight of fighters or a lone trader to a squadron of escorts.
 pub const SKIRMISH_BUDGET: (f64, f64) = (40.0, 3_000.0);
-/// How far a side's spending may stray from the budget, as a power of e
-/// either way: near enough even, but not always.
-pub const UNEVEN: f64 = 0.3;
 /// How far apart a skirmish opens, in metres: from inside Medium to past
 /// Very Long, drawn evenly on a log scale so close fights are as common as
 /// long ones.
@@ -487,12 +543,34 @@ fn designs_where<S: std::hash::BuildHasher>(
   eligible
 }
 
+/// The roles a skirmish draws from: ships built to fight. A trader, scout or
+/// courier with a turret or two lost nearly every skirmish it was bought
+/// into, so a side that drew them was beaten before the first round.
+const SKIRMISH_ROLES: [&str; 7] = [
+  "Warship",
+  "Gunship",
+  "Cruiser",
+  "Escort",
+  "Raider",
+  "Fighter",
+  "Small Craft",
+];
+/// Designs left out of a skirmish although their role fits: corsairs as sold,
+/// with a few beam turrets, where every one the books field has been refitted
+/// with bays and barbettes (the Lionsbane is one, and stays).
+const UNREFITTED: [&str; 3] = ["Corsair", "Corsair - Type P", "Corsair - Big Bad Wolf"];
+
 /// The designs a skirmish draws from: every armed design up to
-/// [`SKIRMISH_TONS`], small craft among them.
+/// [`SKIRMISH_TONS`] in a fighting role, small craft among them.
 fn skirmishers<S: std::hash::BuildHasher>(
   designs: &HashMap<String, Arc<ShipDesignTemplate>, S>,
 ) -> Vec<Arc<ShipDesignTemplate>> {
-  designs_where(designs, |design| design.displacement <= SKIRMISH_TONS && armed(design))
+  designs_where(designs, |design| {
+    design.displacement <= SKIRMISH_TONS
+      && armed(design)
+      && has_role(design, &SKIRMISH_ROLES)
+      && !UNREFITTED.contains(&design.name.as_str())
+  })
 }
 
 /// What a design costs, for matching sides: its price where the data sheet
@@ -538,11 +616,6 @@ fn buy(rng: &mut SmallRng, pool: &[Arc<ShipDesignTemplate>], budget: f64, most: 
     side.push(Arc::clone(design));
   }
   side
-}
-
-/// A side's own budget: the fight's, off by up to [`UNEVEN`] either way.
-fn uneven(rng: &mut SmallRng, budget: f64) -> f64 {
-  budget * rng.gen_range(-UNEVEN..=UNEVEN).exp()
 }
 
 /// One ship's design, refitted at random: so the network sees each design
@@ -600,9 +673,10 @@ fn skirmish<S: std::hash::BuildHasher>(
   let pool = skirmishers(designs);
   assert!(!pool.is_empty(), "no designs a skirmish can draw");
   let budget = rng.gen_range(SKIRMISH_BUDGET.0.ln()..=SKIRMISH_BUDGET.1.ln()).exp();
-  let (blue, red) = (uneven(&mut rng, budget), uneven(&mut rng, budget));
-  let blue = buy(&mut rng, &pool, blue, SKIRMISH_SIDE);
-  let red = buy(&mut rng, &pool, red, SKIRMISH_SIDE);
+  // Both sides spend the same: a fight one side has won before it starts
+  // teaches nothing (see `crate::calibrate`).
+  let blue = buy(&mut rng, &pool, budget, SKIRMISH_SIDE);
+  let red = buy(&mut rng, &pool, budget, SKIRMISH_SIDE);
   let apart = rng.gen_range(SKIRMISH_APART.0.ln()..=SKIRMISH_APART.1.ln()).exp();
   let closing = rng.gen_range(0.0..=5_000.0);
   let hold = rng.gen_bool(HOLD_SHARE);
@@ -821,8 +895,7 @@ fn battle<S: std::hash::BuildHasher>(
     (Team::Red, Vec3::new(apart, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0), hold),
   ];
   for (team, centre, velocity, hold) in fleets {
-    let side_budget = uneven(&mut rng, budget);
-    let side = battle_side(&mut rng, &pools, side_budget, team);
+    let side = battle_side(&mut rng, &pools, budget, team);
     let post = |ship: &mut callisto::ship::Ship, squadron: String| {
       ship.team = Some(team);
       ship.squadron = Some(squadron);
@@ -915,7 +988,7 @@ fn fighter_fight<S: std::hash::BuildHasher>(
   let fighters_are_blue = rng.gen_bool(0.5);
   let mut sides: Vec<Bought> = Vec::new();
   for team in [Team::Blue, Team::Red] {
-    let spend = uneven(&mut rng, budget);
+    let spend = budget;
     let side = match kind {
       Kind::Dogfight => {
         let mut side = Bought::new();
@@ -1024,8 +1097,9 @@ pub fn generate<S: std::hash::BuildHasher>(
       .cloned()
       .unwrap_or_else(|| panic!("the generator needs the design {name}"))
   };
-  for fleet in &fleets {
-    let drawn = draw(kind, &mut rng, fleet.team);
+  let tons = |name: &str| design(name).displacement;
+  let drawn = draw_pair(kind, &mut rng, &tons);
+  for (fleet, drawn) in fleets.iter().zip(drawn) {
     let mut names = Vec::new();
     for (n, (design_name, squadron)) in drawn.ships.iter().enumerate() {
       let template = design(design_name);
@@ -1099,6 +1173,11 @@ mod tests {
     assert_eq!(Kind::parse_entry("gen:capital"), Some((Kind::Capital, 0)));
     assert_eq!(Kind::parse_entry("gen:carrier:x"), None);
     assert_eq!(Kind::parse_entry("Thebus.json"), None);
+    assert_eq!(Kind::parse_entry("gen:skirmish@12"), Some((Kind::Skirmish, 12)));
+    assert_eq!(Kind::parse_entry("gen:skirmish+world@12"), Some((Kind::Skirmish, 12)));
+    assert!(fixed("gen:skirmish@12") && fixed("gen:battle+world@3"));
+    assert!(!fixed("gen:skirmish:12") && !fixed("Thebus.json"));
+    assert!(beside_a_world("gen:skirmish+world@12"));
   }
 
   #[test]
@@ -1204,6 +1283,11 @@ mod tests {
         );
         small_craft |= ship.design.displacement < 100;
         assert!(!ship.design.weapons.is_empty(), "{seed}: {} is unarmed", ship.design.name);
+        assert!(
+          has_role(&ship.design, &SKIRMISH_ROLES) && !UNREFITTED.contains(&ship.design.name.as_str()),
+          "{seed}: {} is not built to fight",
+          ship.design.name
+        );
         seen.insert(ship.design.name.clone());
       }
       let at = |team| -> Vec<Vec3> {
@@ -1431,13 +1515,13 @@ mod tests {
       assert!(
         ships
           .iter()
-          .any(|ship| ship.team == Some(Team::Blue) && ship.design.displacement >= 30_000),
+          .any(|ship| ship.team == Some(Team::Blue) && CAPITALS.contains(&ship.design.name.as_str())),
         "{seed}: Blue has a capital"
       );
       assert!(
         ships
           .iter()
-          .any(|ship| ship.team == Some(Team::Red) && ship.design.displacement >= 30_000),
+          .any(|ship| ship.team == Some(Team::Red) && CAPITALS.contains(&ship.design.name.as_str())),
         "{seed}: Red has a capital"
       );
       let holders = ships.iter().filter(|ship| ship.goal == Some(Goal::Hold)).count();
@@ -1450,6 +1534,44 @@ mod tests {
       }
     }
     assert!(held > 0 && held < 20, "{held} of 20 held");
+  }
+
+  /// Capital, carrier and fleet fights are matched place by place: as many
+  /// ships a side, each about the tonnage of the ship facing it, and as many
+  /// craft aboard.
+  #[test]
+  fn capital_fights_match_the_sides_ship_for_ship() {
+    let designs = designs();
+    for kind in [Kind::Capital, Kind::Carrier, Kind::Fleet] {
+      for seed in 0..20 {
+        let world = generate(kind, seed, &designs);
+        let side = |team: Team| {
+          let mut ships: Vec<(String, u32, usize)> = world
+            .ships
+            .values()
+            .map(|ship| ship.read().unwrap())
+            .filter(|ship| ship.team == Some(team) && ship.design.displacement >= 100)
+            .map(|ship| {
+              let place = ship.get_name().split_once(' ').map_or("", |(_, place)| place).to_string();
+              (place, ship.design.displacement, ship.embarked.len())
+            })
+            .collect();
+          ships.sort();
+          ships
+        };
+        let (blue, red) = (side(Team::Blue), side(Team::Red));
+        assert_eq!(blue.len(), red.len(), "{kind:?} {seed}: {blue:?} against {red:?}");
+        for ((place, blue_tons, blue_aboard), (red_place, red_tons, red_aboard)) in blue.iter().zip(&red) {
+          assert_eq!(place, red_place, "{kind:?} {seed}");
+          let ratio = f64::from(*blue_tons) / f64::from(*red_tons);
+          assert!(
+            ratio.ln().abs() <= MATCHED_TONS.ln() + 1e-9,
+            "{kind:?} {seed} {place}: {blue_tons} tons against {red_tons}"
+          );
+          assert_eq!(blue_aboard, red_aboard, "{kind:?} {seed} {place}: craft aboard");
+        }
+      }
+    }
   }
 
   #[test]
