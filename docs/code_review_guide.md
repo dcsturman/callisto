@@ -57,7 +57,15 @@ fn distance_travelled(velocity: f64, acceleration: f64, seconds: f64) -> f64 {
 
 ### Errors and types
 
-- **Return `Result` and use `?`** for anything that can fail while running. Outside tests, replace `unwrap()` with handling, or with an `expect()` whose message states why it can't fail.
+- **Return `Result` and use `?`** for anything that can fail while running.
+- **Use `unwrap()` only in the rare case where we know it is safe.** Put a comment above it that explains why, along with `#[allow(clippy::unwrap_used)]` on that statement, not on a whole function or file. `expect()` panics in the same way, so it follows the same rule with `clippy::expect_used`. Tests are exempt.
+
+  ```rust
+  // The queue was checked for being empty above, and nothing has been removed since.
+  #[allow(clippy::unwrap_used)]
+  let first = queue.pop_front().unwrap();
+  ```
+
 - **Use enums and newtypes** rather than bools, strings and bare numbers where a caller could mix values up.
 - **Match this project's own enums without `_`**, so that adding a variant causes a compile error everywhere it matters.
 
