@@ -8,7 +8,7 @@ one policy. See ``docs/rl_plan.md``.
 
 from ._engine import HEAD_SIZES, MASK_LEN, OBS_LEN, Engine
 from .selfplay import Mix, Opponent, SelfPlayVecEnv
-from .vec_env import ShipVecEnv, default_pool
+from .vec_env import ShipVecEnv, default_pool, pool_file
 
 __all__ = [
     "Engine",
@@ -17,6 +17,7 @@ __all__ = [
     "SelfPlayVecEnv",
     "ShipVecEnv",
     "default_pool",
+    "pool_file",
     "HEAD_SIZES",
     "MASK_LEN",
     "OBS_LEN",

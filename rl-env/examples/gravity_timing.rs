@@ -12,7 +12,10 @@ impl std::io::Write for Count {
   // A handful of log lines: no need for a crate to count them.
   #[allow(clippy::naive_bytecount)]
   fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-    LINES.fetch_add(buf.iter().filter(|b| **b == b'\n').count(), std::sync::atomic::Ordering::Relaxed);
+    LINES.fetch_add(
+      buf.iter().filter(|b| **b == b'\n').count(),
+      std::sync::atomic::Ordering::Relaxed,
+    );
     Ok(buf.len())
   }
   fn flush(&mut self) -> std::io::Result<()> {
@@ -46,7 +49,10 @@ fn main() {
   });
   for path in std::env::args().skip(1) {
     let mut world = runtime
-      .block_on(Entities::load_from_file_with_ship_templates(&path, callisto::ship::get_ship_templates_snapshot()))
+      .block_on(Entities::load_from_file_with_ship_templates(
+        &path,
+        callisto::ship::get_ship_templates_snapshot(),
+      ))
       .unwrap();
     let name = std::path::Path::new(&path).file_name().unwrap().to_string_lossy().into_owned();
     lines();

@@ -722,7 +722,8 @@ impl Game {
 
   /// The same scenario and sides again, from the start, with a new seed. A
   /// kind of fight drawn afresh each game ([`crate::generate::Kind::redrawn`])
-  /// is drawn again.
+  /// is drawn again, unless its entry keeps one fight
+  /// ([`crate::generate::fixed`]).
   ///
   /// # Panics
   /// Panics if a redrawn fight does not have two sides within [`MAX_SHIPS`].
@@ -732,10 +733,11 @@ impl Game {
     let (destroy, random) = self.goal_mix;
     let shaping = self.shaping;
     // A kind of fight drawn afresh each game is drawn again here, from its
-    // entry's seed and this game's together.
-    let scenario = match crate::generate::Kind::parse_entry(&self.scenario.name) {
-      Some((kind, entry)) if kind.redrawn() => Arc::new(
-        Scenario::generated(&self.scenario.name, kind, entry ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+    // entry's seed and this game's together; one fight kept as drawn is not.
+    let name = &self.scenario.name;
+    let scenario = match crate::generate::Kind::parse_entry(name) {
+      Some((kind, entry)) if kind.redrawn() && !crate::generate::fixed(name) => Arc::new(
+        Scenario::generated(name, kind, entry ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
           .unwrap_or_else(|e| panic!("redrawing a generated fight: {e}")),
       ),
       _ => Arc::clone(&self.scenario),

@@ -14,7 +14,7 @@ import torch
 from rich.progress import BarColumn, Progress, TextColumn, TimeRemainingColumn
 from torch.utils.tensorboard import SummaryWriter
 
-from callisto_rl import default_pool
+from callisto_rl import default_pool, pool_file
 from callisto_rl.side_ppo import Settings, train
 from callisto_rl.sidenet import SideNet
 
@@ -26,7 +26,8 @@ def main() -> None:
     p.add_argument("--init-from", default=None)
     p.add_argument("--steps", type=int, default=20_000_000)
     p.add_argument("--name", default=None)
-    p.add_argument("--scenario", action="append")
+    p.add_argument("--scenario", action="append", help="a pool entry: a scenario file's name or gen:...")
+    p.add_argument("--pool-file", action="append", help="a file of pool entries, one a line (see pool_file)")
     p.add_argument("--wandb", action="store_true")
     p.add_argument("--wandb-project", default="callisto-rl")
     defaults = Settings()
@@ -34,9 +35,12 @@ def main() -> None:
         if isinstance(value, (int, float, str)) and not isinstance(value, bool):
             p.add_argument("--" + name.replace("_", "-"), type=type(value), default=value)
     args = p.parse_args()
+    entries = list(args.scenario or [])
+    for path in args.pool_file or []:
+        entries += pool_file(path)
     s = Settings(
         **{k: getattr(args, k) for k in vars(defaults) if hasattr(args, k)},
-        scenarios=default_pool(args.scenario) if args.scenario else None,
+        scenarios=default_pool(entries) if entries else None,
     )
     torch.set_num_threads(s.threads)
     torch.manual_seed(s.seed)
