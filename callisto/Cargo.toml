@@ -74,3 +74,13 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage,coverage_nightly)
 [lints.clippy]
 pedantic = { level="warn", priority = -1 }
 similar_names = "allow"
+# Rules from docs/code_review_guide.md that all existing code already meets. The
+# guide lists the lints that match its other rules and are not on yet.
+undocumented_unsafe_blocks = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+mutex_atomic = "warn"
+significant_drop_in_scrutinee = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
