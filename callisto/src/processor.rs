@@ -1399,6 +1399,7 @@ impl Processor {
       RequestMsg::Quit => {
         if !player.in_test_mode() {
           warn!("Receiving a quit request in non-test mode.  Ignoring.");
+          return vec![];
         }
         info!("Received and processing quit request.");
         panic!("Time to exit");
@@ -1819,5 +1820,44 @@ mod idle_tests {
   fn the_timeout_is_half_an_hour() {
     // Named here so changing it is a deliberate act rather than a stray edit.
     assert_eq!(IDLE_TIMEOUT, Duration::from_mins(30));
+  }
+}
+
+#[cfg(test)]
+mod quit_tests {
+  use super::{Processor, RequestMsg};
+  use crate::authentication::{MockAuthenticator, UserDirectory};
+  use crate::payloads::ResponseMsg;
+  use crate::player::PlayerManager;
+  use std::collections::HashMap;
+  use std::sync::{Arc, Mutex, RwLock};
+
+  /// Send Quit from a connection that has not logged in.
+  async fn quit_before_login(test_mode: bool) -> Vec<ResponseMsg> {
+    let (_connections, connection_receiver) = futures::channel::mpsc::channel(1);
+    let (_reloads, reload_receiver) = futures::channel::mpsc::unbounded();
+    let mut processor = Processor::new(
+      connection_receiver,
+      reload_receiver,
+      Box::new(MockAuthenticator::new("http://localhost")),
+      Arc::new(Mutex::new(HashMap::new())),
+      "scenarios",
+      test_mode,
+      Arc::new(RwLock::new(Arc::new(UserDirectory::default()))),
+    );
+    let mut player = PlayerManager::new(None, Box::new(MockAuthenticator::new("http://localhost")), test_mode);
+    processor.handle_request(RequestMsg::Quit, &mut player).await
+  }
+
+  /// One task runs every game, so a client must not be able to stop it.
+  #[tokio::test]
+  async fn quit_is_ignored_outside_test_mode() {
+    assert!(quit_before_login(false).await.is_empty());
+  }
+
+  #[tokio::test]
+  #[should_panic(expected = "Time to exit")]
+  async fn quit_stops_the_server_in_test_mode() {
+    quit_before_login(true).await;
   }
 }
