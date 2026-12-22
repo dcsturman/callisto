@@ -1,0 +1,523 @@
+{
+  "name": "Battleship - Nechtliaz Variant Alpha",
+  "displacement": 250000,
+  "cost_mcr": 140146.4,
+  "hull": 166666,
+  "armor": 24,
+  "maneuver": 5,
+  "jump": 3,
+  "power": 300000,
+  "fuel": 70700,
+  "crew": 1339,
+  "sensors": "Improved",
+  "countermeasures": "Standard",
+  "computer": 90,
+  "weapons": [
+    {
+      "kind": "Meson",
+      "mount": {
+        "Spinal": 2
+      }
+    },
+    {
+      "kind": "Missile",
+      "mount": {
+        "Bay": "Large"
+      },
+      "modifiers": [
+        "SizeReduction",
+        "SizeReduction",
+        "SizeReduction"
+      ],
+      "count": 24
+    },
+    {
+      "kind": "Torpedo",
+      "mount": {
+        "Bay": "Large"
+      },
+      "count": 6
+    },
+    {
+      "kind": "Repulsor",
+      "mount": {
+        "Bay": "Medium"
+      },
+      "count": 20
+    },
+    {
+      "kind": "Particle",
+      "mount": "Barbette",
+      "count": 100
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 200
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    }
+  ],
+  "screens": [
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "NuclearDamper",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson"
+  ],
+  "tl": 14,
+  "role": "Warship",
+  "source": "War Fleets of the Fifth Frontier War",
+  "software": [
+    {
+      "kind": "AdvancedFireControl",
+      "level": 3
+    },
+    {
+      "kind": "AntiHijack",
+      "level": 3
+    },
+    {
+      "kind": "BattleNetwork",
+      "level": 2
+    },
+    {
+      "kind": "BattleSystem",
+      "level": 2
+    },
+    {
+      "kind": "BroadSpectrumEw",
+      "level": 0
+    },
+    {
+      "kind": "ElectronicWarfare",
+      "level": 2
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    },
+    {
+      "kind": "JumpControl",
+      "level": 3
+    },
+    {
+      "kind": "LaunchSolution",
+      "level": 3
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    },
+    {
+      "kind": "PointDefence",
+      "level": 2
+    },
+    {
+      "kind": "ScreenOptimiser",
+      "level": 0
+    },
+    {
+      "kind": "VirtualCrew",
+      "level": 1
+    },
+    {
+      "kind": "VirtualGunner",
+      "level": 1
+    }
+  ],
+  "magazine": {
+    "missiles": 274560,
+    "torpedoes": 17160,
+    "sand": 0
+  },
+  "radiation_shielding": true,
+  "armoured_bulkheads": [
+    "Bridge",
+    "Maneuver",
+    "Powerplant"
+  ],
+  "features": [
+    {
+      "name": "Repair drones",
+      "kind": "RepairDrones"
+    },
+    {
+      "name": "Full hangar (8 t) x100",
+      "kind": {
+        "FullHangar": {
+          "craft_tons": 8,
+          "count": 100
+        }
+      }
+    },
+    {
+      "name": "Full hangar (50 t) x20",
+      "kind": {
+        "FullHangar": {
+          "craft_tons": 50,
+          "count": 20
+        }
+      }
+    },
+    {
+      "name": "Launch tube (8 t) x20",
+      "power": 1600,
+      "default_on": true,
+      "kind": {
+        "LaunchTube": {
+          "craft_tons": 8,
+          "count": 20
+        }
+      }
+    }
+  ]
+}

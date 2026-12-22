@@ -1,0 +1,142 @@
+{
+  "name": "Fleet Destroyer - Sedapl Variant Alpha",
+  "displacement": 10000,
+  "cost_mcr": 6261.73,
+  "hull": 4000,
+  "armor": 14,
+  "maneuver": 6,
+  "jump": 3,
+  "power": 12750,
+  "fuel": 3255,
+  "crew": 182,
+  "sensors": "Improved",
+  "countermeasures": "Standard",
+  "computer": 60,
+  "weapons": [
+    {
+      "kind": "Meson",
+      "mount": {
+        "Bay": "Large"
+      },
+      "count": 3
+    },
+    {
+      "kind": "Fusion",
+      "mount": "Barbette",
+      "count": 20
+    },
+    {
+      "kind": "Pulse",
+      "mount": {
+        "Turret": 3
+      },
+      "count": 30
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    },
+    {
+      "kind": "PointDefense",
+      "mount": {
+        "Battery": 3
+      }
+    }
+  ],
+  "screens": [
+    "NuclearDamper",
+    "NuclearDamper",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson",
+    "Meson"
+  ],
+  "tl": 14,
+  "role": "Escort",
+  "source": "War Fleets of the Fifth Frontier War",
+  "software": [
+    {
+      "kind": "AdvancedFireControl",
+      "level": 3
+    },
+    {
+      "kind": "AntiHijack",
+      "level": 3
+    },
+    {
+      "kind": "BattleSystem",
+      "level": 2
+    },
+    {
+      "kind": "BroadSpectrumEw",
+      "level": 0
+    },
+    {
+      "kind": "ElectronicWarfare",
+      "level": 2
+    },
+    {
+      "kind": "PointDefence",
+      "level": 2
+    },
+    {
+      "kind": "ScreenOptimiser",
+      "level": 0
+    },
+    {
+      "kind": "VirtualCrew",
+      "level": 1
+    },
+    {
+      "kind": "VirtualGunner",
+      "level": 1
+    },
+    {
+      "kind": "JumpControl",
+      "level": 3
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    }
+  ],
+  "radiation_shielding": true,
+  "features": [
+    {
+      "name": "Repair drones",
+      "kind": "RepairDrones"
+    },
+    {
+      "name": "Full hangar (50 t) x5",
+      "kind": {
+        "FullHangar": {
+          "craft_tons": 50,
+          "count": 5
+        }
+      }
+    }
+  ],
+  "armoured_bulkheads": [
+    "Bridge"
+  ]
+}
