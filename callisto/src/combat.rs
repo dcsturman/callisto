@@ -2658,7 +2658,9 @@ impl<'a> FiringRound<'a> {
     self.new_missiles.push(LaunchMissileMsg {
       source: attacker.get_name().to_string(),
       target: target.get_name().to_string(),
-      weapon: weapon.clone(),
+      // A mixed turret's other guns stay behind: on impact the salvo attacks
+      // as whatever this says it is.
+      weapon: weapon.only(firing.kind),
       count,
       mount: weapon_id,
     });

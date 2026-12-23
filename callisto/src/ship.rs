@@ -1093,6 +1093,23 @@ impl Weapon {
     })
   }
 
+  /// This mount holding only its guns of one type, as a salvo in flight
+  /// carries it: what a launcher threw is no longer part of a mixed turret.
+  ///
+  /// # Arguments
+  /// * `kind` - The weapon type to keep.
+  ///
+  /// # Returns
+  /// The mount with no other guns in it: none at all if it has none of `kind`.
+  #[must_use]
+  pub fn only(&self, kind: WeaponType) -> Weapon {
+    Weapon {
+      mount: self.mount.clone(),
+      guns: self.guns.iter().filter(|gun| gun.kind == kind).cloned().collect(),
+      ..*self
+    }
+  }
+
   /// Resolve a uniform mount, or the first gun of a mixed one.
   #[must_use]
   pub fn firing_default(&self) -> Option<Firing<'_>> {
