@@ -700,20 +700,15 @@ fn generic_on_request(
   let cookies = request
     .headers()
     .iter()
-    .filter_map(|(key, value)| {
-      if key.as_str() == COOKIE_ID {
-        Some(value.to_str().unwrap().to_string())
-      } else {
-        None
-      }
-      .and_then(|cookie_header| {
-        // Split the cookie header by "; " to get individual cookies
-        cookie_header.split("; ").find_map(|cookie| {
-          cookie
-            .strip_prefix(&format!("{SESSION_COOKIE_NAME}="))
-            .map(std::string::ToString::to_string)
-        })
-      })
+    .filter(|(key, _)| key.as_str() == COOKIE_ID)
+    // A cookie header that isn't plain text holds no session key of ours.
+    .filter_map(|(_, value)| value.to_str().ok())
+    .filter_map(|cookie_header| {
+      // Split the cookie header by "; " to get individual cookies
+      cookie_header
+        .split("; ")
+        .find_map(|cookie| cookie.strip_prefix(&format!("{SESSION_COOKIE_NAME}=")))
+        .map(str::to_string)
     })
     .collect::<Vec<String>>();
 
@@ -1410,5 +1405,20 @@ pub(crate) mod tests {
     let snapshot = directory.read().unwrap().clone();
     assert!(snapshot.is_active("alice@example.com"), "alice should be active");
     assert!(snapshot.is_active("bob@example.com"), "bob should be active");
+  }
+
+  /// A cookie header that isn't text is treated as no cookie at all.
+  #[test]
+  fn an_unreadable_cookie_gets_a_new_session_key() {
+    let session_keys = Arc::new(Mutex::new(HashMap::new()));
+    let mut request = Request::new(());
+    request.headers_mut().insert(
+      "cookie",
+      tokio_tungstenite::tungstenite::http::HeaderValue::from_bytes(&[0xff, 0xfe]).unwrap(),
+    );
+    let (response, key, email) = generic_on_request(&session_keys, &request, Response::new(()));
+    assert_eq!(email, None);
+    assert!(response.headers().contains_key("Set-Cookie"));
+    assert!(session_keys.lock().unwrap().contains_key(&key));
   }
 }
