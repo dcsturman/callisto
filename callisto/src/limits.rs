@@ -47,9 +47,20 @@ pub const MAX_ORBIT_WORK: u64 = 30_000_000;
 /// planet in the scenarios takes.
 pub const MAX_AVOID_WORK: u64 = 400_000;
 
+/// The most work all the ships in a game may take between them to look for ways
+/// to avoid planets, each time they are all looked at: enough for hundreds of
+/// ships diving at once.
+pub const MAX_ALL_AVOID_WORK: u64 = 16_000_000;
+
 /// The most orders one ship may have queued for a round, counting those sent
-/// again to replace the ones already queued.
+/// again to replace the ones already queued, and each boost or craft an order
+/// names.
 pub const MAX_SHIP_ACTIONS: usize = 2_000;
+
+/// The most operations in one flight plan. A plan onto an orbit is the longest
+/// the computer makes: a burn and a fall each turn, for up to a
+/// thousand turns.
+pub const MAX_PLAN_OPERATIONS: usize = 4_000;
 
 /// The most ships that may have orders queued for a round, counted the same way.
 pub const MAX_SHIPS_ORDERED: usize = 2_000;

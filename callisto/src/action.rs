@@ -501,6 +501,24 @@ pub fn sensor_operator_of(action: &ShipAction) -> Option<usize> {
 
 pub type ShipActionList = Vec<(String, Vec<ShipAction>)>;
 
+/// How much of a ship's allowance of orders an action takes.
+///
+/// # Arguments
+/// * `action` - The action.
+///
+/// # Returns
+/// One, and one more for each boost or craft it names.
+fn orders_in(action: &ShipAction) -> usize {
+  let named = if let ShipAction::LeadershipCheck { boosts } = action {
+    boosts.len()
+  } else if let ShipAction::Launch { craft } = action {
+    craft.len()
+  } else {
+    0
+  };
+  named.saturating_add(1)
+}
+
 /// Check that no ship would have too many orders, nor too many ships have any,
 /// if new orders were merged with those already queued.
 ///
@@ -517,7 +535,7 @@ pub fn check_action_count(queued: &ShipActionList, new_actions: &ShipActionList)
   let mut counts: HashMap<&str, usize> = HashMap::new();
   for (ship, actions) in queued.iter().chain(new_actions) {
     let count = counts.entry(ship).or_default();
-    *count = count.saturating_add(actions.len());
+    *count = actions.iter().map(orders_in).fold(*count, usize::saturating_add);
     if *count > MAX_SHIP_ACTIONS {
       return Err(format!("{ship} can't be given more than {MAX_SHIP_ACTIONS} orders."));
     }
@@ -525,7 +543,9 @@ pub fn check_action_count(queued: &ShipActionList, new_actions: &ShipActionList)
   Ok(())
 }
 
-/// Merge the new actions into the existing actions in the entities.
+/// Merge the new actions into the existing actions in the entities. A new order
+/// replaces the one it conflicts with, whether that was queued before or came
+/// earlier in the same list.
 ///
 /// # Arguments
 /// * `entities` - The entities to merge the actions into.  We pass this as we need both ship data and the existing actions.
@@ -539,8 +559,11 @@ pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
   let current = &mut entities.actions;
   // For each ship in the new action set
   for (next_ship, next_action_list) in new_actions {
-    // Find if that ship has planned actions.  If so, ensure we merge correctly without multiple conflicting orders.
-    // If not, just add the new actions to this ship.
+    // A ship with nothing queued starts from an empty list, so her first orders follow the same rules as later ones.
+    let first = !current.iter().any(|(ship_name, _)| ship_name == &next_ship);
+    if first {
+      current.push((next_ship.clone(), Vec::new()));
+    }
     if let Some((_, current_actions)) = current.iter_mut().find(|(ship_name, _)| ship_name == &next_ship) {
       for next_action in next_action_list {
         match next_action {
@@ -672,33 +695,9 @@ pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
           }
         }
       }
-    } else {
-      // No prior actions for this ship — anti-actions have nothing to strip,
-      // so drop them. Keep all other actions verbatim.
-      //
-      // `DeleteFireAction` belongs in that list and was missing from it, so a
-      // delete arriving for a ship with no queued actions was kept as though it
-      // were an order. It then sat in the queue for the rest of the scenario,
-      // reaching `do_fire_actions` every round and logging "Expected FireAction
-      // but got DeleteFireAction".
-      let filtered: Vec<ShipAction> = next_action_list
-        .into_iter()
-        .filter(|a| {
-          !matches!(
-            a,
-            ShipAction::ClearSensorAction { .. }
-              | ShipAction::ClearEngineerAction { .. }
-              | ShipAction::ClearLeadershipCheck
-              | ShipAction::ReviveWatch { count: 0 }
-              | ShipAction::DeleteFireAction { .. }
-              | ShipAction::DeleteReloadAction { .. }
-              | ShipAction::ClearLand
-          ) && !matches!(a, ShipAction::Launch { craft } if craft.is_empty())
-        })
-        .collect();
-      if !filtered.is_empty() {
-        current.push((next_ship, filtered));
-      }
+    }
+    if first && current.last().is_some_and(|(_, actions)| actions.is_empty()) {
+      current.pop();
     }
   }
 
@@ -1047,6 +1046,52 @@ mod tests {
     // One ship named twice in a message has the orders of both.
     let twice = [orders("Other", MAX_SHIP_ACTIONS), orders("Other", 1)].concat();
     assert!(check_action_count(&queued, &twice).is_err());
+  }
+
+  #[test]
+  fn each_boost_and_craft_an_order_names_counts_as_an_order() {
+    let boost = BoostTarget::Fire {
+      ship: "Exec".to_string(),
+      weapon_id: 0,
+    };
+    let list = |named| {
+      [
+        ShipAction::LeadershipCheck {
+          boosts: vec![boost.clone(); named],
+        },
+        ShipAction::Launch {
+          craft: vec!["Fighter".to_string(); named],
+        },
+      ]
+    };
+    for order in list(MAX_SHIP_ACTIONS - 1) {
+      assert!(check_action_count(&Vec::new(), &vec![("Exec".to_string(), vec![order])]).is_ok());
+    }
+    for order in list(MAX_SHIP_ACTIONS) {
+      assert!(check_action_count(&Vec::new(), &vec![("Exec".to_string(), vec![order])]).is_err());
+    }
+  }
+
+  #[test]
+  fn a_ships_first_orders_follow_the_same_rules_as_later_ones() {
+    let fire = |target: &str| ShipAction::FireAction {
+      weapon_id: 0,
+      target: target.to_string(),
+      called_shot_system: None,
+      computer_fired: false,
+      firing_kind: None,
+      salvo_size: None,
+      fire_control_dm: 0,
+    };
+    let orders = vec![("Exec".to_string(), vec![fire("One"), fire("One"), fire("Two")])];
+    let mut entities = Entities::new();
+    merge(&mut entities, orders);
+    assert_eq!(entities.actions, vec![("Exec".to_string(), vec![fire("Two")])]);
+
+    // Orders that leave nothing to do leave the ship out of the queue.
+    let nothing = vec![("Other".to_string(), vec![ShipAction::ClearLand])];
+    merge(&mut entities, nothing);
+    assert_eq!(entities.actions.len(), 1);
   }
 
   #[test]

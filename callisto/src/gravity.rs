@@ -31,7 +31,7 @@ use serde_with::serde_as;
 
 use crate::computer::{path_pieces, plot_course, FlightPathResult, PathMode};
 use crate::entity::{Entity, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
-use crate::limits::{MAX_AVOID_WORK, MAX_COURSE_WORK, MAX_ORBIT_WORK};
+use crate::limits::{MAX_ALL_AVOID_WORK, MAX_AVOID_WORK, MAX_COURSE_WORK, MAX_ORBIT_WORK};
 use crate::payloads::Vec3asVec;
 use crate::planet::Planet;
 use crate::ship::{AccelPair, FlightPlan, Operation};
@@ -603,13 +603,14 @@ impl Work {
     }
   }
 
-  /// The work finding a way to avoid a body may take: [`MAX_AVOID_WORK`].
+  /// The work finding ways for every ship to avoid the bodies may take between
+  /// them: [`MAX_ALL_AVOID_WORK`].
   ///
   /// # Returns
   /// The whole allowance, with nothing used.
-  fn for_avoiding() -> Self {
+  pub(crate) fn for_every_ship_avoiding() -> Self {
     Work {
-      left: MAX_AVOID_WORK,
+      left: MAX_ALL_AVOID_WORK,
       spent: false,
     }
   }
@@ -1425,27 +1426,55 @@ impl Avoidance {
 /// that takes more than [`MAX_AVOID_WORK`] to work out doesn't count as safe.
 #[must_use]
 pub fn avoid(bodies: &[Body], body: &Body, position: Vec3, velocity: Vec3, thrust: f64) -> Avoidance {
+  avoid_within(bodies, body, position, velocity, thrust, &mut Work::for_every_ship_avoiding())
+}
+
+/// [`avoid`], for one of several ships that share `work` between them.
+///
+/// # Arguments
+/// * `bodies` - The planets and stars, as the turn starts.
+/// * `body` - The one she is to avoid.
+/// * `position` - Where she is.
+/// * `velocity` - How she is moving, in m/s.
+/// * `thrust` - What her drive can do, in m/s^2.
+/// * `work` - What is left for her and the ships after her. She takes no more
+///   than [`MAX_AVOID_WORK`] of it.
+///
+/// # Returns
+/// What she does. With no work left she doesn't look for a safe stop.
+#[must_use]
+pub(crate) fn avoid_within(
+  bodies: &[Body], body: &Body, position: Vec3, velocity: Vec3, thrust: f64, work: &mut Work,
+) -> Avoidance {
   let out = position - body.position;
   let away = if out.magnitude() > 0.0 {
     out.normalize()
   } else {
     Vec3::unit_x()
   };
-  let height = out.magnitude().max(body.radius * SAFE_HEIGHT);
-  let mut work = Work::for_avoiding();
-  let (stop, gravity) = plot_course_within(
-    bodies,
-    position,
-    velocity,
-    thrust,
-    body.position + away * height,
-    body.velocity,
-    Some(body.velocity),
-    body.bending(),
-    &mut work,
-  );
-  if !work.spent() && gravity.as_ref().is_none_or(|gravity| gravity.impact.is_none()) {
-    return Avoidance::Stop(stop.plan);
+  let allowed = work.left.min(MAX_AVOID_WORK);
+  if allowed > 0 {
+    let height = out.magnitude().max(body.radius * SAFE_HEIGHT);
+    let mut own = Work {
+      left: allowed,
+      spent: false,
+    };
+    let (stop, gravity) = plot_course_within(
+      bodies,
+      position,
+      velocity,
+      thrust,
+      body.position + away * height,
+      body.velocity,
+      Some(body.velocity),
+      body.bending(),
+      &mut own,
+    );
+    // Work she ran out of counts as used, or the last of it would never go.
+    work.left -= if own.spent() { allowed } else { allowed - own.left };
+    if !own.spent() && gravity.as_ref().is_none_or(|gravity| gravity.impact.is_none()) {
+      return Avoidance::Stop(stop.plan);
+    }
   }
   let (flee, gravity) = held_burn(bodies, position, velocity, away * thrust, thrust);
   if gravity.is_some_and(|gravity| gravity.impact.is_some()) {
@@ -1919,6 +1948,27 @@ mod tests {
     };
     // Even so, she burns everything straight away from it.
     assert_relative_eq!(plan.first().0, Vec3::new(G, 0.0, 0.0), epsilon = 1e-9);
+  }
+
+  #[test]
+  fn ships_avoiding_a_world_share_the_work_and_flee_when_it_is_gone() {
+    let world = world();
+    let bodies = [world.clone()];
+    let up = Vec3::new(world.radius + 2.0e6, 0.0, 0.0);
+    let falling = Vec3::new(-1000.0, 0.0, 0.0);
+    let mut work = Work::for_every_ship_avoiding();
+    let first = avoid_within(&bodies, &world, up, falling, 3.0 * G, &mut work);
+    assert!(matches!(first, Avoidance::Stop(_)));
+    let used = MAX_ALL_AVOID_WORK - work.left;
+    assert!(used > 0 && used <= MAX_AVOID_WORK, "{used}");
+
+    // Too little left to find the stop: she takes all of it and flees.
+    work.left = used / 2;
+    let next = avoid_within(&bodies, &world, up, falling, 3.0 * G, &mut work);
+    assert!(matches!(next, Avoidance::Flee(_)));
+    assert_eq!(work.left, 0);
+    let last = avoid_within(&bodies, &world, up, falling, 3.0 * G, &mut work);
+    assert!(matches!(last, Avoidance::Flee(_)));
   }
 
   #[test]

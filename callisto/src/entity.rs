@@ -33,7 +33,7 @@ use crate::combat::{
 use crate::cover;
 use crate::crew::Crew;
 use crate::gravity::{
-  self, avoid, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
+  self, avoid_within, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
 use crate::missile::Missile;
 use crate::planet::{GravityWells, Planet, PlanetVisualEffect};
@@ -3681,6 +3681,17 @@ impl Entities {
     }
   }
 
+  /// The ships in play in the order of their names, for work whose outcome
+  /// depends on which comes first.
+  ///
+  /// # Returns
+  /// Each ship, still behind her lock.
+  fn ships_by_name(&self) -> Vec<&RwLock<Ship>> {
+    let mut ships: Vec<_> = self.ships.iter().collect();
+    ships.sort_unstable_by_key(|(name, _)| *name);
+    ships.into_iter().map(|(_, ship)| ship.as_ref()).collect()
+  }
+
   /// Each ship whose plan runs her into a body within [`ASSIGN_LOOKAHEAD`]
   /// turns, by her name: when, and whether anything can save her. Worked out
   /// as the world is sent, for her crew to see, and never stored.
@@ -3688,9 +3699,10 @@ impl Entities {
   /// # Panics
   /// Panics if the lock cannot be obtained to read a ship.
   fn collision_warnings(&self, bodies: &[Body]) -> std::collections::BTreeMap<String, CollisionWarning> {
+    let mut work = gravity::Work::for_every_ship_avoiding();
     self
-      .ships
-      .values()
+      .ships_by_name()
+      .into_iter()
       .filter_map(|ship| {
         let ship = ship.read().unwrap();
         let (turns, name) = ship.crash_turn(bodies, ASSIGN_LOOKAHEAD)?;
@@ -3699,7 +3711,7 @@ impl Entities {
         let doomed = !ship.can_accelerate()
           || thrust <= 0.0
           || matches!(
-            avoid(bodies, body, ship.get_position(), ship.get_velocity(), thrust),
+            avoid_within(bodies, body, ship.get_position(), ship.get_velocity(), thrust, &mut work),
             Avoidance::Doomed(_)
           );
         Some((
@@ -3854,7 +3866,8 @@ impl Entities {
   /// Panics if the lock cannot be obtained to write a ship.
   fn guard_ships(&self, bodies: &[Body]) -> Vec<EffectMsg> {
     let mut effects = Vec::new();
-    for ship in self.ships.values() {
+    let mut work = gravity::Work::for_every_ship_avoiding();
+    for ship in self.ships_by_name() {
       let mut ship = ship.write().unwrap();
       if ship.safeties_off {
         continue;
@@ -3875,7 +3888,7 @@ impl Entities {
         continue;
       }
       let thrust = G * f64::from(ship.max_acceleration());
-      let avoidance = avoid(bodies, body, ship.get_position(), ship.get_velocity(), thrust);
+      let avoidance = avoid_within(bodies, body, ship.get_position(), ship.get_velocity(), thrust, &mut work);
       if let Err(error) = ship.set_flight_plan(avoidance.plan()) {
         warn!("(Entities.guard_ships) {name} could not take the avoiding plan: {error}");
         continue;
