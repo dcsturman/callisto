@@ -1,8 +1,9 @@
 import * as React from "react";
 import { ShipNameTag, ShipRef } from "components/controls/ShipNameTag";
-import {useCallback, useMemo, useState} from "react";
+import {useCallback, useMemo, useRef, useState} from "react";
 import * as THREE from "three";
-import { animated, useSpring } from "@react-spring/three";
+import { useFrame } from "@react-three/fiber";
+import { BURST_MS, burstProgress, Look, lookAlong, Step } from "lib/effectTiming";
 import { scaleVector } from "lib/Util";
 import { SCALE } from "lib/universal";
 import { findShip } from "lib/entities";
@@ -63,6 +64,23 @@ const BEAM_FADE_MS = 700;
 // whatever `linewidth` says, which is why this is a solid body rather than one.
 const BEAM_RADIUS_FRACTION = 0.004;
 
+// The three layers of a ship coming apart. Each starts at its FROM look and
+// moves through its steps.
+const FLASH_FROM: Look = { scale: 0.4, opacity: 1.0 };
+const FLASH_STEPS: Step[] = [
+  { scale: 3.0, opacity: 0.9, ms: 170 },
+  { scale: 4.0, opacity: 0.0, ms: 170 },
+];
+const FIREBALL_FROM: Look = { scale: 0.3, opacity: 0.95 };
+const FIREBALL_STEPS: Step[] = [
+  { scale: 5.0, opacity: 0.7, ms: 650 },
+  { scale: 8.0, opacity: 0.0, ms: 650 },
+];
+const SHELL_FROM: Look = { scale: 1.0, opacity: 0.45 };
+const SHELL_DELAY_MS = 120;
+const SHELL_MS = 2600;
+const SHELL_STEPS: Step[] = [{ scale: 14.0, opacity: 0.0, ms: SHELL_MS }];
+
 /**
  * A ship named in a result: who it was, and the side it was on when the line
  * was written.
@@ -120,6 +138,45 @@ export const defaultEvent = () => {
   return createEvent("", null, null, null, null);
 };
 
+type EffectMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+
+/** Give a mesh the look its effect has reached. */
+function show(mesh: EffectMesh | null, look: Look) {
+  if (mesh != null) {
+    mesh.scale.setScalar(look.scale);
+    mesh.material.opacity = look.opacity;
+  }
+}
+
+/**
+ * Run an effect by the real clock, from the first frame it is drawn in.
+ *
+ * The time comes from the clock, not from counting frames, so an effect ends
+ * on time however slowly a big battle draws.
+ *
+ * `draw` gets the milliseconds since the effect began, once a frame. The first
+ * frame at or past `lasts` milliseconds draws the end of the effect and calls
+ * `cleanupFn`, once.
+ */
+function useTimedEffect(lasts: number, draw: (elapsed: number) => void, cleanupFn: () => void) {
+  const began = useRef<number | null>(null);
+  const done = useRef(false);
+
+  useFrame(() => {
+    if (done.current) {
+      return;
+    }
+    const now = performance.now();
+    began.current ??= now;
+    const elapsed = now - began.current;
+    draw(Math.min(elapsed, lasts));
+    if (elapsed >= lasts) {
+      done.current = true;
+      cleanupFn();
+    }
+  });
+}
+
 /**
  * A hit, as an expanding bubble that fades.
  *
@@ -136,26 +193,22 @@ export function Explosion(args: {
   cleanupFn: () => void;
   radius?: number;
 }) {
-  const { scale, opacity } = useSpring({
-    from: { scale: 0.0, opacity: 1.0 },
-    to: [{ scale: args.radius ?? HIT_BURST, opacity: 0.0 }],
-    onResolve: (result) => {
-      if (result.finished) {
-        args.cleanupFn();
-      }
+  const mesh = useRef<EffectMesh>(null);
+  const radius = args.radius ?? HIT_BURST;
+  useTimedEffect(
+    BURST_MS,
+    (elapsed) => {
+      const progress = burstProgress(elapsed);
+      show(mesh.current, { scale: radius * progress, opacity: 1 - progress });
     },
-    config: {
-      mass: 50,
-      tension: 280,
-      friction: 180,
-    },
-  });
+    args.cleanupFn
+  );
 
   return (
-    <animated.mesh scale={scale} position={scaleVector(args.center, SCALE)}>
+    <mesh ref={mesh} scale={0} position={scaleVector(args.center, SCALE)}>
       <sphereGeometry args={[SHIP_MARKER]} />
-      <animated.meshStandardMaterial transparent={true} color={args.color} opacity={opacity} />
-    </animated.mesh>
+      <meshStandardMaterial transparent={true} color={args.color} />
+    </mesh>
   );
 }
 
@@ -174,68 +227,49 @@ export function ShipExplosion(args: {
 }) {
   const at = scaleVector(args.center, SCALE);
 
-  const flash = useSpring({
-    from: { scale: 0.4, opacity: 1.0 },
-    to: [
-      { scale: 3.0, opacity: 0.9 },
-      { scale: 4.0, opacity: 0.0 },
-    ],
-    config: { duration: 170 },
-  });
+  const flash = useRef<EffectMesh>(null);
+  const fireball = useRef<EffectMesh>(null);
+  const shell = useRef<EffectMesh>(null);
 
-  const fireball = useSpring({
-    from: { scale: 0.3, opacity: 0.95 },
-    to: [
-      { scale: 5.0, opacity: 0.7 },
-      { scale: 8.0, opacity: 0.0 },
-    ],
-    config: { duration: 650 },
-  });
-
-  // The last to go, and what clears the event.
-  const shell = useSpring({
-    from: { scale: 1.0, opacity: 0.45 },
-    to: [{ scale: 14.0, opacity: 0.0 }],
-    delay: 120,
-    config: { duration: 2600 },
-    onResolve: (result) => {
-      if (result.finished) {
-        args.cleanupFn();
-      }
+  // The shell is the last to go, so it sets how long the whole effect lasts.
+  useTimedEffect(
+    SHELL_DELAY_MS + SHELL_MS,
+    (elapsed) => {
+      show(flash.current, lookAlong(FLASH_FROM, FLASH_STEPS, elapsed));
+      show(fireball.current, lookAlong(FIREBALL_FROM, FIREBALL_STEPS, elapsed));
+      show(shell.current, lookAlong(SHELL_FROM, SHELL_STEPS, elapsed - SHELL_DELAY_MS));
     },
-  });
+    args.cleanupFn
+  );
 
   return (
     <>
-      <animated.mesh scale={shell.scale} position={at}>
+      <mesh ref={shell} scale={0} position={at}>
         <sphereGeometry args={[SHIP_MARKER, 24, 16]} />
-        <animated.meshBasicMaterial
+        <meshBasicMaterial
           transparent={true}
           color={SHIP_DESTROYED_SHELL}
-          opacity={shell.opacity}
           depthWrite={false}
         />
-      </animated.mesh>
-      <animated.mesh scale={fireball.scale} position={at}>
+      </mesh>
+      <mesh ref={fireball} scale={0} position={at}>
         <sphereGeometry args={[SHIP_MARKER, 24, 16]} />
-        <animated.meshBasicMaterial
+        <meshBasicMaterial
           transparent={true}
           color={SHIP_DESTROYED_FIRE}
-          opacity={fireball.opacity}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
-      </animated.mesh>
-      <animated.mesh scale={flash.scale} position={at}>
+      </mesh>
+      <mesh ref={flash} scale={0} position={at}>
         <sphereGeometry args={[SHIP_MARKER, 24, 16]} />
-        <animated.meshBasicMaterial
+        <meshBasicMaterial
           transparent={true}
           color={SHIP_DESTROYED_FLASH}
-          opacity={flash.opacity}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
-      </animated.mesh>
+      </mesh>
     </>
   );
 }
@@ -262,31 +296,28 @@ export function Beam(args: {
     };
   }, [args.origin, args.end]);
 
-  const { opacity } = useSpring({
-    from: { opacity: 1.0 },
-    to: { opacity: 0.0 },
-    delay: BEAM_HOLD_MS,
-    config: { duration: BEAM_FADE_MS },
-    onResolve: (result) => {
-      if (result.finished) {
-        args.cleanupFn();
-      }
+  const mesh = useRef<EffectMesh>(null);
+  useTimedEffect(
+    BEAM_HOLD_MS + BEAM_FADE_MS,
+    (elapsed) => {
+      const faded = Math.max(0, elapsed - BEAM_HOLD_MS) / BEAM_FADE_MS;
+      show(mesh.current, { scale: 1, opacity: 1 - faded });
     },
-  });
+    args.cleanupFn
+  );
 
   const radius = length * BEAM_RADIUS_FRACTION;
 
   return (
-    <animated.mesh position={center} quaternion={quaternion}>
+    <mesh ref={mesh} position={center} quaternion={quaternion}>
       <cylinderGeometry args={[radius, radius, length, 8, 1, true]} />
-      <animated.meshBasicMaterial
+      <meshBasicMaterial
         color={args.color}
         transparent={true}
-        opacity={opacity}
         side={THREE.DoubleSide}
         depthWrite={false}
       />
-    </animated.mesh>
+    </mesh>
   );
 }
 
@@ -446,10 +477,17 @@ function shipsIn(event: Event): ShipRef[] {
  * often as "this one" -- a referee watching a boarding action, a sensop
  * watching every sensor check on one hull. Only the ships and kinds actually
  * in this round's results get a chip, so the rows stay short.
+ *
+ * Ships lost this round come first and say so: they are gone from everywhere
+ * else on the screen, and what happened to them is what is most often looked
+ * up.
+ *
+ * `ships` are the ships chosen that still count; see `useShipFilter`.
  */
-function ResultFilter(args: {events: Event[]}) {
+function ResultFilter(args: {events: Event[]; ships: string[]}) {
   const dispatch = useAppDispatch();
-  const ships = useAppSelector((state) => state.ui.resultShips);
+  const ships = args.ships;
+  const summary = useAppSelector((state) => state.ui.summary);
   const categories = useAppSelector((state) => state.ui.resultCategories);
 
   const present = useMemo(() => {
@@ -463,32 +501,46 @@ function ResultFilter(args: {events: Event[]}) {
       }
       kinds.add(messageRole(event.category));
     }
+    const lost = new Set((summary?.losses ?? []).map((loss) => loss.ship.name));
+    // A chosen ship keeps her chip through a round with nothing about her, so
+    // that the choice can be seen and undone.
+    for (const name of ships) {
+      if (!byName.has(name)) {
+        byName.set(name, {name});
+      }
+    }
     return {
-      ships: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      ships: [...byName.values()].sort(
+        (a, b) => Number(lost.has(b.name)) - Number(lost.has(a.name)) || a.name.localeCompare(b.name)
+      ),
+      lost,
       kinds: [...kinds].sort(),
     };
-  }, [args.events]);
-
-  if (present.ships.length <= 1 && present.kinds.length <= 1) {
-    return null;
-  }
+  }, [args.events, ships, summary]);
 
   const filtering = ships.length > 0 || categories.length > 0;
+
+  if (!filtering && present.ships.length <= 1 && present.kinds.length <= 1) {
+    return null;
+  }
 
   return (
     <div className="result-filter">
       <div className="result-filter-row">
         {present.ships.map((who) => {
           const on = ships.includes(who.name);
+          const lost = present.lost.has(who.name);
+          const what = on ? `Showing ${who.name}` : `Show only ${who.name} and whoever else is chosen`;
           return (
             <button
               key={who.name}
               type="button"
               className={on ? "result-chip result-chip-on" : "result-chip"}
               style={{color: teamLabelColor(who.team ?? null)}}
-              title={on ? `Showing ${who.name}` : `Show only ${who.name} and whoever else is chosen`}
+              title={lost ? `${who.name} was lost this round. ${what}` : what}
               onClick={() => dispatch(toggleResultShip(who.name))}>
               {who.name}
+              {lost && " (lost)"}
             </button>
           );
         })}
@@ -525,6 +577,21 @@ function ResultFilter(args: {events: Event[]}) {
 }
 
 /**
+ * The ships chosen in the filter that still count: those named in this
+ * round's results, and those in play. The choice carries over from round to
+ * round, and a ship chosen in the round she was lost would otherwise hide
+ * every result after it.
+ */
+function useShipFilter(messages: Event[]): string[] {
+  const chosen = useAppSelector((state) => state.ui.resultShips);
+  const entities = useAppSelector(entitiesSelector);
+  return useMemo(() => {
+    const named = new Set(messages.flatMap(shipsIn).map((who) => who.name));
+    return chosen.filter((name) => named.has(name) || findShip(entities, name) != null);
+  }, [chosen, entities, messages]);
+}
+
+/**
  * The most result lines drawn at once. A round between two big fleets has
  * thousands, and drawing them all held the page up for seconds; the filter
  * is how to find the rest.
@@ -547,7 +614,7 @@ export function ResultsWindow() {
   }, [dispatch]);
 
   const messages = useMemo(() => events?.filter((event) => event.kind === MESSAGE_EVENT) ?? [], [events]);
-  const shipFilter = useAppSelector((state) => state.ui.resultShips);
+  const shipFilter = useShipFilter(messages);
   const categoryFilter = useAppSelector((state) => state.ui.resultCategories);
   const summary = useAppSelector((state) => state.ui.summary);
   const view = useAppSelector((state) => state.ui.resultsView);
@@ -646,7 +713,7 @@ export function ResultsWindow() {
       {switcher}
       {view === "summary" && <RoundSummaryView summary={summary} onShip={onShip} />}
       {view === "details" && messages.length === 0 && <h2>No results</h2>}
-      {view === "details" && messages.length > 0 && <ResultFilter events={messages} />}
+      {view === "details" && messages.length > 0 && <ResultFilter events={messages} ships={shipFilter} />}
       {view === "details" && messages.length > 0 && shown.length === 0 && (
         <p className="sensor-empty">Nothing matches the filter.</p>
       )}

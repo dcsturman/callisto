@@ -34,7 +34,7 @@ use crate::crew::Crew;
 use crate::gravity::{
   self, avoid_within, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
-use crate::missile::Missile;
+use crate::missile::{launch_note, Missile};
 use crate::planet::{GravityWells, Planet, PlanetVisualEffect};
 use crate::read_local_or_cloud_file;
 use crate::rules_tables::{
@@ -150,10 +150,15 @@ pub struct Entities {
   /// the wire for the victory screen; never in a scenario file.
   pub departed: Vec<Departure>,
 
-  /// The ships destroyed in the last `update_all`, as they were when they
-  /// went: what was done to them (`Ship::taken`) is the round summary's, and
-  /// the live list no longer has them. Never on the wire.
+  /// The ships destroyed in the round just played, in flight or on a
+  /// carrier's deck, as they were when they went: what was done to them
+  /// (`Ship::taken`) is the round summary's, and the live list no longer has
+  /// them. Never on the wire.
   pub wrecks: Vec<Ship>,
+
+  /// The ships that jumped out in the round just played, as they were when
+  /// they went, kept for the round summary as `wrecks` is. Never on the wire.
+  pub jumped: Vec<Ship>,
 
   /// Ships the referee is holding back, to release into play when the story
   /// calls for them: the corsair that turns up at the jump limit. Out of play
@@ -512,6 +517,7 @@ impl Entities {
       round: 1,
       departed: Vec::new(),
       wrecks: Vec::new(),
+      jumped: Vec::new(),
       reserves: Vec::new(),
     }
   }
@@ -1366,8 +1372,11 @@ impl Entities {
           }
         }
         for missile in missiles {
+          let kind = missile.weapon.primary_kind();
           if let Err(msg) = self.launch_missile(&missile.source, &missile.target, missile.weapon, missile.count) {
             warn!("Could not launch missile: {}", msg);
+          } else if let Some(target) = self.ships.get_mut(&missile.target) {
+            target.missile_tally(&missile.source, kind, 0).launched += u32::from(missile.count);
           }
         }
         fire
@@ -1461,10 +1470,10 @@ impl Entities {
       .collect();
 
     let mut cleanup_missile_list = Vec::<String>::new();
-    // Missiles each ship's point defence stops, by the ship and the kind of
-    // weapon: reported as one line apiece after the pass, not one a missile,
-    // whose names say nothing.
-    let mut intercepted = std::collections::BTreeMap::<(String, String), u32>::new();
+    // Missiles each ship's point defence stops, by the ship, the kind of
+    // weapon and the rounds since launch: reported as one line apiece after
+    // the pass, not one a missile, whose names say nothing.
+    let mut intercepted = std::collections::BTreeMap::<(String, String, u32), u32>::new();
 
     // Creating this sorted list is necessary ONLY to ensure unit tests run consistently
     // If it ends up being slow we should take it out.
@@ -1476,6 +1485,8 @@ impl Entities {
       .into_iter()
       .filter_map(|missile| {
         let from = missile.get_position();
+        // Read before it moves, which uses a round of propellant.
+        let rounds_ago = missile.rounds_since_launch();
         // A target that has left play cannot be flown at, so the missile is spent.
         let update = match self.ships.get(&missile.target) {
           Some(target) => missile.update(target),
@@ -1503,7 +1514,11 @@ impl Entities {
             EffectMsg::about(
               &missile.source,
               MessageCategory::Attack,
-              format!("%s's {what} hit {} and never reached %t.", body.name),
+              format!(
+                "%s's {what} hit {} and never reached %t.{}",
+                body.name,
+                launch_note(1, rounds_ago)
+              ),
             )
             .at(&missile.target),
           ]);
@@ -1562,7 +1577,7 @@ impl Entities {
                   missile, target_name
                 );
                 let what = String::from(&launcher.primary_kind());
-                *intercepted.entry((target_name.clone(), what)).or_default() += u32::from(stopped);
+                *intercepted.entry((target_name.clone(), what, rounds_ago)).or_default() += u32::from(stopped);
                 target.note_intercepted(missile_source.get_name(), u32::from(stopped));
                 effects.push(EffectMsg::ExhaustedMissile { position: target.get_position() });
               }
@@ -1582,7 +1597,10 @@ impl Entities {
                     format!("{kind} salvo ({count})")
                   }
                 });
-                effects.extend(volley(
+                let hits_by =
+                  |ship: &Ship| ship.taken.get(missile_source.get_name()).map_or(0, |taken| taken.hits);
+                let hits_before = hits_by(target);
+                let mut said = volley(
                   HitMods {
                     smart: smart_missile_bonus,
                     ..HitMods::default()
@@ -1597,7 +1615,19 @@ impl Entities {
                   None,
                   boost_map,
                   rng,
-                ));
+                );
+                // The volley's first line is the attack itself.
+                let note = launch_note(u32::from(count), rounds_ago);
+                if let Some(EffectMsg::Message { content, .. }) =
+                  said.iter_mut().find(|effect| matches!(effect, EffectMsg::Message { .. }))
+                {
+                  content.push_str(&note);
+                }
+                effects.append(&mut said);
+                let hits = hits_by(target) - hits_before;
+                if hits > 0 {
+                  target.missile_tally(missile_source.get_name(), kind, rounds_ago).hits += hits;
+                }
               }
               Some(effects)
             } else {
@@ -1624,13 +1654,14 @@ impl Entities {
       .flatten()
       .collect::<Vec<_>>();
 
-    effects.extend(intercepted.into_iter().map(|((ship, what), count)| {
+    effects.extend(intercepted.into_iter().map(|((ship, what, rounds_ago), count)| {
       EffectMsg::about(
         &ship,
         MessageCategory::Damage,
         format!(
-          "{count} {what}{} destroyed by %s's point defence.",
-          if count == 1 { "" } else { "s" }
+          "{count} {what}{} destroyed by %s's point defence.{}",
+          if count == 1 { "" } else { "s" },
+          launch_note(count, rounds_ago)
         ),
       )
     }));
@@ -1695,6 +1726,7 @@ impl Entities {
       self.missiles.remove(name);
     }
 
+    self.jumped.clear();
     self.wrecks = cleanup_ships_list
       .iter()
       .filter_map(|name| {
@@ -2180,10 +2212,12 @@ impl Entities {
         continue;
       };
       let what = String::from(&salvo.weapon.primary_kind()).to_lowercase();
+      let rounds_ago = salvo.rounds_since_launch();
+      let note = launch_note(u32::from(*count), rounds_ago);
       let line = if *count == 1 {
-        format!("Missile {name} destroyed by %s's jamming.")
+        format!("Missile {name} destroyed by %s's jamming.{note}")
       } else {
-        format!("%s's jamming destroys {lost} of the {count} {what}s in salvo {name}.")
+        format!("%s's jamming destroys {lost} of the {count} {what}s in salvo {name}.{note}")
       };
       effects.push(EffectMsg::ExhaustedMissile {
         position: salvo.get_position(),
@@ -2191,6 +2225,11 @@ impl Entities {
       effects.push(EffectMsg::about(ship_name, MessageCategory::Destruction, line));
       salvo.count -= lost;
       let empty = salvo.count == 0;
+      if let Some(ship) = self.ships.get_mut(ship_name) {
+        ship
+          .missile_tally(&salvo.source, salvo.weapon.primary_kind(), rounds_ago)
+          .jammed += u32::from(lost);
+      }
       if empty {
         self.missiles.remove(name);
       }
@@ -3802,7 +3841,7 @@ impl Entities {
 
     let jumped_any = !jumped_ships.is_empty();
     for ship_name in jumped_ships {
-      self.ships.remove(&ship_name);
+      self.jumped.extend(self.ships.remove(&ship_name));
     }
     if jumped_any {
       self.prune_ship_references();
@@ -4653,6 +4692,7 @@ impl<'de> Deserialize<'de> for Entities {
       round: guts.round,
       departed: guts.departed,
       wrecks: Vec::new(),
+      jumped: Vec::new(),
       reserves,
     })
   }
@@ -8888,6 +8928,8 @@ mod tests {
       "she took the carrier's team"
     );
     assert_eq!(entities.departed[0].safe, entities.departed[1].safe);
+    let jumped: Vec<&str> = entities.jumped.iter().map(Entity::get_name).collect();
+    assert_eq!(jumped, vec!["Killer"], "kept for the round summary");
   }
 
   /// A carrier destroyed takes the craft in her berths with her, each with a
@@ -9952,6 +9994,63 @@ mod salvo_tests {
     let (left, lines) = fired(mixed(), 1, 0);
     assert_eq!(left, 100_000);
     assert_eq!(lines, vec!["1 missile destroyed by Target's point defence."]);
+  }
+
+  /// A missile launched in an earlier round says so when it hits, misses, is
+  /// shot down or is jammed; one launched this round says nothing. The summary
+  /// has its hits under the round it was launched in.
+  #[test]
+  fn an_earlier_rounds_missile_says_when_it_was_launched() {
+    let late = |count: u16, rounds: i32| {
+      let mut entities = duel();
+      entities.launch_missile("Shooter", "Target", missile_rack(), count).unwrap();
+      for missile in entities.missiles.values_mut() {
+        missile.burns -= rounds;
+      }
+      entities
+    };
+    let mut outcomes = HashSet::new();
+    for seed in 0..20 {
+      let said = lines(&resolve(&mut late(1, 0), seed));
+      assert!(!said.iter().any(|line| line.contains("launched")), "{said:?}");
+
+      let mut entities = late(1, 1);
+      let said = lines(&resolve(&mut entities, seed));
+      assert!(said[0].starts_with("Shooter missile -> Target"), "{said:?}");
+      assert!(said[0].ends_with(" It was launched last round."), "{said:?}");
+      let hit = said[0].contains(": hit");
+      outcomes.insert(hit);
+      let taken = &entities.ships["Target"].taken["Shooter"];
+      let hits = taken
+        .missiles
+        .iter()
+        .map(|tally| (tally.rounds_ago, tally.hits))
+        .collect::<Vec<_>>();
+      assert_eq!(hits, if hit { vec![(1, 1)] } else { vec![] });
+    }
+    assert_eq!(outcomes.len(), 2, "both a hit and a miss were seen");
+
+    let said = lines(&resolve(&mut late(12, 3), 0));
+    assert!(said[0].ends_with(" They were launched 3 rounds ago."), "{said:?}");
+
+    let mut entities = late(2, 1);
+    entities.ships.get_mut("Target").unwrap().set_point_defense_pool(2);
+    assert_eq!(
+      lines(&resolve(&mut entities, 0)),
+      vec!["2 missiles destroyed by Target's point defence. They were launched last round."]
+    );
+
+    let mut entities = late(1, 1);
+    let name = entities.missiles.keys().next().unwrap().clone();
+    let said = entities.jam_salvoes("Target", &[(name.clone(), 1)], 1, &mut SmallRng::seed_from_u64(0));
+    assert_eq!(
+      lines(&said),
+      vec![format!(
+        "Missile {name} destroyed by Target's jamming. It was launched last round."
+      )]
+    );
+    let tally = &entities.ships["Target"].taken["Shooter"].missiles[0];
+    assert_eq!((tally.rounds_ago, tally.jammed), (1, 1));
   }
 
   /// "Each one rolls to hit": a salvo of twelve does exactly what twelve

@@ -86,7 +86,6 @@ export default defineConfig({
             vendorChunk('three-vendor', ['three']),
             vendorChunk('three-react', ['@react-three/fiber']),
             vendorChunk('three-helpers', ['@react-three/drei', '@react-three/postprocessing']),
-            vendorChunk('animation', ['@react-spring/three', '@react-spring/core']),
             vendorChunk('redux', ['@reduxjs/toolkit', 'react-redux', 'redux-persist']),
           ],
         },
@@ -107,7 +106,6 @@ export default defineConfig({
       '@react-three/fiber',
       '@react-three/drei',
       '@react-three/postprocessing',
-      '@react-spring/three',
     ],
   },
 });
