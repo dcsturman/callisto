@@ -24,17 +24,6 @@ pub const fn damage_multiple(mount: MountClass) -> u32 {
   }
 }
 
-/// The stats for a weapon in a given mount, or `None` if the rules do not
-/// allow that pairing.
-///
-/// This is transcribed from the Turret Weapons (p. 28), Barbettes (p. 30) and
-/// Small/Medium/Large Bay Weapons (pp. 32-33) tables.  Because a weapon only
-/// appears in the tables for mounts it is actually sold in, `None` doubles as
-/// the mount-legality rule: there are no laser bays and no meson turrets in
-/// High Guard, so those pairings simply have no entry.
-///
-/// Deliberately a `match` rather than a lookup table: adding a [`WeaponType`]
-/// then fails to compile until every mount is considered, instead of silently
 /// The Power a single weapon of this kind draws in this mount (High Guard
 /// pp. 28-33), or `None` for a pair the book does not sell.
 ///
@@ -150,6 +139,17 @@ pub fn mount_power(mount: MountClass) -> u32 {
   }
 }
 
+/// The stats for a weapon in a given mount, or `None` if the rules do not
+/// allow that pairing.
+///
+/// This is transcribed from the Turret Weapons (p. 28), Barbettes (p. 30) and
+/// Small/Medium/Large Bay Weapons (pp. 32-33) tables.  Because a weapon only
+/// appears in the tables for mounts it is actually sold in, `None` doubles as
+/// the mount-legality rule: there are no laser bays and no meson turrets in
+/// High Guard, so those pairings simply have no entry.
+///
+/// Deliberately a `match` rather than a lookup table: adding a [`WeaponType`]
+/// then fails to compile until every mount is considered, instead of silently
 /// indexing out of bounds at runtime.
 #[must_use]
 #[allow(clippy::match_same_arms)]

@@ -1549,13 +1549,6 @@ impl PlayerManager {
     "Role set".to_string()
   }
 
-  /// The ships this connection answers for beyond the one whose console it is
-  /// at.
-  #[must_use]
-  pub fn claimed_ships(&self) -> &[String] {
-    &self.ships
-  }
-
   /// Whether this connection crews anything. One that does not, and is not
   /// merely watching, is the referee.
   #[must_use]

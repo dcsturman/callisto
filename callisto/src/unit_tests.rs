@@ -1,9 +1,7 @@
 /*!
- * Test the web server functionality provided in main.rs as a set of integration tests.
- * Each test spins up a running callisto server and issues http requests to it.
- * The goal here is not to exercise all the logic in the server, but rather to ensure that the server
- * is up and running and responds to requests.  We want to test all the message formats back and forth.
- * Testing the logic should be done in the unit tests for main.rs.
+ * Tests that drive a `PlayerManager` directly, without a socket: one request in, one reply and the
+ * resulting game state out. The tests that start a real server and talk to it over a WebSocket are
+ * in `tests/webserver.rs`, and tests of a single module live in that module.
  */
 
 use pretty_env_logger;

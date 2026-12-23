@@ -4180,11 +4180,6 @@ impl Ship {
     self.temporary_power_rounds
   }
 
-  #[must_use]
-  pub fn get_temporary_power_multiplier(&self) -> f32 {
-    self.temporary_power_multiplier
-  }
-
   /// Grant the plant's overload for `rounds` rounds, starting with the next.
   pub fn set_temporary_power_multiplier(&mut self, value: f32, rounds: u8) {
     self.temporary_power_multiplier = value;

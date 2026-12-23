@@ -66,19 +66,6 @@ pub struct Body {
 }
 
 impl Body {
-  /// A body that goes round nothing: it moves in a straight line.
-  #[must_use]
-  pub fn adrift(name: &str, position: Vec3, velocity: Vec3, mu: f64, radius: f64) -> Self {
-    Body {
-      name: name.to_string(),
-      position,
-      velocity,
-      accel: Vec3::zero(),
-      mu,
-      radius,
-    }
-  }
-
   /// The body a planet is as a turn starts, from the planet as that turn
   /// ends `turn` seconds later (planets are moved before ships are).
   ///

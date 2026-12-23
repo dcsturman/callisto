@@ -42,29 +42,6 @@ pub enum PlanetVisualEffect {
   AnimatedClouds,
 }
 
-impl PlanetVisualEffect {
-  /// Convert effect to its bit flag value
-  #[must_use]
-  pub fn to_bit(&self) -> u32 {
-    match self {
-      PlanetVisualEffect::PhongLighting => 1 << 0,
-      PlanetVisualEffect::NoiseTexture => 1 << 1,
-      PlanetVisualEffect::Continents => 1 << 2,
-      PlanetVisualEffect::StripedBands => 1 << 3,
-      PlanetVisualEffect::AtmosphereRing => 1 << 4,
-      PlanetVisualEffect::PlanetaryRing => 1 << 5,
-      PlanetVisualEffect::LatitudeColor => 1 << 6,
-      PlanetVisualEffect::AnimatedClouds => 1 << 7,
-    }
-  }
-}
-
-/// Convert a set of effects to a bitmask
-#[must_use]
-pub fn effects_to_bitmask(effects: &[PlanetVisualEffect]) -> u32 {
-  effects.iter().map(PlanetVisualEffect::to_bit).fold(0, |acc, bit| acc | bit)
-}
-
 #[derive(Derivative)]
 #[derivative(PartialEq)]
 #[skip_serializing_none]
@@ -152,12 +129,6 @@ impl Planet {
       gravity_radius_05: ring(0.5),
       gravity_radius_025: ring(0.25),
     }
-  }
-
-  /// Get the visual effects as a bitmask for efficient checking
-  #[must_use]
-  pub fn get_visual_effects_bitmask(&self) -> u32 {
-    effects_to_bitmask(&self.visual_effects)
   }
 
   /// How the planet's velocity changes, in m/s^2: zero for a planet that
