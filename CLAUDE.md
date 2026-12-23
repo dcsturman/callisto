@@ -89,7 +89,7 @@ Logging uses `tracing` with `tracing-stackdriver` so structured fields land in G
 Formatting and linting:
 
 - Rust: `rustfmt.toml` enforces 2-space indent, max width 120, compressed fn-param layout. Clippy pedantic is on with `-D warnings` in CI; `similar_names` is allowed.
-- TypeScript: ESLint flat config with `typescript-eslint` recommended + React recommended. `react/no-unknown-property` is off because @react-three/fiber relies on unknown props.
+- TypeScript: ESLint 10 flat config with `typescript-eslint` recommended + `@eslint-react` recommended. Leave `@eslint-react/dom-no-unknown-property` off, because @react-three/fiber relies on unknown props.
 
 ## Things to know
 

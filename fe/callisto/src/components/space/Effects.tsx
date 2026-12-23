@@ -298,10 +298,10 @@ export function Explosions() {
   return (
     <>
       {events?.map((event, index) => {
-        let color: [number, number, number] = [0, 0, 0];
-        let key: string = "";
-        let removeMe: () => void = () => {};
-        let position: [number, number, number] = [0, 0, 0];
+        let color: [number, number, number];
+        let key: string;
+        let removeMe: () => void;
+        let position: [number, number, number];
 
         switch (event.kind) {
           case SHIP_IMPACT:

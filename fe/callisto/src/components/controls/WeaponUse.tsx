@@ -1623,9 +1623,7 @@ export function Actions(args: {
             )}
             {renderBoostCheckbox(pdBoostTarget)}
           </div>
-        ) : (
-          <></>
-        );
+        ) : null;
       })}
 
       {/* Detection is free and happens every round, so there is no order to
