@@ -92,13 +92,14 @@ export function ShotOdds(args: {ship: Ship}) {
       // Itemised the way the results log itemises an attack: a bare -1 is a
       // riddle, and the gunner's next question is always "why".
       // A salvo is not the gunner's shot. Launching makes no attack roll at
-      // all: the missile rolls when it arrives, with its own guidance and
-      // none of the gunner's skill, the mount's own accuracy or the range it
-      // was thrown from. Showing the gunner's skill on that row said a rack
-      // would hit like a gun, which it does not.
+      // all: the missile rolls when it arrives, with its own guidance and an
+      // Accurate or Inaccurate launcher's DM, but none of the gunner's skill
+      // or the range it was thrown from. Showing the gunner's skill on that
+      // row would say a rack hits like a gun, which it does not.
       const terms: [string, number][] = salvo
         ? [
             ["smart missile (our TL over theirs)", smartMissile],
+            ["weapon", rule?.hitMod ?? 0],
             ["sensor lock", locked ? 2 : 0],
             ["their pilot evading", dodge],
             ["their Evade software", evadeSoftware],
