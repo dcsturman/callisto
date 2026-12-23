@@ -3169,3 +3169,31 @@ async fn integration_a_plain_http_request_is_answered() {
     .unwrap();
   assert!(reply.starts_with("HTTP/1.1 426"), "{reply}");
 }
+
+/// A message longer than the server takes ends the connection that sent it,
+/// and nobody else's.
+#[test_log::test(tokio::test)]
+async fn integration_too_long_a_message_ends_only_its_own_connection() {
+  let port = get_next_port();
+  let _server = spawn_server(port, true, None, None, true).await;
+  let mut sender = open_socket(port).await.unwrap();
+  let mut other = open_socket(port).await.unwrap();
+  let _ = test_authenticate(&mut other).await.unwrap();
+
+  let long = "x".repeat(callisto::limits::MAX_MESSAGE_BYTES + 1);
+  // The server may hang up before it has all been sent.
+  let _ = sender.send(tokio_tungstenite::tungstenite::Message::Text(long.into())).await;
+  let ended = async {
+    while let Some(Ok(message)) = sender.next().await {
+      if message.is_close() {
+        break;
+      }
+    }
+  };
+  timeout(Duration::from_secs(10), ended)
+    .await
+    .expect("still connected after too long a message");
+
+  let answer = timeout(Duration::from_secs(10), rpc(&mut other, RequestMsg::DesignTemplateRequest)).await;
+  assert!(matches!(answer, Ok(ResponseMsg::DesignTemplateResponse(_))));
+}

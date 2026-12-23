@@ -9,10 +9,14 @@ use itertools::multiunzip;
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 
-use crate::action::{boost_target_alive, describe_boost, merge, BoostMap, BoostTarget, ShipAction};
+use crate::action::{boost_target_alive, check_action_count, describe_boost, merge, BoostMap, BoostTarget, ShipAction};
 use crate::authentication::Authenticator;
 use crate::entity::{Entities, Entity};
 use crate::flight;
+use crate::limits::{
+  check_mounts, check_value, check_vector, MAX_DISTANCE, MAX_PLANETS, MAX_PLANET_MASS, MAX_PLANET_RADIUS,
+  MAX_PLAN_OPERATIONS, MAX_SPEED,
+};
 use crate::payloads::{
   AddPlanetMsg, AddShipMsg, AuthResponse, CaptainActionMsg, CaptainActionResult, ChangeRole, CourseMsg, EffectMsg,
   LoginMsg, MessageCategory, PlotCourseMsg, RemoveEntityMsg, RenameEntityMsg, RenameSquadron, Role, RoundSummary,
@@ -410,8 +414,11 @@ impl PlayerManager {
       .get_ship_template(&ship.design)
       .ok_or_else(|| format!("(PlayerManager.add_ship) Could not find design {}.", ship.design))?;
 
+    check_vector("The ship's distance from the origin", ship.position, MAX_DISTANCE)?;
+    check_vector("The ship's speed", ship.velocity, MAX_SPEED)?;
     if let Some(weapons) = &ship.weapons {
       validate_weapons(weapons)?;
+      check_mounts(weapons)?;
       // A spinal is sized against the hull it is fitted to.
       if let Some(problem) = spinal_problems(weapons, design.displacement, design.tl).first() {
         return Err(format!("(PlayerManager.add_ship) {problem}"));
@@ -836,7 +843,9 @@ impl PlayerManager {
   /// * `planet` - The message containing the parameters for the planet.
   ///
   /// # Errors
-  /// Returns an error if the requested primary planet cannot be found.
+  /// Returns an error if the requested primary planet cannot be found, if the
+  /// planet is past the limits in [`crate::limits`], or if its radius or mass
+  /// makes no sense.
   /// Also returns an error if the player is not in a game, or if the game's
   /// lock is broken.
   pub fn add_planet(&self, planet: AddPlanetMsg) -> Result<String, String> {
@@ -845,8 +854,19 @@ impl PlayerManager {
       planet
     );
 
+    check_vector("The planet's distance from the origin", planet.position, MAX_DISTANCE)?;
+    check_value("The planet's radius", planet.radius, MAX_PLANET_RADIUS)?;
+    check_value("The planet's mass", planet.mass, MAX_PLANET_MASS)?;
+    if planet.radius <= 0.0 || planet.mass < 0.0 {
+      return Err("A planet needs a radius above zero, and its mass can't be below zero.".to_string());
+    }
+
     // Add the planet to the server
-    self.entities()?.add_planet(
+    let mut entities = self.entities()?;
+    if entities.planets.len() >= MAX_PLANETS && !entities.planets.contains_key(&planet.name) {
+      return Err(format!("A game can't have more than {MAX_PLANETS} planets."));
+    }
+    entities.add_planet(
       planet.name,
       planet.position,
       planet.color,
@@ -945,11 +965,17 @@ impl PlayerManager {
   /// * `plan_msg` - The message containing the parameters for the flight plan.
   ///
   /// # Errors
-  /// Returns an error if the flight plan is one that is not legal for this ship (e.g. acceleration is too high).
+  /// Returns an error if the flight plan is one that is not legal for this ship (e.g. acceleration is too high),
+  /// or has too many operations.
   /// Also returns an error if the player is not in a game, or if the game's
   /// lock is broken.
   pub fn set_plan(&self, plan_msg: &SetPlanMsg) -> Result<String, String> {
     let mut entities = self.entities()?;
+    if plan_msg.plan.operations().len() > MAX_PLAN_OPERATIONS {
+      return Err(format!(
+        "A flight plan can't have more than {MAX_PLAN_OPERATIONS} burns and falls."
+      ));
+    }
     // A plan that sets her down must be one she can make: only some ships
     // can land, and only on a planet.
     if let Some(body) = plan_msg.plan.lands_on() {
@@ -970,11 +996,14 @@ impl PlayerManager {
   /// A message for the player who sent the actions.
   ///
   /// # Errors
-  /// Returns an error if the player is not in a game, or if the game's lock is
-  /// broken.
+  /// Returns an error, having added none of them, if there are more than
+  /// [`crate::limits`] allows.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn merge_actions(&self, actions: ShipActionMsg) -> Result<String, String> {
     let mut entities = self.entities()?;
     debug!("(/merge_actions) Merging actions: {:?}", actions);
+    check_action_count(&entities.actions, &actions)?;
     merge(&mut entities, actions);
     debug!("(/merge_actions) Resulting actions after merge: {:?}", entities.actions);
     Ok("Actions added.".to_string())
@@ -1129,12 +1158,14 @@ impl PlayerManager {
           // whose action is no longer queued are skipped, not counted.
           let mut ordered: Vec<BoostTarget> = Vec::new();
           for target in boosts {
+            if ordered.len() >= take {
+              break;
+            }
             if !ordered.contains(target) && boost_target_alive(target, &queue_snapshot, &entities.ships) {
               ordered.push(target.clone());
             }
           }
-          let truncated: Vec<BoostTarget> = ordered.into_iter().take(take).collect();
-          for t in &truncated {
+          for t in &ordered {
             boost_map.insert(t.clone());
           }
 
@@ -1152,7 +1183,7 @@ impl PlayerManager {
             };
             (roll, leadership)
           };
-          leadership_effects.push(leadership_message(ship_name, roll, leadership, n, &truncated));
+          leadership_effects.push(leadership_message(ship_name, roll, leadership, n, &ordered));
         }
       }
 
@@ -1715,5 +1746,105 @@ mod tests {
     // ...and one more is not.
     let err = validate_weapons(&vec![turret; MAX_SHIP_WEAPONS + 1]).unwrap_err();
     assert!(err.contains("more than the limit of 256"), "{err}");
+  }
+
+  /// A player in a game with nothing in it yet.
+  async fn in_an_empty_game() -> PlayerManager {
+    crate::ship::config_test_ship_templates().await;
+    let server = Arc::new(Server::from_scenario("game", &Entities::new()));
+    PlayerManager::new(Some(server), Box::new(MockAuthenticator::new("http://localhost")), true)
+  }
+
+  fn ship_with(field: &str, value: serde_json::Value) -> AddShipMsg {
+    let mut ship = serde_json::json!({
+      "name": "Ship", "position": [0, 0, 0], "velocity": [0, 0, 0], "design": "Buccaneer"
+    });
+    ship[field] = value;
+    serde_json::from_value(ship).unwrap()
+  }
+
+  fn planet_with(field: &str, value: serde_json::Value) -> AddPlanetMsg {
+    let mut planet = serde_json::json!({
+      "name": "World", "position": [0, 0, 0], "color": "blue", "primary": null, "radius": 6.4e6, "mass": 6e24
+    });
+    planet[field] = value;
+    serde_json::from_value(planet).unwrap()
+  }
+
+  #[tokio::test]
+  async fn a_ship_past_the_limits_is_refused_and_not_added() {
+    use serde_json::json;
+    let player = in_an_empty_game().await;
+    let battery = |count: u32| json!([{"kind": "Beam", "mount": {"Turret": 1}, "count": count}]);
+    for (field, value) in [
+      ("position", json!([0, 1.1e13, 0])),
+      ("velocity", json!([1.1e7, 0, 0])),
+      ("weapons", battery(5_001)),
+    ] {
+      let refused = player.add_ship(ship_with(field, value)).unwrap_err();
+      assert!(refused.contains("limit"), "{field}: {refused}");
+      assert!(player.clone_entities().unwrap().ships.is_empty(), "{field}");
+    }
+    for (field, value) in [
+      ("position", json!([0, 1e13, 0])),
+      ("velocity", json!([1e7, 0, 0])),
+      ("weapons", battery(5_000)),
+    ] {
+      assert!(player.add_ship(ship_with(field, value)).is_ok(), "{field}");
+    }
+  }
+
+  #[tokio::test]
+  async fn a_planet_past_the_limits_is_refused_and_not_added() {
+    use serde_json::json;
+    let player = in_an_empty_game().await;
+    for (field, value) in [
+      ("position", json!([0, 1.1e13, 0])),
+      ("radius", json!(2.1e12)),
+      ("radius", json!(0)),
+      ("radius", json!("NaN")),
+      ("mass", json!(1.1e33)),
+      ("mass", json!(-1)),
+    ] {
+      let name = format!("{field} {value}");
+      assert!(player.add_planet(planet_with(field, value)).is_err(), "{name}");
+      assert!(player.clone_entities().unwrap().planets.is_empty(), "{name}");
+    }
+  }
+
+  #[tokio::test]
+  async fn a_full_game_takes_no_more_planets_but_lets_them_be_changed() {
+    use serde_json::json;
+    let player = in_an_empty_game().await;
+    for number in 0..MAX_PLANETS {
+      let planet = planet_with("name", json!(format!("World {number}")));
+      assert!(player.add_planet(planet).is_ok(), "{number}");
+    }
+    assert!(player.add_planet(planet_with("name", json!("One more"))).is_err());
+    assert!(player.add_planet(planet_with("name", json!("World 0"))).is_ok());
+    assert_eq!(player.clone_entities().unwrap().planets.len(), MAX_PLANETS);
+  }
+
+  #[tokio::test]
+  async fn a_flight_plan_can_have_only_so_many_operations() {
+    use serde_json::json;
+    let player = in_an_empty_game().await;
+    player.add_ship(ship_with("name", json!("Ship"))).unwrap();
+    let plan = |count: usize| {
+      serde_json::from_value(json!({"name": "Ship", "plan": vec![json!([[1.0, 0.0, 0.0], 1]); count]})).unwrap()
+    };
+    assert!(player.set_plan(&plan(MAX_PLAN_OPERATIONS + 1)).is_err());
+    assert!(player.set_plan(&plan(MAX_PLAN_OPERATIONS)).is_ok());
+  }
+
+  #[tokio::test]
+  async fn too_many_orders_are_refused_and_none_added() {
+    let player = in_an_empty_game().await;
+    let orders = |count| vec![("Ship".to_string(), vec![ShipAction::JamMissiles { operator: 0 }; count])];
+    let limit = crate::limits::MAX_SHIP_ACTIONS;
+    assert!(player.merge_actions(orders(limit + 1)).is_err());
+    assert_eq!(player.clone_entities().unwrap().actions, vec![]);
+    assert!(player.merge_actions(orders(limit)).is_ok());
+    assert_ne!(player.clone_entities().unwrap().actions, vec![]);
   }
 }
