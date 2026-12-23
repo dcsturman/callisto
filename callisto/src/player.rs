@@ -1490,9 +1490,13 @@ impl PlayerManager {
     // Colour the round's results. The roster comes from the start-of-round
     // snapshot rather than the live ships, so a ship that was destroyed this
     // round still reports in its own team's colour -- which is exactly the
-    // line a referee reads afterwards.
-    let teams: HashMap<String, Option<Team>> =
-      ship_snapshot.iter().map(|(name, ship)| (name.clone(), ship.team)).collect();
+    // line a referee reads afterwards. A ship gone before the round began can
+    // still be in it, by the missiles she left in flight.
+    let launchers = entities.launchers.iter().map(|(name, launcher)| (name, launcher.team));
+    let teams: HashMap<String, Option<Team>> = launchers
+      .chain(ship_snapshot.iter().map(|(name, ship)| (name, ship.team)))
+      .map(|(name, team)| (name.clone(), team))
+      .collect();
     for effect in &mut effects {
       effect.colour_from(&teams);
     }

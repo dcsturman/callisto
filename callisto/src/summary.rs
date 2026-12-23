@@ -18,7 +18,7 @@ use crate::ship::{Ship, Taken, Team};
 pub fn round_summary(snapshot: &BTreeMap<String, Ship>, entities: &Entities) -> RoundSummary {
   let named = |name: &str| ShipRef {
     name: name.to_string(),
-    team: snapshot.get(name).and_then(|ship| ship.team),
+    team: team_of(snapshot, entities, name),
   };
   // Who took the most hull off a ship, criticals breaking a tie, and then the
   // name, so the same round always reads the same.
@@ -96,7 +96,7 @@ pub fn round_summary(snapshot: &BTreeMap<String, Ship>, entities: &Entities) -> 
       criticals,
       intercepted,
     } = taken;
-    let side = side_of(&mut fire, snapshot.get(attacker).and_then(|ship| ship.team));
+    let side = side_of(&mut fire, team_of(snapshot, entities, attacker));
     side.attacks += attacks;
     side.hits += hits;
     side.hull += hull;
@@ -111,6 +111,23 @@ pub fn round_summary(snapshot: &BTreeMap<String, Ship>, entities: &Entities) -> 
   fire.sort_by_key(|side| side.team.map(|team| format!("{team:?}")));
 
   RoundSummary { losses, damaged, fire }
+}
+
+/// The side a ship in the summary is on.
+///
+/// # Arguments
+/// * `snapshot` - The ships as the round began.
+/// * `entities` - The world after it.
+/// * `name` - The ship's name. She may have been gone before the round began,
+///   leaving missiles in flight.
+///
+/// # Returns
+/// Her side, or `None` for a ship on no side or not known.
+fn team_of(snapshot: &BTreeMap<String, Ship>, entities: &Entities, name: &str) -> Option<Team> {
+  match snapshot.get(name) {
+    Some(ship) => ship.team,
+    None => entities.launchers.get(name).and_then(|launcher| launcher.team),
+  }
 }
 
 /// A side's line in `fire`, added when it has none yet.

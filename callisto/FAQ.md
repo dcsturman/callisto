@@ -113,6 +113,9 @@ Everything below is a smaller deviation within the tonnage we do support.
     are also harder to shoot down.
   * Missiles are effective at close range.
   * Missiles have a burn limit of 10 turns and acceleration of 10G.
+  * Missiles guide themselves, so they fly on and can still hit after the ship that launched them is destroyed,
+    jumps out or lands.  Without her they get the smart missile DM and their launcher's own, but not her sensor
+    lock or Launch Solution, nor any penalty for damage to her.
   * Missile and torpedo **warhead types** (nuclear, advanced, decoy and the rest) are not modelled; every
     missile carries a standard warhead.
   * Missile launch is detected by all ships.

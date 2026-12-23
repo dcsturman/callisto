@@ -3,11 +3,11 @@ use derivative::Derivative;
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
 
-use crate::computer::TargetParams;
+use crate::computer::{lead_burn, TargetParams};
 use crate::entity::{Entity, UpdateAction, Vec3, DELTA_TIME, DELTA_TIME_F64, G};
 use crate::payloads::Vec3asVec;
-use crate::ship::{Ship, Weapon, WeaponMount, WeaponType};
-use crate::{debug, error, info};
+use crate::ship::{FlightPlan, Ship, Weapon, WeaponMount, WeaponType};
+use crate::{debug, info};
 
 // Temporary until missiles have actual acceleration built in
 pub(crate) const MAX_MISSILE_ACCELERATION: f64 = 10.0 * G;
@@ -79,30 +79,13 @@ impl Missile {
   // Every parameter is an independent property of the launch; bundling them
   // into a struct would only move the same list one level out.
   #[allow(clippy::too_many_arguments)]
+  #[must_use]
   pub fn new(
     name: String, source: String, target: &Ship, position: Vec3, velocity: Vec3, burns: i32, weapon: Weapon, count: u16,
   ) -> Self {
     // We need to construct an initial route for the missile primarily so
     // it can be shown in the UX once creation of the missile returns.
-    let params = TargetParams::new(
-      position,
-      target.get_position(),
-      velocity,
-      target.get_velocity(),
-      target.get_acceleration(),
-      MAX_MISSILE_ACCELERATION,
-    );
-
-    debug!(
-            "(Missile.new) Creating initial missile acceleration and calling targeting computer for missile {} with params: {:?}",
-            name, params
-        );
-
-    let acceleration = if let Some(path) = params.compute_target_path() {
-      path.plan.first().0
-    } else {
-      Vec3::zero()
-    };
+    let acceleration = guide(position, velocity, target).first().0;
 
     Missile {
       name,
@@ -123,8 +106,8 @@ impl Missile {
   /// * `target` - The ship named by [`Missile::target`], where she is now.
   ///
   /// # Returns
-  /// What became of it: an impact, or exhaustion once it is out of propellant
-  /// or has no course to the target. `None` if it flies on.
+  /// What became of it: an impact, or exhaustion once it is out of propellant.
+  /// `None` if it flies on.
   ///
   /// # Panics
   /// Panics if the course found has two burns, which a missile's never does.
@@ -139,39 +122,14 @@ impl Missile {
         target.get_velocity()
       );
 
-      let params = TargetParams::new(
-        self.position,
-        target.get_position(),
-        self.velocity,
-        target.get_velocity(),
-        target.get_acceleration(),
-        MAX_MISSILE_ACCELERATION,
-      );
-
-      debug!(
-        "(update) Call targeting computer for missile {} with params: {:0.0?}",
-        self.name, params
-      );
-
-      let Some(mut path) = params.compute_target_path() else {
-        error!("(update) Unable to compute path for missile {}", self.name);
-        return Some(UpdateAction::ExhaustedMissile {
-          name: self.name.clone(),
-        });
-      };
-
-      debug!(
-        "(update) Computed path: {:?} with expected time to impact of {} turns.",
-        path,
-        path.path.len() - 1
-      );
+      let mut plan = guide(self.position, self.velocity, target);
 
       // The computed path should be an acceleration towards the target.
       // For a missile, we should always have a single acceleration (towards the target at full thrust).
       // It might not be for full DELTA_TIME but that is okay.
       // We don't actually save the path anywhere as we will recompute each round.
       // We do save the current acceleration just for display purposes.
-      let next = path.plan.advance_time(DELTA_TIME);
+      let next = plan.advance_time(DELTA_TIME);
 
       assert!(
         !next.has_second(),
@@ -223,6 +181,41 @@ impl Missile {
       })
     }
   }
+}
+
+/// Steers a missile at its target.
+///
+/// # Arguments
+/// * `position` - Where the missile is, in metres.
+/// * `velocity` - Its velocity, in m/s.
+/// * `target` - The ship it flies at.
+///
+/// # Returns
+/// One burn: the one that reaches the target soonest or, if she is getting
+/// away faster than a missile can follow, the one that loses the least ground.
+fn guide(position: Vec3, velocity: Vec3, target: &Ship) -> FlightPlan {
+  let params = TargetParams::new(
+    position,
+    target.get_position(),
+    velocity,
+    target.get_velocity(),
+    target.get_acceleration(),
+    MAX_MISSILE_ACCELERATION,
+  );
+  debug!("(guide) Computing a missile's course with params: {params:0.0?}");
+  params
+    .compute_target_path()
+    .unwrap_or_else(|| {
+      lead_burn(
+        position,
+        velocity,
+        MAX_MISSILE_ACCELERATION,
+        target.get_position(),
+        Some(target.get_velocity()),
+        Some(target.get_acceleration()),
+      )
+    })
+    .plan
 }
 
 impl Entity for Missile {
@@ -304,6 +297,38 @@ mod tests {
     assert_eq!(missile.get_name(), "missile2");
     assert_eq!(missile.get_position(), Vec3::new(1000.0, 2000.0, 3000.0));
     assert_eq!(missile.get_velocity(), Vec3::new(4000.0, 5000.0, 6000.0));
+  }
+
+  #[test]
+  fn a_missile_chases_a_target_it_cannot_catch_until_it_burns_out() {
+    let mut target = Ship::new(
+      String::from("target"),
+      Vec3::new(1.0e7, 0.0, 0.0),
+      Vec3::new(1.0e5, 0.0, 0.0),
+      &Arc::new(ShipDesignTemplate::default()),
+      None,
+      None,
+    );
+    // Faster than a missile, so no course ever reaches her.
+    target.plan = FlightPlan::new((Vec3::new(12.0 * G, 0.0, 0.0), 1_000_000).into(), None);
+    let mut missile = Missile::new(
+      String::from("missile"),
+      String::from("source"),
+      &target,
+      Vec3::zero(),
+      Vec3::zero(),
+      DEFAULT_BURN,
+      default_launcher(),
+      1,
+    );
+    for _ in 0..DEFAULT_BURN {
+      assert!(missile.update(&target).is_none());
+      assert!((missile.acceleration.x - MAX_MISSILE_ACCELERATION).abs() < 1e-6);
+      let velocity = target.get_velocity();
+      target.set_velocity(velocity + target.get_acceleration() * DELTA_TIME_F64);
+      target.set_position(target.get_position() + (velocity + target.get_velocity()) / 2.0 * DELTA_TIME_F64);
+    }
+    assert!(matches!(missile.update(&target), Some(UpdateAction::ExhaustedMissile { .. })));
   }
 
   #[test]
