@@ -481,7 +481,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
       setBatch({ ...batch, count: "1" });
       shipNameRef.current!.style.color = "black";
     },
-    [addShipData, entities, placed, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers],
+    [addShipData, entities, placed, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers, aiCrews, squadronsShown],
   );
 
   // Changing the design changes the allowance, the default armament and, for a

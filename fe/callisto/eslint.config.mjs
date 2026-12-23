@@ -20,7 +20,6 @@ export default [
       "@eslint-react/no-duplicate-key": "error",
       "@eslint-react/no-missing-component-display-name": "error",
       /* Recommended checks that existing code does not pass yet */
-      "@eslint-react/exhaustive-deps": "off",
       "@eslint-react/naming-convention-ref-name": "off",
       "@eslint-react/no-array-index-key": "off",
       "@eslint-react/set-state-in-effect": "off",
