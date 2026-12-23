@@ -25,7 +25,7 @@ pub const MAX_PLANET_RADIUS: f64 = 2e12;
 pub const MAX_PLANET_MASS: f64 = 1e33;
 
 /// The most planets and stars in one game.
-pub const MAX_PLANETS: usize = 100;
+pub const MAX_PLANETS: usize = 50;
 
 /// The most weapon mounts on one ship, counting every mount of a battery.
 pub const MAX_MOUNTS: u32 = 5_000;
@@ -41,6 +41,32 @@ pub const MAX_COURSE_WORK: u64 = 10_000_000;
 /// The most work finding a way onto an orbit may take, counted as for
 /// [`MAX_COURSE_WORK`]. It takes more, as the way is worked out turn by turn.
 pub const MAX_ORBIT_WORK: u64 = 30_000_000;
+
+/// The most work one ship may take to look for a way to avoid a planet,
+/// counted as for [`MAX_COURSE_WORK`]: about ten times what a dive at any
+/// planet in the scenarios takes.
+pub const MAX_AVOID_WORK: u64 = 400_000;
+
+/// The most work all the ships in a game may take between them to look for ways
+/// to avoid planets, each time they are all looked at: enough for hundreds of
+/// ships diving at once.
+pub const MAX_ALL_AVOID_WORK: u64 = 16_000_000;
+
+/// The most orders one ship may have queued for a round, counting those sent
+/// again to replace the ones already queued, and each boost or craft an order
+/// names.
+pub const MAX_SHIP_ACTIONS: usize = 2_000;
+
+/// The most operations in one flight plan. A plan onto an orbit is the longest
+/// the computer makes: a burn and a fall each turn, for up to a
+/// thousand turns.
+pub const MAX_PLAN_OPERATIONS: usize = 4_000;
+
+/// The most ships that may have orders queued for a round, counted the same way.
+pub const MAX_SHIPS_ORDERED: usize = 2_000;
+
+/// The longest message a client may send, in bytes.
+pub const MAX_MESSAGE_BYTES: usize = 8 << 20;
 
 /// Check that a single value is a number no further from zero than its limit.
 ///

@@ -15,12 +15,13 @@ use itertools::multiunzip;
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 
-use crate::action::{boost_target_alive, describe_boost, merge, BoostMap, BoostTarget, ShipAction};
+use crate::action::{boost_target_alive, check_action_count, describe_boost, merge, BoostMap, BoostTarget, ShipAction};
 use crate::authentication::Authenticator;
 use crate::entity::{Entities, Entity};
 use crate::flight;
 use crate::limits::{
-  check_mounts, check_value, check_vector, MAX_DISTANCE, MAX_PLANETS, MAX_PLANET_MASS, MAX_PLANET_RADIUS, MAX_SPEED,
+  check_mounts, check_value, check_vector, MAX_DISTANCE, MAX_PLANETS, MAX_PLANET_MASS, MAX_PLANET_RADIUS,
+  MAX_PLAN_OPERATIONS, MAX_SPEED,
 };
 use crate::payloads::{
   AddPlanetMsg, AddShipMsg, AuthResponse, CaptainActionMsg, CaptainActionResult, ChangeRole, CourseMsg, EffectMsg,
@@ -1033,13 +1034,19 @@ impl PlayerManager {
   /// * `plan_msg` - The message containing the parameters for the flight plan.
   ///
   /// # Errors
-  /// Returns an error if the flight plan is one that is not legal for this ship (e.g. acceleration is too high)
+  /// Returns an error if the flight plan is one that is not legal for this ship (e.g. acceleration is too high),
+  /// or has too many operations.
   ///
   /// # Panics
   /// Panics if the lock cannot be obtained to read the entities or if the server
   /// has not yet been initialized.
   pub fn set_plan(&self, plan_msg: &SetPlanMsg) -> Result<String, String> {
     let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    if plan_msg.plan.operations().len() > MAX_PLAN_OPERATIONS {
+      return Err(format!(
+        "A flight plan can't have more than {MAX_PLAN_OPERATIONS} burns and falls."
+      ));
+    }
     // A plan that sets her down must be one she can make: only some ships
     // can land, and only on a planet.
     if let Some(body) = plan_msg.plan.lands_on() {
@@ -1053,18 +1060,26 @@ impl PlayerManager {
   /// Merge in new actions (orders) for ships in the next round.  These may come for the same ship from
   /// different clients depending on how the clients are being used.  We save these till the next update action.
   ///
+  /// # Arguments
+  /// * `actions` - The orders, by ship.
+  ///
   /// # Returns
+  /// A message saying they were added.
+  ///
+  /// # Errors
+  /// Returns an error, having added none of them, if there are more than
+  /// [`crate::limits`] allows.
   ///
   /// # Panics
   /// Panics if the lock cannot be obtained to read the entities or if the server
   /// has not yet been initialized.
-  #[allow(clippy::must_use_candidate)]
-  pub fn merge_actions(&self, actions: ShipActionMsg) -> String {
+  pub fn merge_actions(&self, actions: ShipActionMsg) -> Result<String, String> {
     let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
     debug!("(/merge_actions) Merging actions: {:?}", actions);
+    check_action_count(&entities.actions, &actions)?;
     merge(&mut entities, actions);
     debug!("(/merge_actions) Resulting actions after merge: {:?}", entities.actions);
-    "Actions added.".to_string()
+    Ok("Actions added.".to_string())
   }
 
   /// Roll the captain's leadership check immediately. Stores the resulting
@@ -1198,12 +1213,14 @@ impl PlayerManager {
           // whose action is no longer queued are skipped, not counted.
           let mut ordered: Vec<BoostTarget> = Vec::new();
           for target in boosts {
+            if ordered.len() >= take {
+              break;
+            }
             if !ordered.contains(target) && boost_target_alive(target, &queue_snapshot, &entities.ships) {
               ordered.push(target.clone());
             }
           }
-          let truncated: Vec<BoostTarget> = ordered.into_iter().take(take).collect();
-          for t in &truncated {
+          for t in &ordered {
             boost_map.insert(t.clone());
           }
 
@@ -1222,7 +1239,7 @@ impl PlayerManager {
             };
             (roll, leadership)
           };
-          leadership_effects.push(leadership_message(ship_name, roll, leadership, n, &truncated));
+          leadership_effects.push(leadership_message(ship_name, roll, leadership, n, &ordered));
         }
       }
 
@@ -1768,5 +1785,28 @@ mod tests {
     assert!(player.add_planet(planet_with("name", json!("One more"))).is_err());
     assert!(player.add_planet(planet_with("name", json!("World 0"))).is_ok());
     assert_eq!(player.clone_entities().unwrap().planets.len(), MAX_PLANETS);
+  }
+
+  #[tokio::test]
+  async fn a_flight_plan_can_have_only_so_many_operations() {
+    use serde_json::json;
+    let player = in_an_empty_game().await;
+    player.add_ship(ship_with("name", json!("Ship"))).unwrap();
+    let plan = |count: usize| {
+      serde_json::from_value(json!({"name": "Ship", "plan": vec![json!([[1.0, 0.0, 0.0], 1]); count]})).unwrap()
+    };
+    assert!(player.set_plan(&plan(MAX_PLAN_OPERATIONS + 1)).is_err());
+    assert!(player.set_plan(&plan(MAX_PLAN_OPERATIONS)).is_ok());
+  }
+
+  #[tokio::test]
+  async fn too_many_orders_are_refused_and_none_added() {
+    let player = in_an_empty_game().await;
+    let orders = |count| vec![("Ship".to_string(), vec![ShipAction::JamMissiles { operator: 0 }; count])];
+    let limit = crate::limits::MAX_SHIP_ACTIONS;
+    assert!(player.merge_actions(orders(limit + 1)).is_err());
+    assert_eq!(player.clone_entities().unwrap().actions, vec![]);
+    assert!(player.merge_actions(orders(limit)).is_ok());
+    assert_ne!(player.clone_entities().unwrap().actions, vec![]);
   }
 }

@@ -366,10 +366,7 @@ pub fn ship_states(world: &Entities) -> Vec<ShipState> {
 pub fn apply(player: &PlayerManager, request: RequestMsg) {
   let result = match request {
     RequestMsg::SetPlan(plan) => player.set_plan(&plan).map(|_| ()),
-    RequestMsg::ModifyActions(actions) => {
-      player.merge_actions(actions);
-      Ok(())
-    }
+    RequestMsg::ModifyActions(actions) => player.merge_actions(actions).map(|_| ()),
     RequestMsg::SetShipEmissions(emissions) => player.set_ship_emissions(&emissions).map(|_| ()),
     RequestMsg::SetPilotActions(pilot) => player.set_pilot_actions(&pilot).map(|_| ()),
     RequestMsg::SetSoftwareRunning(software) => player.set_software_running(&software).map(|_| ()),
