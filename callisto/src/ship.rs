@@ -5228,6 +5228,13 @@ impl From<&Weapon> for String {
 }
 
 impl WeaponType {
+  /// This weapon's stats in `mount`, or `None` where the rules do not sell
+  /// it there (High Guard pp. 28-36).
+  #[must_use]
+  pub fn profile(self, mount: &WeaponMount) -> Option<WeaponProfile> {
+    crate::rules_tables::profile_for(self, mount)
+  }
+
   #[must_use]
   pub fn is_laser(&self) -> bool {
     matches!(self, WeaponType::Beam | WeaponType::Pulse)

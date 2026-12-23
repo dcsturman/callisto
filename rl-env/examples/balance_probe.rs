@@ -5,6 +5,10 @@
 //! ```text
 //! cargo run --release --example balance_probe -- skirmish,strike 150 8 10 > probe.jsonl
 //! ```
+//!
+//! A fifth argument, `cross`, pits each fight's blue against the red of
+//! another seed's fight of the same kind: sides bought to unrelated budgets,
+//! for data with a wide spread of mismatches.
 
 use std::sync::{Arc, Mutex};
 
@@ -74,6 +78,7 @@ fn main() {
   let fights: u64 = given[1].parse().unwrap();
   let games: u32 = given[2].parse().unwrap();
   let threads: usize = given[3].parse().unwrap();
+  let cross = given.get(4).is_some_and(|mode| mode == "cross");
   let network = "../ai-ships/networks/side.cside";
   tokio::runtime::Builder::new_current_thread()
     .enable_all()
@@ -101,7 +106,15 @@ fn main() {
           let next = queue.lock().unwrap().pop();
           let Some((kind, seed)) = next else { break };
           let designs = callisto::ship::get_ship_templates_snapshot();
-          let world = generate(kind, seed, &designs);
+          let mut world = generate(kind, seed, &designs);
+          if cross {
+            let other = generate(kind, seed + 1_000_000, &designs);
+            let red = |ship: &std::sync::Arc<std::sync::RwLock<callisto::ship::Ship>>| {
+              ship.read().unwrap().team == Some(Team::Red)
+            };
+            world.ships.retain(|_, ship| !red(ship));
+            world.ships.extend(other.ships.into_iter().filter(|(_, ship)| red(ship)));
+          }
           let path =
             std::env::temp_dir().join(format!("probe-{}-{}-{seed}.json", std::process::id(), &kind.name()[4..]));
           std::fs::write(&path, world.to_scenario_file_json().unwrap()).unwrap();
