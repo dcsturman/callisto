@@ -284,9 +284,9 @@ pub struct SetShipEmissions {
 pub struct LaunchMissileMsg {
   pub source: String,
   pub target: String,
-  /// The weapon that threw this object, so a torpedo resolves with a torpedo's
-  /// damage on impact rather than a missile's.  Defaulted so scenarios saved
-  /// before torpedoes existed still load.
+  /// The launching mount with only the guns that fired, all of one type: see
+  /// [`Missile::weapon`](crate::missile::Missile::weapon). Defaulted so
+  /// scenarios saved before torpedoes existed still load.
   #[serde(default = "default_launcher")]
   pub weapon: Weapon,
   /// Missiles in the salvo: one launch from one mount flies as one object.

@@ -30,8 +30,9 @@ pub struct Missile {
   #[serde_as(as = "Vec3asVec")]
   pub acceleration: Vec3,
   pub burns: i32,
-  /// The weapon that launched this object.  Carried so a torpedo resolves with
-  /// a torpedo's damage on impact instead of a missile's, and defaulted so
+  /// The launching mount with only the guns that fired, all of one type.
+  /// Impact, point defence and jamming read that type from the first gun, so a
+  /// torpedo does a torpedo's damage rather than a missile's. Defaulted so
   /// scenarios saved before torpedoes existed still load.
   #[serde(default = "default_launcher")]
   pub weapon: Weapon,
