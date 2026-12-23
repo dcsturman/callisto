@@ -355,3 +355,62 @@ fn random_whole_side_play_is_legal() {
   }
   assert!(finished > 0, "games finish");
 }
+
+/// A game queued another fight plays it when it next ends, and goes on
+/// playing it; an entry that is neither loaded nor generated is refused.
+#[test]
+fn a_queued_fight_is_played_next() {
+  use callisto_rl::side::{HEAD_SIZES, MASK_LEN as SIDE_MASK, OWN};
+  use callisto_rl::side_batch::{SideBatch, Views, WIDTHS};
+  let config = Config {
+    scenarios: vec![POOL[0].to_string()],
+    designs: DESIGNS.to_string(),
+    games: 1,
+    max_rounds: 3,
+    opponent: None,
+    seed: 7,
+    threads: 1,
+    random_goals: 0.0,
+    destroy_goals: 0.0,
+    shaping: callisto_rl::game::Shaping::default(),
+    variation: 0.0,
+  };
+  let mut batch = SideBatch::new(&config).expect("the pool loads");
+  assert!(batch.queue(0, "no such fight").is_err());
+  assert!(batch.queue(1, "gen:skirmish@3").is_err(), "there is one game");
+  batch.queue(0, "gen:skirmish@3").expect("a generated fight can be queued");
+  let mut buffers: Vec<Vec<f32>> = WIDTHS[..4].iter().map(|width| vec![0.0; 2 * width]).collect();
+  let mut masks = vec![false; 2 * WIDTHS[4]];
+  let mut rng = rand::rngs::SmallRng::seed_from_u64(9);
+  let mut played = Vec::new();
+  while played.len() < 3 {
+    let [own, foes, side, pairs] = &mut buffers[..] else {
+      unreachable!()
+    };
+    let mut views = Views {
+      own,
+      foes,
+      side,
+      pairs,
+      masks: &mut masks,
+    };
+    batch.observe(&mut views);
+    let mut choices = Vec::with_capacity(2 * OWN * HEADS);
+    for mask in views.masks.chunks(SIDE_MASK) {
+      let mut at = 0;
+      for size in HEAD_SIZES {
+        let open: Vec<usize> = (0..size).filter(|c| mask[at + c]).collect();
+        choices.push(i64::try_from(open[rng.gen_range(0..open.len())]).unwrap());
+        at += size;
+      }
+    }
+    let (mut rewards, mut dones) = (vec![0.0; 2], vec![false; 2]);
+    played.extend(
+      batch
+        .step(&choices, &mut views, &mut rewards, &mut dones)
+        .into_iter()
+        .map(|finished| finished.scenario),
+    );
+  }
+  assert_eq!(played, ["Tessaly Crossing", "gen:skirmish@3", "gen:skirmish@3"]);
+}

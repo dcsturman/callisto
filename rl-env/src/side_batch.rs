@@ -6,13 +6,14 @@
 //! ignored. Buffers are flat, entry after entry, each laid out as
 //! [`crate::side`] describes. A game that ends starts again at once.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use rayon::prelude::*;
 
 use crate::action::{Choice, HEADS};
 use crate::batch::{load, Config, Finished};
-use crate::game::{Control, Game};
+use crate::game::{Control, Game, Scenario};
 use crate::side::{self, Buffers, FOES, FOE_FEATS, MASK_LEN, OWN, OWN_FEATS, PAIR_FEATS, SIDE_FEATS};
 
 /// Every entry's view, flat.
@@ -36,10 +37,15 @@ pub const WIDTHS: [usize; 5] = [
 struct Running {
   game: Game,
   returns: [f32; 2],
+  /// The fight this game plays when it next ends, if one is queued (see
+  /// [`SideBatch::queue`]); otherwise it plays its own again.
+  next: Option<Arc<Scenario>>,
 }
 
 pub struct SideBatch {
   games: Vec<Running>,
+  /// The fights the batch was made with, by pool entry, for [`SideBatch::queue`].
+  loaded: HashMap<String, Arc<Scenario>>,
   pool: rayon::ThreadPool,
   next_seed: u64,
 }
@@ -118,14 +124,17 @@ impl SideBatch {
         .with_goals(config.destroy_goals, config.random_goals)
         .with_shaping(config.shaping),
         returns: [0.0; 2],
+        next: None,
       })
       .collect();
     let pool = rayon::ThreadPoolBuilder::new()
       .num_threads(config.threads.max(1))
       .build()
       .map_err(|e| e.to_string())?;
+    let loaded = config.scenarios.iter().cloned().zip(scenarios).collect();
     Ok(SideBatch {
       games,
+      loaded,
       pool,
       next_seed: config.seed + config.games as u64,
     })
@@ -149,6 +158,26 @@ impl SideBatch {
     }
     let running = self.games.get_mut(game).ok_or_else(|| format!("no game {game}"))?;
     running.game.stand_in(side, baseline.map(str::to_string));
+    Ok(())
+  }
+
+  /// Have game `game` play pool entry `entry` when it next ends, rather than
+  /// its own fight again: one of the entries the batch was made with, or any
+  /// generated fight (`gen:skirmish@17`), drawn now.
+  ///
+  /// # Errors
+  /// Returns an error if there is no such game, or the entry is neither
+  /// loaded nor a generated fight that can be drawn.
+  pub fn queue(&mut self, game: usize, entry: &str) -> Result<(), String> {
+    let scenario = if let Some(scenario) = self.loaded.get(entry) {
+      Arc::clone(scenario)
+    } else {
+      let (kind, seed) = crate::generate::Kind::parse_entry(entry)
+        .ok_or_else(|| format!("{entry} is not a pool entry the batch has"))?;
+      Arc::new(Scenario::generated(entry, kind, seed)?)
+    };
+    let running = self.games.get_mut(game).ok_or_else(|| format!("no game {game}"))?;
+    running.next = Some(scenario);
     Ok(())
   }
 
@@ -219,7 +248,11 @@ impl SideBatch {
               hull_shares: game.hull_shares(),
               at_post: game.at_post(),
             };
-            running.game.reset(first_seed + index as u64);
+            let seed = first_seed + index as u64;
+            match running.next.take() {
+              Some(scenario) => running.game.reset_to(scenario, seed),
+              None => running.game.reset(seed),
+            }
             running.returns = [0.0; 2];
             finished
           });

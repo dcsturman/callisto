@@ -750,6 +750,17 @@ impl Game {
     }
   }
 
+  /// Start again with `seed` on another fight, `scenario`, keeping who plays
+  /// each side, the stand-ins and the goal mix: as [`Game::reset`] does with
+  /// the game's own.
+  ///
+  /// # Panics
+  /// As [`Game::reset`].
+  pub fn reset_to(&mut self, scenario: Arc<Scenario>, seed: u64) {
+    self.scenario = scenario;
+    self.reset(seed);
+  }
+
   /// Hand a network side to a baseline, by name, or back to the network
   /// with `None`. The side's slots stay, so the batch keeps its shape; their
   /// choices are ignored while a baseline plays. Kept across resets.
