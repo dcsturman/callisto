@@ -198,6 +198,10 @@
           "count": 6
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "magazine": {
