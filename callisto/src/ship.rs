@@ -3829,7 +3829,7 @@ impl Ship {
     }
     let spare = self.processing().saturating_sub(self.bandwidth_used());
     if self.processing() >= COMPUTER_CORE_PROCESSING {
-      spare * 10
+      spare.saturating_mul(10)
     } else {
       spare
     }

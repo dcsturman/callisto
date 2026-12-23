@@ -285,6 +285,16 @@ impl Server {
   }
 }
 
+/// The current time, for working out how long a game has been empty.
+///
+/// # Returns
+/// Whole seconds since the Unix epoch, or 0 if the clock is set before it.
+fn seconds_since_epoch() -> u64 {
+  SystemTime::now()
+    .duration_since(SystemTime::UNIX_EPOCH)
+    .map_or(0, |elapsed| elapsed.as_secs())
+}
+
 impl ServerMembersTable {
   #[must_use]
   pub fn new() -> Self {
@@ -357,32 +367,35 @@ impl ServerMembersTable {
     })
   }
 
-  /// Remove a given user from a given server.
+  /// Remove a player from a game. Does nothing if the game has expired or the
+  /// player is not in it.
   ///
-  /// # Panics
-  /// Panics if the server does not exist.
-  /// Also panics if for some reason current system clock is before the unix epoch.
+  /// # Arguments
+  /// * `server_id` - The game to leave.
+  /// * `session_key` - The player's session key.
   pub fn remove(&mut self, server_id: &str, session_key: &str) {
-    let result = self.server_members.get_mut(server_id).unwrap().table.remove(session_key);
-    if result.is_some() {
-      // Set the last exit time to the current time.
-      self.server_members.get_mut(server_id).unwrap().last_exit =
-        SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
+    let Some(members) = self.server_members.get_mut(server_id) else {
+      return;
+    };
+    if members.table.remove(session_key).is_some() {
+      members.last_exit = seconds_since_epoch();
     }
   }
 
-  /// Builds the user context for a given server.
+  /// List the players in a game, as clients are shown them.
   ///
-  /// # Panics
-  /// Panics if the server does not exist.
+  /// # Arguments
+  /// * `server_id` - The game to list.
+  ///
+  /// # Returns
+  /// One entry for each player, or none if the game has expired.
   #[must_use]
   pub fn get_user_context(&self, server_id: &str) -> Vec<UserData> {
     self
       .server_members
       .get(server_id)
-      .unwrap()
-      .table
-      .values()
+      .into_iter()
+      .flat_map(|members| members.table.values())
       .map(|entry| UserData {
         display_name: email_to_display_name(&entry.email),
         roles: entry.roles.clone(),
@@ -471,15 +484,12 @@ impl ServerMembersTable {
   ///
   /// # Returns
   /// Returns true if any scenarios were removed.
-  ///
-  /// # Panics
-  /// Panics if the current system clock is before the unix epoch.
   pub fn clean_expired_scenarios(&mut self) -> bool {
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
+    let now = seconds_since_epoch();
     let initial_size = self.server_members.len();
     self.server_members.retain(|scenario_name, server_table| {
       // Need to log the event when deleting the scenario, thus the use of a somewhat empty if statement.
-      if server_table.table.is_empty() && now - server_table.last_exit > SCENARIO_EXPIRATION_TIME {
+      if server_table.table.is_empty() && now.saturating_sub(server_table.last_exit) > SCENARIO_EXPIRATION_TIME {
         event!(
           target: LOG_SCENARIO_ACTIVITY,
           Level::INFO,
@@ -791,5 +801,14 @@ mod membership_tests {
   fn setting_ready_for_a_stranger_says_so() {
     let mut members = table_with_two();
     assert!(!members.set_ready("scenario-1", "key-nobody", true));
+  }
+
+  /// A game that has expired has no players, and leaving it does nothing.
+  #[test]
+  fn an_expired_game_is_empty() {
+    let mut members = table_with_two();
+    members.remove("scenario-2", "key-gm");
+    assert!(members.get_user_context("scenario-2").is_empty());
+    assert_eq!(members.get_user_context("scenario-1").len(), 2);
   }
 }

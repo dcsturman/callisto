@@ -352,8 +352,16 @@ fn side_net_logits<'py>(
   PyArray1::from_vec(py, logits).reshape([side::OWN, side::MASK_LEN])
 }
 
+/// Fills in the `_engine` Python module.
+///
+/// # Arguments
+/// * `m` - The new module, still empty.
+///
+/// # Errors
+/// Returns the Python error if something can't be added to the module.
 #[pymodule]
-fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
+#[pyo3(name = "_engine")]
+fn engine_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
   // Training lets the network learn point defence on its own: no crews' rule
   // deciding it for any ship, the network's or its opponents'.
   callisto::tactics::set_crews_defend(false);

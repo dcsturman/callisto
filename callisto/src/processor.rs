@@ -1839,15 +1839,15 @@ mod request_tests {
   use crate::authentication::{Authenticator, MockAuthenticator, UserDirectory};
   use crate::payloads::ResponseMsg;
   use crate::player::PlayerManager;
+  use crate::server::Server;
   use std::collections::HashMap;
   use std::sync::{Arc, Mutex, RwLock};
 
-  /// Send `request` from a new connection, logged in as `email` if there is
-  /// one, that has not joined a game.
-  async fn send_before_joining(request: RequestMsg, email: Option<&str>, test_mode: bool) -> Vec<ResponseMsg> {
+  /// A processor with no connections and no games.
+  fn processor(test_mode: bool) -> Processor {
     let (_connections, connection_receiver) = futures::channel::mpsc::channel(1);
     let (_reloads, reload_receiver) = futures::channel::mpsc::unbounded();
-    let mut processor = Processor::new(
+    Processor::new(
       connection_receiver,
       reload_receiver,
       Box::new(MockAuthenticator::new("http://localhost")),
@@ -1855,7 +1855,13 @@ mod request_tests {
       "scenarios",
       test_mode,
       Arc::new(RwLock::new(Arc::new(UserDirectory::default()))),
-    );
+    )
+  }
+
+  /// Send `request` from a new connection, logged in as `email` if there is
+  /// one, that has not joined a game.
+  async fn send_before_joining(request: RequestMsg, email: Option<&str>, test_mode: bool) -> Vec<ResponseMsg> {
+    let mut processor = processor(test_mode);
     let mut authenticator = MockAuthenticator::new("http://localhost");
     authenticator.set_email(email.map(str::to_string).as_ref());
     let mut player = PlayerManager::new(None, Box::new(authenticator), test_mode);
@@ -1910,5 +1916,35 @@ mod request_tests {
       let responses = send_before_joining(request, Some("player@example.com"), false).await;
       assert!(matches!(responses.as_slice(), [ResponseMsg::Error(_)]), "{json}: {responses:?}");
     }
+  }
+
+  /// A player whose game is no longer in the members table is still answered.
+  #[tokio::test]
+  async fn requests_are_answered_without_a_members_entry() {
+    crate::ship::config_test_ship_templates().await;
+    for json in [r#""Exit""#, r#""Update""#, r#"{"SetRole": {"roles": ["Pilot"]}}"#] {
+      let mut processor = processor(false);
+      let mut authenticator = MockAuthenticator::new("http://localhost");
+      authenticator.set_email(Some(&"player@example.com".to_string()));
+      authenticator.set_session_key("key");
+      let server = Arc::new(Server::new("game", "").await);
+      let mut player = PlayerManager::new(Some(server), Box::new(authenticator), false);
+      let request: RequestMsg = serde_json::from_str(json).unwrap();
+      let responses = processor.handle_request(request, &mut player).await;
+      let users = responses.iter().find_map(|response| match response {
+        ResponseMsg::Users(users) => Some(users.len()),
+        _ => None,
+      });
+      assert_eq!(users, Some(0), "{json}: {responses:?}");
+    }
+  }
+
+  /// Taking a role outside a game is refused. It is answered in two parts, so
+  /// it is not in the list above.
+  #[tokio::test]
+  async fn a_role_is_refused_before_joining_a_game() {
+    let request: RequestMsg = serde_json::from_str(r#"{"SetRole": {"roles": ["Pilot"]}}"#).unwrap();
+    let responses = send_before_joining(request, Some("player@example.com"), false).await;
+    assert!(matches!(responses.last(), Some(ResponseMsg::Error(_))), "{responses:?}");
   }
 }

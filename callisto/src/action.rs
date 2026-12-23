@@ -1,5 +1,5 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::unwrap_used, clippy::wildcard_enum_match_arm, clippy::redundant_clone)]
+#![expect(clippy::wildcard_enum_match_arm, clippy::redundant_clone)]
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -488,9 +488,6 @@ pub type ShipActionList = Vec<(String, Vec<ShipAction>)>;
 /// # Arguments
 /// * `entities` - The entities to merge the actions into.  We pass this as we need both ship data and the existing actions.
 /// * `new_actions` - The new actions to merge into the entities.
-///
-/// # Panics
-/// Panics if the orders do not fit the ship they are for.
 #[allow(clippy::too_many_lines)]
 pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
   let ships = &entities.ships;
@@ -548,33 +545,30 @@ pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
             let Some(ship) = ships.get(&next_ship) else {
               continue;
             };
-            let current_weapons = ship.weapons();
-            let weapon = &current_weapons[weapon_id];
+            let weapons = ship.weapons();
+            // Orders name mounts by index, and the client may name one the ship doesn't have.
+            let Some(weapon) = weapons.get(weapon_id) else {
+              continue;
+            };
             // Find a _similar_ weapon to the one being deleted and delete the highest number of that (to avoid race conditions)
-            let mut sorted_similar_weapon_id = current_actions
+            let highest_similar = current_actions
               .iter()
               .filter_map(|action| match action {
                 ShipAction::PointDefenseAction { weapon_id, .. } | ShipAction::FireAction { weapon_id, .. } => {
-                  if current_weapons[*weapon_id] == *weapon {
-                    Some(*weapon_id)
-                  } else {
-                    None
-                  }
+                  Some(*weapon_id)
                 }
                 _ => None,
               })
-              .collect::<Vec<_>>();
-            sorted_similar_weapon_id.sort_unstable();
-            // Be defensive... if there are no similar weapons, then just continue in the loop.
-            if sorted_similar_weapon_id.is_empty() {
+              .filter(|id| weapons.get(*id) == Some(weapon))
+              .max();
+            let Some(highest_similar) = highest_similar else {
               continue;
-            }
-            let max_similar_weapon_id = sorted_similar_weapon_id.last().unwrap();
+            };
 
             // Retain everything except the FireAction with the highest number of the similar weapon
             current_actions.retain(|action| {
-              !matches!(action, ShipAction::FireAction{weapon_id, ..} if max_similar_weapon_id == weapon_id)
-                && !matches!(action, ShipAction::PointDefenseAction{weapon_id, ..} if max_similar_weapon_id == weapon_id)
+              !matches!(action, ShipAction::FireAction{weapon_id, ..} if *weapon_id == highest_similar)
+                && !matches!(action, ShipAction::PointDefenseAction{weapon_id, ..} if *weapon_id == highest_similar)
             });
           }
           // One job per engineer, and a new one replaces whatever that
@@ -963,5 +957,37 @@ mod tests {
     // Ship missing -> not alive.
     let empty: BTreeMap<String, Ship> = BTreeMap::new();
     assert!(!boost_target_alive(&target, &actions, &empty));
+  }
+
+  /// Withdrawing fire for a mount the ship doesn't have leaves its orders as
+  /// they were.
+  #[test]
+  fn deleting_fire_for_a_missing_mount_changes_nothing() {
+    let mut entities = Entities::default();
+    let design = Arc::new(ShipDesignTemplate::default());
+    entities.add_ship(
+      "Exec".to_string(),
+      Vec3::new(0.0, 0.0, 0.0),
+      Vec3::new(0.0, 0.0, 0.0),
+      &design,
+      None,
+      None,
+    );
+    let queued = vec![
+      ShipAction::PointDefenseAction {
+        weapon_id: 0,
+        protecting: None,
+      },
+      ShipAction::PointDefenseAction {
+        weapon_id: 500,
+        protecting: None,
+      },
+    ];
+    merge(&mut entities, vec![("Exec".to_string(), queued.clone())]);
+    merge(
+      &mut entities,
+      vec![("Exec".to_string(), vec![ShipAction::DeleteFireAction { weapon_id: 500 }])],
+    );
+    assert_eq!(entities.actions, vec![("Exec".to_string(), queued)]);
   }
 }
