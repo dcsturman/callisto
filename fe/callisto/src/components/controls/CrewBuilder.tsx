@@ -1,9 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
 import * as React from "react";
-import { findShip } from "lib/entities";
-
-import { useAppSelector } from "state/hooks";
-import { entitiesSelector } from "state/serverSlice";
 
 /** One engineer on the crew, rated in each of an engineer's skills. */
 export interface Engineer {
@@ -75,59 +70,20 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
   currentCrew,
   shipName,
 }) => {
-  const entities = useAppSelector(entitiesSelector);
-
-  const initialCrew = useMemo(() => {
-    // Seeded once: the crew panel owns its own edits from here, and gunnery
-    // no longer varies with the armament.
-    return currentCrew ?? createCrew();
-  }, []);
-
-  const [customCrew, setCustomCrew] = useState(initialCrew);
-  const [currentShipName, setCurrentShipName] = useState(shipName);
-
-  // Update customCrew when initialCrew changes (e.g., when ship design changes)
-  useEffect(() => {
-    setCustomCrew(initialCrew);
-    updateCrew(initialCrew);
-  }, [initialCrew]);
-
-  useEffect(() => {
-    if (shipName !== currentShipName) {
-      const new_crew = findShip(entities, shipName)?.crew || initialCrew;
-      if (new_crew !== customCrew) {
-        setCustomCrew(new_crew);
-        updateCrew(new_crew);
-      }
-      setCurrentShipName(shipName);
-    }
-  }, [
-    shipName,
-    initialCrew,
-    entities,
-    currentShipName,
-    customCrew,
-    updateCrew,
-  ]);
+  // The form owns the crew, so what is shown is always what will be sent. The
+  // server leaves out what is zero or empty, hence the blank crew underneath.
+  const crew: Crew = {...createCrew(), ...currentCrew};
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     const {name, value} = event.target;
 
     // Gunnery is not edited here: it is per-weapon, so it lives on the
     // hardpoint rows above and is rebuilt from them on submit.
-    const new_crew = {...customCrew, [name]: Number(value)} as Crew;
-    setCustomCrew(new_crew);
-    updateCrew(new_crew);
+    updateCrew({...crew, [name]: Number(value)} as Crew);
   }
 
-  /** Replace the whole crew, for the list edits below. */
-  function replace(next: Crew) {
-    setCustomCrew(next);
-    updateCrew(next);
-  }
-
-  const operators = customCrew.sensors ?? [];
-  const engineers = customCrew.engineers ?? [];
+  const operators = crew.sensors;
+  const engineers = crew.engineers;
 
   return (
     <div className="crew-builder-window" data-tutorial="builder-crew">
@@ -141,7 +97,7 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
             className="control-input crew-skill-input"
             name="pilot"
             type="text"
-            value={customCrew.pilot}
+            value={crew.pilot}
             onChange={handleChange}
           />
         </label>
@@ -151,7 +107,7 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
             className="control-input crew-skill-input"
             name="pilot_gunnery"
             type="text"
-            value={customCrew.pilot_gunnery ?? 0}
+            value={crew.pilot_gunnery ?? 0}
             onChange={handleChange}
           />
         </label>
@@ -161,7 +117,7 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
             className="control-input crew-skill-input"
             name="leadership"
             type="text"
-            value={customCrew.leadership ?? 0}
+            value={crew.leadership}
             onChange={handleChange}
           />
         </label>
@@ -178,7 +134,7 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
             type="button"
             className="crew-add"
             title="Another operator on the watch"
-            onClick={() => replace({...customCrew, sensors: [...operators, 0]})}>
+            onClick={() => updateCrew({...crew, sensors: [...operators, 0]})}>
             +
           </button>
         </div>
@@ -198,8 +154,8 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
                   value={skill}
                   aria-label={`Sensor operator ${index + 1} skill`}
                   onChange={(event) =>
-                    replace({
-                      ...customCrew,
+                    updateCrew({
+                      ...crew,
                       sensors: operators.map((value, at) =>
                         at === index ? Number(event.target.value) : value
                       ),
@@ -211,7 +167,7 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
                   className="crew-remove"
                   title={`Take operator #${index + 1} off the watch`}
                   onClick={() =>
-                    replace({...customCrew, sensors: operators.filter((_, at) => at !== index)})
+                    updateCrew({...crew, sensors: operators.filter((_, at) => at !== index)})
                   }>
                   &times;
                 </button>
@@ -228,7 +184,7 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
             type="button"
             className="crew-add"
             title="Another engineer on the watch"
-            onClick={() => replace({...customCrew, engineers: [...engineers, createEngineer()]})}>
+            onClick={() => updateCrew({...crew, engineers: [...engineers, createEngineer()]})}>
             +
           </button>
         </div>
@@ -254,8 +210,8 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
                     value={engineer[skill.key] ?? 0}
                     aria-label={`Engineer ${index + 1} ${skill.label}`}
                     onChange={(event) =>
-                      replace({
-                        ...customCrew,
+                      updateCrew({
+                        ...crew,
                         engineers: engineers.map((value, at) =>
                           at === index ? {...value, [skill.key]: Number(event.target.value)} : value
                         ),
@@ -268,7 +224,7 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
                   className="crew-remove"
                   title={`Take engineer #${index + 1} off the watch`}
                   onClick={() =>
-                    replace({...customCrew, engineers: engineers.filter((_, at) => at !== index)})
+                    updateCrew({...crew, engineers: engineers.filter((_, at) => at !== index)})
                   }>
                   &times;
                 </button>

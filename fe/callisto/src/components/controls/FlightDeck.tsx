@@ -48,7 +48,7 @@ export function FlightDeck(args: {ship: Ship}) {
   const design = templates[args.ship.design];
 
   const groups = useMemo(() => embarkedGroups(args.ship, templates), [args.ship, templates]);
-  const ops = args.ship.flight_ops ?? [];
+  const ops = useMemo(() => args.ship.flight_ops ?? [], [args.ship.flight_ops]);
   // A craft already on her way out or in is not there to be picked.
   const inOps = useMemo(() => new Set(ops.map((op) => op.craft)), [ops]);
   const pickable = useMemo(
