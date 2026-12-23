@@ -1108,7 +1108,8 @@ with nobody at it fires at the package's score instead of at nothing.
 #### Change — a mount nobody is at does not fire
 A gun fires because a gunner fires it. A mount with nobody at it now does
 nothing, and says so in the results rather than quietly missing — unless the
-computer is covering it, with a Fire Control point or a Virtual Gunner.
+computer is covering it, with a Fire Control point or a Virtual Gunner, or the
+pilot fires it (below).
 Point defence works the same way: it is a gunner's reaction.
 
 So that this does not silently disarm ships, a crew nobody wrote out mans
@@ -1116,6 +1117,25 @@ every mount at skill 0: a ship with no stated crew is crewed by people whose
 names we do not know, not a derelict. Leaving a position empty is something a
 scenario says deliberately, by giving a crew whose gunnery list is shorter
 than the ship has mounts.
+
+#### Rule enforced — a pilot can fire a turret or fixed mounts
+"A pilot may fire any weapons in a single turret at DM-2 to the attack roll or
+weapons noted as being in fixed mounts" (Core Rulebook, Attack Step). So a mount
+with no gunner is fired from the helm when it is one of those: one single turret
+a round at DM-2, or any number of fixed mounts with no DM, but not both. The
+first such order of the round decides which. A battery of turrets, a barbette, a
+bay and a spinal are not the pilot's to fire.
+
+- The attack uses the pilot's own Gunner skill, `pilot_gunnery` in the crew,
+  which is 0 when nobody states it. The Pilot skill is not used.
+- A gunner at the mount, a Fire Control point or a Virtual Gunner comes first
+  and leaves the pilot free.
+- Launching a missile makes no attack roll, so the DM-2 does not touch it.
+- **Assumption — the pilot must be at the helm.** With the pilot's station out,
+  the pilot fires nothing.
+- **Assumption — it is attacks only.** Point defence stays a gunner's reaction.
+- **Not enforced — one job a round.** A pilot who fires can still fly, dodge
+  and assist gunners, their own shots included.
 
 #### Assumption — Electronics (remote ops) reads like the other engineering skills
 The drones work at "an Engineer skill level of 1 or the level the Traveller has

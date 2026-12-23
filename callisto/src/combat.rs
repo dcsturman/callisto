@@ -23,8 +23,8 @@ use crate::rules_tables::{
   spinal_size_dm, system_loss, CargoHit, ShortBand, SystemLoss, RANGE_BANDS, RANGE_MOD,
 };
 use crate::ship::{
-  spinal_name, spinal_uses_rounds, BridgeStation, Firing, Magazine, MountClass, Range, Salvo, Screening, Sensors, Ship,
-  ShipSystem, SystemDamage, Weapon, WeaponMount, WeaponProfile, WeaponType,
+  spinal_name, spinal_uses_rounds, BridgeStation, Firing, Magazine, MountClass, PilotGuns, Range, Salvo, Screening,
+  Sensors, Ship, ShipSystem, SystemDamage, Weapon, WeaponMount, WeaponProfile, WeaponType,
 };
 use crate::software::SoftwareKind;
 use crate::{debug, error, info, warn};
@@ -86,6 +86,8 @@ pub fn task_chain_impact(effect: i32) -> i32 {
 pub struct HitMods {
   /// The gunner's own skill on this mount.
   pub gunner: i32,
+  /// The DM for the pilot firing a turret from the helm.
+  pub pilot_firing: i32,
   /// The pilot's Assist Gunner task chain, from their own roll this round.
   pub assist: i32,
   /// The captain's inspire on that assist: +1 on the first shot only.
@@ -110,6 +112,7 @@ impl HitMods {
   pub const fn gunner(gunner: i32) -> Self {
     HitMods {
       gunner,
+      pilot_firing: 0,
       assist: 0,
       captain_assist: 0,
       captain_fire: 0,
@@ -120,9 +123,10 @@ impl HitMods {
 
   /// Named for the results log, in the order they are reasoned about.
   #[must_use]
-  pub const fn terms(&self) -> [(&'static str, i32); 5] {
+  pub const fn terms(&self) -> [(&'static str, i32); 6] {
     [
       ("gunner", self.gunner),
+      ("pilot firing", self.pilot_firing),
       ("assist", self.assist),
       ("captain assist", self.captain_assist),
       ("captain fire", self.captain_fire),
@@ -169,7 +173,7 @@ pub fn small_craft_dm(tons: u32) -> i32 {
 /// because spending it is a side effect of really being shot at.
 pub(crate) fn attack_terms(
   situation: &AttackSituation<'_>, evade_mod: i32, captain_mod: i32,
-) -> Option<[(&'static str, i32); 21]> {
+) -> Option<[(&'static str, i32); 22]> {
   let AttackSituation {
     hit,
     attacker,
@@ -289,9 +293,10 @@ pub(crate) fn attack_terms(
   let damage_mod = attacker.attack_dm;
   let crew_mod = i32::from(attacker.crew_dm());
 
-  let [gunner, assist, captain_assist, captain_fire, smart] = hit.terms();
+  let [gunner, pilot_firing, assist, captain_assist, captain_fire, smart] = hit.terms();
   Some([
     gunner,
+    pilot_firing,
     assist,
     captain_assist,
     captain_fire,
@@ -2162,6 +2167,10 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
   // attacker's weapons), so a ship-level flag would be redundant.
   let mut first_assist_consumed = false;
 
+  // The mount the pilot is firing from the helm this round. A turret is the
+  // pilot's only one; a fixed mount can be followed by more fixed mounts.
+  let mut pilot_firing: Option<(usize, PilotGuns)> = None;
+
   // The Fire Control pool for this round. The program's score is spent on
   // firing mounts outright and on improving gunners' shots, in any mix
   // (CRB p. 161); a crew that orders more than it has gets what the pool
@@ -2297,22 +2306,38 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
       // Control buys the attack, not a gunner (CRB p. 161). One point goes on
       // firing it, and the gunner's own skill does not apply.
       // Somebody has to be at the mount. A gun fires because a gunner fires
-      // it, or because the computer does -- Fire Control buying the attack
-      // or a Virtual Gunner standing in. An empty position is an empty
-      // position, and saying so is kinder than a silent miss.
+      // it, because the computer does -- Fire Control buying the attack or a
+      // Virtual Gunner standing in -- or because the pilot does, from the
+      // helm. An empty position is an empty position, and saying so is
+      // kinder than a silent miss.
+      let mut pilot_guns = None;
       if !attacker.get_crew().has_gunner(*weapon_id)
         && !computer_fired
         && attacker.running_level(SoftwareKind::VirtualGunner).is_none()
       {
-        return vec![EffectMsg::about(
-          attacker.get_name(),
-          MessageCategory::Attack,
-          format!(
-            "{}'s {} has no gunner: nobody is at the mount, and neither Fire Control nor a Virtual Gunner is covering it.",
-            attacker.get_name(),
-            String::from(&attacker.weapons()[*weapon_id])
-          ),
-        )];
+        let refusal = match (attacker.pilot_guns(*weapon_id), pilot_firing) {
+          (Some(guns), None) => {
+            pilot_firing = Some((*weapon_id, guns));
+            pilot_guns = Some(guns);
+            None
+          }
+          (Some(PilotGuns::Fixed), Some((_, PilotGuns::Fixed))) => {
+            pilot_guns = Some(PilotGuns::Fixed);
+            None
+          }
+          (Some(_), Some((busy_with, _))) => Some(format!(
+            "%s's {} has no gunner, and the pilot is already firing the {}.",
+            String::from(weapon),
+            String::from(attacker.get_weapon(busy_with))
+          )),
+          (None, _) => Some(format!(
+            "%s's {} has no gunner: nobody is at the mount, neither Fire Control nor a Virtual Gunner is covering it, and the pilot cannot fire it.",
+            String::from(weapon)
+          )),
+        };
+        if let Some(refusal) = refusal {
+          return vec![EffectMsg::about(attacker.get_name(), MessageCategory::Attack, refusal)];
+        }
       }
 
       // A Virtual Gunner stands in where nobody is at the mount: "weapons
@@ -2327,6 +2352,8 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
       };
       let gunnery_skill = if computer_fired {
         0
+      } else if pilot_guns.is_some() {
+        i32::from(attacker.get_crew().get_pilot_gunnery())
       } else {
         virtual_gunner.map_or_else(|| i32::from(attacker.get_crew().get_gunnery(*weapon_id)), i32::from)
       };
@@ -2601,6 +2628,7 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
           };
           let hit = HitMods {
             gunner: gunnery_skill,
+            pilot_firing: pilot_guns.map_or(0, PilotGuns::attack_dm),
             assist: assist_bonus,
             captain_assist,
             captain_fire: leadership_boost,
@@ -2647,6 +2675,7 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
           };
           let hit = HitMods {
             gunner: gunnery_skill,
+            pilot_firing: pilot_guns.map_or(0, PilotGuns::attack_dm),
             assist: assist_bonus,
             captain_assist,
             captain_fire: leadership_boost,
@@ -3532,49 +3561,151 @@ mod battery_tests {
     );
   }
 
-  /// A gun fires because someone fires it. An empty mount says so rather
-  /// than quietly missing.
-  #[test]
-  fn an_unmanned_mount_does_not_fire() {
+  /// Fire orders for these mounts at the target, as [`pilot_shoots`] sets it up.
+  fn fire_at_target(weapon_ids: &[usize]) -> Vec<ShipAction> {
+    weapon_ids
+      .iter()
+      .map(|weapon_id| ShipAction::FireAction {
+        weapon_id: *weapon_id,
+        target: "Target".to_string(),
+        called_shot_system: None,
+        firing_kind: None,
+        salvo_size: None,
+        fire_control_dm: 0,
+        computer_fired: false,
+      })
+      .collect()
+  }
+
+  /// A ship of `weapons` with a pilot of Gunner 1 and gunners on the first
+  /// mounts only, close to a target it can see.
+  fn pilot_ship(weapons: Vec<Weapon>, gunnery: &[u8]) -> Ship {
     let design = Arc::new(ShipDesignTemplate {
-      name: "Derelict".to_string(),
-      weapons: vec![Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1)],
+      name: "Scout".to_string(),
+      weapons,
       power: 300,
       ..ShipDesignTemplate::default()
     });
-    // A crew stated explicitly with nobody on the gun, which is how a
-    // scenario says the position is empty.
-    let crew = crate::crew::Crew::new();
-    let mut attacker = Ship::new("Derelict".to_string(), Vec3::zero(), Vec3::zero(), &design, Some(crew), None);
-    attacker.contacts.push("Target".to_string());
-    let target = Ship::new(
-      "Target".to_string(),
-      Vec3::new(5000.0, 0.0, 0.0),
-      Vec3::zero(),
-      &design,
-      None,
-      None,
-    );
-    let mut ships: BTreeMap<String, Ship> = BTreeMap::new();
-    ships.insert("Target".to_string(), target);
-    let snapshot: BTreeMap<String, Ship> = BTreeMap::new();
-    let mut sand = create_sand_counts(&snapshot, &[], &HashMap::new());
+    let mut crew = crate::crew::Crew::new();
+    crew.set_skill(crate::crew::Skills::Pilot, 3);
+    crew.set_pilot_gunnery(1);
+    for skill in gunnery {
+      crew.add_gunnery(*skill);
+    }
+    let mut ship = Ship::new("Scout".to_string(), Vec3::zero(), Vec3::zero(), &design, Some(crew), None);
+    ship.contacts.push("Target".to_string());
+    ship
+  }
 
-    let actions = vec![ShipAction::FireAction {
-      weapon_id: 0,
-      target: "Target".to_string(),
-      called_shot_system: None,
-      firing_kind: None,
-      salvo_size: None,
-      fire_control_dm: 0,
-      computer_fired: false,
-    }];
+  /// What the log says of `attacker` carrying out `actions`, dice shown.
+  fn pilot_shoots(attacker: &Ship, actions: &[ShipAction]) -> String {
+    let design = Arc::new(ShipDesignTemplate::default());
+    let position = Vec3::new(5000.0, 0.0, 0.0);
+    let target = Ship::new("Target".to_string(), position, Vec3::zero(), &design, None, None);
+    let mut ships = BTreeMap::from([("Target".to_string(), target)]);
+    let mut sand = create_sand_counts(&BTreeMap::<String, Ship>::new(), &[], &HashMap::new());
     let mut rng = SmallRng::seed_from_u64(7);
-    let (_, effects) = do_fire_actions(&attacker, &mut ships, &mut sand, &actions, &BoostMap::default(), &mut rng);
+    let (_, effects) = do_fire_actions(attacker, &mut ships, &mut sand, actions, &BoostMap::default(), &mut rng);
+    format!("{effects:?}")
+  }
+
+  /// A mount with nobody at it that the pilot cannot fire says so rather than
+  /// quietly missing: a barbette, a battery of turrets, or any mount at all
+  /// with the pilot's station out.
+  #[test]
+  fn an_unmanned_mount_does_not_fire() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let barbette = Weapon::single(WeaponType::Beam, WeaponMount::Barbette);
+    for weapon in [barbette, turret.clone().times(3)] {
+      let said = pilot_shoots(&pilot_ship(vec![weapon], &[]), &fire_at_target(&[0]));
+      assert!(said.contains("nobody is at the mount"), "{said}");
+    }
+    let mut stunned = pilot_ship(vec![turret], &[]);
+    stunned.disable_station(BridgeStation::Pilot);
+    let said = pilot_shoots(&stunned, &fire_at_target(&[0]));
+    assert!(said.contains("nobody is at the mount"), "{said}");
+  }
+
+  /// The pilot fires a turret at DM-2 and a fixed mount at none, on the
+  /// pilot's own Gunner skill rather than their Pilot skill.
+  #[test]
+  fn a_pilot_fires_a_turret_at_a_penalty_and_a_fixed_mount_without() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let fixed = Weapon::single(WeaponType::Beam, WeaponMount::FixedMount);
+
+    let said = pilot_shoots(&pilot_ship(vec![turret.clone()], &[]), &fire_at_target(&[0]));
+    assert!(said.contains("gunner +1") && said.contains("pilot firing -2"), "{said}");
+
+    let said = pilot_shoots(&pilot_ship(vec![fixed], &[]), &fire_at_target(&[0]));
+    assert!(said.contains("gunner +1") && !said.contains("pilot firing"), "{said}");
+
+    let said = pilot_shoots(&pilot_ship(vec![turret], &[2]), &fire_at_target(&[0]));
+    assert!(said.contains("gunner +2") && !said.contains("pilot firing"), "{said}");
+  }
+
+  /// One turret, or any number of fixed mounts, but not both. A mount with
+  /// its own gunner does not use the pilot up.
+  #[test]
+  fn a_pilot_fires_one_turret_or_the_fixed_mounts() {
+    let turret = || Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let fixed = || Weapon::single(WeaponType::Beam, WeaponMount::FixedMount);
+    let refused = |weapons: Vec<Weapon>, gunnery: &[u8]| {
+      let orders = fire_at_target(&(0..weapons.len()).collect::<Vec<_>>());
+      pilot_shoots(&pilot_ship(weapons, gunnery), &orders)
+        .matches("the pilot is already firing")
+        .count()
+    };
+    assert_eq!(refused(vec![turret(), turret(), turret()], &[]), 2);
+    assert_eq!(refused(vec![turret(), turret()], &[0]), 0);
+    assert_eq!(refused(vec![fixed(), fixed(), fixed()], &[]), 0);
+    assert_eq!(refused(vec![turret(), fixed()], &[]), 1);
+    assert_eq!(refused(vec![fixed(), turret()], &[]), 1);
+  }
+
+  /// A mount the computer fires leaves the pilot free for another.
+  #[test]
+  fn a_mount_the_computer_fires_leaves_the_pilot_free() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let mut ship = pilot_ship(vec![turret.clone(), turret], &[]);
+    let mut orders = fire_at_target(&[0, 1]);
+    if let ShipAction::FireAction { computer_fired, .. } = &mut orders[0] {
+      *computer_fired = true;
+    }
     assert!(
-      format!("{effects:?}").contains("has no gunner"),
-      "the crew should be told why nothing was fired: {effects:?}"
+      pilot_shoots(&ship, &orders).contains("already firing"),
+      "no Fire Control running"
     );
+    ship.software_running = vec![crate::software::Software::new(SoftwareKind::FireControl, 1)];
+    let said = pilot_shoots(&ship, &orders);
+    assert!(!said.contains("already firing") && said.contains("pilot firing -2"), "{said}");
+  }
+
+  /// What a mount is expected to be fired with is what it is then fired with.
+  #[test]
+  fn the_expected_gunnery_is_whoever_would_fire() {
+    let turret = || Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let weapons = vec![
+      turret(),
+      turret(),
+      Weapon::single(WeaponType::Beam, WeaponMount::FixedMount),
+      Weapon::single(WeaponType::Beam, WeaponMount::Barbette),
+    ];
+    let ship = pilot_ship(weapons, &[3]);
+    let expected: Vec<i32> = (0..4).map(|mount| ship.expected_gunnery(mount)).collect();
+    assert_eq!(expected, vec![3, -1, 1, 0], "gunner, pilot at DM-2, pilot, nobody");
+  }
+
+  /// Point defence is a gunner's reaction, so the pilot adds nothing to it.
+  #[test]
+  fn a_pilot_does_not_run_point_defence() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let ship = pilot_ship(vec![turret], &[]);
+    let orders = [ShipAction::PointDefenseAction {
+      weapon_id: 0,
+      protecting: None,
+    }];
+    let tallies = build_point_defense_tallies(&ship, &orders, &BoostMap::default(), "Scout");
+    assert_eq!(tallies, Vec::<(usize, u16)>::new());
   }
 
   /// The turret bonus must match the book: DM+0 single, DM+1 double, DM+2 triple
@@ -5469,6 +5600,7 @@ mod tests {
     let effects = attack(
       HitMods {
         gunner: 3,
+        pilot_firing: 0,
         assist: 2,
         captain_assist: 0,
         captain_fire: 1,

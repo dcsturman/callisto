@@ -3,6 +3,8 @@ import {useMemo, useState} from "react";
 
 import {Ship} from "lib/entities";
 import {isUndetected} from "lib/contacts";
+import {PILOT_FIRING_DM, hasGunner, pilotFires} from "lib/pilotGuns";
+import type {FireState} from "components/controls/Actions";
 import {Band, RANGE_MOD, WEAPON_HIT_MOD, reaches} from "lib/gunnery";
 import {bandName, rangeBetween} from "lib/range";
 import {shipWeapons} from "lib/shipDesignTemplates";
@@ -11,6 +13,9 @@ import {shortBandOf, spinalRangeDm, spinalSizeDm} from "lib/spinal";
 import {chanceOf} from "lib/dice";
 import {useAppSelector} from "state/hooks";
 import {entitiesSelector, templatesSelector} from "state/serverSlice";
+
+/** One empty list for every ship with nothing queued, so the odds are not reworked each render. */
+const NO_ORDERS: FireState = [];
 
 /**
  * What each mount would roll against a chosen target, and how often that
@@ -24,6 +29,7 @@ import {entitiesSelector, templatesSelector} from "state/serverSlice";
 export function ShotOdds(args: {ship: Ship}) {
   const entities = useAppSelector(entitiesSelector);
   const templates = useAppSelector(templatesSelector);
+  const queued = useAppSelector((state) => state.actions[args.ship.name]?.fire) ?? NO_ORDERS;
   const [shown, setShown] = useState(false);
   const [targetName, setTargetName] = useState<string | null>(null);
 
@@ -61,12 +67,16 @@ export function ShotOdds(args: {ship: Ship}) {
     const smartMissile = Math.min(6, Math.max(1, ourTl - theirTl));
     const launchSolution = args.ship.software_running?.find((s) => s.kind === "LaunchSolution")?.level ?? 0;
 
-    return shipWeapons(args.ship, templates).map((weapon, index) => {
+    const weapons = shipWeapons(args.ship, templates);
+    return weapons.map((weapon, index) => {
       const kinds = weaponGuns(weapon).map((gun) => gun.kind);
       const kind = kinds[0] ?? "";
       const salvo = kind === "Missile" || kind === "Torpedo";
-      const gunner = args.ship.crew?.gunnery?.[index] ?? 0;
-      const manned = (args.ship.crew?.gunnery?.length ?? 0) > index;
+      // With no gunner at it, a single turret or fixed mount is the pilot's.
+      const byPilot = pilotFires(args.ship, weapons, index, queued);
+      const manned = hasGunner(args.ship, index) || byPilot != null;
+      const gunner =
+        (byPilot != null ? args.ship.crew?.pilot_gunnery : args.ship.crew?.gunnery?.[index]) ?? 0;
       const inReach = reaches(weapon, band);
       // A spinal's size and close-range DMs, and the ships it cannot attack
       // at all (High Guard pp. 34-35); a bay's small-target DM (p. 31).
@@ -95,7 +105,8 @@ export function ShotOdds(args: {ship: Ship}) {
             ["Launch Solution", launchSolution],
           ]
         : [
-            ["gunner", gunner],
+            [byPilot != null ? "pilot's gunnery" : "gunner", gunner],
+            ["pilot firing", byPilot != null ? PILOT_FIRING_DM[byPilot] : 0],
             ["weapon", WEAPON_HIT_MOD[kind] ?? 0],
             [`range (${band})`, RANGE_MOD[band]],
             ["target size", smallTarget],
@@ -123,7 +134,7 @@ export function ShotOdds(args: {ship: Ship}) {
         chance: chanceOf(dm),
       };
     });
-  }, [args.ship, target, templates]);
+  }, [args.ship, queued, target, templates]);
 
   // Nothing to weigh with nothing to shoot at, and an offer to work out the
   // odds against no one reads as a fault.

@@ -2712,6 +2712,60 @@ impl Ship {
     self.get_crew().gunners().saturating_sub(self.weapons().len())
   }
 
+  /// Says how the pilot could fire a mount from the helm, whoever else may be
+  /// at it.
+  ///
+  /// "A pilot may fire any weapons in a single turret at DM-2 to the attack
+  /// roll or weapons noted as being in fixed mounts" (Core Rulebook, Attack
+  /// Step). A battery of turrets is several turrets, so it is not a pilot's
+  /// to fire.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount, as an index into the ship's weapons.
+  ///
+  /// # Returns
+  /// The kind of mount it is to the pilot, or `None` if the pilot cannot fire
+  /// it, the pilot's station is out, or there is no such mount.
+  #[must_use]
+  pub fn pilot_guns(&self, weapon_id: usize) -> Option<PilotGuns> {
+    if !self.station_working(BridgeStation::Pilot) {
+      return None;
+    }
+    let weapon = self.weapons().get(weapon_id)?;
+    match weapon.mount {
+      WeaponMount::FixedMount => Some(PilotGuns::Fixed),
+      WeaponMount::Turret if weapon.count == 1 => Some(PilotGuns::Turret),
+      WeaponMount::Turret
+      | WeaponMount::Barbette
+      | WeaponMount::Bay(_)
+      | WeaponMount::Battery(_)
+      | WeaponMount::Spinal { .. } => None,
+    }
+  }
+
+  /// Works out the skill a mount would be fired with this round, for judging
+  /// a shot before it is ordered.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount, as an index into the ship's weapons.
+  ///
+  /// # Returns
+  /// The skill of the mount's gunner, else of a running Virtual Gunner, else
+  /// of the pilot with the DM for the mount. 0 if none of them can fire it.
+  #[must_use]
+  pub fn expected_gunnery(&self, weapon_id: usize) -> i32 {
+    let crew = self.get_crew();
+    if crew.has_gunner(weapon_id) {
+      return i32::from(crew.get_gunnery(weapon_id));
+    }
+    if let Some(level) = self.running_level(SoftwareKind::VirtualGunner) {
+      return i32::from(level);
+    }
+    self
+      .pilot_guns(weapon_id)
+      .map_or(0, |guns| i32::from(crew.get_pilot_gunnery()) + guns.attack_dm())
+  }
+
   /// Reset every current value to what the design says, discarding damage.
   ///
   /// `fixup_current_values` raises a current value to the design's but never
@@ -4880,6 +4934,29 @@ fn initial_running(design: &ShipDesignTemplate) -> Vec<Software> {
 /// (High Guard p. 14). Cores multiply available Bandwidth by ten for sensor
 /// hand-off, which is how a carrier feeds a squadron.
 const COMPUTER_CORE_PROCESSING: u32 = 40;
+
+/// A mount as the pilot fires it from the helm ([`Ship::pilot_guns`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PilotGuns {
+  /// A single turret: one a round, and nothing else with it.
+  Turret,
+  /// A fixed mount: any number of them a round.
+  Fixed,
+}
+
+impl PilotGuns {
+  /// Gives the DM on the pilot's attack rolls with this mount.
+  ///
+  /// # Returns
+  /// -2 for a turret and 0 for a fixed mount (Core Rulebook, Attack Step).
+  #[must_use]
+  pub const fn attack_dm(self) -> i32 {
+    match self {
+      PilotGuns::Turret => -2,
+      PilotGuns::Fixed => 0,
+    }
+  }
+}
 
 /// The crew a ship sails with: the one it was given, else the design's, else
 /// a nameless one.

@@ -30,8 +30,8 @@ use crate::payloads::{
 };
 use crate::rules_tables::{damage_multiple, profile_for, RANGE_BANDS};
 use crate::ship::{
-  uses_munitions, FlightPlan, Magazine, MountClass, PowerSystem, Range, Salvo, Ship, ShipSystem, Weapon, WeaponMount,
-  WeaponProfile, WeaponType,
+  uses_munitions, FlightPlan, Magazine, MountClass, PilotGuns, PowerSystem, Range, Salvo, Ship, ShipSystem, Weapon,
+  WeaponMount, WeaponProfile, WeaponType,
 };
 use crate::software::SoftwareKind;
 
@@ -1505,7 +1505,6 @@ pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<
 
   // What each mount would do on attack this round, against the target the
   // fire orders would give it.
-  let gunnery = |index: usize| i32::from(own.get_crew().get_gunnery(index));
   let mut attack: std::collections::HashMap<usize, f64> = std::collections::HashMap::new();
   for engage in &intent.fire {
     if !own.contacts.contains(&engage.target) {
@@ -1515,7 +1514,7 @@ pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<
       continue;
     };
     let band = band_between(own, target);
-    let odds = engagement(own, target, &gunnery, target.get_current_armor());
+    let odds = engagement(own, target, &|index| own.expected_gunnery(index), target.get_current_armor());
     let Some(here) = odds.iter().find(|odds| odds.band == band) else {
       continue;
     };
@@ -1539,7 +1538,9 @@ pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<
         && own.get_crew().has_gunner(*index)
     })
     .map(|(index, weapon)| {
-      let bonus = i32::from(point_defense_score(weapon)) - 1 + gunnery(index) + i32::from(own.crew_dm());
+      let bonus = i32::from(point_defense_score(weapon)) - 1
+        + i32::from(own.get_crew().get_gunnery(index))
+        + i32::from(own.crew_dm());
       (index, attack.get(&index).copied().unwrap_or(0.0), expected_stops(bonus))
     })
     .collect();
@@ -1903,7 +1904,9 @@ fn boost_target(ship: &str, boost: &Boost) -> BoostTarget {
 /// console lets a gunner choose; a commander would not want to.
 fn spend_fire_control(own: &Ship, actions: &mut [ShipAction]) {
   let mut pool = own.running_level(SoftwareKind::FireControl).unwrap_or(0);
-  // A mount nobody is at fires only if the computer fires it, for a point.
+  // The computer fires the mounts nobody is at, for a point each. Fixed
+  // mounts are left to the pilot, who fires all of them with no DM. A turret
+  // the points don't stretch to is the pilot's too, if it is the only one.
   for action in actions.iter_mut() {
     if let ShipAction::FireAction {
       weapon_id,
@@ -1911,7 +1914,7 @@ fn spend_fire_control(own: &Ship, actions: &mut [ShipAction]) {
       ..
     } = action
     {
-      if pool > 0 && !own.get_crew().has_gunner(*weapon_id) {
+      if pool > 0 && !own.get_crew().has_gunner(*weapon_id) && own.pilot_guns(*weapon_id) != Some(PilotGuns::Fixed) {
         *computer_fired = true;
         pool -= 1;
       }
