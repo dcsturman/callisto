@@ -469,7 +469,7 @@ mod tests {
         "blue".to_string(),
         None,
         radius,
-        G * radius * radius / 6.673e-11,
+        G * radius * radius / crate::gravity::G_CONST,
         vec![],
       )
       .unwrap();

@@ -589,6 +589,7 @@ impl Entities {
   ///
   /// # Errors
   /// Returns an error if the file cannot be read or the file cannot be parsed (e.g. bad JSON)
+  #[cfg(test)]
   pub async fn load_from_file(file_name: &str) -> Result<Self, Box<dyn std::error::Error>> {
     Self::load_from_file_with_ship_templates(file_name, get_ship_templates_snapshot()).await
   }
@@ -7766,7 +7767,7 @@ mod tests {
     let mut entities = Entities::new();
     // 6,000 km across and pulling 1 G at its surface.
     let radius = 6.0e6;
-    let mass = G * radius * radius / 6.673e-11;
+    let mass = G * radius * radius / crate::gravity::G_CONST;
     entities
       .add_planet(
         "World".to_string(),
@@ -7825,7 +7826,7 @@ mod tests {
         "blue".to_string(),
         None,
         radius,
-        G * radius * radius / 6.673e-11,
+        G * radius * radius / crate::gravity::G_CONST,
         vec![],
       )
       .unwrap();

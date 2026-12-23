@@ -2089,6 +2089,7 @@ pub(crate) fn find_range_band(distance: u32) -> Range {
 ///
 /// # Returns
 /// * A tuple of the new missiles to launch and the effects of the fire actions.
+#[cfg(test)]
 pub fn do_fire_actions<S: BuildHasher>(
   attacker: &Ship, ships: &mut BTreeMap<String, Ship>, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>,
   actions: &[ShipAction], boost_map: &BoostMap, rng: &mut dyn RngCore,
@@ -3309,29 +3310,6 @@ pub fn interception_cost(kind: WeaponType) -> u32 {
   }
 }
 
-/// Roll every queued point-defence weapon and total the missiles they remove.
-///
-/// Each gunner makes one Gunner (turret) check per round and "the Effect of the
-/// check will remove that many missiles from the salvo" (Core Rulebook p. 171).
-/// So every weapon on the list rolls exactly once, whatever the salvo looks
-/// like, and their Effects add together.
-///
-/// This is a per-round total rather than a per-missile check because nothing in
-/// the rules pairs one gunner with one missile -- two gunners may perfectly well
-/// engage the same one, and a single good check can clear several. The pool is
-/// the ship's, not one salvo's: it takes whatever arrives first, salvo after
-/// salvo, so the pool *is* the allocation.
-///
-/// # Return
-/// Total missiles this ship's gunners will remove this round.
-#[must_use]
-pub fn roll_point_defense_pool(point_defense_list: &[(usize, u16)], rng: &mut dyn RngCore) -> u32 {
-  roll_point_defense_checks(point_defense_list, rng)
-    .iter()
-    .map(|check| check.removed)
-    .sum()
-}
-
 /// One gunner's point-defence check for the round: the mount, the 2D rolled,
 /// the bonus (turret, gunnery, leadership), and how many missiles it stops.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3410,9 +3388,24 @@ pub fn point_defense_messages(checks: &[PointDefenseCheck], defender: &str, ward
     .collect()
 }
 
-/// Roll each gunner's point-defence check: see [`roll_point_defense_pool`],
-/// which sums them. The dice are thrown in the same order, so the two give the
-/// same game.
+/// Rolls every point-defence gunner's check for the round.
+///
+/// Each gunner makes one Gunner (turret) check per round and "the Effect of the
+/// check will remove that many missiles from the salvo" (Core Rulebook p. 171).
+/// So every weapon on the list rolls exactly once, whatever the salvo looks
+/// like, and their Effects add together.
+///
+/// The total is per round rather than per missile because nothing in the rules
+/// pairs one gunner with one missile: two gunners may engage the same one, and
+/// a single good check can clear several. The pool is the ship's, not one
+/// salvo's: it takes whatever arrives first, salvo after salvo.
+///
+/// # Arguments
+/// * `point_defense_list` - Each weapon's index on the ship, and the bonus to its check.
+/// * `rng` - The dice, thrown in the list's order.
+///
+/// # Returns
+/// One check for each weapon, in the list's order.
 #[must_use]
 pub fn roll_point_defense_checks(point_defense_list: &[(usize, u16)], rng: &mut dyn RngCore) -> Vec<PointDefenseCheck> {
   point_defense_list

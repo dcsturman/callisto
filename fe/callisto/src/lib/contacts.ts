@@ -1,4 +1,5 @@
 import { Ship } from "./entities";
+import { RANGE_BANDS } from "./universal";
 
 /**
  * Whether `observer` currently detects the ship named `targetName`.
@@ -91,11 +92,10 @@ export const isUndetected = (
 /**
  * The edge of Distant, in metres: 50,000 km.
  *
- * Mirrors the last entry of `RANGE_BANDS` on the server. Past it, High Guard
- * has everything as undifferentiated blips, so there is nothing to find and no
- * point offering to look.
+ * Past it, High Guard has everything as undifferentiated blips, so there is
+ * nothing to find and no point offering to look.
  */
-const DISTANT_METRES = 50_000_000;
+const DISTANT_METRES = RANGE_BANDS[RANGE_BANDS.length - 1];
 
 /** Whether `target` is close enough to `observer` to be found at all. */
 export const withinDistant = (observer: Ship, target: Ship): boolean => {
