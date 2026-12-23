@@ -1,6 +1,6 @@
 import {describe, expect, test} from "vitest";
 
-import {gunRule, maxBand, reaches} from "lib/gunnery";
+import {attackingGuns, gunReaches, gunRule} from "lib/gunnery";
 import {Weapon} from "lib/weapon";
 import {BANDS, Band, RANGE_BAND_RULES, mountClassOf} from "lib/weaponRules";
 
@@ -9,6 +9,18 @@ const turret = (kind: string, count = 1): Weapon =>
 const bay = (kind: string, size: string): Weapon =>
   ({mount: {Bay: size}, guns: [{kind}]}) as unknown as Weapon;
 const barbette = (kind: string): Weapon => ({mount: "Barbette", guns: [{kind}]}) as unknown as Weapon;
+
+/** Whether anything in the mount can attack at `band`. */
+const reaches = (weapon: Weapon, band: Band, displacement: number | undefined): boolean =>
+  attackingGuns(weapon, displacement).some((gun) => gunReaches(gun, band));
+
+/** The reach of each weapon type in the mount, null for a launcher's. */
+const reach = (weapon: Weapon, displacement: number | undefined): [string, Band | null][] =>
+  attackingGuns(weapon, displacement).map(({kind, rule}) => [kind, rule.maxRange]);
+
+/** The reach of a mount's only weapon type. */
+const maxBand = (weapon: Weapon, displacement: number | undefined): Band | null =>
+  reach(weapon, displacement)[0]?.[1] ?? null;
 
 describe("what a mount can reach", () => {
   test("a beam laser dies past Medium, a pulse laser past Long", () => {
@@ -43,10 +55,20 @@ describe("what a mount can reach", () => {
     expect(maxBand(turret("Missile"), 1_000)).toBeNull();
   });
 
-  test("a mixed turret reaches as far as its longest gun", () => {
-    const mixed = {mount: {Turret: 3}, guns: [{kind: "Beam"}, {kind: "Pulse"}, {kind: "Sand"}]} as unknown as Weapon;
-    expect(maxBand(mixed, 1_000)).toBe("Long");
-    expect(reaches(mixed, "Long", 1_000)).toBe(true);
+  test("each type in a mixed turret has its own reach, and sand is not an attack", () => {
+    const mixed = (...kinds: string[]) => ({mount: {Turret: 3}, guns: kinds.map((kind) => ({kind}))}) as Weapon;
+    expect(reach(mixed("Sand", "Beam", "Beam"), 1_000)).toEqual([["Beam", "Medium"]]);
+    expect(reach(mixed("Beam", "Beam", "Missile"), 1_000)).toEqual([
+      ["Beam", "Medium"],
+      ["Missile", null],
+    ]);
+    expect(reach(mixed("Sand", "Sand", "Sand"), 1_000)).toEqual([]);
+  });
+
+  test("guns of one type fire with the first one's upgrades", () => {
+    const guns = [{kind: "Beam"}, {kind: "Pulse"}, {kind: "Pulse", modifiers: ["LongRange", "Accurate"]}];
+    const [, pulse] = attackingGuns({mount: {Turret: 3}, guns}, 1_000);
+    expect([pulse.rule.maxRange, pulse.rule.hitMod]).toEqual(["Long", 2]);
   });
 });
 
