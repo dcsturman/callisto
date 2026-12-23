@@ -5,7 +5,8 @@ import {Ship} from "lib/entities";
 import {isUndetected} from "lib/contacts";
 import {shooterOf} from "lib/pilotGuns";
 import type {FireState} from "components/controls/Actions";
-import {Band, RANGE_MOD, WEAPON_HIT_MOD, reaches} from "lib/gunnery";
+import {reaches} from "lib/gunnery";
+import {RANGE_BAND_RULES, weaponRule} from "lib/weaponRules";
 import {bandName, rangeBetween} from "lib/range";
 import {shipWeapons} from "lib/shipDesignTemplates";
 import {spinalOf, weaponToString, weaponGuns} from "lib/weapon";
@@ -51,7 +52,7 @@ export function ShotOdds(args: {ship: Ship}) {
       return [];
     }
     const distance = rangeBetween(args.ship, target).now;
-    const band = bandName(distance) as Band;
+    const band = bandName(distance);
     const ourTons = templates[args.ship.design]?.displacement ?? 0;
     const theirTons = templates[target.design]?.displacement ?? 0;
     const locked = args.ship.sensor_locks?.includes(target.name) ?? false;
@@ -104,8 +105,8 @@ export function ShotOdds(args: {ship: Ship}) {
         : [
             [shooter?.name ?? "gunner", shooter?.skill ?? 0],
             ["pilot firing", shooter?.dm ?? 0],
-            ["weapon", WEAPON_HIT_MOD[kind] ?? 0],
-            [`range (${band})`, RANGE_MOD[band]],
+            ["weapon", weaponRule(kind, weapon.mount)?.hitMod ?? 0],
+            [`range (${band})`, RANGE_BAND_RULES[band].attackDm],
             ["target size", smallTarget],
             [`spinal at ${band === "Short" ? shortBandOf(distance) : band}`, closeRange],
             ["orbital bombardment", bombardment],

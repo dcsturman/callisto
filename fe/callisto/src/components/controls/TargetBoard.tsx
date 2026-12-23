@@ -3,7 +3,8 @@ import {useMemo} from "react";
 
 import {Ship} from "lib/entities";
 import {isUndetected} from "lib/contacts";
-import {Band, RANGE_MOD, WEAPON_HIT_MOD, reaches} from "lib/gunnery";
+import {reaches} from "lib/gunnery";
+import {RANGE_BAND_RULES, weaponRule} from "lib/weaponRules";
 import {bandName, rangeBetween} from "lib/range";
 import {shipWeapons} from "lib/shipDesignTemplates";
 import {weaponGuns, weaponToString} from "lib/weapon";
@@ -49,8 +50,8 @@ export function TargetBoard(args: {ship: Ship}) {
         .filter((other) => !isUndetected(args.ship, other))
         .map((other) => {
           const range = rangeBetween(args.ship, other, proposedPlan?.plan);
-          const band = bandName(range.now) as Band;
-          const endBand = bandName(range.next) as Band;
+          const band = bandName(range.now);
+          const endBand = bandName(range.next);
           const design = templates[other.design];
 
           // Their armament, and what each kind of gun would roll against us
@@ -63,8 +64,8 @@ export function TargetBoard(args: {ship: Ship}) {
               const kind = kinds[0] ?? "";
               const salvo = kind === "Missile" || kind === "Torpedo";
               const terms: [string, number][] = [
-                ["weapon", WEAPON_HIT_MOD[kind] ?? 0],
-                [salvo ? "range (salvo, so none)" : `range (${band})`, salvo ? 0 : RANGE_MOD[band]],
+                ["weapon", weaponRule(kind, weapon.mount)?.hitMod ?? 0],
+                [salvo ? "range (salvo, so none)" : `range (${band})`, salvo ? 0 : RANGE_BAND_RULES[band].attackDm],
                 ["their sensor lock", theirLock ? 2 : 0],
                 ["our pilot evading", ourDodge],
                 ["our Evade software", ourEvade],
@@ -148,8 +149,8 @@ export function TargetBoard(args: {ship: Ship}) {
               {row.band}
             </span>
             <span className="target-dm" title="What the range does to an attack roll">
-              DM {RANGE_MOD[row.band] >= 0 ? "+" : ""}
-              {RANGE_MOD[row.band]}
+              DM {RANGE_BAND_RULES[row.band].attackDm >= 0 ? "+" : ""}
+              {RANGE_BAND_RULES[row.band].attackDm}
             </span>
             {/* Where it will be when the round ends: a shot is ordered now
                 and resolved then, and a target that is opening may be out of
