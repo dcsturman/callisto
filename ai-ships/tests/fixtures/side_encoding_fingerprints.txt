@@ -1213,20 +1213,20 @@ sentinel_escort_fighter sloan vs 2e7 9e2b07b7cf83f65e
 sentinel_escort_fighter itself 4e7 c96298c04a12fe69
 sentinel_escort_fighter vs sloan 4e7 092a88526d925dea
 sentinel_escort_fighter sloan vs 4e7 bd7b6274ee5dc6c6
-shiapl_fighter itself 5e3 dbfe9f56d65c939e
-shiapl_fighter vs sloan 5e3 a4b1e81fd8dc67ff
+shiapl_fighter itself 5e3 61c92890356ddde4
+shiapl_fighter vs sloan 5e3 5ca683e69e565289
 shiapl_fighter sloan vs 5e3 fa0122a30f398210
-shiapl_fighter itself 5e5 0ee74aed64796bf6
-shiapl_fighter vs sloan 5e5 d602970c31dcd57b
+shiapl_fighter itself 5e5 a7805e0dc7a1a39c
+shiapl_fighter vs sloan 5e5 e80fdb0fe9c539a5
 shiapl_fighter sloan vs 5e5 07df8946c763a238
-shiapl_fighter itself 5e6 cc5356a3a5c6d270
-shiapl_fighter vs sloan 5e6 7cc630636e4ef721
+shiapl_fighter itself 5e6 8f92c7c811f27ada
+shiapl_fighter vs sloan 5e6 c8c42b159e3498cf
 shiapl_fighter sloan vs 5e6 a464068db153106e
-shiapl_fighter itself 2e7 d76fd8288a4f698f
-shiapl_fighter vs sloan 2e7 8cb9bdf87121f702
+shiapl_fighter itself 2e7 1bca9d0ce655c071
+shiapl_fighter vs sloan 2e7 152db01fa8ec46e0
 shiapl_fighter sloan vs 2e7 d851f82c0c27ff49
-shiapl_fighter itself 4e7 657d773e414cce97
-shiapl_fighter vs sloan 4e7 6175e9cdc02c6a8a
+shiapl_fighter itself 4e7 42a6cf11926ff601
+shiapl_fighter vs sloan 4e7 26acd61d7012e5d0
 shiapl_fighter sloan vs 4e7 5d148ae233b62cd1
 ship_s_boat itself 5e3 aba89613abbb48d6
 ship_s_boat vs sloan 5e3 76b9ee9ded3cdb8d
