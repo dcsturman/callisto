@@ -13,7 +13,7 @@ export interface Loss {
   tons: number;
 }
 
-/** A ship hurt this round and still in the fight. */
+/** A ship hurt this round but not lost: she may have jumped out or landed since. */
 export interface Damaged {
   ship: ShipRef;
   hull_lost: number;
@@ -73,41 +73,49 @@ const missileCount = (n: number, kind: string) => {
   return `${count(n)} ${torpedo ? "torpedoes" : "missiles"}`;
 };
 
+/** The most launchers of earlier missiles named on one row. */
+const MAX_LAUNCHERS = 3;
+
 /**
  * The missiles launched in earlier rounds that hit any of these ships in this
  * one: "1 missile launched last round". Without it the hit reads as this
- * round's orders going to the wrong target. Null when there were none.
+ * round's orders going to the wrong target. Each launcher is named, unless
+ * she is the only ship the row credits (`by`). Null when there were none.
  */
-function earlierMissiles(ships: ShipRef[], missiles: MissileFire[]): string | null {
+function earlierMissiles(ships: ShipRef[], by: ShipRef[], missiles: MissileFire[]): string | null {
   const names = new Set(ships.map((ship) => ship.name));
-  const hits = new Map<string, { kind: string; rounds: number; hits: number }>();
+  const credited = new Set(by.map((ship) => ship.name));
+  const hits = new Map<string, { from: string; kind: string; rounds: number; hits: number }>();
   for (const fire of missiles) {
     if (fire.rounds_ago === 0 || fire.hits === 0 || !names.has(fire.at.name)) continue;
-    const key = `${fire.rounds_ago}/${fire.kind}`;
-    const entry = hits.get(key) ?? { kind: fire.kind, rounds: fire.rounds_ago, hits: 0 };
+    const key = `${fire.rounds_ago}/${fire.kind}/${fire.by.name}`;
+    const entry = hits.get(key) ?? { from: fire.by.name, kind: fire.kind, rounds: fire.rounds_ago, hits: 0 };
     entry.hits += fire.hits;
     hits.set(key, entry);
   }
   if (hits.size === 0) return null;
-  return [...hits.values()]
-    .sort((a, b) => a.rounds - b.rounds || a.kind.localeCompare(b.kind))
-    .map(
-      ({ kind, rounds, hits }) =>
-        `${missileCount(hits, kind)} launched ${rounds === 1 ? "last round" : `${rounds} rounds ago`}`
-    )
-    .join(", ");
+  const listed = [...hits.values()]
+    .sort((a, b) => a.rounds - b.rounds || b.hits - a.hits || a.from.localeCompare(b.from))
+    .map(({ from, kind, rounds, hits }) => {
+      const launcher = credited.size === 1 && credited.has(from) ? "" : ` from ${from},`;
+      return `${missileCount(hits, kind)}${launcher} launched ${rounds === 1 ? "last round" : `${rounds} rounds ago`}`;
+    });
+  const more = listed.length - MAX_LAUNCHERS;
+  return listed.slice(0, MAX_LAUNCHERS).join("; ") + (more > 0 ? `; and ${more} more` : "");
 }
 
 /** The note beside whoever hit these ships, when some of it was launched in an earlier round. */
-function EarlierMissiles(args: { ships: ShipRef[]; missiles: MissileFire[] }) {
-  const text = earlierMissiles(args.ships, args.missiles);
+function EarlierMissiles(args: { ships: ShipRef[]; by: (ShipRef | null | undefined)[]; missiles: MissileFire[] }) {
+  const by = args.by.filter((ship): ship is ShipRef => ship != null);
+  const text = earlierMissiles(args.ships, by, args.missiles);
   return text == null ? null : <span className="summary-times"> with {text}</span>;
 }
 
 /**
  * What each side launched this round, and how many of its missiles were
  * jammed. A missile can take rounds to arrive, so a round can have a launch
- * and no attack.
+ * and no attack. Missiles whose launcher is on no side, or was lost in an
+ * earlier round, are listed without one.
  */
 function Launches(args: { missiles: MissileFire[] }) {
   const sides = new Map<string, { team: Team | null; kind: string; launched: number; jammed: number }>();
@@ -126,8 +134,12 @@ function Launches(args: { missiles: MissileFire[] }) {
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([key, { team, kind, launched, jammed }]) => (
           <p key={key} className="summary-row">
-            <span style={{ color: teamLabelColor(team) }}>{team ?? "No side"}</span>
-            {": "}
+            {team != null && (
+              <>
+                <span style={{ color: teamLabelColor(team) }}>{team}</span>
+                {": "}
+              </>
+            )}
             {[
               launched > 0 ? `${missileCount(launched, kind)} launched` : null,
               jammed > 0 ? `${missileCount(jammed, kind)} jammed` : null,
@@ -312,7 +324,7 @@ function Losses(args: { losses: Loss[]; missiles: MissileFire[]; onShip: (name: 
                   <ShipLink ship={first.ship} onShip={args.onShip} />
                   {first.aboard && <span className="summary-times"> in her berth aboard {first.aboard}</span>}
                   {first.by && <> <ByList by={tally([first.by])} onShip={args.onShip} /></>}
-                  <EarlierMissiles ships={[first.ship]} missiles={args.missiles} />
+                  <EarlierMissiles ships={[first.ship]} by={[first.by]} missiles={args.missiles} />
                 </p>
               );
             }
@@ -321,7 +333,7 @@ function Losses(args: { losses: Loss[]; missiles: MissileFire[]; onShip: (name: 
                 <span className="summary-squadron">{first.squadron}</span>
                 <span className="summary-times"> · {group.length} craft </span>
                 <ByList by={tally(group.map((loss) => loss.by))} onShip={args.onShip} />
-                <EarlierMissiles ships={group.map((loss) => loss.ship)} missiles={args.missiles} />
+                <EarlierMissiles ships={group.map((loss) => loss.ship)} by={group.map((loss) => loss.by)} missiles={args.missiles} />
                 <Members ships={group.map((loss) => loss.ship)} onShip={args.onShip} />
               </p>
             );
@@ -369,7 +381,7 @@ function Hurt(args: { damaged: Damaged[]; missiles: MissileFire[]; onShip: (name
             </span>
             <span className="summary-hurt-by">
               {by.length > 0 && <ByList by={by} onShip={args.onShip} />}
-              <EarlierMissiles ships={group.map((hurt) => hurt.ship)} missiles={args.missiles} />
+              <EarlierMissiles ships={group.map((hurt) => hurt.ship)} by={group.flatMap((hurt) => hurt.by)} missiles={args.missiles} />
               {group.length > 1 && <Members ships={group.map((hurt) => hurt.ship)} onShip={args.onShip} />}
             </span>
           </div>
@@ -416,7 +428,7 @@ export function RoundSummaryView(args: { summary: RoundSummary | null; onShip: (
       <section>
         <h2 className="summary-heading">Hit</h2>
         {damaged.length === 0 ? (
-          <p className="sensor-empty">No ship still in the fight lost hull or took a critical.</p>
+          <p className="sensor-empty">No surviving ship lost hull or took a critical.</p>
         ) : (
           <Hurt damaged={damaged} missiles={missiles} onShip={args.onShip} />
         )}

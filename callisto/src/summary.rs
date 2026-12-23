@@ -41,6 +41,14 @@ pub fn round_summary(snapshot: &BTreeMap<String, Ship>, entities: &Entities) -> 
 }
 
 /// A ship as the summary names her, on the side she was on as the round began.
+///
+/// # Arguments
+/// * `snapshot` - The ships as the round began.
+/// * `name` - The ship's name.
+///
+/// # Returns
+/// Her name and side. The side is `None` for a ship on no side, and for one
+/// that was gone before the round began, whose missiles may still be flying.
 fn named(snapshot: &BTreeMap<String, Ship>, name: &str) -> ShipRef {
   ShipRef {
     name: name.to_string(),
@@ -50,6 +58,13 @@ fn named(snapshot: &BTreeMap<String, Ship>, name: &str) -> ShipRef {
 
 /// Whoever hit a ship this round, most hull first, criticals breaking a tie,
 /// and then the name, so the same round always reads the same.
+///
+/// # Arguments
+/// * `snapshot` - The ships as the round began, for the attackers' sides.
+/// * `ship` - The ship that was hit.
+///
+/// # Returns
+/// The attackers that hit her, or nothing if none did.
 fn ranked(snapshot: &BTreeMap<String, Ship>, ship: &Ship) -> Vec<ShipRef> {
   let mut by = ship.taken.iter().filter(|(_, taken)| taken.hits > 0).collect::<Vec<_>>();
   by.sort_by(|(a_name, a), (b_name, b)| {

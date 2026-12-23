@@ -100,13 +100,41 @@ describe("the round summary", () => {
     expect(text).not.toContain("Nobody fired");
   });
 
+  it("names the launcher when the row credits another ship", () => {
+    const summary: RoundSummary = {
+      losses: [{ ship: { name: "Krait", team: "Blue" }, by: { name: "Hunter", team: "Red" }, tons: 1000 }],
+      damaged: [
+        {
+          ...SUMMARY.damaged![0],
+          by: [
+            { name: "Hunter", team: "Red" },
+            { name: "Claw 04", team: "Red" },
+          ],
+        },
+      ],
+      missiles: [missiles("Krait", 1, { hits: 1 }), missiles("Hadrian", 1, { hits: 2 })],
+    };
+    act(() => root.render(<RoundSummaryView summary={summary} onShip={() => {}} />));
+    expect(container.textContent).toMatch(/Krait by Hunter with 1 missile from Claw 04, launched last round/);
+    expect(container.querySelector(".summary-hurt")?.textContent).toContain(
+      "with 2 missiles from Claw 04, launched last round"
+    );
+  });
+
+  it("lists missiles without a side when their launcher is gone", () => {
+    const summary = { missiles: [missiles("Dauntless", 1, { by: { name: "Claw 04" }, jammed: 1 })] };
+    act(() => root.render(<RoundSummaryView summary={summary} onShip={() => {}} />));
+    expect(container.textContent).toContain("1 missile jammed.");
+    expect(container.textContent).not.toContain("No side");
+  });
+
   it("says when a missile that hit was launched in an earlier round", () => {
     const hurt = (name: string) => ({ ...SUMMARY.damaged![0], ship: { name, team: "Blue" as const } });
     const summary: RoundSummary = {
       damaged: [hurt("Krait"), hurt("Taipan")],
       losses: [{ ship: { name: "Mamba", team: "Blue" }, by: { name: "Claw 04", team: "Red" }, tons: 1000 }],
       missiles: [
-        missiles("Krait", 1, { hits: 1 }),
+        missiles("Krait", 1, { by: { name: "Cleon", team: "Red" }, hits: 1 }),
         missiles("Taipan", 0, { launched: 1, hits: 1 }),
         missiles("Mamba", 2, { hits: 3 }),
       ],

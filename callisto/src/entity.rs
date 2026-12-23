@@ -151,8 +151,9 @@ pub struct Entities {
   pub departed: Vec<Departure>,
 
   /// The ships destroyed in the round just played, in flight or on a
-  /// carrier's deck, as they were when they went: what was done to them (`Ship::taken`) is the round summary's, and
-  /// the live list no longer has them. Never on the wire.
+  /// carrier's deck, as they were when they went: what was done to them
+  /// (`Ship::taken`) is the round summary's, and the live list no longer has
+  /// them. Never on the wire.
   pub wrecks: Vec<Ship>,
 
   /// The ships that jumped out in the round just played, as they were when
@@ -1470,8 +1471,8 @@ impl Entities {
 
     let mut cleanup_missile_list = Vec::<String>::new();
     // Missiles each ship's point defence stops, by the ship, the kind of
-    // weapon and the rounds since launch: reported as one line apiece after the pass, not one a missile,
-    // whose names say nothing.
+    // weapon and the rounds since launch: reported as one line apiece after
+    // the pass, not one a missile, whose names say nothing.
     let mut intercepted = std::collections::BTreeMap::<(String, String, u32), u32>::new();
 
     // Creating this sorted list is necessary ONLY to ensure unit tests run consistently
