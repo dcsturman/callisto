@@ -6,7 +6,7 @@
 
 # Want to help us make this template better? Share your feedback here: https://forms.gle/ybq9Krt8jtBL3iCk7
 
-ARG NODE_VERSION=23.1
+ARG NODE_VERSION=24
 ARG BACKEND
 ARG NODE_SERVER
 ################################################################################

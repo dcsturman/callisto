@@ -6,7 +6,7 @@ Helper scripts live in `scripts/` and wrap the long command lines.
 
 ## One-time setup
 
-1. Install Rust (stable), Node 23+, Docker, and the `gcloud` CLI.
+1. Install Rust (stable), Node 24+, Docker, and the `gcloud` CLI.
 2. Authenticate with Google for GCS access:
    ```bash
    gcloud auth application-default login
