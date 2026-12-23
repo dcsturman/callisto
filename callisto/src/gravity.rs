@@ -35,7 +35,8 @@ use crate::payloads::Vec3asVec;
 use crate::planet::Planet;
 use crate::ship::{AccelPair, FlightPlan, Operation};
 
-/// The Gravitational Constant, in m^3 / (kg s^2).
+/// The Gravitational Constant, in m^3 / (kg s^2). Not to be confused with
+/// [`G`], the acceleration of one standard gravity.
 pub const G_CONST: f64 = 6.673e-11;
 
 /// A pull weaker than this, in m/s^2, is ignored: 0.01 G moves a ship 6 km
@@ -66,19 +67,6 @@ pub struct Body {
 }
 
 impl Body {
-  /// A body that goes round nothing: it moves in a straight line.
-  #[must_use]
-  pub fn adrift(name: &str, position: Vec3, velocity: Vec3, mu: f64, radius: f64) -> Self {
-    Body {
-      name: name.to_string(),
-      position,
-      velocity,
-      accel: Vec3::zero(),
-      mu,
-      radius,
-    }
-  }
-
   /// The body a planet is as a turn starts, from the planet as that turn
   /// ends `turn` seconds later (planets are moved before ships are).
   ///

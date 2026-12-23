@@ -1,3 +1,5 @@
+import {weaponRule} from "lib/weaponRules";
+
 export type BaySize = "Small" | "Medium" | "Large";
 
 // Mirrors the Rust `WeaponMount` enum: unit variants (`Barbette`) serialize as a
@@ -176,9 +178,9 @@ export const isLauncherKind = (kind: string): boolean =>
 /**
  * How many objects a launcher throws in one round, at full salvo.
  *
- * Mirrors the server's table (`rules_tables.rs`): a missile turret throws one
- * per rack, every other mount a fixed number. Returns null for anything that
- * is not a launcher, and for a launcher in a mount the rules do not allow.
+ * A missile turret throws one per rack, every other mount a fixed number.
+ * Returns null for anything that is not a launcher, and for a launcher in a
+ * mount the rules do not allow.
  */
 export const fullSalvo = (weapon: Weapon, kind: string): number | null => {
   const one = mountSalvo(weapon, kind);
@@ -186,28 +188,10 @@ export const fullSalvo = (weapon: Weapon, kind: string): number | null => {
   return one == null ? null : one * weaponMounts(weapon);
 };
 
+/** One mount's full salvo, on the same terms as {@link fullSalvo}. */
 const mountSalvo = (weapon: Weapon, kind: string): number | null => {
-  if (!isLauncherKind(kind)) {
-    return null;
-  }
-  const mount = weapon.mount;
-  if (kind === "Missile") {
-    if (typeof mount === "object" && "Turret" in mount) {
-      return countOfKind(weapon, kind);
-    }
-    if (mount === "FixedMount") return 1;
-    if (mount === "Barbette") return 5;
-    if (typeof mount === "object" && "Bay" in mount) {
-      return {Small: 12, Medium: 24, Large: 120}[mount.Bay];
-    }
-    return null;
-  }
-  // Torpedoes are too large for a turret: barbette and bays only.
-  if (mount === "Barbette") return 1;
-  if (typeof mount === "object" && "Bay" in mount) {
-    return {Small: 3, Medium: 6, Large: 30}[mount.Bay];
-  }
-  return null;
+  const salvo = weaponRule(kind, weapon.mount)?.salvo ?? null;
+  return salvo === "perGun" ? countOfKind(weapon, kind) : salvo;
 };
 
 /**

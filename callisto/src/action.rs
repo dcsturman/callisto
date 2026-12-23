@@ -121,38 +121,6 @@ pub fn boost_for_point_defense(map: &BoostMap, ship_name: &str, weapon_id: usize
   }))
 }
 
-/// Stable ordinal ordering for `BoostTarget` kinds: `Fire` < `PointDefense`
-/// < `Sensor` < `Engineer` < `Evade` < `AssistGunner`. Used for the
-/// deterministic boost-truncation ordering in the leadership phase.
-#[must_use]
-pub fn boost_target_kind_ord(t: &BoostTarget) -> u8 {
-  match t {
-    BoostTarget::Fire { .. } => 0,
-    BoostTarget::PointDefense { .. } => 1,
-    BoostTarget::Sensor { .. } => 2,
-    BoostTarget::Detection { .. } => 3,
-    BoostTarget::Engineer { .. } => 4,
-    BoostTarget::Evade { .. } => 5,
-    BoostTarget::AssistGunner { .. } => 6,
-  }
-}
-
-/// Sort key tuple for `BoostTarget`: (ship name, kind ordinal, weapon id).
-/// `weapon_id` defaults to 0 for kinds that don't carry one so they all sort
-/// consistently.
-#[must_use]
-pub fn boost_target_sort_key(t: &BoostTarget) -> (String, u8, usize) {
-  let (ship, weapon) = match t {
-    BoostTarget::Fire { ship, weapon_id } | BoostTarget::PointDefense { ship, weapon_id } => (ship.clone(), *weapon_id),
-    BoostTarget::Sensor { ship, .. }
-    | BoostTarget::Engineer { ship, .. }
-    | BoostTarget::Evade { ship }
-    | BoostTarget::AssistGunner { ship }
-    | BoostTarget::Detection { ship, .. } => (ship.clone(), 0),
-  };
-  (ship, boost_target_kind_ord(t), weapon)
-}
-
 /// How a boost reads in the results log: "the gunner on turret 2",
 /// "the engineer", "the sensop searching for Raider".
 ///
@@ -443,16 +411,6 @@ pub enum ShipAction {
   /// merged, strips any prior `LeadershipCheck` from the queue and is itself
   /// dropped.
   ClearLeadershipCheck,
-}
-
-/// Returns true if the action is an engineer action.
-///
-/// Jump is included: it consumes the engineer's turn just like the other
-/// engineer actions, is mutually exclusive with them in `merge`, and is
-/// resolved alongside them in `engineer_actions`.
-#[must_use]
-pub fn is_engineer_action(action: &ShipAction) -> bool {
-  engineer_of(action).is_some()
 }
 
 /// Which engineer an action belongs to, or `None` if it is not one of theirs.

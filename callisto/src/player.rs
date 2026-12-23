@@ -849,6 +849,7 @@ impl PlayerManager {
   ///
   /// # Panics
   /// Panics if entities cannot be converted.
+  #[cfg(test)]
   #[must_use]
   pub fn get_entities_json(&self) -> String {
     serde_json::to_string(&*self.server.as_ref().unwrap().get_unlocked_entities().unwrap()).unwrap()
@@ -1547,13 +1548,6 @@ impl PlayerManager {
     self.ship.clone_from(&msg.ship);
     self.ships.clone_from(&msg.ships);
     "Role set".to_string()
-  }
-
-  /// The ships this connection answers for beyond the one whose console it is
-  /// at.
-  #[must_use]
-  pub fn claimed_ships(&self) -> &[String] {
-    &self.ships
   }
 
   /// Whether this connection crews anything. One that does not, and is not
