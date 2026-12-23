@@ -31,6 +31,7 @@ use std::time::Duration;
 use futures::channel::mpsc::{channel, unbounded, UnboundedSender};
 use futures::stream::{self, StreamExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::WebSocketStream;
 
 // Things we use only when we are not using the `no_tls_upgrade` feature.
@@ -45,6 +46,7 @@ use tokio_rustls::server::TlsStream;
 #[cfg(not(feature = "no_tls_upgrade"))]
 use tokio_rustls::TlsAcceptor;
 
+use callisto::limits::MAX_MESSAGE_BYTES;
 use callisto::{debug, error, info, warn, LOG_FILE_USE};
 use clap::Parser;
 use tracing::{event, Level};
@@ -227,12 +229,16 @@ async fn handle_connection(
     auth_info: auth_info.clone(),
   };
 
-  let ws_stream: WebSocketStream<SubStream> = tokio_tungstenite::accept_hdr_async(stream, callback_handler)
-    .await
-    .map_err(|e| {
-      error!("(handle_connection) Error during the websocket handshake occurred: {e}");
-      format!("(handle_connection) Error during the websocket handshake occurred: {e}")
-    })?;
+  let config = WebSocketConfig::default()
+    .max_message_size(Some(MAX_MESSAGE_BYTES))
+    .max_frame_size(Some(MAX_MESSAGE_BYTES));
+  let ws_stream: WebSocketStream<SubStream> =
+    tokio_tungstenite::accept_hdr_async_with_config(stream, callback_handler, Some(config))
+      .await
+      .map_err(|e| {
+        error!("(handle_connection) Error during the websocket handshake occurred: {e}");
+        format!("(handle_connection) Error during the websocket handshake occurred: {e}")
+      })?;
 
   let auth_info = auth_info.lock().unwrap();
   Ok((ws_stream, auth_info.0.clone(), auth_info.1.clone()))

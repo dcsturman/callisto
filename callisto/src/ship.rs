@@ -3161,8 +3161,10 @@ impl Ship {
   #[must_use]
   pub fn power_for_drive(&self) -> u32 {
     self
-      .power_line(PowerSystem::Maneuver)
-      .map_or(0, |line| if line.online { line.received } else { 0 })
+      .unnamed_power_lines()
+      .iter()
+      .find(|line| line.system == PowerSystem::Maneuver && line.online)
+      .map_or(0, |line| line.received)
   }
 
   /// The thrust this ship is applying, in whole G, for the detection tables.
@@ -3485,6 +3487,21 @@ impl Ship {
     self.assist_gunners = false;
   }
 
+  /// One power line for each kind of screen the ship carries, not yet named.
+  fn screen_lines(&self) -> impl Iterator<Item = PowerLine> + '_ {
+    ScreenType::iter().filter_map(|kind| {
+      let draw = self.design.screen_power(kind);
+      (draw > 0).then(|| PowerLine {
+        system: PowerSystem::Screens(kind),
+        label: String::new(),
+        draw,
+        received: 0,
+        online: self.is_online(PowerSystem::Screens(kind)),
+        on_demand: false,
+      })
+    })
+  }
+
   /// Every call on the power plant, in the order a console should show them,
   /// with what each one needs and what it is actually getting.
   ///
@@ -3496,37 +3513,51 @@ impl Ship {
   /// support comes first and the drive last, because the drive is the one
   /// thing that does something useful with a partial share: everything else
   /// either runs or does not.
-  /// One power line for each kind of screen the ship carries.
-  fn screen_lines(&self) -> impl Iterator<Item = PowerLine> + '_ {
-    ScreenType::iter().filter_map(|kind| {
-      let draw = self.design.screen_power(kind);
-      (draw > 0).then(|| PowerLine {
-        system: PowerSystem::Screens(kind),
-        label: format!(
-          "{} x{}",
-          kind.plural(),
-          self.design.screens.iter().filter(|screen| **screen == kind).count()
-        ),
-        draw,
-        received: 0,
-        online: self.is_online(PowerSystem::Screens(kind)),
-        on_demand: false,
-      })
-    })
-  }
-
   #[must_use]
   pub fn power_lines(&self) -> Vec<PowerLine> {
+    let mut lines = self.unnamed_power_lines();
+    for line in &mut lines {
+      line.label = self.power_label(line.system);
+    }
+    lines
+  }
+
+  /// What a console calls one of the calls on the power plant.
+  ///
+  /// # Arguments
+  /// * `system` - The system that draws the power.
+  ///
+  /// # Returns
+  /// Its name, or an empty one for a weapon or feature the ship doesn't have.
+  fn power_label(&self, system: PowerSystem) -> String {
+    match system {
+      PowerSystem::Basic if self.basic_power_halved => "Basic systems (half)".to_string(),
+      PowerSystem::Basic => "Basic systems".to_string(),
+      PowerSystem::Sensors => format!("Sensors ({})", String::from(self.current_sensors)),
+      PowerSystem::Weapon(index) => self.weapons().get(index).map_or_default(String::from),
+      PowerSystem::Screens(kind) => format!(
+        "{} x{}",
+        kind.plural(),
+        self.design.screens.iter().filter(|screen| **screen == kind).count()
+      ),
+      PowerSystem::Feature(index) => self.design.features.get(index).map_or_default(|feature| feature.name.clone()),
+      PowerSystem::Maneuver => format!("M-drive (thrust {})", self.design.maneuver),
+      PowerSystem::Jump => format!("J-drive (jump {})", self.design.jump),
+    }
+  }
+
+  /// [`Ship::power_lines`] with every label left empty. Combat asks what is
+  /// powered for every shot, and has no use for the names.
+  ///
+  /// # Returns
+  /// The lines, in the same order.
+  fn unnamed_power_lines(&self) -> Vec<PowerLine> {
     let hull = self.design.displacement;
     let basic = self.design.basic_power();
     let mut lines = vec![
       PowerLine {
         system: PowerSystem::Basic,
-        label: if self.basic_power_halved {
-          "Basic systems (half)".to_string()
-        } else {
-          "Basic systems".to_string()
-        },
+        label: String::new(),
         draw: if self.basic_power_halved { basic / 2 } else { basic },
         received: 0,
         // The one thing that cannot be switched off, only turned down.
@@ -3535,7 +3566,7 @@ impl Ship {
       },
       PowerLine {
         system: PowerSystem::Sensors,
-        label: format!("Sensors ({})", String::from(self.current_sensors)),
+        label: String::new(),
         draw: sensor_power(self.current_sensors),
         received: 0,
         online: self.is_online(PowerSystem::Sensors),
@@ -3557,7 +3588,7 @@ impl Ship {
       }
       lines.push(PowerLine {
         system: PowerSystem::Weapon(index),
-        label: String::from(weapon),
+        label: String::new(),
         draw,
         received: 0,
         // A ship fresh off the wire has no switch list yet: her guns are on.
@@ -3572,7 +3603,7 @@ impl Ship {
     lines.extend(self.screen_lines());
     let feature_line = |index: usize, feature: &ShipFeature| PowerLine {
       system: PowerSystem::Feature(index),
-      label: feature.name.clone(),
+      label: String::new(),
       draw: feature.power,
       received: 0,
       online: self.is_online(PowerSystem::Feature(index)),
@@ -3596,7 +3627,7 @@ impl Ship {
     lines.extend(powered(true).map(|(index, feature)| feature_line(index, feature)));
     lines.push(PowerLine {
       system: PowerSystem::Maneuver,
-      label: format!("M-drive (thrust {})", self.design.maneuver),
+      label: String::new(),
       draw: self.design.drive_power(self.design.maneuver),
       received: 0,
       online: self.is_online(PowerSystem::Maneuver),
@@ -3606,7 +3637,7 @@ impl Ship {
     if self.design.jump > 0 {
       lines.push(PowerLine {
         system: PowerSystem::Jump,
-        label: format!("J-drive (jump {})", self.design.jump),
+        label: String::new(),
         draw: hull / 10 * u32::from(self.design.jump),
         received: 0,
         online: self.is_online(PowerSystem::Jump),
@@ -3648,7 +3679,11 @@ impl Ship {
   /// nothing that can starve it.
   #[must_use]
   pub fn is_powered(&self, system: PowerSystem) -> bool {
-    self.power_line(system).is_none_or(|line| line.powered())
+    self
+      .unnamed_power_lines()
+      .iter()
+      .find(|line| line.system == system)
+      .is_none_or(PowerLine::powered)
   }
 
   /// Whether the engineer has left this system running.
@@ -3662,7 +3697,7 @@ impl Ship {
   #[must_use]
   pub fn power_demand(&self) -> u32 {
     self
-      .power_lines()
+      .unnamed_power_lines()
       .iter()
       .filter(|line| line.online && !line.on_demand)
       .map(|line| line.draw)

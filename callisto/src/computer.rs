@@ -457,7 +457,7 @@ fn build_path_from(start_pos: Vec3, start_vel: Vec3, a_1: &Vec3, a_2: &Vec3, t_1
     let new_pos = pos + vel * step + accel * step * step / 2.0;
     let new_vel = vel + accel * step;
 
-    info!(
+    debug!(
       "(compute_path)\tAccelerate from {:0.0?} at {:0.1?} m/s^2 for {:0.0?}s. New Pos: {:0.0?}, New Vel: {:0.0?}",
       pos, accel, step, new_pos, new_vel
     );

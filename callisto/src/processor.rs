@@ -1131,10 +1131,7 @@ impl Processor {
           msgs
         }
       }
-      RequestMsg::ModifyActions(ship_actions) => {
-        let effects = player.merge_actions(ship_actions);
-        response_with_update(player, Ok(effects))
-      }
+      RequestMsg::ModifyActions(ship_actions) => response_with_update(player, player.merge_actions(ship_actions)),
       RequestMsg::ReleaseReserve(name) => match self.refereeing_check(player, "release a ship from reserve") {
         Some(refused) => refused,
         None => response_with_update(player, player.release_reserve(&name)),
