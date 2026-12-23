@@ -2384,6 +2384,10 @@ pub enum FeatureKind {
   RepairDrones,
   /// A projected false image of another ship.
   HolographicHull,
+  /// A bridge whose stations are displays that suit whoever is at them (High
+  /// Guard pp. 51-52). By house rule a player aboard changes role without
+  /// losing a round to it, which the table keeps count of.
+  HolographicControls,
   /// Internal bays that each hold one craft of up to `craft_tons` (High
   /// Guard p. 61). A craft aboard lives in one of these or a hangar.
   DockingSpace {

@@ -39,5 +39,11 @@
       "kind": "Manoeuvre",
       "level": 0
     }
+  ],
+  "features": [
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
+    }
   ]
 }

@@ -1825,6 +1825,16 @@ h3.control-form {
     margin-left: 2px;
 }
 
+/* Wraps to the panel's width instead of widening it. */
+.role-note {
+    box-sizing: border-box;
+    width: 0;
+    min-width: 100%;
+    padding: 2px;
+    font-size: var(--font-xs);
+    color: #c8cdc1;
+}
+
 .reset-and-logout-buttons {
     display: flex;
     flex-direction: row;
