@@ -15,7 +15,7 @@
 //! alone.
 
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::wildcard_enum_match_arm, clippy::iter_over_hash_type)]
+#![expect(clippy::wildcard_enum_match_arm)]
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -365,7 +365,7 @@ fn defend_of(choice: usize, ship: &Ship, fire: Option<&str>, view: &Observation)
 }
 
 /// The ship at the head of a chain of follows, or `None` for a loop.
-fn root_of<'a>(ship: &'a str, guides: &'a HashMap<String, String>) -> Option<&'a str> {
+fn root_of<'a>(ship: &'a str, guides: &'a BTreeMap<String, String>) -> Option<&'a str> {
   let mut at = ship;
   for _ in 0..=guides.len() {
     match guides.get(at) {
@@ -398,7 +398,7 @@ pub fn side_intents_with(
   own: &[(&Ship, &Choice, &Picture)], view: &Observation, missile_sharing: bool,
 ) -> Vec<(String, Intent)> {
   let mut helms: BTreeMap<String, Helm> = BTreeMap::new();
-  let mut guides: HashMap<String, String> = HashMap::new();
+  let mut guides: BTreeMap<String, String> = BTreeMap::new();
   for (ship, choice, picture) in own {
     let (helm, guide) = helm_of(choice, picture);
     let name = ship.get_name().to_string();

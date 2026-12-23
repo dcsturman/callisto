@@ -3,11 +3,10 @@
   clippy::unwrap_used,
   clippy::expect_used,
   clippy::wildcard_enum_match_arm,
-  clippy::iter_over_hash_type,
   clippy::redundant_clone
 )]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::hash::BuildHasher;
 
@@ -2094,7 +2093,7 @@ pub(crate) fn find_range_band(distance: u32) -> Range {
 /// # Panics
 /// Panics if we check that sand casters are available but then cannot pop an element from the `sand_counts` list.
 pub fn do_fire_actions<S: BuildHasher>(
-  attacker: &Ship, ships: &mut HashMap<String, Ship, S>, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>,
+  attacker: &Ship, ships: &mut BTreeMap<String, Ship>, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>,
   actions: &[ShipAction], boost_map: &BoostMap, rng: &mut dyn RngCore,
 ) -> (Vec<LaunchMissileMsg>, Vec<EffectMsg>) {
   let (missiles, fire) = aim_fire_actions(attacker, ships, sand_counts, actions, boost_map, rng);
@@ -2113,7 +2112,7 @@ pub(crate) enum Fire {
 /// [`land_fire`], so that a round's screens can be angled at the round's hits.
 #[allow(clippy::too_many_lines)]
 pub(crate) fn aim_fire_actions<S: BuildHasher>(
-  attacker: &Ship, ships: &mut HashMap<String, Ship, S>, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>,
+  attacker: &Ship, ships: &mut BTreeMap<String, Ship>, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>,
   actions: &[ShipAction], boost_map: &BoostMap, rng: &mut dyn RngCore,
 ) -> (Vec<LaunchMissileMsg>, Vec<Fire>) {
   let mut new_missiles = vec![];
@@ -2699,11 +2698,9 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
 ///
 /// Every hit a ship takes in the round is known here, so each screen goes on
 /// the largest one it can still help with (see [`Ship::angle_screens`]).
-pub(crate) fn land_fire<S: BuildHasher>(
-  fire: Vec<Fire>, ships: &mut HashMap<String, Ship, S>, rng: &mut dyn RngCore,
-) -> Vec<EffectMsg> {
+pub(crate) fn land_fire(fire: Vec<Fire>, ships: &mut BTreeMap<String, Ship>, rng: &mut dyn RngCore) -> Vec<EffectMsg> {
   // Each defender's waiting hits, by volley, in the order they were fired.
-  let mut by_defender: HashMap<&str, Vec<usize>> = HashMap::new();
+  let mut by_defender: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
   for (index, one) in fire.iter().enumerate() {
     if let Fire::Volley(volley) = one {
       by_defender.entry(volley.defender.as_str()).or_default().push(index);
@@ -2796,9 +2793,9 @@ pub type SandCounts = HashMap<String, Vec<SandCloud>>;
 /// A mount gets one reaction a round, so one on point defence throws none,
 /// and nor does one whose own gunner is reloading it (`reloading`).
 #[must_use]
-pub fn create_sand_counts<S: BuildHasher, T: BuildHasher>(
-  ship_snapshot: &HashMap<String, Ship, S>, point_defense_actions: &[(String, Vec<ShipAction>)],
-  reloading: &HashMap<String, Vec<usize>, T>,
+pub fn create_sand_counts<S: BuildHasher>(
+  ship_snapshot: &BTreeMap<String, Ship>, point_defense_actions: &[(String, Vec<ShipAction>)],
+  reloading: &HashMap<String, Vec<usize>, S>,
 ) -> SandCounts {
   ship_snapshot
     .iter()
@@ -3341,7 +3338,7 @@ mod battery_tests {
   use cgmath::Zero;
   use rand::rngs::SmallRng;
   use rand::SeedableRng;
-  use std::collections::HashMap;
+  use std::collections::{BTreeMap, HashMap};
   use std::sync::Arc;
 
   fn battery(grade: u8) -> Weapon {
@@ -3558,9 +3555,9 @@ mod battery_tests {
       None,
       None,
     );
-    let mut ships: HashMap<String, Ship> = HashMap::new();
+    let mut ships: BTreeMap<String, Ship> = BTreeMap::new();
     ships.insert("Target".to_string(), target);
-    let snapshot: HashMap<String, Ship> = HashMap::new();
+    let snapshot: BTreeMap<String, Ship> = BTreeMap::new();
     let mut sand = create_sand_counts(&snapshot, &[], &HashMap::new());
 
     let actions = vec![ShipAction::FireAction {
@@ -4203,7 +4200,7 @@ mod battery_tests {
     for seed in 0..50 {
       let mut defender = ship_with_screens(vec![ScreenType::Meson], &[0]);
       defender.set_screen_pool(vec![Some(50)]);
-      let mut ships = HashMap::new();
+      let mut ships = BTreeMap::new();
       ships.insert("Screened".to_string(), defender);
       let (_, effects) = do_fire_actions(
         &attacker,
@@ -4476,7 +4473,7 @@ mod battery_tests {
       guns: vec![Gun::new(WeaponType::Pulse), Gun::new(WeaponType::Sand)],
     };
     let ship = ship_with(vec![turret]);
-    let ships: HashMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
+    let ships: BTreeMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
 
     // With no point-defence order, the sandcaster is available.
     let free = create_sand_counts(&ships, &[], &HashMap::new());
@@ -4503,7 +4500,7 @@ mod battery_tests {
   #[test]
   fn a_reloading_or_empty_sandcaster_throws_nothing() {
     let mut ship = ship_with(vec![Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 1)]);
-    let mut ships: HashMap<String, Ship> = [(ship.get_name().to_string(), ship.clone())].into_iter().collect();
+    let mut ships: BTreeMap<String, Ship> = [(ship.get_name().to_string(), ship.clone())].into_iter().collect();
     let reloading: HashMap<String, Vec<usize>> = [("Batteries".to_string(), vec![0])].into_iter().collect();
     assert_eq!(create_sand_counts(&ships, &[], &HashMap::new())["Batteries"].len(), 1);
     assert!(
@@ -4525,7 +4522,7 @@ mod battery_tests {
   fn a_sandcaster_battery_throws_what_it_holds() {
     let mut ship = ship_with(vec![Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 3).times(4)]);
     ship.loaded[0].sand = 2;
-    let ships: HashMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
+    let ships: BTreeMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
     let clouds = &create_sand_counts(&ships, &[], &HashMap::new())["Batteries"];
     assert_eq!(clouds.len(), 2);
     assert!(clouds.iter().all(|cloud| cloud.mount == 0));
@@ -4541,7 +4538,7 @@ mod battery_tests {
       mount: WeaponMount::Turret,
       guns: vec![Gun::new(WeaponType::Pulse), Gun::new(WeaponType::Sand)],
     }]);
-    let ships: HashMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
+    let ships: BTreeMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
 
     // A fire action is not a point-defence action, so sand is untouched.  The
     // gunner attacks with the laser and still reacts with the sandcaster.
@@ -4578,7 +4575,7 @@ mod tests {
 
   use rand::rngs::{StdRng, ThreadRng};
   use rand::SeedableRng;
-  use std::collections::HashMap;
+  use std::collections::{BTreeMap, HashMap};
   use std::sync::Arc;
 
   use crate::info;
@@ -4638,11 +4635,11 @@ mod tests {
       None,
     );
 
-    let mut ships = HashMap::with_capacity(1);
+    let mut ships = BTreeMap::new();
     ships.insert("Target".to_string(), target.clone());
 
     // Create sand counts
-    let mut sand_ships = HashMap::with_capacity(1);
+    let mut sand_ships = BTreeMap::new();
     sand_ships.insert("Target".to_string(), target.clone());
     let mut sand_counts = create_sand_counts(&sand_ships, &[], &HashMap::new());
 
@@ -6311,7 +6308,7 @@ mod tests {
     target.team = Some(Team::Red);
     let starting_hull = target.current_hull;
 
-    let mut ships = HashMap::new();
+    let mut ships = BTreeMap::new();
     ships.insert("Target".to_string(), target);
     let mut sand_counts = HashMap::new();
     let actions = vec![ShipAction::FireAction {
@@ -6376,7 +6373,7 @@ mod tests {
       let mut target = Ship::new("Target".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
       target.team = target_team;
 
-      let mut ships = HashMap::new();
+      let mut ships = BTreeMap::new();
       ships.insert("Target".to_string(), target);
       let mut sand_counts = HashMap::new();
       let actions = vec![ShipAction::FireAction {
@@ -6515,7 +6512,7 @@ mod tests {
       None,
     );
 
-    let mut snapshot = HashMap::new();
+    let mut snapshot = BTreeMap::new();
     snapshot.insert("Executor".to_string(), defender.clone());
     let mut sand_counts = create_sand_counts(&snapshot, &[], &HashMap::new());
     assert_eq!(
@@ -6524,7 +6521,7 @@ mod tests {
       "the mixed turret should offer one sandcaster: {sand_counts:?}"
     );
 
-    let mut ships = HashMap::new();
+    let mut ships = BTreeMap::new();
     ships.insert("Executor".to_string(), defender);
     let actions = vec![ShipAction::FireAction {
       weapon_id: 0,
@@ -6574,7 +6571,7 @@ mod tests {
       );
       attacker.contacts = vec!["Target".to_string()];
       let target = Ship::new("Target".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
-      let mut ships = HashMap::new();
+      let mut ships = BTreeMap::new();
       ships.insert("Target".to_string(), target);
       let mut sand_counts = HashMap::new();
       let actions = vec![ShipAction::FireAction {
@@ -6628,7 +6625,7 @@ mod tests {
     let target = Ship::new("Target".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     let starting_hull = target.current_hull;
 
-    let mut ships = HashMap::new();
+    let mut ships = BTreeMap::new();
     ships.insert("Target".to_string(), target);
     let mut sand_counts = HashMap::new();
 
@@ -6753,9 +6750,9 @@ mod tests {
         None,
       );
       let max_hull = target_unboosted.get_max_hull_points();
-      let mut ships_unboosted: HashMap<String, Ship> = HashMap::new();
+      let mut ships_unboosted: BTreeMap<String, Ship> = BTreeMap::new();
       ships_unboosted.insert("Target".to_string(), target_unboosted.clone());
-      let mut sand_unboosted: HashMap<String, Ship> = HashMap::new();
+      let mut sand_unboosted: BTreeMap<String, Ship> = BTreeMap::new();
       sand_unboosted.insert("Target".to_string(), target_unboosted.clone());
       let mut sand_counts_unboosted = create_sand_counts(&sand_unboosted, &[], &HashMap::new());
       let mut rng_unboosted = StdRng::seed_from_u64(seed);
@@ -6781,9 +6778,9 @@ mod tests {
         None,
         None,
       );
-      let mut ships_boosted: HashMap<String, Ship> = HashMap::new();
+      let mut ships_boosted: BTreeMap<String, Ship> = BTreeMap::new();
       ships_boosted.insert("Target".to_string(), target_boosted.clone());
-      let mut sand_boosted: HashMap<String, Ship> = HashMap::new();
+      let mut sand_boosted: BTreeMap<String, Ship> = BTreeMap::new();
       sand_boosted.insert("Target".to_string(), target_boosted.clone());
       let mut sand_counts_boosted = create_sand_counts(&sand_boosted, &[], &HashMap::new());
       let mut boost_map = BoostMap::default();
@@ -6867,9 +6864,9 @@ mod tests {
       None,
       None,
     );
-    let mut ships: HashMap<String, Ship> = HashMap::new();
+    let mut ships: BTreeMap<String, Ship> = BTreeMap::new();
     ships.insert("Target".to_string(), target.clone());
-    let mut sand_input: HashMap<String, Ship> = HashMap::new();
+    let mut sand_input: BTreeMap<String, Ship> = BTreeMap::new();
     sand_input.insert("Target".to_string(), target);
     let mut sand_counts = create_sand_counts(&sand_input, &[], &HashMap::new());
 
@@ -6967,7 +6964,7 @@ mod weapon_battery_tests {
   /// after, the missiles launched, and every message.
   fn shoot(attacker: &Ship, actions: &[ShipAction], seed: u64) -> (u32, Vec<LaunchMissileMsg>, Vec<String>) {
     let target = ship_with("Target", vec![], 0, 1000.0);
-    let mut ships = HashMap::new();
+    let mut ships = BTreeMap::new();
     ships.insert("Target".to_string(), target);
     let mut sand_counts = HashMap::new();
     let (missiles, effects) = do_fire_actions(
@@ -7115,7 +7112,7 @@ mod weapon_battery_tests {
     let lasers = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1).times(3);
     let attacker = ship_with("Shooter", vec![lasers], 1, 0.0);
     let target = ship_with("Target", vec![], 0, 1000.0);
-    let mut ships = HashMap::new();
+    let mut ships = BTreeMap::new();
     ships.insert("Target".to_string(), target);
     let mut sand_counts = HashMap::new();
     sand_counts.insert("Target".to_string(), vec![SandCloud { modifier: 0, mount: 0 }; 2]);
@@ -7146,7 +7143,7 @@ mod weapon_battery_tests {
     let draws_sand = |weapon: Weapon| {
       let attacker = ship_with("Shooter", vec![weapon], 1, 0.0);
       let target = ship_with("Target", vec![], 0, 1000.0);
-      let mut ships = HashMap::new();
+      let mut ships = BTreeMap::new();
       ships.insert("Target".to_string(), target);
       let mut sand_counts = HashMap::new();
       sand_counts.insert("Target".to_string(), vec![SandCloud { modifier: 0, mount: 0 }]);
@@ -7176,7 +7173,7 @@ mod weapon_battery_tests {
   fn a_sand_battery_reacts_with_every_mount() {
     let sand = Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 1).times(5);
     let ship = ship_with("Target", vec![sand], 1, 0.0);
-    let mut snapshot = HashMap::new();
+    let mut snapshot = BTreeMap::new();
     snapshot.insert("Target".to_string(), ship);
     assert_eq!(create_sand_counts(&snapshot, &[], &HashMap::new())["Target"].len(), 5);
   }
@@ -7576,9 +7573,9 @@ mod spinal_tests {
       computer_fired: false,
     }];
     let run = |fighter: &Ship| {
-      let mut ships: HashMap<String, Ship> = HashMap::new();
+      let mut ships: BTreeMap<String, Ship> = BTreeMap::new();
       ships.insert("Fighter".to_string(), fighter.clone());
-      let mut sand = create_sand_counts(&HashMap::<String, Ship>::new(), &[], &HashMap::new());
+      let mut sand = create_sand_counts(&BTreeMap::<String, Ship>::new(), &[], &HashMap::new());
       let mut rng = StdRng::seed_from_u64(5);
       let (_, effects) = do_fire_actions(&attacker, &mut ships, &mut sand, &fire, &BoostMap::default(), &mut rng);
       effects.iter().map(EffectMsg::rendered).collect::<Vec<_>>().join(" | ")
@@ -7601,7 +7598,7 @@ mod spinal_tests {
     attacker.contacts.push("D".to_string());
     assert_eq!(attacker.magazine.rounds, 5);
     assert_eq!(attacker.loaded(0).rounds, 0, "they feed it from stores");
-    let mut ships: HashMap<String, Ship> = HashMap::new();
+    let mut ships: BTreeMap<String, Ship> = BTreeMap::new();
     ships.insert("A".to_string(), attacker);
     ships.insert("D".to_string(), ship("D", &design("D", 30_000, 0, vec![]), 2.0e6));
     let fire = vec![ShipAction::FireAction {
@@ -7616,7 +7613,7 @@ mod spinal_tests {
     let mut rng = StdRng::seed_from_u64(9);
     for round in 0..6 {
       let snapshot = ships["A"].clone();
-      let mut sand = create_sand_counts(&HashMap::<String, Ship>::new(), &[], &HashMap::new());
+      let mut sand = create_sand_counts(&BTreeMap::<String, Ship>::new(), &[], &HashMap::new());
       let (_, effects) = do_fire_actions(&snapshot, &mut ships, &mut sand, &fire, &BoostMap::default(), &mut rng);
       let said = effects.iter().map(EffectMsg::rendered).collect::<Vec<_>>().join(" | ");
       assert_eq!(said.contains("out of rounds"), round == 5, "round {round}: {said}");

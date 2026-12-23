@@ -427,3 +427,48 @@ fn a_queued_fight_is_played_next() {
   }
   assert_eq!(played, ["Tessaly Crossing", "gen:skirmish@3", "gen:skirmish@3"]);
 }
+
+/// Draws the generated fight `entry` names, plays it with random legal choices,
+/// and returns what was seen and the world after every round.
+fn random_game(entry: &str, seed: u64) -> Vec<String> {
+  let mut game = Game::varied(load(entry), &[Control::Agent, Control::Agent], seed, 40, 0.3);
+  let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
+  let mut rounds = Vec::new();
+  loop {
+    let slots = game.slots().len();
+    let mut obs = vec![0.0; slots * OBS_LEN];
+    let mut masks = vec![false; slots * MASK_LEN];
+    game.observe_into(&mut obs, &mut masks);
+    let choices: Vec<Choice> = masks.chunks(MASK_LEN).map(|mask| random_choice(mask, &mut rng)).collect();
+    let step = game.step(&choices);
+    rounds.push(format!(
+      "{obs:?} {:?} {}",
+      step.rewards,
+      serde_json::to_string(game.world()).unwrap()
+    ));
+    if step.end.is_some() {
+      return rounds;
+    }
+  }
+}
+
+/// The same seed is the same game, round for round, in fights big enough for
+/// ships to compete for a place on each other's sensor links.
+#[test]
+fn a_seed_always_gives_the_same_game() {
+  for (kind, fight, seed) in [
+    ("carrier", 4, 1),
+    ("carrier", 8, 1),
+    ("carrier", 8, 2),
+    ("battle", 2, 2),
+  ] {
+    let entry = format!("gen:{kind}:{fight}");
+    let first = random_game(&entry, seed);
+    for _ in 0..3 {
+      let again = random_game(&entry, seed);
+      let differs = first.iter().zip(&again).position(|(one, other)| one != other);
+      assert_eq!(differs, None, "{kind} {fight} differs from this round on");
+      assert_eq!(first.len(), again.len(), "{kind} {fight} is the same length");
+    }
+  }
+}

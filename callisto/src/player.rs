@@ -2,12 +2,11 @@
 #![expect(
   clippy::unwrap_used,
   clippy::wildcard_enum_match_arm,
-  clippy::iter_over_hash_type,
   clippy::clone_on_ref_ptr,
   clippy::panic
 )]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::result::Result;
 use std::sync::{Arc, Mutex};
 
@@ -1365,7 +1364,7 @@ impl PlayerManager {
     // Take a snapshot of all the ships.  We'll use this for attackers while
     // damage goes directly onto the "official" ships.  But it means if they are damaged
     // or destroyed they still get to take their actions.
-    let ship_snapshot: HashMap<String, Ship> = entities.ship_deep_copy();
+    let ship_snapshot: BTreeMap<String, Ship> = entities.ship_deep_copy();
 
     // First emit the leadership-action effects so the FE knows the +1
     // assignments before any sensor/fire results land.

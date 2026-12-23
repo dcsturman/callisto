@@ -3,7 +3,6 @@
   clippy::unwrap_used,
   clippy::expect_used,
   clippy::wildcard_enum_match_arm,
-  clippy::iter_over_hash_type,
   clippy::clone_on_ref_ptr,
   clippy::redundant_clone,
   clippy::panic
@@ -16,7 +15,7 @@ use crate::payloads::{EffectMsg, EngineerActionResult, MessageCategory, OrdersSc
 use rand::RngCore;
 
 use serde_with::serde_as;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Debug;
 use std::sync::Arc;
 use tracing::{event, Level};
@@ -118,9 +117,9 @@ pub enum UpdateAction {
 #[serde_as]
 #[derive(Default)]
 pub struct Entities {
-  pub ships: HashMap<String, Ship>,
-  pub missiles: HashMap<String, Missile>,
-  pub planets: HashMap<String, Planet>,
+  pub ships: BTreeMap<String, Ship>,
+  pub missiles: BTreeMap<String, Missile>,
+  pub planets: BTreeMap<String, Planet>,
   pub next_missile_id: u32,
 
   // Actions queued up for when the turn ends.
@@ -503,9 +502,9 @@ impl Entities {
   #[must_use]
   pub fn new() -> Self {
     Entities {
-      ships: HashMap::new(),
-      missiles: HashMap::new(),
-      planets: HashMap::new(),
+      ships: BTreeMap::new(),
+      missiles: BTreeMap::new(),
+      planets: BTreeMap::new(),
       next_missile_id: 0,
       actions: vec![],
       metadata: MetaData::default(),
@@ -579,7 +578,7 @@ impl Entities {
   ///
   /// # Returns
   /// The copies, by name.
-  pub(crate) fn ship_deep_copy(&self) -> HashMap<String, Ship> {
+  pub(crate) fn ship_deep_copy(&self) -> BTreeMap<String, Ship> {
     self.ships.clone()
   }
 
@@ -896,9 +895,8 @@ impl Entities {
           .ok_or_else(|| format!("Primary planet {primary_name} not found for planet {name}."))
       })
       .transpose()?;
-    let dependency = primary.map_or(0, |primary| primary.dependency + 1);
 
-    let mut planet = Planet::new(name.clone(), position, color, radius, mass, primary, dependency);
+    let mut planet = Planet::new(name.clone(), position, color, radius, mass, primary);
     planet.visual_effects = visual_effects;
 
     debug!("Added planet with fixed gravity wells {:?}", planet);
@@ -1100,7 +1098,7 @@ impl Entities {
   #[allow(clippy::too_many_lines)]
   pub fn fire_actions(
     &mut self, fire_actions: &[(String, Vec<ShipAction>)], point_defense_actions: &[(String, Vec<ShipAction>)],
-    reloading: &HashMap<String, Vec<usize>>, ship_snapshot: &HashMap<String, Ship>, boost_map: &BoostMap,
+    reloading: &HashMap<String, Vec<usize>>, ship_snapshot: &BTreeMap<String, Ship>, boost_map: &BoostMap,
     rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
     // Nothing fires without fire control: not the guns, not point defence, not
@@ -1145,15 +1143,8 @@ impl Entities {
     // crew queued anything.  That is why this is a separate pass over all ships
     // rather than part of the loop above.
     //
-    // Iterate in name order.  `self.ships` is a HashMap, and rolling in map
-    // order would make the seeded integration tests non-reproducible -- the
-    // same reason missiles are sorted before resolution below.
-    let mut battery_ships: Vec<String> = self.ships.keys().cloned().collect();
-    battery_ships.sort_unstable();
-    for name in battery_ships {
-      let Some(ship) = self.ships.get_mut(&name) else {
-        continue;
-      };
+    // The map is in name order, so the same seed gives every ship the same rolls.
+    for (name, ship) in &mut self.ships {
       // Screens are rolled in the same pass and for the same reason: they are
       // per-round, need no queued action, and every ship that has one gets them.
       let screens = roll_screen_pool(ship, rng);
@@ -1177,7 +1168,7 @@ impl Entities {
           _ => "point defence batteries",
         };
         battery_effects.push(EffectMsg::about(
-          &name,
+          name,
           MessageCategory::Info,
           format!("%s's {what} will intercept up to {pool} missile(s) this round."),
         ));
@@ -1227,7 +1218,7 @@ impl Entities {
       // rolls its guns once.
       let reach = ship.running_level(SoftwareKind::PointDefence);
       let here = ship.get_position();
-      let mut by_ward: HashMap<String, Vec<ShipAction>> = HashMap::new();
+      let mut by_ward: BTreeMap<String, Vec<ShipAction>> = BTreeMap::new();
       for action in for_others {
         if let ShipAction::PointDefenseAction {
           protecting: Some(ward), ..
@@ -1396,7 +1387,7 @@ impl Entities {
   /// Panics if a missile or ship reports an update that its kind cannot have.
   #[allow(clippy::too_many_lines)]
   pub fn update_all(
-    &mut self, ship_snapshot: &HashMap<String, Ship>, boost_map: &BoostMap, rng: &mut dyn RngCore,
+    &mut self, ship_snapshot: &BTreeMap<String, Ship>, boost_map: &BoostMap, rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
     move_planets(&mut self.planets);
 
@@ -2624,15 +2615,13 @@ impl Entities {
   /// # Panics
   /// Panics if a ship leaves play during the pass, which nothing here does.
   pub fn detection_pass(
-    &mut self, ship_snapshot: &HashMap<String, Ship>, fired: &HashSet<String>, boost_map: &BoostMap,
+    &mut self, ship_snapshot: &BTreeMap<String, Ship>, fired: &HashSet<String>, boost_map: &BoostMap,
     rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
     let mut effects = Vec::new();
     // Nothing is seen through a planet or moon (see `cover`).
     let bodies = self.bodies_now();
-    // Sorted so a seeded run is reproducible; `ships` is a HashMap.
-    let mut names: Vec<&String> = self.ships.keys().collect();
-    names.sort();
+    let names: Vec<&String> = self.ships.keys().collect();
 
     // Decisions are collected first and applied after, so no ship is being
     // written while another pair is still reading it.
@@ -3161,7 +3150,7 @@ impl Entities {
   ///
   /// `None` when either ship was not in the snapshot, which means it joined
   /// mid-round and so cannot have opened the range during it.
-  fn snapshot_band(snapshot: &HashMap<String, Ship>, observer: &str, target: &str) -> Option<Range> {
+  fn snapshot_band(snapshot: &BTreeMap<String, Ship>, observer: &str, target: &str) -> Option<Range> {
     let observer = snapshot.get(observer)?;
     let target = snapshot.get(target)?;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -3315,7 +3304,7 @@ impl Entities {
   /// the way. Missiles and torpedoes are launched regardless, and meet the
   /// world on their flight if it is in their path. Judged on the snapshot.
   fn drop_fire_through_planets(
-    &self, fire_actions: Vec<(String, Vec<ShipAction>)>, ship_snapshot: &HashMap<String, Ship>,
+    &self, fire_actions: Vec<(String, Vec<ShipAction>)>, ship_snapshot: &BTreeMap<String, Ship>,
   ) -> (Vec<(String, Vec<ShipAction>)>, Vec<EffectMsg>) {
     if self.planets.is_empty() {
       return (fire_actions, Vec::new());
@@ -4346,24 +4335,41 @@ impl Entities {
   }
 }
 
-/// Moves every planet along its orbit for one turn, those with the lowest
-/// `dependency` first. A planet with no primary stays where it is.
+/// Moves every planet along its orbit for one turn, each after the body it goes
+/// round, so that a moon keeps its place beside its planet. A planet with no
+/// primary stays where it is.
 ///
 /// # Arguments
 /// * `planets` - The planets, by name.
-fn move_planets(planets: &mut HashMap<String, Planet>) {
-  let mut order: Vec<(u32, String, String)> = planets
-    .iter()
-    .filter_map(|(name, planet)| Some((planet.dependency, name.clone(), planet.primary.clone()?)))
-    .filter(|(_, name, primary)| name != primary)
+fn move_planets(planets: &mut BTreeMap<String, Planet>) {
+  let mut order: Vec<(usize, String)> = planets
+    .keys()
+    .map(|name| (primaries_above(planets, name), name.clone()))
     .collect();
-  order.sort_by_key(|(dependency, ..)| *dependency);
-  for (_, name, primary) in order {
-    let [planet, primary] = planets.get_disjoint_mut([&name, &primary]);
-    if let Some(planet) = planet {
-      planet.update(primary.as_deref());
+  order.sort_unstable();
+  for (_, name) in order {
+    // Out of the map while it moves, so that its primary can be read from there.
+    if let Some(mut planet) = planets.remove(&name) {
+      planet.update(planet.primary.as_ref().and_then(|primary| planets.get(primary)));
+      planets.insert(name, planet);
     }
   }
+}
+
+/// How many bodies a planet goes round, directly or through its primary: 0
+/// for a star, 1 for its planets and 2 for their moons.
+///
+/// # Arguments
+/// * `planets` - The planets, by name.
+/// * `name` - The planet to count for.
+///
+/// # Returns
+/// The count, which is never more than the number of planets.
+fn primaries_above(planets: &BTreeMap<String, Planet>, name: &str) -> usize {
+  std::iter::successors(planets.get(name), |planet| planets.get(planet.primary.as_ref()?))
+    .take(planets.len() + 1)
+    .count()
+    .saturating_sub(1)
 }
 
 use std::fmt::{Display, Error, Formatter};
@@ -4953,7 +4959,6 @@ mod tests {
         6371e3,
         5.97e24,
         entities.planets.get("Sun"),
-        1,
       );
       stray.primary = Some(String::from("Nowhere"));
       entities.planets.insert(String::from("InvalidPlanet2"), stray);
@@ -5137,7 +5142,7 @@ mod tests {
   fn test_serialize_planet() {
     let _ = pretty_env_logger::try_init();
 
-    let tst_planet = Planet::new(String::from("Sun"), Vec3::zero(), String::from("yellow"), 7e8, 100.0, None, 0);
+    let tst_planet = Planet::new(String::from("Sun"), Vec3::zero(), String::from("yellow"), 7e8, 100.0, None);
 
     let tst_str = serde_json::to_string(&tst_planet).unwrap();
     assert_eq!(
@@ -5158,7 +5163,6 @@ mod tests {
       4e6,
       100.0,
       Some(&planet1),
-      1,
     );
 
     let tst_str = serde_json::to_string(&tst_planet_2).unwrap();
@@ -5168,7 +5172,7 @@ mod tests {
     );
 
     // A planet off the wire names its primary, and has whatever velocity it was sent with.
-    let mut tst_planet_3 = Planet::new(String::from("planet2"), Vec3::zero(), String::from("red"), 4e6, 100.0, None, 0);
+    let mut tst_planet_3 = Planet::new(String::from("planet2"), Vec3::zero(), String::from("red"), 4e6, 100.0, None);
     tst_planet_3.primary = Some("planet1".to_string());
 
     let tst_str = r#"{"name":"planet2","position":[0,0,0],"velocity":[0.0,0.0,0.0],
@@ -9728,6 +9732,28 @@ mod tests {
   fn test_sensor_detection_modifiers_invalid_ships() {
     let entities = Entities::new();
     entities.sensor_detection_modifiers("nonexistent_attacker", "nonexistent_target");
+  }
+
+  /// A moon read from a scenario file stays the same distance from its planet,
+  /// though her name comes before the planet's.
+  #[test]
+  fn a_loaded_moon_keeps_up_with_its_planet() {
+    let body = |name: &str, x: f64, mass: f64, primary: Option<&str>| {
+      json!({"name": name, "position": [x, 0.0, 0.0], "velocity": [0.0, 0.0, 0.0], "color": "grey",
+             "radius": 1.0e6, "mass": mass, "primary": primary})
+    };
+    let planets = [
+      body("Aster", 1.504e11, 7.0e21, Some("Planet")),
+      body("Planet", 1.5e11, 5.97e24, Some("Star")),
+      body("Star", 0.0, 1.989e30, None),
+    ];
+    let mut entities: Entities =
+      serde_json::from_value(json!({"ships": [], "missiles": [], "planets": planets})).unwrap();
+    for _ in 0..5 {
+      move_planets(&mut entities.planets);
+      let apart = (entities.planets["Aster"].get_position() - entities.planets["Planet"].get_position()).magnitude();
+      assert!((apart - 4.0e8).abs() < 1.0e5, "she is {apart} m from her planet");
+    }
   }
 }
 

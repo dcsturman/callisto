@@ -6,8 +6,7 @@
 //! notes what was done to her as it happens (`Ship::taken`); this reads those
 //! notes against the ships as the round began.
 
-use std::collections::HashMap;
-use std::hash::BuildHasher;
+use std::collections::BTreeMap;
 
 use crate::entity::{Entities, Entity};
 use crate::payloads::{Damaged, Loss, RoundSummary, ShipRef, SideFire};
@@ -16,7 +15,7 @@ use crate::ship::{Ship, Taken, Team};
 /// The round just played, from `snapshot` (the ships as it began) and
 /// `entities` (the world after it, with this round's `wrecks`).
 #[must_use]
-pub fn round_summary<S: BuildHasher>(snapshot: &HashMap<String, Ship, S>, entities: &Entities) -> RoundSummary {
+pub fn round_summary(snapshot: &BTreeMap<String, Ship>, entities: &Entities) -> RoundSummary {
   let named = |name: &str| ShipRef {
     name: name.to_string(),
     team: snapshot.get(name).and_then(|ship| ship.team),
@@ -186,7 +185,7 @@ mod tests {
     let mut prey = ship("Prey", Team::Red, 100);
     let mut carrier = ship("Carrier", Team::Red, 100);
     carrier.embarked.push(ship("Fighter", Team::Red, 4));
-    let snapshot: HashMap<String, Ship> = [&hunter, &prey, &carrier]
+    let snapshot: BTreeMap<String, Ship> = [&hunter, &prey, &carrier]
       .into_iter()
       .map(|ship| (ship.get_name().to_string(), ship.clone()))
       .collect();

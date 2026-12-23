@@ -18,10 +18,7 @@
 //! ([`crate::network::action`]), so the order is kept, as a [`Picture`], until the
 //! actions chosen from it come back.
 
-// Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::iter_over_hash_type)]
-
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::observation::{Contact, Observation};
 use callisto::entity::{Entity, Vec3};
@@ -57,7 +54,7 @@ pub struct Seen {
 }
 
 /// A side's memory of the enemies it has held, by name.
-pub type Memory = HashMap<String, Seen>;
+pub type Memory = BTreeMap<String, Seen>;
 
 /// Which ship is in which slot: the enemies and friends, by name, in the
 /// order the observation gave them.

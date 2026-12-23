@@ -45,7 +45,7 @@ Core types and where they live:
 
 - `processor::Processor` — owns the WS connection receiver, the auth template, the live `servers` map, and the `ServerMembersTable`. Multiplexes incoming WS frames against connection events and reload notifications using `futures::select`.
 - `server::Server` — one per active scenario instance. Holds `Mutex<Entities>` (current state) plus `initial_scenario` (immutable copy used for `Reset`). Server IDs are random and shared between players in the same scenario.
-- `entity::Entities` — the per-scenario world: ships, missiles, planets, the queued `ShipActionList` for the next turn, and `MetaData`. Ships, planets and missiles are plain values owned by their maps, and refer to each other by name; the one lock is the `Mutex<Entities>` in `Server`.
+- `entity::Entities` — the per-scenario world: ships, missiles, planets, the queued `ShipActionList` for the next turn, and `MetaData`. Ships, planets and missiles are plain values owned by maps kept in name order (so that a seed always gives the same game), and refer to each other by name; the one lock is the `Mutex<Entities>` in `Server`.
 - `player::PlayerManager` — per-connection wrapper holding a `Weak` reference to its `Server` so dropping a player doesn't keep the scenario alive.
 - `payloads.rs` — the JSON wire types. `RequestMsg` (client → server) and `ResponseMsg` (server → client) are the entry points; everything else is reachable from those enums.
 - `combat.rs`, `computer.rs`, `crew.rs`, `missile.rs`, `planet.rs`, `ship.rs`, `action.rs`, `rules_tables.rs` — game logic. `computer.rs` solves flight paths via the `gomez` nonlinear solver.

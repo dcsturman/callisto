@@ -14,11 +14,10 @@
 //! aboard, and puts launched craft on the plot.
 
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::wildcard_enum_match_arm, clippy::iter_over_hash_type)]
+#![expect(clippy::wildcard_enum_match_arm)]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::hash::BuildHasher;
 
 use cgmath::InnerSpace;
 use rand::RngCore;
@@ -241,9 +240,7 @@ fn join_air_group(entities: &mut Entities, craft: &str, carrier: &str) {
 /// `snapshot` is the world as the round began: what each ship's plan was
 /// when it was flown, which is the Thrust the landing check counts.
 #[allow(clippy::too_many_lines)]
-pub fn end_round<S: BuildHasher>(
-  entities: &mut Entities, snapshot: &HashMap<String, Ship, S>, rng: &mut dyn RngCore,
-) -> Vec<EffectMsg> {
+pub fn end_round(entities: &mut Entities, snapshot: &BTreeMap<String, Ship>, rng: &mut dyn RngCore) -> Vec<EffectMsg> {
   let mut effects = Vec::new();
   let mut carriers: Vec<String> = entities
     .ships

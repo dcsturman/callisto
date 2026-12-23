@@ -17,7 +17,7 @@
 //! score.
 
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::expect_used, clippy::wildcard_enum_match_arm, clippy::iter_over_hash_type)]
+#![expect(clippy::expect_used, clippy::wildcard_enum_match_arm)]
 
 use std::collections::BTreeMap;
 use std::io::Write;

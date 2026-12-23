@@ -84,11 +84,6 @@ pub struct Planet {
   pub mass: f64,
   #[serde(default)]
   pub primary: Option<String>,
-  // Dependency is used to enforce order of update.  Lower values (e.g. a star with value 0) are updated first.
-  // Not needed to be passed in JSON to the client; not needed for comparison operations.
-  #[serde(skip)]
-  #[derivative(PartialEq = "ignore")]
-  pub dependency: u32,
 
   // Set of visual effects to apply to this planet. Empty if no effects.
   #[serde(default)]
@@ -128,14 +123,11 @@ impl Planet {
   /// * `radius` - Its radius, in metres.
   /// * `mass` - Its mass, in kilograms.
   /// * `primary` - The body it goes round, or `None` for a star.
-  /// * `dependency` - Its place in the order planets are moved in: more than its primary's.
   ///
   /// # Returns
   /// The planet, with no visual effects.
   #[must_use]
-  pub fn new(
-    name: String, position: Vec3, color: String, radius: f64, mass: f64, primary: Option<&Planet>, dependency: u32,
-  ) -> Self {
+  pub fn new(name: String, position: Vec3, color: String, radius: f64, mass: f64, primary: Option<&Planet>) -> Self {
     let velocity = primary.map_or_else(Vec3::zero, |primary| orbital_velocity(&name, position, primary));
     Planet {
       name,
@@ -145,7 +137,6 @@ impl Planet {
       radius,
       mass,
       primary: primary.map(|primary| primary.name.clone()),
-      dependency,
       visual_effects: Vec::new(),
     }
   }
@@ -302,7 +293,6 @@ mod tests {
       6.96e8,
       1.989e30,
       None,
-      0,
     );
 
     assert_eq!(planet.get_name(), "Sun");
@@ -320,7 +310,7 @@ mod tests {
   #[test_log::test]
   fn a_moon_is_bent_by_its_planet_and_by_the_sun_that_bends_its_planet() {
     let orbiting = |name: &str, at: Vec3, mass: f64, primary: Option<&Planet>| {
-      Planet::new(name.to_string(), at, String::from("grey"), 1.0e6, mass, primary, 0)
+      Planet::new(name.to_string(), at, String::from("grey"), 1.0e6, mass, primary)
     };
     let sun = orbiting("Sun", Vec3::zero(), 1.989e30, None);
     let earth = orbiting("Earth", Vec3::new(1.496e11, 0.0, 0.0), 5.972e24, Some(&sun));
@@ -351,7 +341,6 @@ mod tests {
       6.96e8,
       1.989e30,
       None,
-      0,
     );
     let mut planet = Planet::new(
       String::from("Above"),
@@ -360,7 +349,6 @@ mod tests {
       6.371e6,
       5.97e24,
       Some(&sun),
-      1,
     );
     planet.update(Some(&sun));
     assert_eq!(planet.get_position(), Vec3::new(0.0, 1e9, 0.0));
@@ -380,7 +368,6 @@ mod tests {
       6.96e8,
       1.989e30,
       None,
-      0,
     );
 
     let mut planet = Planet::new(
@@ -390,7 +377,6 @@ mod tests {
       6.371e6,
       5.97e24,
       Some(&sun),
-      1,
     );
 
     // Initial position and velocity

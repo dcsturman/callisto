@@ -1,8 +1,7 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
 #![expect(clippy::unwrap_used, clippy::wildcard_enum_match_arm, clippy::redundant_clone)]
 
-use std::collections::{HashMap, HashSet};
-use std::hash::BuildHasher;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -190,9 +189,7 @@ pub fn describe_boost(target: &BoostTarget) -> String {
 /// (Evade / `AssistGunner`), the underlying ship state is set. Used by Phase
 /// 0 to drop boosts whose target is no longer applicable.
 #[must_use]
-pub fn boost_target_alive<S: BuildHasher>(
-  target: &BoostTarget, actions: &ShipActionList, ships: &HashMap<String, Ship, S>,
-) -> bool {
+pub fn boost_target_alive(target: &BoostTarget, actions: &ShipActionList, ships: &BTreeMap<String, Ship>) -> bool {
   match target {
     BoostTarget::Evade { ship } => {
       return ships.get(ship).is_some_and(|ship| ship.get_dodge_thrust() > 0);
@@ -675,7 +672,7 @@ mod tests {
   use crate::ship::{Ship, ShipDesignTemplate};
   use std::sync::Arc;
 
-  fn make_ship_map(name: &str, dodge: u8, assist: bool) -> HashMap<String, Ship> {
+  fn make_ship_map(name: &str, dodge: u8, assist: bool) -> BTreeMap<String, Ship> {
     let mut ship = Ship::new(
       name.to_string(),
       Vec3::new(0.0, 0.0, 0.0),
@@ -693,7 +690,7 @@ mod tests {
         .set_pilot_actions(None, Some(assist))
         .expect("(test) set_pilot_actions failed");
     }
-    let mut map: HashMap<String, Ship> = HashMap::new();
+    let mut map: BTreeMap<String, Ship> = BTreeMap::new();
     map.insert(name.to_string(), ship);
     map
   }
@@ -947,7 +944,7 @@ mod tests {
     assert!(boost_target_alive(&target, &actions, &ships));
 
     // Ship missing -> not alive.
-    let empty: HashMap<String, Ship> = HashMap::new();
+    let empty: BTreeMap<String, Ship> = BTreeMap::new();
     assert!(!boost_target_alive(&target, &actions, &empty));
   }
 
@@ -964,7 +961,7 @@ mod tests {
     assert!(boost_target_alive(&target, &actions, &ships));
 
     // Ship missing -> not alive.
-    let empty: HashMap<String, Ship> = HashMap::new();
+    let empty: BTreeMap<String, Ship> = BTreeMap::new();
     assert!(!boost_target_alive(&target, &actions, &empty));
   }
 }
