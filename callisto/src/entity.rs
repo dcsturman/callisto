@@ -9827,7 +9827,7 @@ mod tests {
 mod salvo_tests {
   use super::*;
   use crate::crew::{Crew, Skills};
-  use crate::ship::{ShipDesignTemplate, WeaponMount, WeaponType};
+  use crate::ship::{Gun, ShipDesignTemplate, WeaponModifier, WeaponMount, WeaponType};
   use cgmath::Zero;
   use rand::rngs::mock::StepRng;
   use rand::rngs::SmallRng;
@@ -9883,6 +9883,66 @@ mod salvo_tests {
     entities.launch_missile("Shooter", "Target", missile_rack(), 120).unwrap();
     assert_eq!(entities.missiles.len(), 1);
     assert_eq!(entities.missiles.values().next().unwrap().count, 120);
+  }
+
+  /// A missile fired from a turret that lists two beam lasers before its rack
+  /// lands exactly as one from a turret with only the rack: the same rolls and
+  /// damage, and the same report when point defence stops it.
+  #[test]
+  fn a_mixed_turrets_missile_lands_as_a_missile() {
+    let rack = Gun::with_modifiers(WeaponType::Missile, vec![WeaponModifier::Accurate]);
+    let beam = Gun::new(WeaponType::Beam);
+    // The hull left and the lines reported once a turret of `guns` has fired
+    // its missile and it has arrived.
+    let fired = |guns: Vec<Gun>, point_defence: u32, seed: u64| {
+      let mut entities = duel();
+      let design = Arc::new(ShipDesignTemplate {
+        weapons: vec![Weapon {
+          guns,
+          ..Weapon::single(WeaponType::Missile, WeaponMount::Turret)
+        }],
+        ..(*entities.ships["Shooter"].design).clone()
+      });
+      let mut crew = Crew::default();
+      crew.add_gunnery(0);
+      entities.add_ship("Shooter".to_string(), Vec3::zero(), Vec3::zero(), &design, Some(crew), None);
+      entities.ships.get_mut("Shooter").unwrap().contacts.push("Target".to_string());
+      let fire = ShipAction::FireAction {
+        weapon_id: 0,
+        target: "Target".to_string(),
+        called_shot_system: None,
+        firing_kind: Some(WeaponType::Missile),
+        salvo_size: None,
+        fire_control_dm: 0,
+        computer_fired: false,
+      };
+      let snapshot = entities.ship_deep_copy();
+      entities.fire_actions(
+        &[("Shooter".to_string(), vec![fire])],
+        &[],
+        &HashMap::new(),
+        &snapshot,
+        &BoostMap::default(),
+        &mut SmallRng::seed_from_u64(seed),
+      );
+      assert_eq!(entities.missiles.len(), 1, "one salvo in flight");
+      entities.ships.get_mut("Target").unwrap().set_point_defense_pool(point_defence);
+      let lines = lines(&resolve(&mut entities, seed));
+      (hull(&entities), lines)
+    };
+
+    let mixed = || vec![beam.clone(), beam.clone(), rack.clone()];
+    for seed in 0..20 {
+      let (left, lines) = fired(mixed(), 0, seed);
+      assert_eq!((left, lines.clone()), fired(vec![rack.clone()], 0, seed), "seed {seed}");
+      assert!(
+        lines.iter().any(|line| line.starts_with("Shooter missile -> Target")),
+        "{lines:?}"
+      );
+    }
+    let (left, lines) = fired(mixed(), 1, 0);
+    assert_eq!(left, 100_000);
+    assert_eq!(lines, vec!["1 missile destroyed by Target's point defence."]);
   }
 
   /// "Each one rolls to hit": a salvo of twelve does exactly what twelve
