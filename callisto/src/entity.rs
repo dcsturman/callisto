@@ -907,21 +907,50 @@ impl Entities {
 
   /// Drop every queued fire, point-defense and reload order for a weapon its
   /// ship doesn't have. Orders come from clients and outlast changes to the
-  /// ships, so this runs before a round reads weapons by index.
+  /// ships, so this runs before a round reads weapons by index. A craft
+  /// aboard a carrier keeps her orders, because she may launch this round.
   ///
   /// # Panics
   /// Panics if a ship's lock is poisoned.
   pub fn drop_orders_without_weapons(&mut self) {
     let ships = &self.ships;
     for (owner, actions) in &mut self.actions {
-      let mounts = ships.get(owner).map_or(0, |ship| ship.read().unwrap().weapons().len());
+      let aboard = || {
+        ships.values().find_map(|carrier| {
+          let carrier = carrier.read().unwrap();
+          let craft = carrier.embarked.iter().find(|craft| craft.get_name() == owner)?;
+          Some(craft.weapons().len())
+        })
+      };
+      let mounts = ships
+        .get(owner)
+        .map(|ship| ship.read().unwrap().weapons().len())
+        .or_else(aboard)
+        .unwrap_or(0);
       actions.retain(|action| match action {
         ShipAction::FireAction { weapon_id, .. }
         | ShipAction::PointDefenseAction { weapon_id, .. }
         | ShipAction::DeleteFireAction { weapon_id }
         | ShipAction::ReloadAction { weapon_id }
         | ShipAction::DeleteReloadAction { weapon_id } => *weapon_id < mounts,
-        _ => true,
+        ShipAction::JamMissiles { .. }
+        | ShipAction::BreakSensorLock { .. }
+        | ShipAction::SensorLock { .. }
+        | ShipAction::JamComms { .. }
+        | ShipAction::Jump { .. }
+        | ShipAction::OverloadDrive { .. }
+        | ShipAction::OverloadPlant { .. }
+        | ShipAction::Repair { .. }
+        | ShipAction::ComputerRepair { .. }
+        | ShipAction::SetPower { .. }
+        | ShipAction::LeadershipCheck { .. }
+        | ShipAction::ReviveWatch { .. }
+        | ShipAction::Launch { .. }
+        | ShipAction::Land { .. }
+        | ShipAction::ClearLand
+        | ShipAction::ClearSensorAction { .. }
+        | ShipAction::ClearEngineerAction { .. }
+        | ShipAction::ClearLeadershipCheck => true,
       });
     }
   }
@@ -10710,7 +10739,7 @@ mod salvo_tests {
   }
 
   /// Orders for mounts a ship doesn't have, and for ships that aren't there,
-  /// are dropped; the rest stay.
+  /// are dropped; the rest stay, including those of a craft aboard a carrier.
   #[test]
   fn orders_without_weapons_are_dropped() {
     let mut entities = Entities::default();
@@ -10723,6 +10752,8 @@ mod salvo_tests {
       protecting: None,
     };
     let jam = ShipAction::JamMissiles { operator: 0 };
+    let craft = Ship::new("Craft".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+    entities.ships["Exec"].write().unwrap().embarked.push(craft);
     entities.actions = vec![
       (
         "Exec".to_string(),
@@ -10733,6 +10764,7 @@ mod salvo_tests {
           jam.clone(),
         ],
       ),
+      ("Craft".to_string(), vec![defend(0), defend(mounts)]),
       ("Gone".to_string(), vec![defend(0), jam.clone()]),
     ];
     entities.drop_orders_without_weapons();
@@ -10740,6 +10772,7 @@ mod salvo_tests {
       entities.actions,
       vec![
         ("Exec".to_string(), vec![defend(mounts - 1), jam.clone()]),
+        ("Craft".to_string(), vec![defend(0)]),
         ("Gone".to_string(), vec![jam]),
       ]
     );

@@ -1258,7 +1258,7 @@ fn land_hit(
   // Given get_max_hull_points() is u32, we divide it by 10 then the conversion to u64 is safe.
   #[allow(clippy::cast_possible_truncation)]
   #[allow(clippy::cast_sign_loss)]
-  let crit_threshold = (f64::from(defender.get_max_hull_points()) / 10.0).ceil() as u64;
+  let crit_threshold = (f64::from(defender.get_max_hull_points()) / 10.0).ceil().max(1.0) as u64;
 
   // The secondary crit occurs for each new 10% of the ship's hull points that this hit passes.
   //
@@ -1268,9 +1268,10 @@ fn land_hit(
   // wreck later in the round: a 10,000-missile test made 17,000 critical
   // lines in one round, all about ships already destroyed.
   let current_hull = defender.get_current_hull_points();
-  let prev_crits = u64::from(defender.get_max_hull_points() - current_hull) / crit_threshold;
-  let secondary_crit =
-    u64::from(defender.get_max_hull_points() - current_hull + damage.min(current_hull)) / crit_threshold - prev_crits;
+  // A scenario may give a ship more hull than her design; hull above the
+  // design's is lost without a critical.
+  let tenths_lost = |hull: u32| u64::from(defender.get_max_hull_points().saturating_sub(hull)) / crit_threshold;
+  let secondary_crit = tenths_lost(current_hull.saturating_sub(damage)) - tenths_lost(current_hull);
 
   debug!("(Combat.attack) Secondary crits {} to {}.", secondary_crit, defender.get_name());
 
@@ -3708,6 +3709,37 @@ mod battery_tests {
       )),
       "{effects:?}"
     );
+  }
+
+  /// Hull beyond the design's is lost without a critical, and losing the
+  /// design's own hull gives at most one for each tenth.
+  #[test]
+  fn hull_above_the_design_is_lost_without_criticals() {
+    let sustained_criticals = |extra: u32| {
+      let attacker = ship_with(vec![]);
+      let mut defender = ship_with(vec![]);
+      let hull = defender.get_max_hull_points() + extra;
+      defender.set_hull_points(hull);
+      let effects = attack(
+        HitMods::gunner(400),
+        0,
+        &attacker,
+        &mut defender,
+        &Weapon::single(WeaponType::Pulse, WeaponMount::Barbette)
+          .firing_default()
+          .unwrap(),
+        None,
+        &BoostMap::default(),
+        &mut SmallRng::seed_from_u64(1),
+      );
+      assert!(defender.get_current_hull_points() < hull);
+      effects
+        .iter()
+        .filter(|effect| format!("{effect:?}").contains("sustained damage"))
+        .count()
+    };
+    assert_eq!(sustained_criticals(1_000_000), 0);
+    assert!((1..=10).contains(&sustained_criticals(1)));
   }
 
   /// An ion hit drains Power and leaves the hull untouched (High Guard p. 30).
