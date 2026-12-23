@@ -100,6 +100,16 @@ impl Missile {
     }
   }
 
+  /// How long the missile has been flying, from the propellant it has used:
+  /// it burns once a round.
+  ///
+  /// # Returns
+  /// Whole rounds since the one it was launched in, so 0 until it first moves.
+  #[must_use]
+  pub fn rounds_since_launch(&self) -> u32 {
+    u32::try_from(DEFAULT_BURN.saturating_sub(self.burns)).unwrap_or(0)
+  }
+
   /// Flies the missile at its target for one turn.
   ///
   /// # Arguments
@@ -216,6 +226,26 @@ fn guide(position: Vec3, velocity: Vec3, target: &Ship) -> FlightPlan {
       )
     })
     .plan
+}
+
+/// A sentence for the results saying that missiles were launched in an earlier
+/// round, so that nobody takes them for this round's orders.
+///
+/// # Arguments
+/// * `count` - How many missiles the line is about.
+/// * `rounds_ago` - Rounds since they were launched.
+///
+/// # Returns
+/// The sentence, with a space before it, or nothing for missiles launched this
+/// round.
+#[must_use]
+pub(crate) fn launch_note(count: u32, rounds_ago: u32) -> String {
+  let they = if count == 1 { "It was" } else { "They were" };
+  match rounds_ago {
+    0 => String::new(),
+    1 => format!(" {they} launched last round."),
+    _ => format!(" {they} launched {rounds_ago} rounds ago."),
+  }
 }
 
 impl Entity for Missile {

@@ -286,6 +286,10 @@
           "count": 20
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "drive_energy_efficient": 3

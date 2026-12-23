@@ -106,6 +106,7 @@ export interface ShipFeature {
 export type FeatureKind =
   | "RepairDrones"
   | "HolographicHull"
+  | "HolographicControls"
   | {DockingSpace: {craft_tons: number; count?: number}}
   | {FullHangar: {craft_tons: number; count?: number}}
   | {LaunchTube: {craft_tons: number; count?: number}}
