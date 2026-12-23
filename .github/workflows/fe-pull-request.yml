@@ -29,7 +29,7 @@ jobs:
 
       # The same install the deploy workflows use.
       - name: Install
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Lint
         run: npx eslint .

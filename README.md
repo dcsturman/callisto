@@ -8,7 +8,7 @@ The `ai-ships` directory holds the AI that crews ships: the trained network, scr
 
 ## Building
 
-You need Rust (stable), Node 23+ and Docker. [LOCAL_DEV.md](LOCAL_DEV.md) has the one-time setup: Google credentials, the frontend's `.env`, and optional TLS keys.
+You need Rust (stable), Node 24+ and Docker. [LOCAL_DEV.md](LOCAL_DEV.md) has the one-time setup: Google credentials, the frontend's `.env`, and optional TLS keys.
 
 ```bash
 # Backend, without TLS (as local dev and CI run it)
