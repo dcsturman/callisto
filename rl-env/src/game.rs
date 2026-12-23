@@ -1016,9 +1016,11 @@ impl Game {
       .map(|(ship, _)| ship.as_str())
       .collect();
     let before = std::mem::take(&mut self.world);
-    let crashed = self
-      .player
-      .update()
+    // The game was given its server when it was made and shares it with nobody,
+    // so only a panic in an earlier round could stop this one.
+    #[allow(clippy::expect_used)]
+    let effects = self.player.update().expect("the round can be played");
+    let crashed = effects
       .iter()
       .filter(|effect| matches!(effect, EffectMsg::Message { content, .. } if content.contains("crashed into")))
       .count();

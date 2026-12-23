@@ -142,7 +142,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let timer = Instant::now();
-    let effects = player.update();
+    let effects = player.update()?;
     let resolve = timer.elapsed();
     let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
     for effect in &effects {
