@@ -91,10 +91,10 @@ There should be almost no way to get an unexpected panic. One task runs every ga
 2. **Run the tools first**, so that the review covers only what they can't check:
 
    ```bash
-   cd callisto   # and ai-ships, if it or the backend's API changed
+   cd callisto   # and ai-ships and rl-env, if they or the backend's API changed
    cargo fmt -- --check
    cargo clippy --all-targets --all-features -- -D warnings
-   cargo nextest r --all --features ci,no_tls_upgrade   # in ai-ships: cargo test
+   cargo nextest r --all --features ci,no_tls_upgrade   # in ai-ships and rl-env: cargo test
    ```
 
 3. **Check correctness first, then design, then style.** A style finding never outranks a wrong result.
@@ -139,7 +139,7 @@ There are two kinds, and they look different on purpose.
 While a file has an `#![expect(...)]`, Clippy says nothing about new violations in it, so reviewers check changed lines in those files by eye. To list what is left:
 
 ```bash
-grep -rnA1 "Existing code, not yet checked" --include=*.rs callisto ai-ships rl-env
+grep -rnA9 "Existing code, not yet checked" --include=*.rs callisto ai-ships rl-env
 ```
 
 To clean up a file, delete a lint from its `#![expect(...)]` and fix or justify everything Clippy then reports. When the last violation goes, Clippy fails until the lint is removed from the list, so the exceptions can't outlive the code they cover.
@@ -156,4 +156,6 @@ These lints relate to rules in this guide, but would be mostly noise if they wer
 - `arithmetic_side_effects` reports hundreds of ordinary sums, including vector maths that can't fail.
 - `needless_collect` is experimental, and reports `collect()` calls that are needed to end a borrow.
 
-So these always need a reviewer: missing function documentation, `# Arguments` and `# Returns`, comments that describe history, indexing, integer division and overflow, whether an `Arc` is really shared, and how long locks are held.
+`redundant_clone` is on, but it is experimental and can be wrong. Before removing a clone it reports, check that nothing needs it. If something does, keep it with `#[allow(...)]` and a comment.
+
+So these always need a reviewer: missing function documentation, `# Arguments` and `# Returns`, comments that describe history, `assert!`, indexing, integer division and overflow, whether an `Arc` is really shared, and how long locks are held.
