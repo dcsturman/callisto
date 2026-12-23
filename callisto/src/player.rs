@@ -239,6 +239,7 @@ impl PlayerManager {
         if e.is::<crate::authentication::BlacklistedUserError>() {
           "NOT_AUTHORIZED".to_string()
         } else {
+          warn!("(PlayerManager.login) Unable to authenticate user: {e:?}");
           format!("(PlayerManager.login) Unable to authenticate user: {e:?}")
         }
       })?;
