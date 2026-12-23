@@ -19,6 +19,9 @@ use crate::action::{boost_target_alive, describe_boost, merge, BoostMap, BoostTa
 use crate::authentication::Authenticator;
 use crate::entity::{Entities, Entity};
 use crate::flight;
+use crate::limits::{
+  check_mounts, check_value, check_vector, MAX_DISTANCE, MAX_PLANETS, MAX_PLANET_MASS, MAX_PLANET_RADIUS, MAX_SPEED,
+};
 use crate::payloads::{
   AddPlanetMsg, AddShipMsg, AuthResponse, CaptainActionMsg, CaptainActionResult, ChangeRole, CourseMsg, EffectMsg,
   LoginMsg, MessageCategory, PlotCourseMsg, RemoveEntityMsg, RenameEntityMsg, RenameSquadron, Role, RoundSummary,
@@ -397,8 +400,11 @@ impl PlayerManager {
       .get_ship_template(&ship.design)
       .ok_or_else(|| format!("(PlayerManager.add_ship) Could not find design {}.", ship.design))?;
 
+    check_vector("The ship's distance from the origin", ship.position, MAX_DISTANCE)?;
+    check_vector("The ship's speed", ship.velocity, MAX_SPEED)?;
     if let Some(weapons) = &ship.weapons {
       validate_weapons(weapons)?;
+      check_mounts(weapons)?;
       // A spinal is sized against the hull it is fitted to.
       if let Some(problem) = spinal_problems(weapons, design.displacement, design.tl).first() {
         return Err(format!("(PlayerManager.add_ship) {problem}"));
@@ -898,7 +904,9 @@ impl PlayerManager {
   /// * `planet` - The message containing the parameters for the planet.
   ///
   /// # Errors
-  /// Returns an error if the requested primary planet cannot be found.
+  /// Returns an error if the requested primary planet cannot be found, if the
+  /// planet is past the limits in [`crate::limits`], or if its radius or mass
+  /// makes no sense.
   ///
   /// # Panics
   /// Panics if the lock cannot be obtained to write the entities or if the
@@ -909,8 +917,19 @@ impl PlayerManager {
       planet
     );
 
+    check_vector("The planet's distance from the origin", planet.position, MAX_DISTANCE)?;
+    check_value("The planet's radius", planet.radius, MAX_PLANET_RADIUS)?;
+    check_value("The planet's mass", planet.mass, MAX_PLANET_MASS)?;
+    if planet.radius <= 0.0 || planet.mass < 0.0 {
+      return Err("A planet needs a radius above zero, and its mass can't be below zero.".to_string());
+    }
+
     // Add the planet to the server
-    self.server.as_ref().unwrap().get_unlocked_entities().unwrap().add_planet(
+    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    if entities.planets.len() >= MAX_PLANETS && !entities.planets.contains_key(&planet.name) {
+      return Err(format!("A game can't have more than {MAX_PLANETS} planets."));
+    }
+    entities.add_planet(
       planet.name,
       planet.position,
       planet.color,
@@ -1672,5 +1691,82 @@ mod tests {
     // ...and one more is not.
     let err = validate_weapons(&vec![turret; MAX_SHIP_WEAPONS + 1]).unwrap_err();
     assert!(err.contains("more than the limit of 256"), "{err}");
+  }
+
+  /// A player in a game with nothing in it yet.
+  async fn in_an_empty_game() -> PlayerManager {
+    crate::ship::config_test_ship_templates().await;
+    let server = Arc::new(Server::from_scenario("game", &Entities::new()));
+    PlayerManager::new(Some(server), Box::new(MockAuthenticator::new("http://localhost")), true)
+  }
+
+  fn ship_with(field: &str, value: serde_json::Value) -> AddShipMsg {
+    let mut ship = serde_json::json!({
+      "name": "Ship", "position": [0, 0, 0], "velocity": [0, 0, 0], "design": "Buccaneer"
+    });
+    ship[field] = value;
+    serde_json::from_value(ship).unwrap()
+  }
+
+  fn planet_with(field: &str, value: serde_json::Value) -> AddPlanetMsg {
+    let mut planet = serde_json::json!({
+      "name": "World", "position": [0, 0, 0], "color": "blue", "primary": null, "radius": 6.4e6, "mass": 6e24
+    });
+    planet[field] = value;
+    serde_json::from_value(planet).unwrap()
+  }
+
+  #[tokio::test]
+  async fn a_ship_past_the_limits_is_refused_and_not_added() {
+    use serde_json::json;
+    let player = in_an_empty_game().await;
+    let battery = |count: u32| json!([{"kind": "Beam", "mount": {"Turret": 1}, "count": count}]);
+    for (field, value) in [
+      ("position", json!([0, 1.1e13, 0])),
+      ("velocity", json!([1.1e7, 0, 0])),
+      ("weapons", battery(5_001)),
+    ] {
+      let refused = player.add_ship(ship_with(field, value)).unwrap_err();
+      assert!(refused.contains("limit"), "{field}: {refused}");
+      assert!(player.clone_entities().unwrap().ships.is_empty(), "{field}");
+    }
+    for (field, value) in [
+      ("position", json!([0, 1e13, 0])),
+      ("velocity", json!([1e7, 0, 0])),
+      ("weapons", battery(5_000)),
+    ] {
+      assert!(player.add_ship(ship_with(field, value)).is_ok(), "{field}");
+    }
+  }
+
+  #[tokio::test]
+  async fn a_planet_past_the_limits_is_refused_and_not_added() {
+    use serde_json::json;
+    let player = in_an_empty_game().await;
+    for (field, value) in [
+      ("position", json!([0, 1.1e13, 0])),
+      ("radius", json!(2.1e12)),
+      ("radius", json!(0)),
+      ("radius", json!("NaN")),
+      ("mass", json!(1.1e33)),
+      ("mass", json!(-1)),
+    ] {
+      let name = format!("{field} {value}");
+      assert!(player.add_planet(planet_with(field, value)).is_err(), "{name}");
+      assert!(player.clone_entities().unwrap().planets.is_empty(), "{name}");
+    }
+  }
+
+  #[tokio::test]
+  async fn a_full_game_takes_no_more_planets_but_lets_them_be_changed() {
+    use serde_json::json;
+    let player = in_an_empty_game().await;
+    for number in 0..MAX_PLANETS {
+      let planet = planet_with("name", json!(format!("World {number}")));
+      assert!(player.add_planet(planet).is_ok(), "{number}");
+    }
+    assert!(player.add_planet(planet_with("name", json!("One more"))).is_err());
+    assert!(player.add_planet(planet_with("name", json!("World 0"))).is_ok());
+    assert_eq!(player.clone_entities().unwrap().planets.len(), MAX_PLANETS);
   }
 }

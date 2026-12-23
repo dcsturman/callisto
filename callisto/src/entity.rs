@@ -8495,7 +8495,14 @@ mod tests {
     let world = bodies.iter().find(|body| body.name == "World").unwrap();
     let mut diver = entities.ships["Diver"].write().unwrap();
     let thrust = G * f64::from(diver.max_acceleration());
-    let (mut course, _) = gravity::landing_course(&bodies, world, diver.get_position(), diver.get_velocity(), thrust);
+    let (mut course, _) = gravity::landing_course(
+      &bodies,
+      world,
+      diver.get_position(),
+      diver.get_velocity(),
+      thrust,
+      &mut gravity::Work::for_one_course(),
+    );
     course.plan.push(crate::ship::Operation::SetDown {
       body: "World".to_string(),
     });
