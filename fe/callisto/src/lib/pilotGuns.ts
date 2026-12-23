@@ -1,17 +1,34 @@
 /**
  * Mounts the pilot can fire from the helm, mirrored from the server
- * (`Ship::pilot_guns`): one single turret at DM-2, or any number of fixed
- * mounts with no DM (Core Rulebook, Attack Step).
+ * (`Ship::pilot_guns`): one single turret, or any number of fixed mounts
+ * (Core Rulebook, Attack Step).
  */
 import {Ship} from "lib/entities";
-import {PILOT_STATION} from "lib/carriers";
+import {COMPUTER_STATION, PILOT_STATION} from "lib/carriers";
+import {burnsWithin} from "lib/plan";
+import {TURN_IN_SECONDS} from "lib/universal";
 import {Weapon, weaponMounts} from "lib/weapon";
 import type {FireAction} from "components/controls/Actions";
 
 export type PilotGuns = "Turret" | "Fixed";
 
-/** The DM on the pilot's attack rolls with each kind of mount. */
-export const PILOT_FIRING_DM: Record<PilotGuns, number> = {Turret: -2, Fixed: 0};
+/**
+ * Whether the pilot does more than fire this round (`Ship::pilot_is_flying`):
+ * burns, holds back Thrust to dodge, or assists the gunners.
+ */
+export const pilotIsFlying = (ship: Ship): boolean => {
+  const working = (station: number) => (ship.bridge_stations?.[station] ?? "Working") === "Working";
+  if (!working(PILOT_STATION)) {
+    return false;
+  }
+  const moving =
+    !ship.pinned &&
+    (ship.dodge_thrust > 0 || (working(COMPUTER_STATION) && burnsWithin(ship.plan ?? [], TURN_IN_SECONDS)));
+  return moving || ship.assist_gunners;
+};
+
+/** The DM on the pilot's attack rolls: -2 while also flying. */
+export const pilotFiringDm = (ship: Ship): number => (pilotIsFlying(ship) ? -2 : 0);
 
 /** Whether anyone is assigned to mount `index`. */
 export const hasGunner = (ship: Ship, index: number): boolean => index < (ship.crew?.gunnery?.length ?? 0);

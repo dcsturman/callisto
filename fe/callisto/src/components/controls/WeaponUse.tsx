@@ -29,7 +29,7 @@ import {
   WEAPON_COLORS,
 } from "lib/weapon";
 import {liveMounts} from "lib/crewStrength";
-import {PILOT_FIRING_DM, PilotGuns, hasGunner, pilotFires} from "lib/pilotGuns";
+import {hasGunner, pilotFires, pilotFiringDm} from "lib/pilotGuns";
 import { spinalSizeDm } from "lib/spinal";
 import { EntitySelector, EntitySelectorType } from "lib/EntitySelector";
 import {
@@ -144,8 +144,8 @@ export const WeaponButton = (props: {
   alongside?: string[];
   /** Nobody is at this mount, and no program is covering it. */
   unmanned?: boolean;
-  /** How the pilot fires this mount from the helm, when nobody else is at it. */
-  pilot?: PilotGuns;
+  /** The DM the pilot fires this mount at, when nobody else is at it. */
+  pilot?: number;
   /**
    * Mounts in each of these, when they are batteries: the button stands for
    * a battery, which takes one target and fires every mount at it.
@@ -181,7 +181,7 @@ export const WeaponButton = (props: {
       ? `${shared} — nobody is at this mount, so it cannot fire. A gunner, Fire Control or a Virtual Gunner would change that. The pilot can fire one single turret, or fixed mounts.`
       : props.pilot != null
         ? `${shared} — no gunner, so the pilot fires it${
-            PILOT_FIRING_DM[props.pilot] === 0 ? "" : ` at DM${PILOT_FIRING_DM[props.pilot]}`
+            props.pilot === 0 ? "" : ` at DM${props.pilot}, being busy flying`
           }`
         : shared;
   };
@@ -700,7 +700,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
       (ship?.software_running?.some((software) => software.kind === "VirtualGunner") ?? false) ||
       (ship?.software_running?.find((software) => software.kind === "FireControl")?.level ?? 0) > 0;
     const manned = {} as {[key: string]: number};
-    const pilot = {} as {[key: string]: PilotGuns};
+    const pilot = {} as {[key: string]: number};
     const crewedByOthers = {} as {[key: string]: boolean};
     computerShipWeapons.forEach((weapon, index) => {
       const name = getWeaponName(computerShipWeapons, index);
@@ -709,8 +709,8 @@ export const FireControl: React.FC<FireControlProps> = () => {
       const crewed = covered || (ship != null && hasGunner(ship, index));
       manned[name] = (manned[name] ?? 0) + (crewed || byPilot != null ? 1 : 0);
       crewedByOthers[name] = crewedByOthers[name] || crewed;
-      if (byPilot != null) {
-        pilot[name] = byPilot;
+      if (ship != null && byPilot != null) {
+        pilot[name] = pilotFiringDm(ship);
       }
     });
     // A group with a gunner in it is the gunner's button, not the pilot's.

@@ -1905,8 +1905,9 @@ fn boost_target(ship: &str, boost: &Boost) -> BoostTarget {
 fn spend_fire_control(own: &Ship, actions: &mut [ShipAction]) {
   let mut pool = own.running_level(SoftwareKind::FireControl).unwrap_or(0);
   // The computer fires the mounts nobody is at, for a point each. Fixed
-  // mounts are left to the pilot, who fires all of them with no DM. A turret
-  // the points don't stretch to is the pilot's too, if it is the only one.
+  // mounts are left to the pilot, who can fire all of them, unless the DM for
+  // also flying makes the computer the better shot. Of the mounts the points
+  // don't stretch to, the pilot takes a turret or the fixed mounts.
   for action in actions.iter_mut() {
     if let ShipAction::FireAction {
       weapon_id,
@@ -1914,7 +1915,10 @@ fn spend_fire_control(own: &Ship, actions: &mut [ShipAction]) {
       ..
     } = action
     {
-      if pool > 0 && !own.get_crew().has_gunner(*weapon_id) && own.pilot_guns(*weapon_id) != Some(PilotGuns::Fixed) {
+      if pool > 0
+        && !own.get_crew().has_gunner(*weapon_id)
+        && (own.pilot_guns(*weapon_id) != Some(PilotGuns::Fixed) || own.expected_gunnery(*weapon_id) < 0)
+      {
         *computer_fired = true;
         pool -= 1;
       }

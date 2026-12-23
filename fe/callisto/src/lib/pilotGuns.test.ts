@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {Ship} from "lib/entities";
 import {Weapon} from "lib/weapon";
-import {pilotFires, pilotGuns} from "lib/pilotGuns";
+import {pilotFires, pilotFiringDm, pilotGuns} from "lib/pilotGuns";
 
 const turret: Weapon = {kind: "Beam", mount: {Turret: 1}};
 const fixed: Weapon = {kind: "Pulse", mount: "FixedMount"};
@@ -18,6 +18,17 @@ describe("the pilot's guns", () => {
     expect(pilotGuns(ship([]), {...turret, count: 4})).toBeNull();
     expect(pilotGuns(ship([]), {kind: "Beam", mount: "Barbette"})).toBeNull();
     expect(pilotGuns(ship([], "Destroyed"), fixed)).toBeNull();
+  });
+
+  it("take DM-2 only when the pilot also flies", () => {
+    const dm = (changes: Partial<Ship>) =>
+      pilotFiringDm({...ship([]), dodge_thrust: 0, assist_gunners: false, plan: [[[0, 0, 0], 0]], ...changes} as Ship);
+    expect(dm({})).toBe(0);
+    expect(dm({dodge_thrust: 1})).toBe(-2);
+    expect(dm({assist_gunners: true})).toBe(-2);
+    expect(dm({plan: [[[2, 0, 0], 100]]})).toBe(-2);
+    expect(dm({plan: [[[0, 0, 0], 360], [[2, 0, 0], 100]]})).toBe(0);
+    expect(dm({plan: [[[2, 0, 0], 100]], pinned: true})).toBe(0);
   });
 
   it("are left to a gunner who is at the mount", () => {

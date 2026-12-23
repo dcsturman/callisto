@@ -3,7 +3,7 @@ import {useMemo, useState} from "react";
 
 import {Ship} from "lib/entities";
 import {isUndetected} from "lib/contacts";
-import {PILOT_FIRING_DM, hasGunner, pilotFires} from "lib/pilotGuns";
+import {hasGunner, pilotFires, pilotFiringDm} from "lib/pilotGuns";
 import type {FireState} from "components/controls/Actions";
 import {Band, RANGE_MOD, WEAPON_HIT_MOD, reaches} from "lib/gunnery";
 import {bandName, rangeBetween} from "lib/range";
@@ -106,7 +106,7 @@ export function ShotOdds(args: {ship: Ship}) {
           ]
         : [
             [byPilot != null ? "pilot's gunnery" : "gunner", gunner],
-            ["pilot firing", byPilot != null ? PILOT_FIRING_DM[byPilot] : 0],
+            ["pilot firing", byPilot != null ? pilotFiringDm(args.ship) : 0],
             ["weapon", WEAPON_HIT_MOD[kind] ?? 0],
             [`range (${band})`, RANGE_MOD[band]],
             ["target size", smallTarget],

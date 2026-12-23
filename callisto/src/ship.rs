@@ -2717,7 +2717,7 @@ impl Ship {
   ///
   /// "A pilot may fire any weapons in a single turret at DM-2 to the attack
   /// roll or weapons noted as being in fixed mounts" (Core Rulebook, Attack
-  /// Step). A battery of turrets is several turrets, so it is not a pilot's
+  /// Step). [`Ship::pilot_firing_dm`] gives the DM. A battery of turrets is several turrets, so it is not a pilot's
   /// to fire.
   ///
   /// # Arguments
@@ -2743,6 +2743,37 @@ impl Ship {
     }
   }
 
+  /// Says whether the pilot is doing more than firing this round.
+  ///
+  /// # Returns
+  /// True if the ship burns this round, or the pilot holds back Thrust to
+  /// dodge or is assisting the gunners. A ship that only coasts, falls or
+  /// stays landed leaves the pilot free.
+  #[must_use]
+  pub fn pilot_is_flying(&self) -> bool {
+    let moving = !self.pinned
+      && self.station_working(BridgeStation::Pilot)
+      && (self.dodge_thrust > 0 || (self.can_accelerate() && self.plan.burns_within(DELTA_TIME)));
+    moving || self.get_assist_gunners()
+  }
+
+  /// Gives the DM on the pilot's attack rolls this round, with a turret or a
+  /// fixed mount.
+  ///
+  /// The book has DM-2 on every attack a pilot makes. Callisto asks it only
+  /// of a pilot who is also flying (see FAQ.md).
+  ///
+  /// # Returns
+  /// -2 if the pilot is also flying, otherwise 0.
+  #[must_use]
+  pub fn pilot_firing_dm(&self) -> i32 {
+    if self.pilot_is_flying() {
+      -2
+    } else {
+      0
+    }
+  }
+
   /// Works out the skill a mount would be fired with this round, for judging
   /// a shot before it is ordered.
   ///
@@ -2751,7 +2782,7 @@ impl Ship {
   ///
   /// # Returns
   /// The skill of the mount's gunner, else of a running Virtual Gunner, else
-  /// of the pilot with the DM for the mount. 0 if none of them can fire it.
+  /// of the pilot with the DM for also flying. 0 if none of them can fire it.
   #[must_use]
   pub fn expected_gunnery(&self, weapon_id: usize) -> i32 {
     let crew = self.get_crew();
@@ -2763,7 +2794,7 @@ impl Ship {
     }
     self
       .pilot_guns(weapon_id)
-      .map_or(0, |guns| i32::from(crew.get_pilot_gunnery()) + guns.attack_dm())
+      .map_or(0, |_| i32::from(crew.get_pilot_gunnery()) + self.pilot_firing_dm())
   }
 
   /// Reset every current value to what the design says, discarding damage.
@@ -4944,20 +4975,6 @@ pub enum PilotGuns {
   Fixed,
 }
 
-impl PilotGuns {
-  /// Gives the DM on the pilot's attack rolls with this mount.
-  ///
-  /// # Returns
-  /// -2 for a turret and 0 for a fixed mount (Core Rulebook, Attack Step).
-  #[must_use]
-  pub const fn attack_dm(self) -> i32 {
-    match self {
-      PilotGuns::Turret => -2,
-      PilotGuns::Fixed => 0,
-    }
-  }
-}
-
 /// The crew a ship sails with: the one it was given, else the design's, else
 /// a nameless one.
 ///
@@ -5745,6 +5762,30 @@ impl FlightPlan {
   #[must_use]
   pub fn duration(&self) -> u64 {
     self.0.iter().filter_map(Operation::seconds).sum()
+  }
+
+  /// Says whether her drive burns at all in the next part of the plan.
+  ///
+  /// # Arguments
+  /// * `seconds` - How far into the plan to look, from its start.
+  ///
+  /// # Returns
+  /// True if any acceleration starts before `seconds` have passed. Coasting,
+  /// falling and setting down are not burns.
+  #[must_use]
+  pub fn burns_within(&self, seconds: u64) -> bool {
+    let mut start: u64 = 0;
+    for operation in &self.0 {
+      if start >= seconds {
+        return false;
+      }
+      let lasts = operation.seconds().unwrap_or(u64::MAX);
+      if lasts > 0 && operation.acceleration().magnitude2() > 0.0 {
+        return true;
+      }
+      start = start.saturating_add(lasts);
+    }
+    false
   }
 
   /// The plan has her do nothing: she coasts, held against any pull.

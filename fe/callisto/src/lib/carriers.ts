@@ -22,6 +22,8 @@ import {vectorDistance} from "lib/Util";
 const LANDING_SECONDS_PER_G = 60;
 /** What a deck or a tube handles a round (HG 2022 FAQ p. 3). */
 export const CRAFT_PER_FACILITY_ROUND = 10;
+/** The computer's station, by its place in `bridge_stations`. */
+export const COMPUTER_STATION = 2;
 /** The pilot's station, by its place in `bridge_stations`. */
 export const PILOT_STATION = 5;
 /** What the landing check must reach: Routine, as every check here is 8+. */

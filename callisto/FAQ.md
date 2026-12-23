@@ -1122,10 +1122,19 @@ than the ship has mounts.
 "A pilot may fire any weapons in a single turret at DM-2 to the attack roll or
 weapons noted as being in fixed mounts" (Core Rulebook, Attack Step). So a mount
 with no gunner is fired from the helm when it is one of those: one single turret
-a round at DM-2, or any number of fixed mounts with no DM, but not both. The
-first such order of the round decides which. A battery of turrets, a barbette, a
+a round, or any number of fixed mounts, but not both. The first such order of
+the round decides which. A battery of turrets, a barbette, a
 bay and a spinal are not the pilot's to fire.
 
+- **House rule — DM-2 is for a pilot who is also flying** (user, 2026-12-23).
+  The book puts DM-2 on a pilot's attacks, and we read that as covering the
+  fixed mounts as well as the turret. Here a pilot who burns, holds back Thrust
+  to dodge or assists the gunners that round fires at DM-2, and one who only
+  fires takes no DM. Coasting, falling and sitting landed or pinned are not
+  flying.
+- **A pilot can assist their own shots** (user, 2026-12-23). Assisting the
+  gunners costs them the DM-2 like any other flying, and a good roll on Pilot
+  earns it back.
 - The attack uses the pilot's own Gunner skill, `pilot_gunnery` in the crew,
   which is 0 when nobody states it. The Pilot skill is not used.
 - A gunner at the mount, a Fire Control point or a Virtual Gunner comes first
@@ -1134,8 +1143,8 @@ bay and a spinal are not the pilot's to fire.
 - **Assumption — the pilot must be at the helm.** With the pilot's station out,
   the pilot fires nothing.
 - **Assumption — it is attacks only.** Point defence stays a gunner's reaction.
-- **Not enforced — one job a round.** A pilot who fires can still fly, dodge
-  and assist gunners, their own shots included.
+- **There is no limit of one job a round.** A pilot who fires can still fly,
+  dodge and assist gunners, for that DM-2.
 
 #### Assumption — Electronics (remote ops) reads like the other engineering skills
 The drones work at "an Engineer skill level of 1 or the level the Traveller has

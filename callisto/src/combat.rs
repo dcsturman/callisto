@@ -86,7 +86,7 @@ pub fn task_chain_impact(effect: i32) -> i32 {
 pub struct HitMods {
   /// The gunner's own skill on this mount.
   pub gunner: i32,
-  /// The DM for the pilot firing a turret from the helm.
+  /// The DM for the pilot firing a mount while also flying the ship.
   pub pilot_firing: i32,
   /// The pilot's Assist Gunner task chain, from their own roll this round.
   pub assist: i32,
@@ -2628,7 +2628,7 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
           };
           let hit = HitMods {
             gunner: gunnery_skill,
-            pilot_firing: pilot_guns.map_or(0, PilotGuns::attack_dm),
+            pilot_firing: pilot_guns.map_or(0, |_| attacker.pilot_firing_dm()),
             assist: assist_bonus,
             captain_assist,
             captain_fire: leadership_boost,
@@ -2675,7 +2675,7 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
           };
           let hit = HitMods {
             gunner: gunnery_skill,
-            pilot_firing: pilot_guns.map_or(0, PilotGuns::attack_dm),
+            pilot_firing: pilot_guns.map_or(0, |_| attacker.pilot_firing_dm()),
             assist: assist_bonus,
             captain_assist,
             captain_fire: leadership_boost,
@@ -3363,7 +3363,7 @@ mod battery_tests {
   use crate::entity::Vec3;
   use crate::rules_tables::weapon_profile;
   use crate::ship::ShipDesignTemplate;
-  use crate::ship::{BaySize, Gun, MountClass, ScreenType, WeaponModifier};
+  use crate::ship::{AccelPair, BaySize, FlightPlan, Gun, MountClass, ScreenType, WeaponModifier};
   use cgmath::Zero;
   use rand::rngs::SmallRng;
   use rand::SeedableRng;
@@ -3584,6 +3584,7 @@ mod battery_tests {
       name: "Scout".to_string(),
       weapons,
       power: 300,
+      maneuver: 4,
       ..ShipDesignTemplate::default()
     });
     let mut crew = crate::crew::Crew::new();
@@ -3626,21 +3627,79 @@ mod battery_tests {
     assert!(said.contains("nobody is at the mount"), "{said}");
   }
 
-  /// The pilot fires a turret at DM-2 and a fixed mount at none, on the
-  /// pilot's own Gunner skill rather than their Pilot skill.
+  /// A pilot who also flies fires a turret or a fixed mount at DM-2, on their
+  /// own Gunner skill rather than their Pilot skill. A gunner takes no DM.
   #[test]
-  fn a_pilot_fires_a_turret_at_a_penalty_and_a_fixed_mount_without() {
+  fn a_pilot_who_also_flies_fires_at_a_penalty() {
     let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
     let fixed = Weapon::single(WeaponType::Beam, WeaponMount::FixedMount);
 
-    let said = pilot_shoots(&pilot_ship(vec![turret.clone()], &[]), &fire_at_target(&[0]));
-    assert!(said.contains("gunner +1") && said.contains("pilot firing -2"), "{said}");
-
-    let said = pilot_shoots(&pilot_ship(vec![fixed], &[]), &fire_at_target(&[0]));
-    assert!(said.contains("gunner +1") && !said.contains("pilot firing"), "{said}");
+    let dodging = |weapon: Weapon| {
+      let mut ship = pilot_ship(vec![weapon], &[]);
+      ship.set_pilot_actions(Some(1), None).unwrap();
+      ship
+    };
+    for weapon in [turret.clone(), fixed] {
+      let said = pilot_shoots(&dodging(weapon), &fire_at_target(&[0]));
+      assert!(said.contains("gunner +1") && said.contains("pilot firing -2"), "{said}");
+    }
 
     let said = pilot_shoots(&pilot_ship(vec![turret], &[2]), &fire_at_target(&[0]));
     assert!(said.contains("gunner +2") && !said.contains("pilot firing"), "{said}");
+  }
+
+  /// A pilot can assist their own shots, turret or fixed mount: it costs them
+  /// the DM-2, and a good enough pilot earns that back.
+  #[test]
+  fn a_pilot_can_assist_their_own_shots() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let fixed = Weapon::single(WeaponType::Beam, WeaponMount::FixedMount);
+    for weapon in [turret, fixed] {
+      let mut ace = pilot_ship(vec![weapon], &[]);
+      let mut crew = ace.get_crew().clone();
+      // Even the lowest roll then has Effect 6, worth DM+3.
+      crew.set_skill(crate::crew::Skills::Pilot, 12);
+      ace.set_crew(crew);
+      ace.set_pilot_actions(None, Some(true)).unwrap();
+      let said = pilot_shoots(&ace, &fire_at_target(&[0]));
+      assert!(said.contains("pilot firing -2"), "{said}");
+      assert!(said.contains(", assist +3"), "{said}");
+    }
+  }
+
+  /// Burning, dodging or assisting the gunners costs the pilot DM-2;
+  /// coasting, or a burn the ship cannot make this round, does not.
+  #[test]
+  fn a_pilot_who_only_fires_takes_no_penalty() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let burn = FlightPlan::acceleration(Vec3::new(5.0, 0.0, 0.0));
+    let coasting = pilot_ship(vec![turret], &[]);
+    let with = |change: &dyn Fn(&mut Ship)| {
+      let mut ship = coasting.clone();
+      change(&mut ship);
+      ship.pilot_firing_dm()
+    };
+    assert_eq!(with(&|_| ()), 0);
+    assert_eq!(with(&|ship| ship.plan = burn.clone()), -2);
+    assert_eq!(with(&|ship| ship.set_pilot_actions(Some(1), None).unwrap()), -2);
+    assert_eq!(with(&|ship| ship.set_pilot_actions(None, Some(true)).unwrap()), -2);
+
+    let later =
+      FlightPlan::of([(Vec3::zero(), 360), (Vec3::new(5.0, 0.0, 0.0), 60)].map(|(a, t)| AccelPair(a, t).into()));
+    assert_eq!(with(&|ship| ship.plan = later.clone()), 0, "the burn is next round's");
+    let pinned = |ship: &mut Ship| {
+      ship.plan = burn.clone();
+      ship.pinned = true;
+    };
+    assert_eq!(with(&pinned), 0, "a pinned ship spends no Thrust");
+    let no_computer = |ship: &mut Ship| {
+      ship.plan = burn.clone();
+      ship.disable_station(BridgeStation::Computer);
+    };
+    assert_eq!(with(&no_computer), 0, "nor does one that cannot fly her plan");
+
+    let said = pilot_shoots(&coasting, &fire_at_target(&[0]));
+    assert!(said.contains("gunner +1") && !said.contains("pilot firing"), "{said}");
   }
 
   /// One turret, or any number of fixed mounts, but not both. A mount with
@@ -3677,7 +3736,7 @@ mod battery_tests {
     );
     ship.software_running = vec![crate::software::Software::new(SoftwareKind::FireControl, 1)];
     let said = pilot_shoots(&ship, &orders);
-    assert!(!said.contains("already firing") && said.contains("pilot firing -2"), "{said}");
+    assert!(!said.contains("already firing") && said.contains("gunner +1"), "{said}");
   }
 
   /// What a mount is expected to be fired with is what it is then fired with.
@@ -3690,9 +3749,10 @@ mod battery_tests {
       Weapon::single(WeaponType::Beam, WeaponMount::FixedMount),
       Weapon::single(WeaponType::Beam, WeaponMount::Barbette),
     ];
-    let ship = pilot_ship(weapons, &[3]);
+    let mut ship = pilot_ship(weapons, &[3]);
+    ship.set_pilot_actions(Some(1), None).unwrap();
     let expected: Vec<i32> = (0..4).map(|mount| ship.expected_gunnery(mount)).collect();
-    assert_eq!(expected, vec![3, -1, 1, 0], "gunner, pilot at DM-2, pilot, nobody");
+    assert_eq!(expected, vec![3, -1, -1, 0], "gunner, pilot at DM-2 on either, nobody");
   }
 
   /// Point defence is a gunner's reaction, so the pilot adds nothing to it.
