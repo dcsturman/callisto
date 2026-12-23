@@ -312,6 +312,33 @@ describe("AddShip, the crew panel", () => {
     expect(sent.adds[0].crew).toMatchObject({ pilot: 4, leadership: 2, sensors: [1] });
   });
 
+  it("gives a one-seat craft's gunnery to the pilot, with no gunner boxes", () => {
+    store.dispatch(
+      setTemplates({ "Light Fighter": fighter, Executor: named } as unknown as ShipDesignTemplates),
+    );
+    render();
+    open();
+    choose("Executor");
+    expect(input('input[name="pilot_gunnery"]').value).toBe("2");
+    expect(input('input[name="hardpoint-gunnery-0"]')).toBeNull();
+    expect(input('input[name="hardpoint-bulk-gunnery"]')).toBeNull();
+    setValue(input('input[name="pilot_gunnery"]'), "3");
+    submit();
+    expect(sent.adds[0].crew).toMatchObject({ pilot: 3, pilot_gunnery: 3, gunnery: [] });
+  });
+
+  it("keeps the gunner boxes on a craft with a seat for a gunner", () => {
+    store.dispatch(
+      setTemplates({ "Light Fighter": fighter, Pair: { ...named, name: "Pair", crew: 2 } } as unknown as ShipDesignTemplates),
+    );
+    render();
+    open();
+    choose("Pair");
+    expect(input('input[name="hardpoint-gunnery-0"]').value).toBe("2");
+    submit();
+    expect(sent.adds[0].crew).toMatchObject({ gunnery: [2] });
+  });
+
   it("shows a reserve's own crew, and an edit keeps the rest of them", () => {
     store.dispatch(
       setEntities({

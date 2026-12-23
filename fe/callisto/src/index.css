@@ -2270,6 +2270,11 @@ h3.control-form {
     grid-column: 2 / -1;
 }
 
+/* A one-seat craft has no gunner skills, so the weapon takes that column too. */
+.hardpoint-weapon-wide {
+    grid-column: 3 / -1;
+}
+
 .hardpoint-guns {
     /* The per-gun editors for a mixed mount, sitting under its row and
        spanning the whole grid so each gun gets usable width. */

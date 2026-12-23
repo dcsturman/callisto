@@ -52,6 +52,7 @@ import { Team, TEAMS, TEAM_CSS } from "lib/teams";
 import { MAX_SQUADRON, batchNames, gridPositions, sizeAfterMove } from "lib/squadrons";
 import { useSquadronsShown } from "lib/useSquadrons";
 import { berthTakes, describeFacilities } from "lib/carriers";
+import { mergeGunnersIntoPilot, pilotIsGunner } from "lib/pilotGuns";
 import { samePowerSystem } from "lib/power";
 import {
   SOFTWARE,
@@ -226,10 +227,11 @@ export const AddShip: React.FC<AddShipProps> = () => {
   // empty (leadership, screen_gunnery), so `crew_skills` arrives with holes in
   // it. A class design has no crew_skills and yields a blank crew as before.
   const crewForDesign = useCallback(
-    (designName: string): Crew => ({
-      ...createCrew(),
-      ...(shipDesignTemplates[designName]?.crew_skills ?? {}),
-    }),
+    (designName: string): Crew => {
+      const design = shipDesignTemplates[designName];
+      const crew = { ...createCrew(), ...(design?.crew_skills ?? {}) };
+      return pilotIsGunner(design, design?.weapons ?? []) ? mergeGunnersIntoPilot(crew) : crew;
+    },
     [shipDesignTemplates],
   );
 
@@ -417,7 +419,10 @@ export const AddShip: React.FC<AddShipProps> = () => {
         addShipData.armament,
         shipDesignTemplates[design]?.displacement ?? 0,
       );
-      const crew = { ...addShipData.crew, gunnery };
+      // A lone pilot has no gunners: their skill is the crew panel's
+      // "Pilot's gunnery".
+      const alone = pilotIsGunner(shipDesignTemplates[design], weapons);
+      const crew = { ...addShipData.crew, gunnery: alone ? [] : gunnery };
       const designWeapons = shipDesignTemplates[design]?.weapons ?? [];
       // Send nothing when the armament is just the design's, so an unmodified
       // ship keeps inheriting from its design rather than freezing a copy.
@@ -967,6 +972,12 @@ function HardpointList(args: {
     [args.groups, displacement, designTl],
   );
 
+  // With no gunners aboard there are no gunner skills to set here.
+  const pilotOnly = useMemo(
+    () => pilotIsGunner(args.design, expandGroups(args.groups, displacement).weapons),
+    [args.design, args.groups, displacement],
+  );
+
   const bulkGunnery = useMemo(() => commonGunnery(args.groups), [args.groups]);
 
   // Which row is open in the detail editor, if any.
@@ -1087,26 +1098,32 @@ function HardpointList(args: {
           {report.used} of {allowance.total} used
         </span>
       </div>
-      <label className="hardpoint-bulk-gunnery">
-        Gunner skill
-        <input
-          className="control-input hardpoint-gunnery"
-          name="hardpoint-bulk-gunnery"
-          type="number"
-          min={0}
-          /* Blank once any row is overridden, rather than implying agreement
-             the armament does not have. */
-          value={bulkGunnery ?? ""}
-          placeholder="mixed"
-          aria-label="Gunner skill for every weapon"
-          onChange={(event) => handleBulkGunneryChange(event.target.value)}
-        />
-      </label>
+      {pilotOnly ? (
+        <p className="hardpoint-bulk-gunnery">
+          One seat: the pilot is the gunner. Set Pilot&apos;s gunnery below.
+        </p>
+      ) : (
+        <label className="hardpoint-bulk-gunnery">
+          Gunner skill
+          <input
+            className="control-input hardpoint-gunnery"
+            name="hardpoint-bulk-gunnery"
+            type="number"
+            min={0}
+            /* Blank once any row is overridden, rather than implying agreement
+               the armament does not have. */
+            value={bulkGunnery ?? ""}
+            placeholder="mixed"
+            aria-label="Gunner skill for every weapon"
+            onChange={(event) => handleBulkGunneryChange(event.target.value)}
+          />
+        </label>
+      )}
       <div className="hardpoint-row hardpoint-column-labels">
         <span>Qty</span>
         <span>Mount</span>
-        <span>Weapon</span>
-        <span>Skill</span>
+        <span className={pilotOnly ? "hardpoint-weapon-wide" : undefined}>Weapon</span>
+        {!pilotOnly && <span>Skill</span>}
       </div>
       {args.groups.map((group, index) => {
         const optionId = mountOptionId(group.mount);
@@ -1170,7 +1187,11 @@ function HardpointList(args: {
             </select>
             {!empty && (
               <select
-                className="select-dropdown control-input hardpoint-weapon"
+                className={
+                  pilotOnly
+                    ? "select-dropdown control-input hardpoint-weapon hardpoint-weapon-wide"
+                    : "select-dropdown control-input hardpoint-weapon"
+                }
                 name={"hardpoint-weapon-" + index}
                 aria-label={"Group " + (index + 1) + " weapon"}
                 value={needsDetailEditor(group) ? CUSTOMIZE_OPTION : group.kind}
@@ -1217,7 +1238,7 @@ function HardpointList(args: {
                 </option>
               </select>
             )}
-            {!empty && (
+            {!empty && !pilotOnly && (
               <input
                 className="control-input hardpoint-gunnery"
                 name={"hardpoint-gunnery-" + index}
