@@ -15,6 +15,7 @@
   clippy::string_slice
 )]
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use callisto::entity::Entity;
@@ -53,13 +54,17 @@ fn well_game() -> Game {
 }
 
 fn game_of(scenario: &str, tag: &str) -> Game {
-  let path = std::env::temp_dir().join(format!("callisto-rl-{tag}-{}.json", std::process::id()));
+  // Tests run at once, so each call writes a file of its own.
+  static CALLS: AtomicUsize = AtomicUsize::new(0);
+  let call = CALLS.fetch_add(1, Ordering::Relaxed);
+  let path = std::env::temp_dir().join(format!("callisto-rl-{tag}-{}-{call}.json", std::process::id()));
   std::fs::write(&path, scenario).unwrap();
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
   let scenario = runtime.block_on(async {
     callisto::ship::replace_ship_templates(callisto::ship::load_ship_templates_from_dir(DESIGNS).await.unwrap());
     Arc::new(Scenario::load(path.to_str().unwrap()).await.unwrap())
   });
+  std::fs::remove_file(&path).unwrap();
   Game::new(scenario, &[Control::Agent, Control::Agent], 1, 40)
 }
 
