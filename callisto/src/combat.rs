@@ -1237,8 +1237,7 @@ fn land_hit(
       defender.get_name()
     );
     // Add a single crit at the effect level
-    let severity = u8::try_from((hit_roll - CRITICAL_THRESHOLD).max(1))
-      .expect("(combat.attack) hit_role primary crit calc is out of range");
+    let severity = u8::try_from((hit_roll - CRITICAL_THRESHOLD).max(1)).unwrap_or(u8::MAX);
     let why = if spinal && hit_roll - CRITICAL_THRESHOLD <= 0 {
       format!("a spinal mount hit always crits; effect {effect}, so at severity {severity}")
     } else {
@@ -3679,6 +3678,35 @@ mod battery_tests {
     assert!(
       hits[0] < hits[1],
       "a torpedo should hit the 400-ton ship less often than the 5,000-ton one: {hits:?}"
+    );
+  }
+
+  /// A hit far beyond any the rules expect still resolves, as a critical.
+  #[test]
+  fn a_hit_with_an_enormous_effect_resolves() {
+    let attacker = ship_with(vec![]);
+    let mut defender = ship_with(vec![]);
+    let effects = attack(
+      HitMods::gunner(400),
+      0,
+      &attacker,
+      &mut defender,
+      &Weapon::single(WeaponType::Pulse, WeaponMount::Barbette)
+        .firing_default()
+        .unwrap(),
+      None,
+      &BoostMap::default(),
+      &mut SmallRng::seed_from_u64(1),
+    );
+    assert!(
+      effects.iter().any(|effect| matches!(
+        effect,
+        EffectMsg::Message {
+          category: MessageCategory::Critical,
+          ..
+        }
+      )),
+      "{effects:?}"
     );
   }
 

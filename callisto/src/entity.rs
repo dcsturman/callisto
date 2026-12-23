@@ -905,6 +905,27 @@ impl Entities {
     Ok(())
   }
 
+  /// Drop every queued fire, point-defense and reload order for a weapon its
+  /// ship doesn't have. Orders come from clients and outlast changes to the
+  /// ships, so this runs before a round reads weapons by index.
+  ///
+  /// # Panics
+  /// Panics if a ship's lock is poisoned.
+  pub fn drop_orders_without_weapons(&mut self) {
+    let ships = &self.ships;
+    for (owner, actions) in &mut self.actions {
+      let mounts = ships.get(owner).map_or(0, |ship| ship.read().unwrap().weapons().len());
+      actions.retain(|action| match action {
+        ShipAction::FireAction { weapon_id, .. }
+        | ShipAction::PointDefenseAction { weapon_id, .. }
+        | ShipAction::DeleteFireAction { weapon_id }
+        | ShipAction::ReloadAction { weapon_id }
+        | ShipAction::DeleteReloadAction { weapon_id } => *weapon_id < mounts,
+        _ => true,
+      });
+    }
+  }
+
   /// Drop every queued action that addresses a weapon on `ship_name`.
   ///
   /// That is the ship's own fire, point-defense and reload orders, plus any boost a
@@ -963,6 +984,14 @@ impl Entities {
       mass
     );
 
+    if let Some(primary_name) = &primary {
+      if self.orbits(primary_name, &name) {
+        return Err(format!(
+          "Planet {name} cannot orbit {primary_name}, which is or orbits {name} itself."
+        ));
+      }
+    }
+
     let (primary_ptr, dependency) = if let Some(primary_name) = &primary {
       let primary = self
         .planets
@@ -1008,6 +1037,27 @@ impl Entities {
     }
 
     Ok(())
+  }
+
+  /// Whether one planet is another, or goes round it: directly, or through the
+  /// primaries between them.
+  ///
+  /// # Arguments
+  /// * `planet` - The planet whose primaries are followed.
+  /// * `around` - The planet to look for among them.
+  ///
+  /// # Returns
+  /// `true` if `around` is `planet` or any primary above it.
+  ///
+  /// # Panics
+  /// Panics if a planet's lock is poisoned.
+  fn orbits(&self, planet: &str, around: &str) -> bool {
+    // Counting the planets ends the walk on a file whose primaries already loop.
+    std::iter::successors(Some(planet.to_string()), |name| {
+      self.planets.get(name)?.read().unwrap().primary.clone()
+    })
+    .take(self.planets.len() + 1)
+    .any(|name| name == around)
   }
 
   /// Rename a ship or planet in place, preserving the underlying entity
@@ -2426,10 +2476,22 @@ impl Entities {
   /// # Errors
   /// Returns an error if a named planet entity is not found when building a primary pointer.
   /// Returns an error if a named ship entity is not found when building a target pointer.
+  /// Returns an error if planets orbit each other in a loop.
   ///
   /// # Panics
   /// Panics if the lock cannot be obtained to write to a planet or missile.
   pub fn fixup_pointers(&mut self) -> Result<(), String> {
+    // Reading a planet's motion follows its primaries to the end, so they must have one.
+    let looped = self.planets.iter().find_map(|(name, planet)| {
+      let primary = planet.read().unwrap().primary.clone()?;
+      self.orbits(&primary, name).then_some((name, primary))
+    });
+    if let Some((name, primary)) = looped {
+      return Err(format!(
+        "Planet {name} cannot orbit {primary}, which is or orbits {name} itself."
+      ));
+    }
+
     for planet in self.planets.values() {
       let mut planet = planet.write().unwrap();
       let name = planet.get_name().to_string();
@@ -10645,5 +10707,95 @@ mod salvo_tests {
       })
       .sum();
     assert_eq!(reported, 7, "the lines add up to what was destroyed: {lines:?}");
+  }
+
+  /// Orders for mounts a ship doesn't have, and for ships that aren't there,
+  /// are dropped; the rest stay.
+  #[test]
+  fn orders_without_weapons_are_dropped() {
+    let mut entities = Entities::default();
+    let design = Arc::new(ShipDesignTemplate::default());
+    entities.add_ship("Exec".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+    let mounts = design.weapons.len();
+    assert!(mounts > 0);
+    let defend = |weapon_id| ShipAction::PointDefenseAction {
+      weapon_id,
+      protecting: None,
+    };
+    let jam = ShipAction::JamMissiles { operator: 0 };
+    entities.actions = vec![
+      (
+        "Exec".to_string(),
+        vec![
+          defend(mounts - 1),
+          defend(mounts),
+          ShipAction::ReloadAction { weapon_id: usize::MAX },
+          jam.clone(),
+        ],
+      ),
+      ("Gone".to_string(), vec![defend(0), jam.clone()]),
+    ];
+    entities.drop_orders_without_weapons();
+    assert_eq!(
+      entities.actions,
+      vec![
+        ("Exec".to_string(), vec![defend(mounts - 1), jam.clone()]),
+        ("Gone".to_string(), vec![jam]),
+      ]
+    );
+  }
+
+  /// A planet can't go round itself, or round one that goes round it.
+  #[test]
+  fn planets_cannot_orbit_in_a_loop() {
+    let mut entities = Entities::default();
+    let mut add = |name: &str, primary: Option<&str>| {
+      entities.add_planet(
+        name.to_string(),
+        Vec3::zero(),
+        "blue".to_string(),
+        primary.map(str::to_string),
+        1.0e6,
+        1.0e24,
+        vec![],
+      )
+    };
+    add("Star", None).unwrap();
+    add("World", Some("Star")).unwrap();
+    add("Moon", Some("World")).unwrap();
+    assert!(add("Star", Some("Star")).is_err());
+    assert!(add("Star", Some("Moon")).is_err());
+    assert!(add("Moon", Some("Star")).is_ok());
+    assert!(entities.planets["Star"].read().unwrap().primary.is_none());
+  }
+
+  /// A scenario file is refused if its planets go round each other, whether
+  /// or not another planet orbits one of them, and loaded if they don't.
+  #[test]
+  fn a_scenario_file_with_looping_planets_is_refused() {
+    let load = |primaries: &[(&str, Option<&str>)]| {
+      let planets: Vec<_> = primaries
+        .iter()
+        .enumerate()
+        .map(|(place, (name, primary))| {
+          serde_json::json!({
+            "name": name, "position": [1_000_000_000 * place, 0.0, 0.0], "velocity": [0.0, 0.0, 0.0],
+            "color": "blue", "radius": 1.0e6, "mass": 1.0e24, "primary": primary
+          })
+        })
+        .collect();
+      let file = serde_json::json!({"ships": [], "missiles": [], "planets": planets}).to_string();
+      Entities::parse_bytes_with_ship_templates(file.as_bytes(), "loop.json", Arc::new(HashMap::new()))
+    };
+    assert!(load(&[("Star", Some("Star"))]).is_err());
+    assert!(load(&[("World", Some("Moon")), ("Moon", Some("World"))]).is_err());
+    assert!(load(&[
+      ("A", Some("B")),
+      ("B", Some("C")),
+      ("C", Some("A")),
+      ("Rock", Some("A"))
+    ])
+    .is_err());
+    assert!(load(&[("Star", None), ("World", Some("Star")), ("Moon", Some("World"))]).is_ok());
   }
 }

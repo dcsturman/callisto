@@ -1137,6 +1137,8 @@ impl PlayerManager {
       |seed| SmallRng::seed_from_u64(seed.wrapping_mul(1_000_003).wrapping_add(u64::from(entities.round))),
     );
 
+    entities.drop_orders_without_weapons();
+
     // Phase 0: Resolve queued LeadershipCheck actions to build the BoostMap
     // for this turn. The leadership dice roll itself happens BEFORE end-of-turn
     // (when the captain hits the "Captain Action" button — see
