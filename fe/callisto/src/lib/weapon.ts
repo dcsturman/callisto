@@ -388,6 +388,10 @@ export const mountName = (weapon: Weapon): string => {
  */
 const PASSIVE_WEAPON_KINDS = new Set(["Sand", "PointDefense", "Repulsor"]);
 
+/** The distinct weapon types in a mount that attack, in first-appearance order. */
+export const attackKinds = (weapon: Weapon): string[] =>
+  weaponKinds(weapon).filter((kind) => !PASSIVE_WEAPON_KINDS.has(kind));
+
 /**
  * Whether this weapon is something the crew can be ordered to use.
  *
@@ -397,7 +401,7 @@ const PASSIVE_WEAPON_KINDS = new Set(["Sand", "PointDefense", "Repulsor"]);
 export const isActionableWeapon = (weapon: Weapon): boolean => {
   // A mount is actionable if any gun in it is something the crew can order.
   // A mixed turret of lasers and sand still gets a button for the lasers.
-  if (weaponKinds(weapon).every((kind) => PASSIVE_WEAPON_KINDS.has(kind))) {
+  if (attackKinds(weapon).length === 0) {
     return false;
   }
   return !(typeof weapon.mount === "object" && "Battery" in weapon.mount);
