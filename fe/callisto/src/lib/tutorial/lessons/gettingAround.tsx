@@ -71,6 +71,7 @@ export const gettingAround: Lesson = {
           <p>
             The Ships panel lists every ship you can see, coloured by side: here your <em>Killer</em> and a
             trader, <em>Beowulf</em>. Each line gives its hull, its thrust, and how far it is from you.
+            Point at a line for more about that ship, or double-click it to go to her on the map.
           </p>
           <p>
             In a big scenario this list gets long. Click its heading to fold it away; click again to bring it

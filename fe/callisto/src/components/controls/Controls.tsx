@@ -35,7 +35,9 @@ import {
 } from "lib/entities";
 import { missileCount } from "lib/missileCount";
 import { isUndetectedBy } from "lib/contacts";
-import { useViewer } from "lib/viewer";
+import { useRangeOrigin, useViewer } from "lib/viewer";
+import { formatBands, formatKm, formatRange, rangeBetween } from "lib/range";
+import { fromPost, POST_COLOUR } from "lib/posts";
 import { shipWeapons } from "lib/shipDesignTemplates";
 import { isReferee } from "lib/view";
 import { SectionTag } from "components/controls/SectionTag";
@@ -56,7 +58,7 @@ import { NavigationPlan } from "./Helm";
 import { ShipCommand } from "./ShipCommand";
 import { clearCourse } from "lib/serverManager";
 import { useAppSelector, useAppDispatch } from "state/hooks";
-import { entitiesSelector } from "state/serverSlice";
+import { entitiesSelector, templatesSelector } from "state/serverSlice";
 import { AppMode } from "state/tutorialSlice";
 import {
   setComputerShipName,
@@ -779,16 +781,32 @@ export function ViewControls() {
     </CornerPanel>
   );
 }
+
+/**
+ * What the player is pointing at, in the 3D view or the Ships list: a ship's
+ * class, hull, range, post, course and craft, or a planet or salvo's details.
+ */
 export function EntityInfoWindow(args: { entity: Entity }) {
   const viewer = useViewer();
-  const ships = useAppSelector(entitiesSelector).ships;
+  const entities = useAppSelector(entitiesSelector);
+  const templates = useAppSelector(templatesSelector);
+  const rangeFrom = useRangeOrigin();
+  const proposedPlan = useAppSelector((state) => state.ui.proposedPlan);
+  const ships = entities.ships;
+  // The entity was captured when the pointer reached it, so a round played
+  // since has moved the ship, or destroyed her.
+  const ship = "plan" in args.entity ? ships.find((s) => s.name === args.entity.name) : null;
+  if (ship === undefined) {
+    return null;
+  }
+  const entity: Entity = ship ?? args.entity;
   // A ship nobody on this console has a contact on is a dot on the referee's
   // board, not something the sensors have told you about: no class, course,
   // drive or craft aboard.
-  if ("plan" in args.entity && isUndetectedBy(viewer, args.entity as Ship, ships)) {
+  if (ship != null && isUndetectedBy(viewer, ship, ships)) {
     return (
       <div id="ship-info-window" className="ship-info-window">
-        <h2 className="ship-info-title">{args.entity.name}</h2>
+        <h2 className="ship-info-title">{entity.name}</h2>
         <div className="ship-info-content">
           <p>No sensor contact: class, position, course and drive unknown.</p>
         </div>
@@ -797,44 +815,62 @@ export function EntityInfoWindow(args: { entity: Entity }) {
   }
 
   let isPlanet = false;
-  let isShip = false;
-  let ship_next_accel: [number, number, number] = [0, 0, 0];
   let radiusKm = 0;
   let design = "";
 
   // Test if its a Planet
-  if ("radius" in args.entity) {
+  if ("radius" in entity) {
     isPlanet = true;
-    radiusKm = (args.entity as Planet).radius / 1000.0;
-  } else if ("plan" in args.entity) {
-    // If its a Ship
-    isShip = true;
-    ship_next_accel = accelerationOf((args.entity as Ship).plan[0]);
-    design = "(" + (args.entity as Ship).design + " class)";
+    radiusKm = (entity as Planet).radius / 1000.0;
+  } else if (ship != null) {
+    design = "(" + ship.design + " class)";
   }
+
+  const range =
+    ship == null || rangeFrom == null || rangeFrom.name === ship.name
+      ? null
+      : rangeBetween(rangeFrom, ship, proposedPlan?.plan);
+  const post = ship == null ? null : fromPost(entities, ship);
+  const maxHull = ship == null ? undefined : templates[ship.design]?.hull;
 
   return (
     <div id="ship-info-window" className="ship-info-window">
-      <h2 className="ship-info-title">{args.entity.name + " " + design}</h2>
+      <h2 className="ship-info-title">{entity.name + " " + design}</h2>
       <div className="ship-info-content">
+        {ship != null && ship.current_hull != null && (
+          <p>
+            Hull: {ship.current_hull}
+            {maxHull == null ? "" : ` of ${maxHull}`}
+          </p>
+        )}
+        {range != null && (
+          <p>
+            Range from {rangeFrom?.name} (km): {formatRange(range)}, {formatBands(range)}
+          </p>
+        )}
+        {post != null && (
+          <p style={{color: POST_COLOUR}}>
+            Post: {post.inside ? "at post" : `${formatKm(post.distance)} km out`}
+          </p>
+        )}
         <p>
           Position (km):{" "}
-          {vectorToString(scaleVector(args.entity.position, 1e-3))}
+          {vectorToString(scaleVector(entity.position, 1e-3))}
         </p>
-        <p>Velocity (m/s): {vectorToString(args.entity.velocity)}</p>
+        <p>Velocity (m/s): {vectorToString(entity.velocity)}</p>
         {isPlanet ? (
           <p>Radius (km): {radiusKm}</p>
-        ) : isShip ? (
+        ) : ship != null ? (
           <>
-            <p> Acceleration (G): {vectorToString(ship_next_accel, 2)}</p>
-            {aboardSummary(args.entity as Ship) != null && <p>Craft: {aboardSummary(args.entity as Ship)}</p>}
+            <p> Acceleration (G): {vectorToString(accelerationOf(ship.plan[0]), 2)}</p>
+            {aboardSummary(ship) != null && <p>Craft: {aboardSummary(ship)}</p>}
           </>
-        ) : "source" in args.entity ? (
+        ) : "source" in entity ? (
           <p>
-            {missileCount(args.entity as Missile) > 1
-              ? `Salvo of ${missileCount(args.entity as Missile)}`
+            {missileCount(entity as Missile) > 1
+              ? `Salvo of ${missileCount(entity as Missile)}`
               : "One missile"}{" "}
-            from {(args.entity as Missile).source} at {(args.entity as Missile).target}
+            from {(entity as Missile).source} at {(entity as Missile).target}
           </p>
         ) : (
           <></>
