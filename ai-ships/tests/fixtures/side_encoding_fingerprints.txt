@@ -403,6 +403,21 @@ fleet_courier sloan vs 2e7 a8bb34ac1d0a71d4
 fleet_courier itself 4e7 4cd38c07033f58a2
 fleet_courier vs sloan 4e7 28406804f2bbf363
 fleet_courier sloan vs 4e7 6d3040a956a2de14
+fleet_cruiser_yinsha_alpha itself 5e3 840fa3b3633bf58e
+fleet_cruiser_yinsha_alpha vs sloan 5e3 817ec63a7d1c972c
+fleet_cruiser_yinsha_alpha sloan vs 5e3 7e2903c6a030a3d7
+fleet_cruiser_yinsha_alpha itself 5e5 38df28406b754569
+fleet_cruiser_yinsha_alpha vs sloan 5e5 530f4915e194be18
+fleet_cruiser_yinsha_alpha sloan vs 5e5 be3cfb9cc5d32af3
+fleet_cruiser_yinsha_alpha itself 5e6 02503d95e4492f10
+fleet_cruiser_yinsha_alpha vs sloan 5e6 f118884d7f35a4e6
+fleet_cruiser_yinsha_alpha sloan vs 5e6 18fa74b8179efdf9
+fleet_cruiser_yinsha_alpha itself 2e7 d4809777c6086348
+fleet_cruiser_yinsha_alpha vs sloan 2e7 f1391f59b61f9b2d
+fleet_cruiser_yinsha_alpha sloan vs 2e7 fad48edfb9edca1a
+fleet_cruiser_yinsha_alpha itself 4e7 fb7fe907ca667ba0
+fleet_cruiser_yinsha_alpha vs sloan 4e7 6a575cee61e14da5
+fleet_cruiser_yinsha_alpha sloan vs 4e7 71131b06dcc7d502
 fleet_destroyer_sedapl_alpha itself 5e3 90a0ef64e3a75d5e
 fleet_destroyer_sedapl_alpha vs sloan 5e3 f94a3a90163ac01d
 fleet_destroyer_sedapl_alpha sloan vs 5e3 54e610fe3f40dae9
@@ -628,6 +643,21 @@ jump_shuttle sloan vs 2e7 f29d4206429157f1
 jump_shuttle itself 4e7 781ca61355ab5cf1
 jump_shuttle vs sloan 4e7 e42fb4d667e4b9d1
 jump_shuttle sloan vs 4e7 d13c7bcf17976329
+kia_heavy_fighter itself 5e3 b7c1ee4e51e11f66
+kia_heavy_fighter vs sloan 5e3 df094701abeec21f
+kia_heavy_fighter sloan vs 5e3 4dbbc68423f75f97
+kia_heavy_fighter itself 5e5 601c30a9c7d113be
+kia_heavy_fighter vs sloan 5e5 18c09902b7777d33
+kia_heavy_fighter sloan vs 5e5 9d1d86b80fd24ef7
+kia_heavy_fighter itself 5e6 ef0b18da6a9ca900
+kia_heavy_fighter vs sloan 5e6 e23ced2ed75e7c79
+kia_heavy_fighter sloan vs 5e6 e985959eb49d406d
+kia_heavy_fighter itself 2e7 7d1b2e716134b06f
+kia_heavy_fighter vs sloan 2e7 9c7a223457f5f0ba
+kia_heavy_fighter sloan vs 2e7 d32dbbefd71572c2
+kia_heavy_fighter itself 4e7 7d190e738eac340f
+kia_heavy_fighter vs sloan 4e7 00886a5d5242c61a
+kia_heavy_fighter sloan vs 4e7 b5cc94d1856d29fa
 laboratory_ship_type_l itself 5e3 658b34c68f39483f
 laboratory_ship_type_l vs sloan 5e3 9eaa8f5d08473c04
 laboratory_ship_type_l sloan vs 5e3 ad0bc3f7e0192d44
@@ -1183,6 +1213,21 @@ sentinel_escort_fighter sloan vs 2e7 9e2b07b7cf83f65e
 sentinel_escort_fighter itself 4e7 c96298c04a12fe69
 sentinel_escort_fighter vs sloan 4e7 092a88526d925dea
 sentinel_escort_fighter sloan vs 4e7 bd7b6274ee5dc6c6
+shiapl_fighter itself 5e3 dbfe9f56d65c939e
+shiapl_fighter vs sloan 5e3 a4b1e81fd8dc67ff
+shiapl_fighter sloan vs 5e3 fa0122a30f398210
+shiapl_fighter itself 5e5 0ee74aed64796bf6
+shiapl_fighter vs sloan 5e5 d602970c31dcd57b
+shiapl_fighter sloan vs 5e5 07df8946c763a238
+shiapl_fighter itself 5e6 cc5356a3a5c6d270
+shiapl_fighter vs sloan 5e6 7cc630636e4ef721
+shiapl_fighter sloan vs 5e6 a464068db153106e
+shiapl_fighter itself 2e7 d76fd8288a4f698f
+shiapl_fighter vs sloan 2e7 8cb9bdf87121f702
+shiapl_fighter sloan vs 2e7 d851f82c0c27ff49
+shiapl_fighter itself 4e7 657d773e414cce97
+shiapl_fighter vs sloan 4e7 6175e9cdc02c6a8a
+shiapl_fighter sloan vs 4e7 5d148ae233b62cd1
 ship_s_boat itself 5e3 aba89613abbb48d6
 ship_s_boat vs sloan 5e3 76b9ee9ded3cdb8d
 ship_s_boat sloan vs 5e3 cd44d80be192c1ab
