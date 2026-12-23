@@ -5,8 +5,8 @@ import {Ship} from "lib/entities";
 import {isUndetected} from "lib/contacts";
 import {shooterOf} from "lib/pilotGuns";
 import type {FireState} from "components/controls/Actions";
-import {reaches} from "lib/gunnery";
-import {RANGE_BAND_RULES, weaponRule} from "lib/weaponRules";
+import {gunRule, reaches} from "lib/gunnery";
+import {RANGE_BAND_RULES} from "lib/weaponRules";
 import {bandName, rangeBetween} from "lib/range";
 import {shipWeapons} from "lib/shipDesignTemplates";
 import {spinalOf, weaponToString, weaponGuns} from "lib/weapon";
@@ -53,7 +53,8 @@ export function ShotOdds(args: {ship: Ship}) {
     }
     const distance = rangeBetween(args.ship, target).now;
     const band = bandName(distance);
-    const ourTons = templates[args.ship.design]?.displacement ?? 0;
+    const ourHull = templates[args.ship.design]?.displacement;
+    const ourTons = ourHull ?? 0;
     const theirTons = templates[target.design]?.displacement ?? 0;
     const locked = args.ship.sensor_locks?.includes(target.name) ?? false;
     // The defender's evasion: the pilot's dodge order, and Evade software,
@@ -70,12 +71,13 @@ export function ShotOdds(args: {ship: Ship}) {
 
     const weapons = shipWeapons(args.ship, templates);
     return weapons.map((weapon, index) => {
-      const kinds = weaponGuns(weapon).map((gun) => gun.kind);
-      const kind = kinds[0] ?? "";
+      const gun = weaponGuns(weapon)[0];
+      const kind = gun?.kind ?? "";
+      const rule = gun == null ? null : gunRule(gun, weapon.mount, ourHull);
       const salvo = kind === "Missile" || kind === "Torpedo";
       const shooter = shooterOf(args.ship, templates[args.ship.design], weapons, index, queued);
       const manned = shooter != null;
-      const inReach = reaches(weapon, band);
+      const inReach = reaches(weapon, band, ourHull);
       // A spinal's size and close-range DMs, and the ships it cannot attack
       // at all (High Guard pp. 34-35); a bay's small-target DM (p. 31).
       const spinal = spinalOf(weapon.mount);
@@ -86,17 +88,18 @@ export function ShotOdds(args: {ship: Ship}) {
         spinal != null ? (sizeDm ?? -8) : bay ? (theirTons <= 100 ? -4 : theirTons <= 2_000 ? -2 : 0) : 0;
       const closeRange =
         spinal != null && band === "Short" ? spinalRangeDm(ourTons, shortBandOf(distance)) : 0;
-      const bombardment = kind === "MassDriver" && (target.current_maneuver ?? 0) > 0 ? -12 : 0;
+      const bombardment = rule?.bombardment && (target.current_maneuver ?? 0) > 0 ? -12 : 0;
       // Itemised the way the results log itemises an attack: a bare -1 is a
       // riddle, and the gunner's next question is always "why".
       // A salvo is not the gunner's shot. Launching makes no attack roll at
-      // all: the missile rolls when it arrives, with its own guidance and
-      // none of the gunner's skill, the mount's own accuracy or the range it
-      // was thrown from. Showing the gunner's skill on that row said a rack
-      // would hit like a gun, which it does not.
+      // all: the missile rolls when it arrives, with its own guidance and an
+      // Accurate or Inaccurate launcher's DM, but none of the gunner's skill
+      // or the range it was thrown from. Showing the gunner's skill on that
+      // row would say a rack hits like a gun, which it does not.
       const terms: [string, number][] = salvo
         ? [
             ["smart missile (our TL over theirs)", smartMissile],
+            ["weapon", rule?.hitMod ?? 0],
             ["sensor lock", locked ? 2 : 0],
             ["their pilot evading", dodge],
             ["their Evade software", evadeSoftware],
@@ -105,7 +108,7 @@ export function ShotOdds(args: {ship: Ship}) {
         : [
             [shooter?.name ?? "gunner", shooter?.skill ?? 0],
             ["pilot firing", shooter?.dm ?? 0],
-            ["weapon", weaponRule(kind, weapon.mount)?.hitMod ?? 0],
+            ["weapon", rule?.hitMod ?? 0],
             [`range (${band})`, RANGE_BAND_RULES[band].attackDm],
             ["target size", smallTarget],
             [`spinal at ${band === "Short" ? shortBandOf(distance) : band}`, closeRange],

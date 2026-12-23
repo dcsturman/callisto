@@ -1,6 +1,6 @@
 import {describe, expect, test} from "vitest";
 
-import {maxBand, reaches} from "lib/gunnery";
+import {gunRule, maxBand, reaches} from "lib/gunnery";
 import {Weapon} from "lib/weapon";
 import {BANDS, Band, RANGE_BAND_RULES, mountClassOf} from "lib/weaponRules";
 
@@ -12,41 +12,74 @@ const barbette = (kind: string): Weapon => ({mount: "Barbette", guns: [{kind}]})
 
 describe("what a mount can reach", () => {
   test("a beam laser dies past Medium, a pulse laser past Long", () => {
-    expect(reaches(turret("Beam"), "Medium")).toBe(true);
-    expect(reaches(turret("Beam"), "Long")).toBe(false);
-    expect(reaches(turret("Pulse"), "Long")).toBe(true);
-    expect(reaches(turret("Pulse"), "Very Long")).toBe(false);
+    expect(reaches(turret("Beam"), "Medium", 1_000)).toBe(true);
+    expect(reaches(turret("Beam"), "Long", 1_000)).toBe(false);
+    expect(reaches(turret("Pulse"), "Long", 1_000)).toBe(true);
+    expect(reaches(turret("Pulse"), "Very Long", 1_000)).toBe(false);
   });
 
   test("a particle weapon reaches Very Long, a large bay no further than a barbette", () => {
-    expect(reaches(barbette("Particle"), "Very Long")).toBe(true);
-    expect(reaches(barbette("Particle"), "Distant")).toBe(false);
+    expect(reaches(barbette("Particle"), "Very Long", 1_000)).toBe(true);
+    expect(reaches(barbette("Particle"), "Distant", 1_000)).toBe(false);
     // Distant in High Guard's table (p. 33); its FAQ (p. 1) makes it Very Long.
-    expect(reaches(bay("Particle", "Large"), "Very Long")).toBe(true);
-    expect(reaches(bay("Particle", "Large"), "Distant")).toBe(false);
+    expect(reaches(bay("Particle", "Large"), "Very Long", 1_000)).toBe(true);
+    expect(reaches(bay("Particle", "Large"), "Distant", 1_000)).toBe(false);
   });
 
   test("a large ion bay reaches Long, the smaller ones only Medium", () => {
-    expect(reaches(bay("Ion", "Large"), "Long")).toBe(true);
-    expect(reaches(bay("Ion", "Large"), "Very Long")).toBe(false);
-    expect(maxBand(bay("Ion", "Medium"))).toBe("Medium");
-    expect(maxBand(bay("Ion", "Small"))).toBe("Medium");
+    expect(reaches(bay("Ion", "Large"), "Long", 1_000)).toBe(true);
+    expect(reaches(bay("Ion", "Large"), "Very Long", 1_000)).toBe(false);
+    expect(maxBand(bay("Ion", "Medium"), 1_000)).toBe("Medium");
+    expect(maxBand(bay("Ion", "Small"), 1_000)).toBe("Medium");
   });
 
   test("a weapon the rules do not sell in a mount reaches nothing", () => {
-    expect(reaches(bay("Beam", "Large"), "Short")).toBe(false);
-    expect(maxBand(bay("Beam", "Large"))).toBeNull();
+    expect(reaches(bay("Beam", "Large"), "Short", 1_000)).toBe(false);
+    expect(maxBand(bay("Beam", "Large"), 1_000)).toBeNull();
   });
 
   test("a launcher has no reach of its own: the salvo flies to the target", () => {
-    expect(reaches(turret("Missile"), "Distant")).toBe(true);
-    expect(maxBand(turret("Missile"))).toBeNull();
+    expect(reaches(turret("Missile"), "Distant", 1_000)).toBe(true);
+    expect(maxBand(turret("Missile"), 1_000)).toBeNull();
   });
 
   test("a mixed turret reaches as far as its longest gun", () => {
     const mixed = {mount: {Turret: 3}, guns: [{kind: "Beam"}, {kind: "Pulse"}, {kind: "Sand"}]} as unknown as Weapon;
-    expect(maxBand(mixed)).toBe("Long");
-    expect(reaches(mixed, "Long")).toBe(true);
+    expect(maxBand(mixed, 1_000)).toBe("Long");
+    expect(reaches(mixed, "Long", 1_000)).toBe(true);
+  });
+});
+
+describe("upgrades and small craft", () => {
+  const upgraded = (kind: string, ...modifiers: string[]): Weapon => ({kind, mount: {Turret: 1}, modifiers});
+
+  test("Long Range adds a band, to Very Long at most", () => {
+    expect(maxBand(upgraded("Beam", "LongRange"), 1_000)).toBe("Long");
+    expect(maxBand(upgraded("Pulse", "LongRange"), 1_000)).toBe("Very Long");
+    expect(maxBand(upgraded("Particle", "LongRange"), 1_000)).toBe("Very Long");
+    expect(maxBand(upgraded("Missile", "LongRange"), 1_000)).toBeNull();
+  });
+
+  test("a gun on a hull under 100 tons reaches Short, upgraded or not", () => {
+    expect(maxBand(turret("Pulse"), 99)).toBe("Short");
+    expect(maxBand(upgraded("Pulse", "LongRange"), 16)).toBe("Short");
+    expect(reaches(turret("Pulse"), "Medium", 99)).toBe(false);
+    expect(maxBand(turret("Pulse"), 100)).toBe("Long");
+  });
+
+  test("small craft launch at any range", () => {
+    expect(reaches(turret("Missile"), "Distant", 16)).toBe(true);
+  });
+
+  test("no limit is guessed for a design not loaded yet", () => {
+    expect(maxBand(turret("Pulse"), undefined)).toBe("Long");
+  });
+
+  test("Accurate and Inaccurate move the weapon's own DM", () => {
+    const dm = (...modifiers: string[]) => gunRule({kind: "Pulse", modifiers}, {Turret: 1}, 1_000)?.hitMod;
+    expect(dm()).toBe(2);
+    expect(dm("Accurate")).toBe(3);
+    expect(dm("Inaccurate")).toBe(1);
   });
 });
 
