@@ -924,6 +924,17 @@ impl Processor {
   ///
   /// Whoever pressed Next Round -- or, with no referee, whoever was last to say
   /// Ready -- runs it; every ready flag is cleared for the round that follows.
+  /// If the round can't be played, the flags stay set and the player gets an
+  /// error.
+  ///
+  /// # Arguments
+  /// * `player` - Whoever set the round off; their game is the one played.
+  /// * `server_id` - The game's id, for its ready flags and its list of
+  ///   players. `None` leaves both alone.
+  ///
+  /// # Returns
+  /// The messages for the table: the round's results and the new world, or one
+  /// error.
   fn advance_round(&mut self, player: &PlayerManager, server_id: Option<&str>) -> Vec<ResponseMsg> {
     let (effects, summary) = match player.play_round() {
       Ok(results) => results,

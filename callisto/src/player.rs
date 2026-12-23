@@ -532,6 +532,12 @@ impl PlayerManager {
 
   /// Set or clear where the camera starts when the scenario is opened.
   ///
+  /// # Arguments
+  /// * `view` - Where the camera starts, or `None` to clear it.
+  ///
+  /// # Returns
+  /// A message for the player that says whether the view was set or cleared.
+  ///
   /// # Errors
   /// Returns an error if the player is not in a game, or if the game's lock is
   /// broken.
@@ -957,6 +963,9 @@ impl PlayerManager {
   /// Merge in new actions (orders) for ships in the next round.  These may come for the same ship from
   /// different clients depending on how the clients are being used.  We save these till the next update action.
   ///
+  /// # Arguments
+  /// * `actions` - The new orders, listed by ship.
+  ///
   /// # Returns
   /// A message for the player who sent the actions.
   ///
@@ -979,6 +988,13 @@ impl PlayerManager {
   ///
   /// If the ship is missing, returns a result with `points: 0` and an error
   /// message — the FE renders that the same way as a failed roll.
+  ///
+  /// # Arguments
+  /// * `msg` - The captain's ship.
+  ///
+  /// # Returns
+  /// The points the check earned, which are zero or less for a failed roll,
+  /// and a description of the roll for the captain.
   ///
   /// # Errors
   /// Returns an error if the player is not in a game, or if the game's lock is
@@ -1025,6 +1041,9 @@ impl PlayerManager {
   /// Update all the entities by having actions occur.  This includes all the innate actions for each entity
   /// (e.g. move a ship, planet or missile) as well as new fire actions.
   ///
+  /// # Returns
+  /// What happened in the round, in the order players are shown it.
+  ///
   /// # Errors
   /// Returns an error if the player is not in a game, or if the game's lock is
   /// broken.
@@ -1033,6 +1052,10 @@ impl PlayerManager {
   }
 
   /// [`Self::update`], returning the round added up as well as its results.
+  ///
+  /// # Returns
+  /// What happened in the round, in the order players are shown it, and the
+  /// round's summary.
   ///
   /// # Errors
   /// Returns an error if the player is not in a game, or if the game's lock is
@@ -1043,6 +1066,13 @@ impl PlayerManager {
 
   /// The round, added up only when `summarise`: training plays millions of
   /// rounds nobody reads a summary of.
+  ///
+  /// # Arguments
+  /// * `summarise` - Whether to add up the round.
+  ///
+  /// # Returns
+  /// What happened in the round, in the order players are shown it, and the
+  /// round's summary, which is empty unless `summarise` is set.
   ///
   /// # Errors
   /// Returns an error if the player is not in a game, or if the game's lock is
@@ -1585,6 +1615,30 @@ mod tests {
     let captain = CaptainActionMsg {
       ship_name: "Ship".to_string(),
     };
+    let rename_squadron = RenameSquadron {
+      team: None,
+      from: "Old".to_string(),
+      to: "New".to_string(),
+    };
+    let software = SetSoftwareRunning {
+      ship_name: "Ship".to_string(),
+      software: crate::software::Software::new(crate::software::SoftwareKind::Evade, 1),
+      running: true,
+    };
+    let controller = SetShipController {
+      ship_name: "Ship".to_string(),
+      controller: crate::ship::Controller::Ai,
+    };
+    let rename = RenameEntityMsg {
+      current: "Ship".to_string(),
+      new_name: "Other".to_string(),
+    };
+    let course = PlotCourseMsg {
+      ship: "Ship".to_string(),
+      target: None,
+      grav_comp_off: false,
+      order: crate::payloads::CourseOrder::Stop,
+    };
     let results = [
       ("reset", player.reset().err()),
       ("clone_entities", player.clone_entities().err()),
@@ -1601,6 +1655,17 @@ mod tests {
       ),
       ("set_ship_team", player.set_ship_team(&from_value(ship()).unwrap()).err()),
       ("set_squadron", player.set_squadron(&squadron).err()),
+      ("rename_squadron", player.rename_squadron(&rename_squadron).err()),
+      (
+        "set_ship_emissions",
+        player.set_ship_emissions(&from_value(ship()).unwrap()).err(),
+      ),
+      ("set_software_running", player.set_software_running(&software).err()),
+      ("set_ship_controller", player.set_ship_controller(&controller).err()),
+      ("set_orders", player.set_orders(&from_value(ship()).unwrap()).err()),
+      ("set_ai_report", player.set_ai_report(&from_value(ship()).unwrap()).err()),
+      ("rename", player.rename(&rename).err()),
+      ("plot_course", player.plot_course(&course).err()),
       ("merge_actions", player.merge_actions(vec![]).err()),
       ("captain_action", player.captain_action(&captain).err()),
       ("establish_initial_contacts", player.establish_initial_contacts().err()),
