@@ -29,7 +29,7 @@ A backend and a frontend that talk over a JSON-over-WebSocket protocol, plus the
 - Dev server: `npm start` (alias for `vite`). `LOCAL_DEV.md` shows the full incantation: `export VITE_CALLISTO_BACKEND=http://localhost:30000 && export VITE_NODE_SERVER=http://localhost:50001 && npm start -- --port 50001`
 - Build (typechecks first): `npm run build` (= `tsc && vite build`)
 - Tests: `npm test` (Vitest)
-- Lint: `npx eslint .`
+- Lint: `npx eslint . --max-warnings 0`
 
 ### Full stack via Docker
 
