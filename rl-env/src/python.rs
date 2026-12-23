@@ -278,7 +278,14 @@ impl SideEngine {
     self.batch.stand_in(game, side, baseline).map_err(PyValueError::new_err)
   }
 
-  /// Have game `game` play pool entry `entry` when it next ends.
+  /// Have a game play another pool entry when it next ends.
+  ///
+  /// # Arguments
+  /// * `game` - The game's index, from 0.
+  /// * `entry` - An entry the engine was made with, or any generated fight.
+  ///
+  /// # Errors
+  /// `ValueError` as [`SideBatch::queue`] refuses it.
   fn queue(&mut self, game: usize, entry: &str) -> PyResult<()> {
     self.batch.queue(game, entry).map_err(PyValueError::new_err)
   }

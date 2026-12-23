@@ -29,8 +29,7 @@ use callisto::combat::small_craft_dm;
 use callisto::crew::{Crew, Engineer, Skills};
 use callisto::entity::{Entities, Entity, Vec3};
 use callisto::ship::{
-  BaySize, CounterMeasures, FeatureKind, Goal, Gun, Magazine, Post, Salvo, ShipDesignTemplate, Team, WeaponMount,
-  WeaponType,
+  CounterMeasures, FeatureKind, Goal, Gun, Magazine, Post, Salvo, ShipDesignTemplate, Team, WeaponMount, WeaponType,
 };
 use callisto::software::{Software, SoftwareKind};
 use rand::rngs::SmallRng;
@@ -48,8 +47,8 @@ pub enum Kind {
   Fleet,
   /// Small ships, drawn from every armed fighting design up to
   /// [`SKIRMISH_TONS`] (see [`skirmishers`]), the
-  /// sides roughly matched by price, each ship's fittings varied (see
-  /// [`vary`]), at any range from Medium to Distant. Drawn afresh for every
+  /// sides bought to about the same fighting strength, each ship's fittings
+  /// varied (see [`vary`]), at any range from Medium to Distant. Drawn afresh for every
   /// game (see [`Kind::redrawn`]), so the network meets thousands of
   /// matchups and has to learn from what a ship is, not which ship it is.
   Skirmish,
@@ -61,14 +60,15 @@ pub enum Kind {
   Battle,
   /// Mostly fighters: each side a swarm of armed craft in wings, now and then
   /// with one small ship among them, the sides bought to about the same
-  /// price. Drawn afresh every game.
+  /// fighting strength. Drawn afresh every game.
   Dogfight,
   /// Ships with fighters in support: each side spends most of its budget on
   /// small ships and the rest on a few wings of craft flying with them.
   /// Drawn afresh every game.
   Escort,
   /// Fighters against ships: one side, Blue or Red, all craft, the other
-  /// all ships, bought to about the same price. Drawn afresh every game.
+  /// all ships, bought to about the same fighting strength. Drawn afresh
+  /// every game.
   Strike,
 }
 
@@ -598,15 +598,27 @@ const RATED_BAY_DM: i32 = -4;
 /// root of it. The pilots do not fly as evasively as the dice would allow.
 const MISS_POWER: f64 = 0.5;
 
-/// The chance a skill-1 gunner hits with a further `dm`: 8 or more on
-/// 2D + 1 + `dm`.
+/// The chance a skill-1 gunner hits: 8 or more on 2D + 1 + `dm`.
+///
+/// # Arguments
+/// * `dm` - Every DM on the attack roll besides the gunner's skill.
+///
+/// # Returns
+/// The chance, from 0 to 1.
 fn hit_chance(dm: i32) -> f64 {
   let rolls = (1..=6).flat_map(|a| (1..=6).map(move |b| a + b));
   f64::from(u8::try_from(rolls.filter(|roll| roll + 1 + dm >= 8).count()).unwrap_or(36)) / 36.0
 }
 
-/// The mean of `dice`D + `bonus` less `armour`, never below nothing: what a
-/// hit does to the hull before any Damage Multiple.
+/// What a hit does to the hull, on average, before any Damage Multiple.
+///
+/// # Arguments
+/// * `dice` - How many D6 of damage the hit rolls.
+/// * `bonus` - Damage added to the roll.
+/// * `armour` - The armour taken off the total.
+///
+/// # Returns
+/// The mean of `dice`D + `bonus` less `armour`, no total counting below 0.
 fn through(dice: u32, bonus: u32, armour: u32) -> f64 {
   let past = |total: u32| f64::from((total + bonus).saturating_sub(armour));
   if dice > 12 {
@@ -626,23 +638,24 @@ fn through(dice: u32, bonus: u32, armour: u32) -> f64 {
   (0u32..).zip(&odds).map(|(total, chance)| chance * past(total)).sum()
 }
 
-/// What a mount multiplies a direct-fire hit by (High Guard p. 29).
-fn multiple(mount: &WeaponMount) -> f64 {
-  match mount {
-    WeaponMount::Barbette => 3.0,
-    WeaponMount::Bay(BaySize::Small) => 10.0,
-    WeaponMount::Bay(BaySize::Medium) => 20.0,
-    WeaponMount::Bay(BaySize::Large) => 100.0,
-    WeaponMount::Spinal { .. } => 1_000.0,
-    _ => 1.0,
-  }
-}
-
-/// The hull damage a design's guns do in a round, each fired by a skill-1
-/// gunner, on average over [`RATED_ARMOURS`]: guns of a kind in one turret as
-/// one shot with their bonus, a launcher's whole salvo at [`SALVO_SHARE`], a
-/// bay at [`RATED_BAY_DM`]. Sand, point defence, ion guns and bombardment
-/// weapons do no harm to a ship's hull.
+/// An estimate, for comparing designs, of the hull damage a design's guns do
+/// in a round, each fired by a skill-1 gunner, on average over
+/// [`RATED_ARMOURS`].
+///
+/// Guns of a kind in one turret fire as one shot with their bonus, a
+/// launcher's whole salvo counts at [`SALVO_SHARE`] and a bay fires at
+/// [`RATED_BAY_DM`]. Sand, point defence, ion guns and bombardment weapons
+/// count for nothing. It is simpler than `callisto::combat`: it leaves out
+/// the Effect of the attack roll, range and screens, and takes armour off
+/// after adding a turret's bonus where combat takes it off before. The
+/// constants are fitted to the formula as it stands, so a change to it means
+/// fitting them, and calibrating the pools, again.
+///
+/// # Arguments
+/// * `design` - The design to rate.
+///
+/// # Returns
+/// Hull points a round; 0 for a design with nothing that harms a hull.
 fn firepower(design: &ShipDesignTemplate) -> f64 {
   design
     .weapons
@@ -664,10 +677,10 @@ fn firepower(design: &ShipDesignTemplate) -> f64 {
             match profile.salvo {
               Some(Salvo::PerGun) => f64::from(guns) * through(dice, 0, armour),
               Some(Salvo::Fixed(size)) => f64::from(size) * through(dice, 0, armour),
-              None => through(dice, (guns - 1) * dice, armour) * multiple(&weapon.mount),
+              None => through(dice, (guns - 1) * dice, armour) * f64::from(weapon.mount.damage_multiple()),
             }
           };
-          let mean: f64 = RATED_ARMOURS.iter().map(|&armour| shot(armour)).sum::<f64>() / 4.0;
+          let mean: f64 = RATED_ARMOURS.iter().map(|&armour| shot(armour)).sum::<f64>() / RATED_ARMOURS.len() as f64;
           let bay_dm = if matches!(weapon.mount, WeaponMount::Bay(_)) && profile.salvo.is_none() {
             RATED_BAY_DM
           } else {
@@ -681,9 +694,16 @@ fn firepower(design: &ShipDesignTemplate) -> f64 {
     .sum()
 }
 
-/// How many [`RATED_SHOTS`] a design takes to wreck: its hull, stretched by
-/// how much of those shots its armour stops and, to [`MISS_POWER`], how many
-/// miss for its Evade and, a craft, its size.
+/// How much fire a design stands: its hull, stretched by how much of the
+/// [`RATED_SHOTS`] its armour stops and, to [`MISS_POWER`], how many miss for
+/// its Evade and, a craft, its size.
+///
+/// # Arguments
+/// * `design` - The design to rate.
+///
+/// # Returns
+/// The hull points an unarmoured ship that dodges nothing would need to stand
+/// as much.
 fn toughness(design: &ShipDesignTemplate) -> f64 {
   let bare: f64 = RATED_SHOTS.iter().map(|&dice| through(dice, 0, 0)).sum();
   let armoured: f64 = RATED_SHOTS.iter().map(|&dice| through(dice, 0, design.armor)).sum();
@@ -702,21 +722,34 @@ fn toughness(design: &ShipDesignTemplate) -> f64 {
 /// A design's fighting strength, for matching sides: the root of its
 /// firepower times its toughness, so that a side's strength is about the sum
 /// of its ships' (Lanchester's square law).
+///
+/// # Arguments
+/// * `design` - The design to rate.
+///
+/// # Returns
+/// The strength, which means something only beside another design's; 0 for a
+/// design with no [`firepower`].
 fn strength(design: &ShipDesignTemplate) -> f64 {
   (firepower(design) * toughness(design)).sqrt()
 }
 
 /// What a design is worth to a side: its [`strength`] in megacredits, at
-/// what a typical design pays for strength. Bought by price, fighters --
-/// several times stronger for their cost than most ships -- won nearly
-/// every strike.
-pub struct Rating {
+/// what a typical design pays for strength. Price alone does not say how well
+/// a design fights, least of all a fighter's, several times stronger for its
+/// cost than most ships.
+struct Rating {
   /// Megacredits a unit of [`strength`], the median over the designs rated.
   scale: f64,
 }
 
 impl Rating {
-  /// The scale from every armed design up to [`SKIRMISH_TONS`].
+  /// Sets the scale from every armed design up to [`SKIRMISH_TONS`].
+  ///
+  /// # Arguments
+  /// * `designs` - Every design there is, by name.
+  ///
+  /// # Returns
+  /// The rating, its scale 1 if no design can be rated.
   fn new<S: std::hash::BuildHasher>(designs: &HashMap<String, Arc<ShipDesignTemplate>, S>) -> Self {
     let mut ratios: Vec<f64> = designs_where(designs, |design| design.displacement <= SKIRMISH_TONS && armed(design))
       .iter()
@@ -729,24 +762,43 @@ impl Rating {
     }
   }
 
-  /// `design`'s worth, never quite nothing.
+  /// What a design is worth.
+  ///
+  /// # Arguments
+  /// * `design` - The design to rate.
+  ///
+  /// # Returns
+  /// Its worth in megacredits, at least 1.
   fn of(&self, design: &ShipDesignTemplate) -> f64 {
     (self.scale * strength(design)).max(1.0)
   }
 }
 
-/// Ships from `pool` to about `budget` of `rating`'s worth, at most `most`
-/// of them: of one design, or a mix of up to three, drawn from the designs
-/// the budget suits (none so strong that one breaks it, none so weak that
-/// `most` of them leave most of it unspent). Buys until one more ship would
-/// take the spending further from the budget, and always at least one.
+/// Buys ships of one design, or a mix of up to three, drawn from the designs
+/// the budget suits: none so strong that one breaks it, none so weak that
+/// `most` of them leave most of it unspent. Buys until one more ship would
+/// take the spending further from the budget.
+///
+/// # Arguments
+/// * `rng` - Draws the designs.
+/// * `pool` - The designs to choose from. Must not be empty.
+/// * `budget` - What to spend, in megacredits of `rating`'s worth.
+/// * `most` - The most ships to buy.
+/// * `rating` - What each design is worth.
+///
+/// # Returns
+/// The ships in the order bought, a design apiece: at least one, unless
+/// `most` is 0.
+///
+/// # Panics
+/// If `pool` is empty.
 fn buy(
   rng: &mut SmallRng, pool: &[Arc<ShipDesignTemplate>], budget: f64, most: usize, rating: &Rating,
 ) -> Vec<Arc<ShipDesignTemplate>> {
-  let price = |design: &ShipDesignTemplate| rating.of(design);
+  let worth = |design: &ShipDesignTemplate| rating.of(design);
   let suits = |design: &&Arc<ShipDesignTemplate>| {
-    let price = price(design);
-    price <= budget * 1.25 && price * most as f64 >= budget * 0.75
+    let worth = worth(design);
+    worth <= budget * 1.25 && worth * most as f64 >= budget * 0.75
   };
   let mut suited: Vec<&Arc<ShipDesignTemplate>> = pool.iter().filter(suits).collect();
   if suited.is_empty() {
@@ -754,7 +806,7 @@ fn buy(
     suited.extend(
       pool
         .iter()
-        .min_by(|a, b| (price(a) / budget).ln().abs().total_cmp(&(price(b) / budget).ln().abs())),
+        .min_by(|a, b| (worth(a) / budget).ln().abs().total_cmp(&(worth(b) / budget).ln().abs())),
     );
   }
   let kinds = if rng.gen_bool(0.5) { 1 } else { rng.gen_range(2..=3) };
@@ -767,11 +819,11 @@ fn buy(
     // ship, far short of the budget.
     let Some(design) = (0..picks.len())
       .map(|turn| picks[(side.len() + turn) % picks.len()])
-      .find(|design| side.is_empty() || spent + price(design) / 2.0 <= budget)
+      .find(|design| side.is_empty() || spent + worth(design) / 2.0 <= budget)
     else {
       break;
     };
-    spent += price(design);
+    spent += worth(design);
     side.push(Arc::clone(design));
   }
   side
@@ -1102,8 +1154,21 @@ pub const DOGFIGHT_SHIP: f64 = 0.4;
 /// it flies in.
 type Bought = Vec<(Arc<ShipDesignTemplate>, String)>;
 
-/// Craft bought for `team` to about `budget`, at most `most` of them, in
-/// wings of at most [`WING`].
+/// Buys craft for a side, in wings of at most [`WING`].
+///
+/// # Arguments
+/// * `rng` - Draws the designs.
+/// * `craft` - The designs to choose from. Must not be empty.
+/// * `budget` - What to spend, in megacredits of `rating`'s worth.
+/// * `most` - The most craft to buy.
+/// * `team` - The side they fly for, which names the wings.
+/// * `rating` - What each design is worth.
+///
+/// # Returns
+/// Each craft's design and the name of her wing.
+///
+/// # Panics
+/// If `craft` is empty.
 fn wings(
   rng: &mut SmallRng, craft: &[Arc<ShipDesignTemplate>], budget: f64, most: usize, team: Team, rating: &Rating,
 ) -> Bought {
@@ -1114,8 +1179,21 @@ fn wings(
     .collect()
 }
 
-/// Ships bought for `team` to about `budget`, at most `most`, a squadron a
-/// design.
+/// Buys ships for a side, a squadron a design.
+///
+/// # Arguments
+/// * `rng` - Draws the designs.
+/// * `ships` - The designs to choose from. Must not be empty.
+/// * `budget` - What to spend, in megacredits of `rating`'s worth.
+/// * `most` - The most ships to buy.
+/// * `team` - The side they fly for, which names the squadrons.
+/// * `rating` - What each design is worth.
+///
+/// # Returns
+/// Each ship's design and the name of her squadron.
+///
+/// # Panics
+/// If `ships` is empty.
 fn squadrons(
   rng: &mut SmallRng, ships: &[Arc<ShipDesignTemplate>], budget: f64, most: usize, team: Team, rating: &Rating,
 ) -> Bought {

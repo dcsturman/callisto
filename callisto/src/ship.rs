@@ -1210,6 +1210,16 @@ impl WeaponMount {
       _ => None,
     }
   }
+
+  /// What this mount multiplies a direct-fire hit by, once armour is taken
+  /// off (High Guard p. 29).
+  ///
+  /// # Returns
+  /// The Damage Multiple: 1 for a mount that has none.
+  #[must_use]
+  pub fn damage_multiple(&self) -> u32 {
+    crate::rules_tables::damage_multiple(MountClass::from(self))
+  }
 }
 
 /// How many objects a launcher throws per attack.
@@ -5228,8 +5238,14 @@ impl From<&Weapon> for String {
 }
 
 impl WeaponType {
-  /// This weapon's stats in `mount`, or `None` where the rules do not sell
-  /// it there (High Guard pp. 28-36).
+  /// Looks up this weapon's stats in a mount (High Guard pp. 28-36).
+  ///
+  /// # Arguments
+  /// * `mount` - The mount the weapon is fitted in.
+  ///
+  /// # Returns
+  /// The weapon's stats there, or `None` where the rules do not sell it in
+  /// that mount.
   #[must_use]
   pub fn profile(self, mount: &WeaponMount) -> Option<WeaponProfile> {
     crate::rules_tables::profile_for(self, mount)

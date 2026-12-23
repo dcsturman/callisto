@@ -133,8 +133,8 @@ class Settings:
     #: decisions a second choosing on the cpu, 3,907 on the GPU).
     play_device: str = ""
     #: Success-guided sampling (see :mod:`callisto_rl.curriculum`): each kind
-    #: of generated fight drawn afresh every game becomes this many fights
-    #: each played as drawn, and every slot's next fight is drawn by how near
+    #: of generated fight in the pool, the capital, carrier and fleet kinds
+    #: among them, becomes this many fights each played as drawn, and every slot's next fight is drawn by how near
     #: even it has lately been. 0 plays the pool as given, a slot apiece.
     curriculum_seeds: int = 0
     #: The results a fight's win rate is taken over, its last this many.

@@ -754,6 +754,10 @@ impl Game {
   /// each side, the stand-ins and the goal mix: as [`Game::reset`] does with
   /// the game's own.
   ///
+  /// # Arguments
+  /// * `scenario` - The fight to play from now on, later resets included.
+  /// * `seed` - The new game's seed.
+  ///
   /// # Panics
   /// As [`Game::reset`].
   pub fn reset_to(&mut self, scenario: Arc<Scenario>, seed: u64) {

@@ -2,8 +2,16 @@
 more than lopsided ones, and unplayed fights start even."""
 
 import collections
+import queue
 
+from pathlib import Path
+
+import torch
+
+from callisto_rl import default_pool
 from callisto_rl.curriculum import Curriculum, Knobs, expand, family
+from callisto_rl.side_ppo import Player, Settings
+from callisto_rl.sidenet import SideNet
 
 
 def test_families():
@@ -18,6 +26,13 @@ def test_expand_keeps_each_familys_share():
     out, shares = expand(pool, 3)
     assert out == ["a.json", "b.json", "gen:skirmish@0", "gen:skirmish@1", "gen:skirmish@2", "gen:battle@4", "gen:battle@9"]
     assert shares == {"files": 0.2, "gen:skirmish": 0.6, "gen:battle": 0.2}
+
+
+def test_expand_takes_in_the_kinds_that_replay_their_fights():
+    pool = [f"gen:capital:{s}" for s in range(4)] + [f"gen:skirmish:{s}" for s in range(12)]
+    out, shares = expand(pool, 6)
+    assert [e for e in out if family(e) == "gen:capital"] == [f"gen:capital@{s}" for s in range(6)]
+    assert shares == {"gen:capital": 0.25, "gen:skirmish": 0.75}, "more fights, not more games"
 
 
 def test_draws_follow_the_shares_and_favour_even_fights():
@@ -46,3 +61,26 @@ def test_unknown_fights_are_ignored():
     c = Curriculum(["gen:dogfight@0"], {"gen:dogfight": 1.0})
     c.record("gen:escort@4", True)
     assert c.draw() == "gen:dogfight@0"
+
+
+def test_a_result_is_put_down_to_the_fight_the_engine_played():
+    """Through several fights a slot, each result the trainer records is for
+    the fight the engine says has just ended."""
+    torch.manual_seed(0)
+    settings = Settings(games=4, max_rounds=2, threads=2, device="cpu", baselines_start=0.0, seed=3)
+    pool, shares = expand(default_pool(["Tessaly Crossing.json", "gen:skirmish:0", "gen:dogfight:0"]), 5)
+    player = Player(settings, SideNet(), queue.Queue())
+    curriculum = player.curriculum = Curriculum(pool, shares, seed=5)
+    recorded = []
+    keep = curriculum.record
+    curriculum.record = lambda entry, blue_won: (recorded.append(entry), keep(entry, blue_won))
+    files = [entry for entry in pool if family(entry) == "files"]
+    group = player._group([curriculum.draw() for _ in range(settings.games)] + files, 0)
+    group.store = {k: [] for k in ("views", "actions", "log_probs", "values", "rewards", "dones")}
+    results = []
+    while len(results) < 6 * settings.games:
+        group.stepping = group.eng.step(player._choose(group))
+        player._finish(group, results)
+    names = [entry if entry.startswith("gen:") else Path(entry).stem for entry in recorded]
+    assert names == [result["scenario"] for result in results]
+    assert len(set(names)) > 4, "the slots moved from fight to fight"

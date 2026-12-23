@@ -38,10 +38,13 @@ def family(entry: str) -> str:
 
 
 def expand(pool: Sequence[str], seeds: int) -> tuple[list[str], dict[str, float]]:
-    """The pool with each family of fights drawn afresh every game
-    (``gen:skirmish:3``) made ``seeds`` fights each played as drawn
-    (``gen:skirmish@0`` and on), and each family's share of the games: what it
-    had in ``pool``, by its number of entries."""
+    """The pool with each family of generated fights (``gen:skirmish:3``) made
+    ``seeds`` fights each played as drawn (``gen:skirmish@0`` and on), and
+    each family's share of the games: what it had in ``pool``, by its number of
+    entries. That takes in the capital, carrier and fleet kinds, which without
+    a curriculum replay the few fights their entries name: they get more
+    fights, not more games. Scenario files, and fights already kept as drawn
+    (``gen:skirmish@17``), stay as they are."""
     counts = collections.Counter(family(entry) for entry in pool)
     shares = {name: n / len(pool) for name, n in counts.items()}
     out: list[str] = []

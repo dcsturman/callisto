@@ -165,6 +165,10 @@ impl SideBatch {
   /// its own fight again: one of the entries the batch was made with, or any
   /// generated fight (`gen:skirmish@17`), drawn now.
   ///
+  /// # Arguments
+  /// * `game` - The game's index, from 0.
+  /// * `entry` - The pool entry, spelled as the batch was given it.
+  ///
   /// # Errors
   /// Returns an error if there is no such game, or the entry is neither
   /// loaded nor a generated fight that can be drawn.
