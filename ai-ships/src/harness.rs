@@ -339,17 +339,11 @@ pub fn ship_states(world: &Entities) -> Vec<ShipState> {
 pub fn apply(player: &PlayerManager, request: RequestMsg) {
   let result = match request {
     RequestMsg::SetPlan(plan) => player.set_plan(&plan).map(|_| ()),
-    RequestMsg::ModifyActions(actions) => {
-      player.merge_actions(actions);
-      Ok(())
-    }
+    RequestMsg::ModifyActions(actions) => player.merge_actions(actions).map(|_| ()),
     RequestMsg::SetShipEmissions(emissions) => player.set_ship_emissions(&emissions).map(|_| ()),
     RequestMsg::SetPilotActions(pilot) => player.set_pilot_actions(&pilot).map(|_| ()),
     RequestMsg::SetSoftwareRunning(software) => player.set_software_running(&software).map(|_| ()),
-    RequestMsg::CaptainAction(captain) => {
-      let _ = player.captain_action(&captain);
-      Ok(())
-    }
+    RequestMsg::CaptainAction(captain) => player.captain_action(&captain).map(|_| ()),
     other => Err(format!("the harness does not apply {other:?}")),
   };
   if let Err(e) = result {
@@ -491,7 +485,7 @@ pub async fn play_recorded(
       }
     }
     let round = player.get_entities().map_or_default(|world| world.round);
-    let (effects, summary) = player.play_round();
+    let (effects, summary) = player.play_round()?;
     if let Some(events) = events.as_mut() {
       let line = serde_json::to_string(&RoundEvents {
         seed,

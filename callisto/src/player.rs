@@ -1,14 +1,9 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(
-  clippy::unwrap_used,
-  clippy::wildcard_enum_match_arm,
-  clippy::clone_on_ref_ptr,
-  clippy::panic
-)]
+#![expect(clippy::unwrap_used, clippy::wildcard_enum_match_arm, clippy::clone_on_ref_ptr)]
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::result::Result;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use itertools::multiunzip;
 use rand::rngs::SmallRng;
@@ -30,7 +25,7 @@ use crate::ship::{
   get_ship_templates_snapshot, spinal_problems, PowerSystem, Ship, ShipDesignTemplate, Team, Weapon, WeaponMount,
 };
 use crate::summary;
-use crate::{debug, info, warn};
+use crate::{debug, error, info, warn};
 
 /// Most weapons we will accept on a single ship.  It exists only so a client
 /// cannot ask us to allocate without bound.  Capital ships need room: a
@@ -191,6 +186,33 @@ impl PlayerManager {
     self.server = Some(server);
   }
 
+  /// The game this player is in.
+  ///
+  /// # Returns
+  /// The server running the game.
+  ///
+  /// # Errors
+  /// Returns an error if the player is not in a game.
+  fn server(&self) -> Result<&Server, String> {
+    self.server.as_deref().ok_or_else(|| "Join a scenario first.".to_string())
+  }
+
+  /// Locks the world of the game this player is in, for reading or changing.
+  ///
+  /// # Returns
+  /// The ships, planets and missiles, locked until the guard is dropped.
+  ///
+  /// # Errors
+  /// Returns an error if the player is not in a game, or if an earlier panic
+  /// broke the lock and may have left the world half changed.
+  fn entities(&self) -> Result<MutexGuard<'_, Entities>, String> {
+    let server = self.server()?;
+    server.get_unlocked_entities().map_err(|e| {
+      error!("(PlayerManager.entities) Game {} can't be used: {e}", server.get_id());
+      "This game can't continue after an internal error.".to_string()
+    })
+  }
+
   #[must_use]
   pub fn in_test_mode(&self) -> bool {
     self.test_mode
@@ -210,12 +232,10 @@ impl PlayerManager {
   /// no longer exists). Live state should never reach that condition if
   /// `Player::remove` is used correctly, but propagation keeps a buggy
   /// state from crashing the tokio worker.
-  ///
-  /// # Panics
-  /// Panics if the lock on entities cannot be obtained or if the server
-  /// hasn't been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn clone_entities(&self) -> Result<Entities, String> {
-    self.server.as_ref().unwrap().get_unlocked_entities().unwrap().deep_copy()
+    self.entities()?.deep_copy()
   }
 
   /// Authenticates a user.
@@ -326,9 +346,8 @@ impl PlayerManager {
   ///
   /// # Errors
   /// Returns an error if the user is not in the General role.
-  ///
-  /// # Panics
-  /// Panics if the lock on entities cannot be obtained or if the server has never been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn reset(&self) -> Result<String, String> {
     if self.roles.contains(&Role::General) && !self.holds_ships() {
       info!("(PlayerManager.reset) Received and processing reset request: Resetting server!");
@@ -336,12 +355,8 @@ impl PlayerManager {
       // shouldn't fail in practice. Propagate the error rather than
       // panicking so a malformed-on-disk scenario surfaces as a clean
       // reset-failure response instead of a worker crash.
-      self
-        .server
-        .as_ref()
-        .unwrap()
-        .initial_scenario
-        .deep_copy_into(&mut self.server.as_ref().unwrap().get_unlocked_entities().unwrap())?;
+      let mut entities = self.entities()?;
+      self.server()?.initial_scenario.deep_copy_into(&mut entities)?;
       Ok("Server reset.".to_string())
     } else {
       warn!(
@@ -381,18 +396,17 @@ impl PlayerManager {
   ///
   /// # Errors
   /// Returns an error if the ship design cannot be found or if the requested armament is illegal.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   ///
   /// # Panics
-  /// Panics if the ship templates are not loaded, if the ship design cannot be found, if the lock on entities cannot be obtained,
-  /// or if the server hasn't yet been initialized.
+  /// Panics if the ship templates have not been loaded.
   pub fn add_ship(&self, ship: AddShipMsg) -> Result<String, String> {
     info!("(PlayerManager.add_ship) Received and processing add ship request. {:?}", ship);
 
     // Add the ship to the server
     let design = self
-      .server
-      .as_ref()
-      .unwrap()
+      .server()?
       .get_ship_template(&ship.design)
       .ok_or_else(|| format!("(PlayerManager.add_ship) Could not find design {}.", ship.design))?;
 
@@ -411,7 +425,7 @@ impl PlayerManager {
       ));
     }
 
-    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    let mut entities = self.entities()?;
     let name = ship.name.clone();
     // A reserve being edited comes onto the plot for the edit, so every change
     // below applies to her as to any ship, and goes back unless told otherwise.
@@ -510,33 +524,26 @@ impl PlayerManager {
   ///
   /// # Errors
   /// Returns an error if there is no such reserve.
-  ///
-  /// # Panics
-  /// Panics if the server has not been initialized or its lock is poisoned.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn release_reserve(&self, name: &str) -> Result<String, String> {
-    self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap()
-      .release_reserve(name)
+    self.entities()?.release_reserve(name)
   }
 
   /// Set or clear where the camera starts when the scenario is opened.
   ///
-  /// # Panics
-  /// Panics if the server has not been initialized or its lock is poisoned.
-  #[must_use]
-  pub fn set_opening_view(&self, view: Option<crate::entity::OpeningView>) -> String {
-    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+  /// # Errors
+  /// Returns an error if the player is not in a game, or if the game's lock is
+  /// broken.
+  pub fn set_opening_view(&self, view: Option<crate::entity::OpeningView>) -> Result<String, String> {
+    let mut entities = self.entities()?;
     entities.metadata.camera = view;
-    if view.is_some() {
+    let message = if view.is_some() {
       "Opening view set."
     } else {
       "Opening view cleared."
-    }
-    .to_string()
+    };
+    Ok(message.to_string())
   }
 
   /// Start or stop one of a ship's software packages.
@@ -547,11 +554,10 @@ impl PlayerManager {
   /// # Errors
   /// Returns an error if the ship is unknown, the package is not installed,
   /// or there is not enough Bandwidth left to run it.
-  ///
-  /// # Panics
-  /// Panics if the lock on entities cannot be obtained.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn set_software_running(&self, msg: &SetSoftwareRunning) -> Result<String, String> {
-    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    let mut entities = self.entities()?;
     let ship = entities
       .ships
       .get_mut(&msg.ship_name)
@@ -583,17 +589,10 @@ impl PlayerManager {
   ///
   /// # Errors
   /// Returns an error if the ship cannot be found.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read the entities, if we cannot obtain a write
-  /// lock on the ship in question, or if the server has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn set_pilot_actions(&self, request: &SetPilotActions) -> Result<String, String> {
-    let mut entities = self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"));
+    let mut entities = self.entities()?;
 
     let ship = entities
       .ships
@@ -617,17 +616,10 @@ impl PlayerManager {
   ///
   /// # Errors
   /// Returns an error if the ship cannot be found.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on the entities or the ship, or if
-  /// the server has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn set_ship_emissions(&self, request: &SetShipEmissions) -> Result<String, String> {
-    let mut entities = self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"));
+    let mut entities = self.entities()?;
 
     let ship = entities
       .ships
@@ -665,34 +657,22 @@ impl PlayerManager {
   /// an approach, and for tests that are about something other than
   /// acquisition.
   ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on the entities, or if the server
-  /// has not yet been initialized.
-  pub fn establish_initial_contacts(&self) {
-    self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"))
-      .establish_initial_contacts();
+  /// # Errors
+  /// Returns an error if the player is not in a game, or if the game's lock is
+  /// broken.
+  pub fn establish_initial_contacts(&self) -> Result<(), String> {
+    self.entities()?.establish_initial_contacts();
+    Ok(())
   }
 
   /// Set which side a ship is on.
   ///
   /// # Errors
   /// Returns an error if the ship cannot be found.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on the entities or the ship, or if
-  /// the server has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn set_ship_team(&self, request: &SetShipTeam) -> Result<String, String> {
-    let mut entities = self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"));
+    let mut entities = self.entities()?;
 
     let ship = entities
       .ships
@@ -721,17 +701,10 @@ impl PlayerManager {
   /// # Errors
   /// Returns an error if a ship cannot be found, the ships are on different
   /// teams, the name is unusable, or the squadron would be too big.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on the entities, or if the server
-  /// has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn set_squadron(&self, request: &SetSquadron) -> Result<String, String> {
-    let mut entities = self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"));
+    let mut entities = self.entities()?;
     entities.set_squadron(&request.ships, request.squadron.as_deref())
   }
 
@@ -740,17 +713,10 @@ impl PlayerManager {
   /// # Errors
   /// Returns an error if there is no such squadron, the new name is unusable,
   /// or another squadron on the team already has it.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on the entities, or if the server
-  /// has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn rename_squadron(&self, request: &RenameSquadron) -> Result<String, String> {
-    let mut entities = self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"));
+    let mut entities = self.entities()?;
     entities.rename_squadron(request.team, &request.from, &request.to)
   }
 
@@ -758,17 +724,10 @@ impl PlayerManager {
   ///
   /// # Errors
   /// Returns an error if the ship cannot be found.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on the entities or the ship, or if
-  /// the server has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn set_ship_controller(&self, request: &SetShipController) -> Result<String, String> {
-    let mut entities = self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"));
+    let mut entities = self.entities()?;
 
     let ship = entities
       .ships
@@ -793,17 +752,10 @@ impl PlayerManager {
   ///
   /// # Errors
   /// Returns an error if the ship cannot be found.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on the entities or the ship, or if
-  /// the server has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn set_orders(&self, request: &SetOrders) -> Result<String, String> {
-    let mut entities = self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"));
+    let mut entities = self.entities()?;
     entities.set_orders(&request.ship_name, request.scope, request.orders.as_deref())
   }
 
@@ -812,16 +764,10 @@ impl PlayerManager {
   ///
   /// # Errors
   /// Returns an error if the ship does not exist or is not AI-crewed.
-  ///
-  /// # Panics
-  /// Panics if the entities or ship lock is poisoned.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn set_ai_report(&self, request: &SetAiReport) -> Result<String, String> {
-    let mut entities = self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"));
+    let mut entities = self.entities()?;
     let ship = entities
       .ships
       .get_mut(&request.ship_name)
@@ -838,11 +784,10 @@ impl PlayerManager {
   /// # Errors
   /// Returns an error if the cloned entities have dangling references —
   /// see [`Self::clone_entities`].
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read the entities.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn get_entities(&self) -> Result<Entities, String> {
-    self.server.as_ref().unwrap().get_unlocked_entities().unwrap().deep_copy()
+    self.entities()?.deep_copy()
   }
 
   /// Get the entities marshalled into JSON
@@ -852,7 +797,7 @@ impl PlayerManager {
   #[cfg(test)]
   #[must_use]
   pub fn get_entities_json(&self) -> String {
-    serde_json::to_string(&*self.server.as_ref().unwrap().get_unlocked_entities().unwrap()).unwrap()
+    serde_json::to_string(&*self.entities().unwrap()).unwrap()
   }
 
   /// Gets the ship designs and serializes it to JSON.
@@ -886,10 +831,8 @@ impl PlayerManager {
   ///
   /// # Errors
   /// Returns an error if the requested primary planet cannot be found.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write the entities or if the
-  /// server has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn add_planet(&self, planet: AddPlanetMsg) -> Result<String, String> {
     info!(
       "(PlayerManager.add_planet) Received and processing add planet request. {:?}",
@@ -897,7 +840,7 @@ impl PlayerManager {
     );
 
     // Add the planet to the server
-    self.server.as_ref().unwrap().get_unlocked_entities().unwrap().add_planet(
+    self.entities()?.add_planet(
       planet.name,
       planet.position,
       planet.color,
@@ -930,12 +873,10 @@ impl PlayerManager {
   /// # Errors
   /// Returns an error if the entity does not exist, or if the entity is a
   /// planet that is the primary of another planet.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write the entities, or if the
-  /// server has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn remove(&self, name: &RemoveEntityMsg) -> Result<String, String> {
-    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    let mut entities = self.entities()?;
 
     if entities.planets.contains_key(name) {
       // Find any planet (excluding the target itself) that orbits this one.
@@ -985,12 +926,10 @@ impl PlayerManager {
   /// # Errors
   /// Returns an error if the rename fails (collision, empty name,
   /// missing target, missile target, etc.).
-  ///
-  /// # Panics
-  /// Panics if the server has not yet been initialized or the entities
-  /// lock cannot be obtained.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn rename(&self, msg: &RenameEntityMsg) -> Result<String, String> {
-    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    let mut entities = self.entities()?;
     entities.rename(&msg.current, &msg.new_name)
   }
 
@@ -1000,13 +939,11 @@ impl PlayerManager {
   /// * `plan_msg` - The message containing the parameters for the flight plan.
   ///
   /// # Errors
-  /// Returns an error if the flight plan is one that is not legal for this ship (e.g. acceleration is too high)
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read the entities or if the server
-  /// has not yet been initialized.
+  /// Returns an error if the flight plan is one that is not legal for this ship (e.g. acceleration is too high).
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn set_plan(&self, plan_msg: &SetPlanMsg) -> Result<String, String> {
-    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    let mut entities = self.entities()?;
     // A plan that sets her down must be one she can make: only some ships
     // can land, and only on a planet.
     if let Some(body) = plan_msg.plan.lands_on() {
@@ -1021,17 +958,17 @@ impl PlayerManager {
   /// different clients depending on how the clients are being used.  We save these till the next update action.
   ///
   /// # Returns
+  /// A message for the player who sent the actions.
   ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read the entities or if the server
-  /// has not yet been initialized.
-  #[allow(clippy::must_use_candidate)]
-  pub fn merge_actions(&self, actions: ShipActionMsg) -> String {
-    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+  /// # Errors
+  /// Returns an error if the player is not in a game, or if the game's lock is
+  /// broken.
+  pub fn merge_actions(&self, actions: ShipActionMsg) -> Result<String, String> {
+    let mut entities = self.entities()?;
     debug!("(/merge_actions) Merging actions: {:?}", actions);
     merge(&mut entities, actions);
     debug!("(/merge_actions) Resulting actions after merge: {:?}", entities.actions);
-    "Actions added.".to_string()
+    Ok("Actions added.".to_string())
   }
 
   /// Roll the captain's leadership check immediately. Stores the resulting
@@ -1043,19 +980,18 @@ impl PlayerManager {
   /// If the ship is missing, returns a result with `points: 0` and an error
   /// message — the FE renders that the same way as a failed roll.
   ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on `Entities` or if the server
-  /// is not initialized.
-  #[must_use]
-  pub fn captain_action(&self, msg: &CaptainActionMsg) -> CaptainActionResult {
+  /// # Errors
+  /// Returns an error if the player is not in a game, or if the game's lock is
+  /// broken.
+  pub fn captain_action(&self, msg: &CaptainActionMsg) -> Result<CaptainActionResult, String> {
     let mut rng = get_rng(self.test_mode);
-    let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    let mut entities = self.entities()?;
     let Some(ship) = entities.ships.get_mut(&msg.ship_name) else {
-      return CaptainActionResult {
+      return Ok(CaptainActionResult {
         ship_name: msg.ship_name.clone(),
         points: 0,
         message: format!("Ship {} not found.", msg.ship_name),
-      };
+      });
     };
     let leadership = i16::from(ship.get_crew().get_leadership());
     let roll = i16::from(crate::combat::roll_dice(2, &mut rng));
@@ -1079,44 +1015,42 @@ impl PlayerManager {
       format!("Captain on {} {check}: cannot boost tasks this turn.", msg.ship_name)
     };
 
-    CaptainActionResult {
+    Ok(CaptainActionResult {
       ship_name: msg.ship_name.clone(),
       points,
       message,
-    }
+    })
   }
 
   /// Update all the entities by having actions occur.  This includes all the innate actions for each entity
   /// (e.g. move a ship, planet or missile) as well as new fire actions.
   ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read the entities or if the server
-  /// has not yet been initialized.
-  #[must_use]
-  pub fn update(&self) -> Vec<EffectMsg> {
-    self.run_round(false).0
+  /// # Errors
+  /// Returns an error if the player is not in a game, or if the game's lock is
+  /// broken.
+  pub fn update(&self) -> Result<Vec<EffectMsg>, String> {
+    Ok(self.run_round(false)?.0)
   }
 
   /// [`Self::update`], returning the round added up as well as its results.
   ///
-  /// # Panics
-  /// As for [`Self::update`].
-  #[must_use]
-  pub fn play_round(&self) -> (Vec<EffectMsg>, RoundSummary) {
+  /// # Errors
+  /// Returns an error if the player is not in a game, or if the game's lock is
+  /// broken.
+  pub fn play_round(&self) -> Result<(Vec<EffectMsg>, RoundSummary), String> {
     self.run_round(true)
   }
 
   /// The round, added up only when `summarise`: training plays millions of
   /// rounds nobody reads a summary of.
+  ///
+  /// # Errors
+  /// Returns an error if the player is not in a game, or if the game's lock is
+  /// broken.
   #[allow(clippy::too_many_lines)]
-  fn run_round(&self, summarise: bool) -> (Vec<EffectMsg>, RoundSummary) {
+  fn run_round(&self, summarise: bool) -> Result<(Vec<EffectMsg>, RoundSummary), String> {
     // Grab the lock on entities
-    let mut entities = self
-      .server
-      .as_ref()
-      .unwrap()
-      .get_unlocked_entities()
-      .unwrap_or_else(|e| panic!("Unable to obtain lock on Entities: {e}"));
+    let mut entities = self.entities()?;
 
     let mut rng = self.seed.map_or_else(
       || get_rng(self.test_mode),
@@ -1508,7 +1442,7 @@ impl PlayerManager {
       RoundSummary::default()
     };
     entities.round = entities.round.saturating_add(1);
-    (effects, summary)
+    Ok((effects, summary))
   }
 
   /// Plot the course the pilot asks for, for her to look at before
@@ -1516,12 +1450,11 @@ impl PlayerManager {
   ///
   /// # Errors
   /// If the ship or target does not exist, or the order needs a target and has none.
-  ///
-  /// # Panics
-  /// Panics if the server has not yet been initialized.
+  /// Also returns an error if the player is not in a game, or if the game's
+  /// lock is broken.
   pub fn plot_course(&self, msg: &PlotCourseMsg) -> Result<CourseMsg, String> {
     info!("(/plot_course) {:?}", msg);
-    let entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
+    let entities = self.entities()?;
     crate::helm::plot(&entities, msg)
   }
 
@@ -1632,8 +1565,80 @@ mod tests {
     let round = entities.round;
     let server = Arc::new(Server::from_scenario("game", &entities));
     let player = PlayerManager::new(Some(server), Box::new(MockAuthenticator::new("http://localhost")), true);
-    let _ = player.update();
+    player.update().unwrap();
     assert_eq!(player.clone_entities().unwrap().round, round + 1);
+  }
+
+  /// Checks that the methods a client's requests reach all give the same error.
+  fn assert_every_request_fails(player: &PlayerManager, expected: &str) {
+    use serde_json::{from_value, json};
+    let ship = || json!({"ship_name": "Ship"});
+    let plan = json!({"name": "Ship", "plan": [[[0, 0, 0], 100]]});
+    let planet = json!({
+      "name": "World", "position": [0, 0, 0], "color": "blue", "primary": null, "radius": 6.4e6, "mass": 6e24
+    });
+    let new_ship = json!({"name": "Ship", "position": [0, 0, 0], "velocity": [0, 0, 0], "design": "Buccaneer"});
+    let squadron = SetSquadron {
+      ships: vec!["Ship".to_string()],
+      squadron: None,
+    };
+    let captain = CaptainActionMsg {
+      ship_name: "Ship".to_string(),
+    };
+    let results = [
+      ("reset", player.reset().err()),
+      ("clone_entities", player.clone_entities().err()),
+      ("get_entities", player.get_entities().err()),
+      ("add_ship", player.add_ship(from_value(new_ship).unwrap()).err()),
+      ("add_planet", player.add_planet(from_value(planet).unwrap()).err()),
+      ("remove", player.remove(&"Ship".to_string()).err()),
+      ("set_plan", player.set_plan(&from_value(plan).unwrap()).err()),
+      ("release_reserve", player.release_reserve("Ship").err()),
+      ("set_opening_view", player.set_opening_view(None).err()),
+      (
+        "set_pilot_actions",
+        player.set_pilot_actions(&from_value(ship()).unwrap()).err(),
+      ),
+      ("set_ship_team", player.set_ship_team(&from_value(ship()).unwrap()).err()),
+      ("set_squadron", player.set_squadron(&squadron).err()),
+      ("merge_actions", player.merge_actions(vec![]).err()),
+      ("captain_action", player.captain_action(&captain).err()),
+      ("establish_initial_contacts", player.establish_initial_contacts().err()),
+      ("update", player.update().err()),
+      ("play_round", player.play_round().err()),
+    ];
+    for (name, error) in results {
+      assert_eq!(error.as_deref(), Some(expected), "{name}");
+    }
+  }
+
+  #[tokio::test]
+  async fn requests_outside_a_game_are_refused() {
+    crate::ship::config_test_ship_templates().await;
+    let player = PlayerManager::new(None, Box::new(MockAuthenticator::new("http://localhost")), true);
+    assert_every_request_fails(&player, "Join a scenario first.");
+  }
+
+  /// A panic while one request holds the world leaves later requests with an
+  /// error instead of a panic of their own.
+  #[tokio::test]
+  async fn requests_after_a_panic_in_the_game_are_refused() {
+    crate::ship::config_test_ship_templates().await;
+    let server = Arc::new(Server::from_scenario("game", &Entities::new()));
+    let player = PlayerManager::new(
+      Some(Arc::clone(&server)),
+      Box::new(MockAuthenticator::new("http://localhost")),
+      true,
+    );
+    assert!(player.update().is_ok());
+
+    let panicked = std::thread::spawn(move || {
+      let _world = server.get_unlocked_entities().unwrap();
+      panic!("break the lock");
+    })
+    .join();
+    assert!(panicked.is_err());
+    assert_every_request_fails(&player, "This game can't continue after an internal error.");
   }
 
   #[test]

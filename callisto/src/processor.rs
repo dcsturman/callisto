@@ -925,7 +925,10 @@ impl Processor {
   /// Whoever pressed Next Round -- or, with no referee, whoever was last to say
   /// Ready -- runs it; every ready flag is cleared for the round that follows.
   fn advance_round(&mut self, player: &PlayerManager, server_id: Option<&str>) -> Vec<ResponseMsg> {
-    let (effects, summary) = player.play_round();
+    let (effects, summary) = match player.play_round() {
+      Ok(results) => results,
+      Err(e) => return error_msg(e),
+    };
     if let Some(server_id) = server_id {
       self.members.clear_ready(server_id);
     }
@@ -1131,20 +1134,20 @@ impl Processor {
           msgs
         }
       }
-      RequestMsg::ModifyActions(ship_actions) => {
-        let effects = player.merge_actions(ship_actions);
-        response_with_update(player, Ok(effects))
-      }
+      RequestMsg::ModifyActions(ship_actions) => response_with_update(player, player.merge_actions(ship_actions)),
       RequestMsg::ReleaseReserve(name) => match self.refereeing_check(player, "release a ship from reserve") {
         Some(refused) => refused,
         None => response_with_update(player, player.release_reserve(&name)),
       },
       RequestMsg::SetOpeningView(view) => match self.refereeing_check(player, "set the opening view") {
         Some(refused) => refused,
-        None => response_with_update(player, Ok(player.set_opening_view(view))),
+        None => response_with_update(player, player.set_opening_view(view)),
       },
       RequestMsg::CaptainAction(msg) => {
-        let result = player.captain_action(&msg);
+        let result = match player.captain_action(&msg) {
+          Ok(result) => result,
+          Err(e) => return error_msg(e),
+        };
         match player.clone_entities() {
           Ok(entities) => vec![
             ResponseMsg::CaptainActionResult(result),
