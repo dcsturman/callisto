@@ -5,7 +5,7 @@
  * Reads the server's own tables, through `weaponRules.ts`: the server decides
  * whether the shot lands, and a board that disagreed would be worse than none.
  */
-import {Gun, Weapon, WeaponMount, weaponGuns} from "lib/weapon";
+import {Gun, Weapon, WeaponMount, attackKinds, weaponGuns} from "lib/weapon";
 import {BANDS, Band, WeaponRule, weaponRule} from "lib/weaponRules";
 
 /** Long Range adds a band, "to a maximum of Very Long" (High Guard p. 71). */
@@ -43,30 +43,28 @@ export const gunRule = (gun: Gun, mount: WeaponMount, displacement: number | und
   return {...rule, hitMod, maxRange};
 };
 
-/** The rules for each gun in this mount, leaving out any that is not sold in it. */
-const gunRules = (weapon: Weapon, displacement: number | undefined): WeaponRule[] =>
-  weaponGuns(weapon)
-    .map((gun) => gunRule(gun, weapon.mount, displacement))
-    .filter((rule): rule is WeaponRule => rule != null);
+/** One of the weapon types a mount can attack with. */
+export interface AttackingGun {
+  kind: string;
+  rule: WeaponRule;
+  /** Whether it launches missiles or torpedoes rather than shooting. */
+  salvo: boolean;
+}
 
-/** Whether this mount, on a hull of `displacement` tons, can shoot something at `band`. */
-export const reaches = (weapon: Weapon, band: Band, displacement: number | undefined): boolean =>
+/**
+ * What a mount can attack with: one entry for each weapon type, since a mixed
+ * turret fires one type a round. Each has the upgrades of the first gun of its
+ * type, as the server's `Weapon::firing` does. Sandcasters and other defences
+ * are left out, and so is any gun the rules do not sell in this mount.
+ */
+export const attackingGuns = (weapon: Weapon, displacement: number | undefined): AttackingGun[] =>
+  attackKinds(weapon).flatMap((kind) => {
+    const gun = weaponGuns(weapon).find((other) => other.kind === kind);
+    const rule = gun == null ? null : gunRule(gun, weapon.mount, displacement);
+    return rule == null ? [] : [{kind, rule, salvo: rule.salvo != null}];
+  });
+
+/** Whether this gun can attack something at `band`. */
+export const gunReaches = ({rule: {maxRange}}: AttackingGun, band: Band): boolean =>
   // A launcher has no reach of its own: the salvo flies to the target.
-  gunRules(weapon, displacement).some(
-    ({maxRange}) => maxRange == null || BANDS.indexOf(band) <= BANDS.indexOf(maxRange),
-  );
-
-/** The furthest band this mount reaches, for a summary line; null for no limit or no guns. */
-export const maxBand = (weapon: Weapon, displacement: number | undefined): Band | null => {
-  let furthest: Band | null = null;
-  for (const {maxRange} of gunRules(weapon, displacement)) {
-    if (maxRange == null) {
-      // Unlimited beats anything else in the mount.
-      return null;
-    }
-    if (furthest == null || BANDS.indexOf(maxRange) > BANDS.indexOf(furthest)) {
-      furthest = maxRange;
-    }
-  }
-  return furthest;
-};
+  maxRange == null || BANDS.indexOf(band) <= BANDS.indexOf(maxRange);

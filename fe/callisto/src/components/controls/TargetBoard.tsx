@@ -3,11 +3,12 @@ import {useMemo} from "react";
 
 import {Ship} from "lib/entities";
 import {isUndetected} from "lib/contacts";
-import {gunRule, reaches} from "lib/gunnery";
+import {attackingGuns, gunReaches} from "lib/gunnery";
 import {RANGE_BAND_RULES} from "lib/weaponRules";
 import {bandName, rangeBetween} from "lib/range";
 import {shipWeapons} from "lib/shipDesignTemplates";
-import {weaponGuns, weaponToString} from "lib/weapon";
+import {Term, describeTerms, shotTerms, totalDm} from "lib/shotTerms";
+import {isUniformWeapon, weaponKindLabel, weaponToString} from "lib/weapon";
 import {WeaponGlyph} from "components/controls/WeaponGlyph";
 import {useAppDispatch, useAppSelector} from "state/hooks";
 import {entitiesSelector, templatesSelector} from "state/serverSlice";
@@ -56,35 +57,34 @@ export function TargetBoard(args: {ship: Ship}) {
           const design = templates[other.design];
 
           // Their armament, and what each kind of gun would roll against us
-          // from where they are. Their gunner's own skill is theirs.
-          const theirLock = other.sensor_locks?.includes(args.ship.name) ?? false;
-          const theirGuns = shipWeapons(other, templates)
-            .filter((weapon) => reaches(weapon, band, design?.displacement))
-            .map((weapon) => {
-              const gun = weaponGuns(weapon).find(({kind}) => kind !== "Sand");
-              const kind = gun?.kind ?? "";
-              const salvo = kind === "Missile" || kind === "Torpedo";
-              const terms: [string, number][] = [
-                ["weapon", (gun && gunRule(gun, weapon.mount, design?.displacement)?.hitMod) ?? 0],
-                [salvo ? "range (salvo, so none)" : `range (${band})`, salvo ? 0 : RANGE_BAND_RULES[band].attackDm],
-                ["their sensor lock", theirLock ? 2 : 0],
-                ["our pilot evading", ourDodge],
-                ["our Evade software", ourEvade],
-              ];
-              const dm = terms.reduce((total, [, value]) => total + value, 0);
-              const named = terms.filter(([, value]) => value !== 0);
-              return {
-                weapon,
-                empty: gun == null,
-                dm,
-                why: `${weaponToString(weapon)} against us: ${
-                  named.length === 0
-                    ? "no modifiers"
-                    : named.map(([name, value]) => `${name} ${value >= 0 ? "+" : ""}${value}`).join(", ")
-                } — their gunner's own skill is not known to us.`,
-              };
-            })
-            .filter((gun) => !gun.empty);
+          // from where they are. Who is firing it is theirs to know.
+          const theirGuns = shipWeapons(other, templates).flatMap((weapon) =>
+            attackingGuns(weapon, design?.displacement)
+              .filter((gun) => gunReaches(gun, band))
+              .flatMap((gun) => {
+                const them = {ship: other, design};
+                const us = {ship: args.ship, design: templates[args.ship.design]};
+                const shot = shotTerms(gun, weapon.mount, them, us, range.now);
+                if (shot == null) {
+                  return [];
+                }
+                const terms: Term[] = [
+                  ...shot,
+                  ["our pilot evading", ourDodge],
+                  ["our Evade software", ourEvade],
+                ];
+                const what = isUniformWeapon(weapon) ? "" : `, firing ${weaponKindLabel(gun.kind)},`;
+                return [{
+                  weapon,
+                  kind: gun.kind,
+                  dm: totalDm(terms),
+                  why: `${weaponToString(weapon)}${what} against us: ${describeTerms(
+                    terms,
+                    "no modifiers"
+                  )} — not counting their gunner's skill, crew losses or software.`,
+                }];
+              })
+          );
 
           return {
             name: other.name,
@@ -177,13 +177,24 @@ export function TargetBoard(args: {ship: Ship}) {
                 salvo flies to the target. */}
             <span className="target-reach">
               {weapons.map((weapon, index) => {
-                const can = reaches(weapon, row.band, ourHull);
+                const guns = attackingGuns(weapon, ourHull);
+                const reaching = guns.filter((gun) => gunReaches(gun, row.band));
+                const can = reaching.length > 0;
+                // A mixed turret can be in reach with one of its guns and not another.
+                const which =
+                  can && reaching.length < guns.length
+                    ? ` with ${reaching.map((gun) => weaponKindLabel(gun.kind)).join(", ")} only`
+                    : "";
                 return (
                   <span
                     key={index}
                     className={can ? "target-reach-yes" : "target-reach-no"}
                     title={`Ours: ${weaponToString(weapon)} — ${
-                      can ? "in reach" : `out of reach at ${row.band}`
+                      can
+                        ? `in reach${which}`
+                        : guns.length === 0
+                          ? "defence only"
+                          : `out of reach at ${row.band}`
                     }`}>
                     <WeaponGlyph weapon={weapon} />
                   </span>
@@ -198,7 +209,7 @@ export function TargetBoard(args: {ship: Ship}) {
             <div className="target-theirs" title="What they can shoot back with from this range">
               {row.theirGuns.map((gun, index) => (
                 <span key={index} className="target-their-gun" title={gun.why}>
-                  <WeaponGlyph weapon={gun.weapon} />
+                  <WeaponGlyph weapon={gun.weapon} firing={gun.kind} />
                   <span className="target-their-dm">
                     {gun.dm >= 0 ? "+" : ""}
                     {gun.dm}

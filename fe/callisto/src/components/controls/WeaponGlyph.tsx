@@ -21,12 +21,13 @@ import Spinal from "assets/icons/spinal.svg?react";
  * Shared so a reading of another ship's armament uses the same vocabulary as
  * firing your own -- a green triple turret means the same thing in both
  * places. The full name is on hover, since a glyph cannot say "long range" or
- * name the second gun in a mixed turret.
+ * name the second gun in a mixed turret. `firing` names the weapon type to
+ * colour a mixed mount by, when one of them is what matters.
  */
-export function WeaponGlyph(args: {weapon: Weapon}) {
+export function WeaponGlyph(args: {weapon: Weapon; firing?: string}) {
   const guns = weaponGuns(args.weapon);
-  const kind = guns[0]?.kind ?? args.weapon.kind ?? "";
-  // A mixed mount has no single colour, so the glyph takes its first gun's
+  const kind = args.firing ?? guns[0]?.kind ?? args.weapon.kind ?? "";
+  // A mixed mount has no single colour, so the glyph takes its first gun's, or the one firing,
   // and the hover text names the rest.
   const mixed = new Set(guns.map((gun) => gun.kind)).size > 1;
   const tipId = useId();

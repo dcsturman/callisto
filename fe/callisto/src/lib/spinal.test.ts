@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 
 import {checkAllowance, WeaponGroup} from "lib/hardpoints";
-import {reaches} from "lib/gunnery";
+import {attackingGuns} from "lib/gunnery";
 import {weaponMountPower} from "lib/power";
 import {armament} from "lib/shipDesignTemplates";
 import {
@@ -70,8 +70,7 @@ describe("spinal mounts, as the server rules them (High Guard pp. 34-36)", () =>
     expect(spinalLabel("Meson", {multiple: 3}, 15)).toBe("Spinal – Meson (TL15) – 3×");
     expect(spinalLabel("Particle", {multiple: 2, tl: 12}, 14)).toBe("Spinal – Particle (TL12) – 2×");
     expect(mountClassOf({Spinal: 3})).toBe("Spinal");
-    expect(reaches(meson(3), "Long", 1_000)).toBe(true);
-    expect(reaches(meson(3), "Very Long", 1_000)).toBe(false);
+    expect(attackingGuns(meson(3), 1_000)[0].rule.maxRange).toBe("Long");
     expect(weaponMountPower(meson(3))).toBe(3_000);
     expect(weaponMountPower({kind: "Railgun", mount: {Spinal: 2}})).toBe(1_000);
   });
