@@ -493,7 +493,7 @@ pub type ShipActionList = Vec<(String, Vec<ShipAction>)>;
 /// * `new_actions` - The new actions to merge into the entities.
 ///
 /// # Panics
-/// Panics if a weapon being deleted, or one already ordered to fire, has a number the ship has no weapon for.
+/// Panics if the orders do not fit the ship they are for.
 #[allow(clippy::too_many_lines)]
 pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
   let ships = &entities.ships;
