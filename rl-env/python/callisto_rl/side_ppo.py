@@ -538,16 +538,19 @@ class Learner:
         held = collections.defaultdict(list)
         crashed = collections.defaultdict(list)
         for r in self.recent:
+            # A generated fight counts under its kind, never its seed: a pool
+            # holds thousands of seeds, and each would be a series of its own.
+            kind = family(r["scenario"])
+            scenario = r["scenario"] if kind == "files" else kind
             if r["goal"] == "hold":
                 held["hold/at_post"].append(r["at_post"])
-                held[f"hold/at_post/{r['scenario']}"].append(r["at_post"])
+                held[f"hold/at_post/{scenario}"].append(r["at_post"])
             by_opponent[r["opponent"]].append(r["outcome"])
             if r["opponent"] not in ("self", "past") and not r["opponent"].startswith("teacher"):
-                by_side[f"{r['scenario']}/{r['side']}"].append(r["outcome"] in WINS)
+                by_side[f"{scenario}/{r['side']}"].append(r["outcome"] in WINS)
             by_goal[r["goal"]].append(r["return"] > 0)
             # Each kind of fight against each kind of opponent, so a skill
             # slipping in one kind of fight shows while the run goes on.
-            kind = ":".join(r["scenario"].split(":")[:2]) if r["scenario"].startswith("gen:") else "files"
             who = (
                 "self"
                 if r["opponent"] in ("self", "past")

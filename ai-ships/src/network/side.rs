@@ -28,8 +28,8 @@ use cgmath::InnerSpace;
 
 use crate::network::action::{self, Head};
 use crate::network::encode::{
-  direction, hull_size, log_distance, log_speed, odds, posture_of, rounds_to_reach, share, Memory, Picture, GOALS,
-  MAX_SHIPS,
+  direction, hull_size, log_distance, log_speed, mean_gunnery, odds, posture_of, rounds_to_reach, share, Memory,
+  Picture, GOALS, MAX_SHIPS,
 };
 use crate::network::history::History;
 use crate::network::orders;
@@ -349,12 +349,7 @@ fn own_token(ctx: &SideContext, me: &Ship, frame: Frame, row: &mut [f32]) {
   row[37] = me.design.countermeasures.map_or(0.0, |cm| (cm as usize + 1) as f32 / 2.0);
   let crew = me.get_crew();
   row[38] = f32::from(crew.get_pilot()).min(4.0) / 4.0;
-  let mounts = me.weapons().len();
-  row[39] = if mounts == 0 {
-    0.0
-  } else {
-    (0..mounts).map(|mount| f32::from(crew.get_gunnery(mount))).sum::<f32>() / mounts as f32 / 4.0
-  };
+  row[39] = mean_gunnery(me) / 4.0;
   row[40] = crew
     .sensor_skills()
     .iter()
