@@ -2610,6 +2610,16 @@ impl Entities {
       .collect()
   }
 
+  /// Rolls for every ship to find, keep or lose sight of every other.
+  ///
+  /// # Arguments
+  /// * `ship_snapshot` - The ships as they were when the round began.
+  /// * `fired` - The names of the ships that fired this round, which are easier to see.
+  /// * `boost_map` - The leadership boosts in force this round.
+  /// * `rng` - The random number generator to use.
+  ///
+  /// # Returns
+  /// What was found, lost and rolled for, to report to the players.
   ///
   /// # Panics
   /// Panics if a ship leaves play during the pass, which nothing here does.
@@ -4168,7 +4178,13 @@ impl Entities {
     }
   }
 
-  /// Process a repair engineer action.
+  /// A repair the computer runs through the ship's drones.
+  ///
+  /// The drones "are considered to have an Engineer skill level of 1 ... in
+  /// all specialities for the Repair System action alone" (Core Rulebook
+  /// p. 159), so this is a skill-1 attempt that costs no one their action --
+  /// and it is why a ship with its engineer dead can still put itself back
+  /// together, slowly.
   ///
   /// # Arguments
   /// * `ship_name` - The name of the ship performing the action.
@@ -4177,12 +4193,6 @@ impl Entities {
   ///
   /// # Returns
   /// The result of the repair action.
-  ///
-  /// The drones "are considered to have an Engineer skill level of 1 ... in
-  /// all specialities for the Repair System action alone" (Core Rulebook
-  /// p. 159), so this is a skill-1 attempt that costs no one their action --
-  /// and it is why a ship with its engineer dead can still put itself back
-  /// together, slowly.
   fn process_computer_repair(
     &mut self, ship_name: &str, system: ShipSystem, rng: &mut dyn RngCore,
   ) -> EngineerActionResult {
