@@ -54,4 +54,4 @@ jobs:
 
       - name: Clippy
         working-directory: ./rl-env
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets --all-features -- -D warnings
