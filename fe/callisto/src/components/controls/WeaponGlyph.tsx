@@ -27,7 +27,6 @@ import Spinal from "assets/icons/spinal.svg?react";
 export function WeaponGlyph(args: {weapon: Weapon; firing?: string}) {
   const guns = weaponGuns(args.weapon);
   const kind = args.firing ?? guns[0]?.kind ?? args.weapon.kind ?? "";
-  const Icon = mountIcon(args.weapon);
   // A mixed mount has no single colour, so the glyph takes its first gun's, or the one firing,
   // and the hover text names the rest.
   const mixed = new Set(guns.map((gun) => gun.kind)).size > 1;
@@ -51,7 +50,10 @@ export function WeaponGlyph(args: {weapon: Weapon; firing?: string}) {
         data-tooltip-id={tipId}
         data-tooltip-content={tip}
         data-tooltip-delay-show={300}>
-        <Icon className="weapon-glyph-icon" style={{fill: WEAPON_COLORS[kind]}} />
+        {React.createElement(mountIcon(args.weapon), {
+          className: "weapon-glyph-icon",
+          style: {fill: WEAPON_COLORS[kind]},
+        })}
       </span>
       <Tooltip id={tipId} className="console-tip" />
     </>

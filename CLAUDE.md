@@ -29,7 +29,7 @@ A backend and a frontend that talk over a JSON-over-WebSocket protocol, plus the
 - Dev server: `npm start` (alias for `vite`). `LOCAL_DEV.md` shows the full incantation: `export VITE_CALLISTO_BACKEND=http://localhost:30000 && export VITE_NODE_SERVER=http://localhost:50001 && npm start -- --port 50001`
 - Build (typechecks first): `npm run build` (= `tsc && vite build`)
 - Tests: `npm test` (Vitest)
-- Lint: `npx eslint .`
+- Lint: `npx eslint . --max-warnings 0`
 
 ### Full stack via Docker
 
@@ -89,7 +89,7 @@ Logging uses `tracing` with `tracing-stackdriver` so structured fields land in G
 Formatting and linting:
 
 - Rust: `rustfmt.toml` enforces 2-space indent, max width 120, compressed fn-param layout. Clippy pedantic is on with `-D warnings` in CI; `similar_names` is allowed.
-- TypeScript: ESLint flat config with `typescript-eslint` recommended + React recommended. `react/no-unknown-property` is off because @react-three/fiber relies on unknown props.
+- TypeScript: ESLint 10 flat config with `typescript-eslint` recommended + `@eslint-react` recommended. Leave `@eslint-react/dom-no-unknown-property` off, because @react-three/fiber relies on unknown props.
 
 ## Things to know
 

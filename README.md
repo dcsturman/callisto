@@ -27,7 +27,7 @@ Lint and test before pushing. CI runs clippy pedantic with warnings as errors.
 ```bash
 cd callisto && cargo fmt -- --check && cargo clippy --all-targets --all-features -- -D warnings
 cd callisto && cargo nextest r --all --features ci,no_tls_upgrade
-cd fe/callisto && npm test && npx eslint .
+cd fe/callisto && npm test && npx eslint . --max-warnings 0
 ```
 
 ## Running locally with Docker Compose
