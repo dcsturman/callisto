@@ -5,6 +5,9 @@
 //! Solves every course and reports the time per course and which rung of the
 //! ladder each landed on: rendezvous, pursuit or shadow.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::expect_used)]
+
 use std::io::BufRead;
 use std::time::Instant;
 

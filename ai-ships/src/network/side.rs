@@ -15,6 +15,9 @@
 //! enemy tokens, the guide at one of the side's own tokens (her own masked
 //! out). Orders are then made exactly as for the per-ship network.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm)]
+
 use crate::observation::{Contact, Observation};
 use callisto::entity::{Entity, Vec3, G};
 use callisto::gravity::{self, Body};

@@ -14,6 +14,9 @@
 //! (`callisto::tactics::set_crews_defend`), so there the network decides
 //! alone.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm, clippy::iter_over_hash_type)]
+
 use std::collections::{BTreeMap, HashMap};
 
 use crate::decision::{straggler_margin, STRAGGLER_STEP};

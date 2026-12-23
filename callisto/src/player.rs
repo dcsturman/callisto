@@ -1,3 +1,12 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::panic
+)]
+
 use std::collections::{HashMap, HashSet};
 use std::result::Result;
 use std::sync::{Arc, Mutex, RwLock};
@@ -239,6 +248,7 @@ impl PlayerManager {
         if e.is::<crate::authentication::BlacklistedUserError>() {
           "NOT_AUTHORIZED".to_string()
         } else {
+          warn!("(PlayerManager.login) Unable to authenticate user: {e:?}");
           format!("(PlayerManager.login) Unable to authenticate user: {e:?}")
         }
       })?;
@@ -1127,6 +1137,8 @@ impl PlayerManager {
       |seed| SmallRng::seed_from_u64(seed.wrapping_mul(1_000_003).wrapping_add(u64::from(entities.round))),
     );
 
+    entities.drop_orders_without_weapons();
+
     // Phase 0: Resolve queued LeadershipCheck actions to build the BoostMap
     // for this turn. The leadership dice roll itself happens BEFORE end-of-turn
     // (when the captain hits the "Captain Action" button — see
@@ -1515,7 +1527,7 @@ impl PlayerManager {
     } else {
       RoundSummary::default()
     };
-    entities.round += 1;
+    entities.round = entities.round.saturating_add(1);
     (effects, summary)
   }
 
@@ -1613,6 +1625,42 @@ mod tests {
 
     // No connection established in this test, so there should be no session keys.
     assert_eq!(session_keys.lock().unwrap().len(), 0);
+  }
+
+  /// A round is played even when a queued order names a weapon its ship
+  /// doesn't have.
+  #[tokio::test]
+  async fn a_round_ignores_orders_for_missing_weapons() {
+    crate::ship::config_test_ship_templates().await;
+    let mut entities = Entities::new();
+    let design = Arc::new(crate::ship::ShipDesignTemplate::default());
+    let at = crate::entity::Vec3::new(0.0, 0.0, 0.0);
+    for name in ["Shooter", "Target"] {
+      entities.add_ship(name.to_string(), at, at, &design, None, None);
+    }
+    entities.actions = vec![(
+      "Shooter".to_string(),
+      vec![
+        ShipAction::FireAction {
+          weapon_id: design.weapons.len(),
+          target: "Target".to_string(),
+          called_shot_system: None,
+          firing_kind: None,
+          salvo_size: None,
+          fire_control_dm: 0,
+          computer_fired: false,
+        },
+        ShipAction::PointDefenseAction {
+          weapon_id: design.weapons.len(),
+          protecting: None,
+        },
+      ],
+    )];
+    let round = entities.round;
+    let server = Arc::new(Server::from_scenario("game", &entities));
+    let player = PlayerManager::new(Some(server), Box::new(MockAuthenticator::new("http://localhost")), true);
+    let _ = player.update();
+    assert_eq!(player.clone_entities().unwrap().round, round + 1);
   }
 
   #[test]

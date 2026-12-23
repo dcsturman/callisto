@@ -1,5 +1,18 @@
 //! The harness plays real scenarios, reproducibly.
 
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![allow(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic,
+  clippy::unreachable,
+  clippy::string_slice
+)]
+
 use ai_ships::commander::{named, Commander};
 use ai_ships::harness::{play, Outcome};
 use callisto::ship::{load_ship_templates_from_dir, replace_ship_templates};

@@ -5,6 +5,9 @@
 //! Plays the training pool with baselines against each other, and random
 //! choices against `close`, so the corpus has both sensible and odd courses.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use std::io::Write;
 use std::sync::Arc;
 

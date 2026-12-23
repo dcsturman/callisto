@@ -1,3 +1,13 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic
+)]
 #![allow(clippy::elidable_lifetime_names)]
 
 use std::cell::RefCell;
@@ -3809,7 +3819,7 @@ impl Ship {
     }
     let spare = self.processing().saturating_sub(self.bandwidth_used());
     if self.processing() >= COMPUTER_CORE_PROCESSING {
-      spare * 10
+      spare.saturating_mul(10)
     } else {
       spare
     }

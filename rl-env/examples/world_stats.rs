@@ -6,6 +6,9 @@
 //! pull, how often a world hid one ship from an enemy, and how many ships
 //! flew into the ground.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::expect_used)]
+
 use std::sync::Arc;
 
 use callisto::cover::blocking;

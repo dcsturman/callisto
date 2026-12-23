@@ -1,3 +1,19 @@
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![cfg_attr(
+  test,
+  allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::iter_over_hash_type,
+    clippy::clone_on_ref_ptr,
+    clippy::redundant_clone,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::string_slice,
+  )
+)]
+
 /// Lib for callisto
 ///
 /// Most of our logic is in `main.rs` or `processor.rs`.  This files allows us to build the crate as a library for use
@@ -97,6 +113,8 @@ pub const MAX_CONCURRENT_DIR_FILE_READS: usize = 8;
 /// # Panics
 ///
 /// Panics if the write lock is poisoned.
+// Existing code, not yet checked against docs/code_review_guide.md.
+#[expect(clippy::expect_used, clippy::clone_on_ref_ptr)]
 pub fn replace_scenarios(scenarios: ScenarioMetadataList) {
   let scenarios = Arc::new(scenarios);
   let scenarios_lock = SCENARIOS.get_or_init(|| RwLock::new(scenarios.clone()));
@@ -109,6 +127,8 @@ pub fn replace_scenarios(scenarios: ScenarioMetadataList) {
 ///
 /// Panics if scenarios have not been initialized yet or if the read lock is poisoned.
 #[must_use]
+// Existing code, not yet checked against docs/code_review_guide.md.
+#[expect(clippy::expect_used)]
 pub fn get_scenarios_snapshot() -> SharedScenarioMetadataList {
   SCENARIOS
     .get()
@@ -123,6 +143,8 @@ pub fn get_scenarios_snapshot() -> SharedScenarioMetadataList {
 /// # Panics
 ///
 /// Panics if the write lock is poisoned.
+// Existing code, not yet checked against docs/code_review_guide.md.
+#[expect(clippy::expect_used, clippy::clone_on_ref_ptr)]
 pub fn replace_scenario_failures(failures: ScenarioFailureList) {
   let failures = Arc::new(failures);
   let failures_lock = SCENARIO_FAILURES.get_or_init(|| RwLock::new(failures.clone()));
@@ -139,6 +161,8 @@ pub fn replace_scenario_failures(failures: ScenarioFailureList) {
 ///
 /// Panics if the read lock is poisoned.
 #[must_use]
+// Existing code, not yet checked against docs/code_review_guide.md.
+#[expect(clippy::expect_used)]
 pub fn get_scenario_failures_snapshot() -> SharedScenarioFailureList {
   SCENARIO_FAILURES.get().map_or_else(
     || Arc::new(Vec::new()),

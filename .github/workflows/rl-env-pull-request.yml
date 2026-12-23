@@ -1,0 +1,57 @@
+name: Validate the training environment on pull request
+on:
+  workflow_dispatch:
+  # A run on main saves the build cache where every pull request can restore
+  # it: a PR's own runs can only read caches from itself or from main.
+  push:
+    branches:
+      - main
+    paths:
+      # The crate links the AI service and the backend, so a change to any of
+      # them can break it.
+      - "rl-env/**"
+      - "ai-ships/**"
+      - "callisto/src/**"
+      - "callisto/Cargo.toml"
+      - ".github/workflows/rl-env-pull-request.yml"
+  pull_request:
+    branches:
+      - main
+      - canary
+      - epic-ai-ships
+    paths:
+      # The crate links the AI service and the backend, so a change to any of
+      # them can break it.
+      - "rl-env/**"
+      - "ai-ships/**"
+      - "callisto/src/**"
+      - "callisto/Cargo.toml"
+      - ".github/workflows/rl-env-pull-request.yml"
+jobs:
+  check-rl-env:
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Update local toolchain
+        uses: actions-rs/toolchain@v1
+        with:
+          profile: minimal
+          toolchain: stable
+          override: true
+          components: clippy
+
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rl-env -> target
+          key: "rl-env"
+
+      - name: Clippy
+        working-directory: ./rl-env
+        run: cargo clippy --all-targets --all-features -- -D warnings

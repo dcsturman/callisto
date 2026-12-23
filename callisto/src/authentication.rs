@@ -1,3 +1,12 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic
+)]
+
 use async_trait::async_trait;
 use base64::{engine::general_purpose, Engine as _};
 use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
@@ -288,6 +297,10 @@ impl Callback for HeaderCallback {
   }
 }
 
+/// The longest a login waits for Google. Every game waits with it, because one
+/// task handles all requests.
+const GOOGLE_LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
+
 #[derive(Debug, Clone)]
 pub struct GoogleAuthenticator {
   /**
@@ -422,6 +435,17 @@ impl GoogleAuthenticator {
   /// Validate a Google authorization code, returning the email claim. Shared
   /// between `authenticate_user` and `register_user` so JWT semantics stay
   /// identical at both gates.
+  ///
+  /// # Arguments
+  /// * `code` - The one-time code Google gave the player's browser when they signed in.
+  ///
+  /// # Returns
+  /// The player's email address, in lower case.
+  ///
+  /// # Errors
+  /// Returns an error if Google can't be reached or doesn't answer within
+  /// `GOOGLE_LOGIN_TIMEOUT`, if its reply can't be read, or if the token in it
+  /// is not a current one that Google signed for this application.
   async fn validate_google_token(&self, code: &str) -> Result<String, Box<dyn Error>> {
     const GRANT_TYPE: &str = "authorization_code";
     let redirect_uri = self.get_web_server();
@@ -439,20 +463,20 @@ impl GoogleAuthenticator {
       self.credentials.client_id, redirect_uri
     );
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder().timeout(GOOGLE_LOGIN_TIMEOUT).build()?;
 
     let token_response = client
       .post(&self.credentials.token_uri)
       .form(&token_request)
       .send()
       .await
-      .expect("(validate_google_token) Unable to fetch Google token");
+      .map_err(|e| format!("Unable to fetch Google token: {e}"))?;
 
     debug!("(validate_google_token) Fetched token response.");
     let body = token_response
       .text()
       .await
-      .unwrap_or_else(|e| panic!("(validate_google_token) Unable to get text from token response: {e:?}"));
+      .map_err(|e| format!("Unable to read Google token response: {e}"))?;
 
     let token_response_json: GoogleTokenResponse = serde_json::from_str(&body).map_err(|e| {
       error!("(validate_google_token) Unable to parse token response: {e:?} {body}");
@@ -461,11 +485,8 @@ impl GoogleAuthenticator {
 
     let token = token_response_json.id_token;
 
-    let header =
-      decode_header(&token).unwrap_or_else(|e| panic!("(validate_google_token) Unable to decode token header: {e:?}"));
-    let kid = header
-      .kid
-      .unwrap_or_else(|| panic!("(validate_google_token) Unable to get key ID from token header"));
+    let header = decode_header(&token).map_err(|e| format!("Unable to decode token header: {e}"))?;
+    let kid = header.kid.ok_or("No key ID in token header")?;
 
     let public_key = self
       .google_keys
@@ -474,7 +495,7 @@ impl GoogleAuthenticator {
       .find(|k| k.kid == kid)
       .ok_or("No matching public key found")?;
 
-    let decoding_key = DecodingKey::from_rsa_components(&public_key.n, &public_key.e).unwrap();
+    let decoding_key = DecodingKey::from_rsa_components(&public_key.n, &public_key.e)?;
 
     let mut validation = Validation::new(Algorithm::RS256);
     validation.set_audience(std::slice::from_ref(&self.credentials.client_id));
@@ -679,20 +700,15 @@ fn generic_on_request(
   let cookies = request
     .headers()
     .iter()
-    .filter_map(|(key, value)| {
-      if key.as_str() == COOKIE_ID {
-        Some(value.to_str().unwrap().to_string())
-      } else {
-        None
-      }
-      .and_then(|cookie_header| {
-        // Split the cookie header by "; " to get individual cookies
-        cookie_header.split("; ").find_map(|cookie| {
-          cookie
-            .strip_prefix(&format!("{SESSION_COOKIE_NAME}="))
-            .map(std::string::ToString::to_string)
-        })
-      })
+    .filter(|(key, _)| key.as_str() == COOKIE_ID)
+    // A cookie header that isn't plain text holds no session key of ours.
+    .filter_map(|(_, value)| value.to_str().ok())
+    .filter_map(|cookie_header| {
+      // Split the cookie header by "; " to get individual cookies
+      cookie_header
+        .split("; ")
+        .find_map(|cookie| cookie.strip_prefix(&format!("{SESSION_COOKIE_NAME}=")))
+        .map(str::to_string)
     })
     .collect::<Vec<String>>();
 
@@ -1172,6 +1188,78 @@ pub(crate) mod tests {
 
   const GOOGLE_CREDENTIALS_FILE: &str = "google_credentials.json";
 
+  /// An authenticator that exchanges login codes at `token_uri`.
+  fn authenticator_using(token_uri: String) -> GoogleAuthenticator {
+    GoogleAuthenticator {
+      credentials: Arc::new(GoogleCredentials {
+        client_id: "client".to_string(),
+        project_id: String::new(),
+        auth_uri: String::new(),
+        token_uri,
+        auth_provider_x509_cert_url: String::new(),
+        client_secret: "secret".to_string(),
+        redirect_uris: vec![],
+      }),
+      email: None,
+      session_key: None,
+      web_server: "http://localhost".to_string(),
+      google_keys: Arc::new(GooglePublicKeys { keys: vec![] }),
+      directory: Arc::new(RwLock::new(Arc::new(UserDirectory::default()))),
+      register_lock: Arc::new(tokio::sync::Mutex::new(())),
+      authorized_users_file: String::new(),
+    }
+  }
+
+  /// A login must fail, not panic, when Google can't be reached: the panic
+  /// would stop every game on the server.
+  #[tokio::test]
+  async fn login_fails_cleanly_when_google_is_unreachable() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    let authenticator = authenticator_using(format!("http://{address}/token"));
+    assert!(authenticator.validate_google_token("code").await.is_err());
+  }
+
+  /// The same, when Google accepts the connection but never answers. The
+  /// clock is paused, so the test does not wait out the limit.
+  #[tokio::test(start_paused = true)]
+  async fn login_gives_up_when_google_does_not_answer() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let authenticator = authenticator_using(format!("http://{address}/token"));
+    let login = authenticator.validate_google_token("code");
+    let outcome = tokio::time::timeout(Duration::from_secs(60), login).await;
+    assert!(outcome.expect("the login must give up by itself").is_err());
+  }
+
+  /// The same, when the reply holds a token that can't be read.
+  #[tokio::test]
+  async fn login_fails_cleanly_on_an_unreadable_token() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    // The second token has a readable header with no key id in it.
+    for token in ["not-a-token", "eyJhbGciOiJSUzI1NiJ9.e30.c2ln"] {
+      let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+      let address = listener.local_addr().unwrap();
+      let body = serde_json::json!({
+        "access_token": "", "expires_in": 1, "scope": "", "token_type": "Bearer", "id_token": token,
+      })
+      .to_string();
+      tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let _ = stream.read(&mut [0; 4096]).await.unwrap();
+        let reply = format!(
+          "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+          body.len()
+        );
+        stream.write_all(reply.as_bytes()).await.unwrap();
+      });
+      let authenticator = authenticator_using(format!("http://{address}/token"));
+      let error = authenticator.validate_google_token("code").await.unwrap_err().to_string();
+      assert!(error.contains("token header"), "{error}");
+    }
+  }
+
   /// AI is granted per user in the users file, and only to an active user;
   /// the flag survives the file being written back, and is left out when off.
   #[test]
@@ -1317,5 +1405,20 @@ pub(crate) mod tests {
     let snapshot = directory.read().unwrap().clone();
     assert!(snapshot.is_active("alice@example.com"), "alice should be active");
     assert!(snapshot.is_active("bob@example.com"), "bob should be active");
+  }
+
+  /// A cookie header that isn't text is treated as no cookie at all.
+  #[test]
+  fn an_unreadable_cookie_gets_a_new_session_key() {
+    let session_keys = Arc::new(Mutex::new(HashMap::new()));
+    let mut request = Request::new(());
+    request.headers_mut().insert(
+      "cookie",
+      tokio_tungstenite::tungstenite::http::HeaderValue::from_bytes(&[0xff, 0xfe]).unwrap(),
+    );
+    let (response, key, email) = generic_on_request(&session_keys, &request, Response::new(()));
+    assert_eq!(email, None);
+    assert!(response.headers().contains_key("Set-Cookie"));
+    assert!(session_keys.lock().unwrap().contains_key(&key));
   }
 }

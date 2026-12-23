@@ -17,6 +17,9 @@
 //! Nothing here is set up in tests or `--test` mode, and every call is then a
 //! no-op, so callers need not care.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::expect_used)]
+
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::{Mutex, OnceLock};

@@ -11,6 +11,9 @@
 //! connection to the game, which goes to the crew; a crew whose tunnel drops
 //! waits for the next.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::clone_on_ref_ptr)]
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 

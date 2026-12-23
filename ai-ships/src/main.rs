@@ -1,5 +1,8 @@
 //! The AI service's entry point. See the library docs for what it does.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::expect_used)]
+
 use std::collections::HashSet;
 use std::sync::Arc;
 

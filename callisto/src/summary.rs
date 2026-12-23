@@ -6,6 +6,9 @@
 //! notes what was done to her as it happens (`Ship::taken`); this reads those
 //! notes against the ships as the round began.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 

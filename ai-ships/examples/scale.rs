@@ -17,6 +17,9 @@
 //! 12 would; `SCALE_WRITE=<file.json>` also writes that world out as a
 //! scenario, to load in the browser.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::clone_on_ref_ptr)]
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

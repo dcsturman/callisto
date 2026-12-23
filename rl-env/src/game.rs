@@ -15,6 +15,14 @@
 //! shaping term each round pays for hull taken and charges for hull lost and
 //! for time.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::panic
+)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 

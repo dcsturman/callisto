@@ -4,6 +4,9 @@
 //! Built from the orders actually given, not from the network's choices, so
 //! it means the same in training and in play, whoever gave them.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm)]
+
 use std::collections::HashMap;
 
 use crate::observation::Observation;
