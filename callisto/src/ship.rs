@@ -411,7 +411,7 @@ pub struct Ship {
   // `reset_temporary_bonuses`.
   //
   // Note the asymmetry: there is no `assist_gunner_boost_used` field. The
-  // assist-gunner first-only check is local to `do_fire_actions`, which
+  // assist-gunner first-only check is local to `aim_fire_actions`, which
   // works through all of one attacker's weapons in a call, so a ship-level
   // flag is unnecessary there.
   #[derivative(PartialEq = "ignore")]

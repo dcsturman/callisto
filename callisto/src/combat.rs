@@ -2105,9 +2105,9 @@ pub(crate) enum Fire {
   Volley(Volley),
 }
 
-/// Works out an attacker's fire actions as [`do_fire_actions`] does, but leaves
-/// every hit a screen could meet unlanded until [`land_fire`], so that a
-/// round's screens can be angled at the round's hits.
+/// Turns one attacker's fire actions into missile launches and attack rolls.
+/// Hits a screen could meet wait for [`land_fire`], so that a round's screens
+/// can be angled at all of the round's hits.
 ///
 /// # Arguments
 /// * `attacker` - The ship firing, as she was at the start of the round.
