@@ -1,6 +1,9 @@
 //! How long the world takes to send and to play a round, by scenario:
 //! `cargo run --release --example gravity_timing -- <scenario files...>`.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use std::time::Instant;
 
 use callisto::entity::Entities;

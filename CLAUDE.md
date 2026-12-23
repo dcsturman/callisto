@@ -45,7 +45,7 @@ Core types and where they live:
 
 - `processor::Processor` — owns the WS connection receiver, the auth template, the live `servers` map, and the `ServerMembersTable`. Multiplexes incoming WS frames against connection events and reload notifications using `futures::select`.
 - `server::Server` — one per active scenario instance. Holds `Mutex<Entities>` (current state) plus `initial_scenario` (immutable copy used for `Reset`). Server IDs are random and shared between players in the same scenario.
-- `entity::Entities` — the per-scenario world: ships, missiles, planets, the queued `ShipActionList` for the next turn, and `MetaData`. Ship/planet/missile values are wrapped `Arc<RwLock<_>>` because actions, combat, and updates need fine-grained borrows.
+- `entity::Entities` — the per-scenario world: ships, missiles, planets, the queued `ShipActionList` for the next turn, and `MetaData`. Ship/planet/missile values are wrapped `Arc<RwLock<_>>` because actions, combat, and updates need fine-grained borrows. This predates the `Arc` rule under Code style: no two threads or tasks share a single ship, so don't copy the pattern for new types.
 - `player::PlayerManager` — per-connection wrapper holding a `Weak` reference to its `Server` so dropping a player doesn't keep the scenario alive.
 - `payloads.rs` — the JSON wire types. `RequestMsg` (client → server) and `ResponseMsg` (server → client) are the entry points; everything else is reachable from those enums.
 - `combat.rs`, `computer.rs`, `crew.rs`, `missile.rs`, `planet.rs`, `ship.rs`, `action.rs`, `rules_tables.rs` — game logic. `computer.rs` solves flight paths via the `gomez` nonlinear solver.
@@ -71,6 +71,19 @@ Logging uses `tracing` with `tracing-stackdriver` so structured fields land in G
 - Path aliases configured in `vite.config.ts`: `components/`, `lib/`, `state/`, `assets/`, `@/`. Use these instead of long relative paths.
 
 ## Code style
+
+[`docs/code_review_guide.md`](docs/code_review_guide.md) has the full rules for Rust code and for reviews. Read it before reviewing a change or writing more than a few lines of Rust. In short:
+
+- Comments: a one or two sentence summary on every function, then `# Arguments`, `# Returns`, `# Errors`, `# Panics` and `# Safety` where they apply. Give meaning and units, not types. Never describe the history of a change. Tests and trait implementations are exempt.
+- Ownership: borrow by default and plan for the borrow checker instead of cloning. Use `Arc` only for data really shared between threads or tasks, and `Rc` only for real shared ownership.
+- Prefer iterators for transforming data, and plain loops for early exits and side effects.
+- Outside tests, handle errors with `Result` and `?`. Use `unwrap()` or `expect()` only in the rare case where we know it is safe, with a comment above it explaining why and an `#[allow(clippy::unwrap_used)]` (or `expect_used`) on that statement.
+- There should be almost no way to get an unexpected panic. Never let input cause one, including through `panic!`, indexing, slicing or dividing by zero.
+- Match the project's own enums without `_`. Never hold a lock across an `.await`. Never let `HashMap` order affect a game.
+- Every pull request that changes code is reviewed in its own thread as soon as it opens, before it is merged.
+- Older code doesn't all follow these rules. Follow them in new and changed code, and clean up older code in separate PRs.
+
+Formatting and linting:
 
 - Rust: `rustfmt.toml` enforces 2-space indent, max width 120, compressed fn-param layout. Clippy pedantic is on with `-D warnings` in CI; `similar_names` is allowed.
 - TypeScript: ESLint flat config with `typescript-eslint` recommended + React recommended. `react/no-unknown-property` is off because @react-three/fiber relies on unknown props.

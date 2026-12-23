@@ -1,6 +1,9 @@
 //! Each side's ships and firepower in a scenario, for balancing:
 //! `cargo run --release --example scenario_stats -- <scenario.json>...`
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

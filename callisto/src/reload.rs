@@ -6,6 +6,9 @@
 //! (p. 172). Callisto lets a gunner beyond the mounts do it for free: see
 //! [`assign`].
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm)]
+
 use std::fmt::Write as _;
 
 use crate::action::ShipAction;

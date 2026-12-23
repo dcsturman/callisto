@@ -7,6 +7,9 @@
 //! different, how often each design flew, how big and how even the sides
 //! were, and how far apart they opened.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::collections::{BTreeMap, HashSet};
 
 use callisto::entity::Entity;

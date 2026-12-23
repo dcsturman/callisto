@@ -12,6 +12,9 @@
 //! found or `--tries` seeds have been played. Every even fight is printed
 //! with its tally as it is found, and the file is written, sorted, at the end.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::string_slice)]
+
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 

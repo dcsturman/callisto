@@ -13,6 +13,14 @@
 //! due, resolves every Land order, rearms the craft that have had a round
 //! aboard, and puts launched craft on the plot.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr
+)]
+
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::hash::BuildHasher;

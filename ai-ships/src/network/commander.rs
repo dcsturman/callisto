@@ -6,6 +6,9 @@
 //! environment does, squadrons included. The rationale is made from the
 //! orders themselves: no model is involved.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::expect_used, clippy::wildcard_enum_match_arm)]
+
 use std::sync::Arc;
 
 use crate::commander::Commander;

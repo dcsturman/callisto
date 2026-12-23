@@ -9,6 +9,9 @@
 //! serves them, and in how the forced tool call comes back. All are asked the
 //! same thing: here is the situation, call `plan_round`.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm, clippy::unreachable)]
+
 use std::sync::Arc;
 use std::time::Duration;
 

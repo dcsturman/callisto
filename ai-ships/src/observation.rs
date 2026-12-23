@@ -25,6 +25,9 @@
 //! An enemy's crew is not visible, so their side of the table assumes
 //! [`ASSUMED_ENEMY_GUNNERY`] at every mount.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use std::collections::BTreeSet;
 
 use callisto::entity::{Entities, Entity, Vec3};

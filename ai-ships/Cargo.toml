@@ -35,3 +35,22 @@ http-body-util = "0.1"
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 similar_names = "allow"
+# Rules from docs/code_review_guide.md. Files that don't meet one yet carry an
+# `#![expect(...)]` for it, which has to go once the file does.
+undocumented_unsafe_blocks = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+mutex_atomic = "warn"
+significant_drop_in_scrutinee = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+wildcard_enum_match_arm = "warn"
+iter_over_hash_type = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+panic = "warn"
+unreachable = "warn"
+string_slice = "warn"
