@@ -100,6 +100,7 @@ There should be almost no way to get an unexpected panic. One task runs every ga
 3. **Check correctness first, then design, then style.** A style finding never outranks a wrong result.
 4. **Review only the changed code.** Bring older code up to standard in separate PRs.
 5. **Report findings and leave the fixes to the author**, so that the reviewer stays independent.
+6. **Keep findings in the review thread, not in pull request comments.** When a review leads to changes, the author adds a comment to the pull request that says what changed. If it fixes a security problem or crash that is still in production, the comment gives no detail that would help someone use it.
 
 Give each finding a label, a location, the problem, and a suggested change:
 
