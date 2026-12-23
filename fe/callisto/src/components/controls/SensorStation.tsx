@@ -1,8 +1,7 @@
 import * as React from "react";
 import {useMemo} from "react";
 
-import {Ship, ShipSystem} from "lib/entities";
-import {SYSTEM_NAMES} from "components/controls/EngineerTasks";
+import {Ship, ShipSystem, SYSTEM_NAMES} from "lib/entities";
 import {isUndetected} from "lib/contacts";
 import {formatKm, bandName} from "lib/range";
 import {teamLabelColor} from "lib/teams";

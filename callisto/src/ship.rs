@@ -1005,6 +1005,7 @@ impl Weapon {
   }
 
   /// This mount `count` times over, as a battery.
+  #[cfg(test)]
   #[must_use]
   pub fn times(self, count: u16) -> Self {
     Weapon {
@@ -3969,6 +3970,7 @@ impl Ship {
   }
 
   /// What a full jump costs this ship at its current drive rating.
+  #[cfg(test)]
   #[must_use]
   pub fn fuel_for_full_jump(&self) -> u32 {
     self.fuel_per_jump_number() * u32::from(self.current_jump)
@@ -4157,6 +4159,7 @@ impl Ship {
   }
 
   // Engineer action getters and setters
+  #[cfg(test)]
   #[must_use]
   pub fn get_temporary_maneuver(&self) -> u8 {
     self.temporary_maneuver
@@ -4248,6 +4251,7 @@ impl Ship {
     self.last_repair_component = None;
   }
 
+  #[cfg(test)]
   #[must_use]
   pub fn has_engineer_action_taken(&self) -> bool {
     self.engineer_action_taken
@@ -4891,6 +4895,7 @@ static SHIP_TEMPLATE_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::con
 /// Take exclusive ownership of the global ship-template registry for the
 /// duration of a test. Hold the returned guard for as long as the test depends
 /// on the contents it installs. See [`SHIP_TEMPLATE_TEST_LOCK`].
+#[cfg(test)]
 pub async fn lock_ship_templates_for_test() -> tokio::sync::MutexGuard<'static, ()> {
   SHIP_TEMPLATE_TEST_LOCK.lock().await
 }
@@ -4915,6 +4920,7 @@ pub async fn config_test_ship_templates() {
 /// # Panics
 ///
 /// If the directory cannot be listed.
+#[cfg(test)]
 pub async fn config_test_ship_templates_locked(_lock: &tokio::sync::MutexGuard<'static, ()>) {
   replace_ship_templates(load_test_ship_templates().await);
 }
@@ -5016,6 +5022,7 @@ pub fn spinal_problems(weapons: &[Weapon], displacement: u32, tl: u8) -> Vec<Str
 /// The tons and Hardpoints of a spinal mount on a design at `design_tl`
 /// (High Guard pp. 34-35), or `None` for any other mount or a spinal that
 /// cannot be built.
+#[cfg(test)]
 #[must_use]
 pub fn spinal_size(weapon: &Weapon, design_tl: u8) -> Option<(u32, u32)> {
   let WeaponMount::Spinal { multiple, tl } = weapon.mount else {
@@ -5108,6 +5115,7 @@ impl ShipDesignTemplate {
 
   // Making this overly simplistic for now.  Assume for power usage that
   // basic systems and sensors are prioritized, and we ignore weapons.
+  #[cfg(test)]
   #[must_use]
   pub fn best_thrust(&self, current_power: u32) -> u8 {
     // First take out basic ship systems.
@@ -5817,12 +5825,14 @@ impl FlightPlan {
   }
 
   /// Make the plan one held burn.
+  #[cfg(test)]
   pub fn set_first(&mut self, accel: Vec3, time: u64) {
     self.0 = vec![AccelPair(accel, time).into()];
   }
 
   /// Give the plan a second held burn after its first, in place of whatever
   /// followed it.
+  #[cfg(test)]
   pub fn set_second(&mut self, accel: Vec3, time: u64) {
     if self.0.is_empty() {
       self.0.push(AccelPair(Vec3::zero(), 0).into());

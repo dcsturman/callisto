@@ -1,8 +1,7 @@
 import * as React from "react";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { findRangeBand } from "lib/Util";
-import { SHIP_SYSTEMS } from "lib/universal";
-import { Ship, Entity, findShip, stringToShipSystem } from "lib/entities";
+import { Ship, Entity, findShip, SHIP_SYSTEMS, ShipSystem, stringToShipSystem, SYSTEM_NAMES } from "lib/entities";
 import {
   compressedWeapons,
   describeScreens,
@@ -45,7 +44,6 @@ import {
 } from "components/controls/Actions";
 import { ViewMode, hasRole } from "lib/view";
 import { PowerSystem, screensName } from "lib/power";
-import { SYSTEM_NAMES } from "components/controls/EngineerTasks";
 import { setCrewActions } from "lib/serverManager";
 import {
   EMPTY_MAGAZINE,
@@ -505,9 +503,9 @@ function CalledShotMenu(args: {
       <option key="none" value="No called shot">
         No called shot
       </option>
-      {SHIP_SYSTEMS.map((system) => (
+      {SHIP_SYSTEMS.map((system, index) => (
         <option key={system} value={system}>
-          {system}
+          {SYSTEM_NAMES[index as ShipSystem]}
         </option>
       ))}
     </select>

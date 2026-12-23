@@ -415,6 +415,7 @@ pub fn spinal_problem(weapon: &crate::ship::Weapon, displacement: u32, design_tl
 
 /// The Hardpoints a spinal mount takes: one per 100 tons, rounding up
 /// (High Guard p. 34).
+#[cfg(test)]
 #[must_use]
 pub fn spinal_hardpoints(tons: u32) -> u32 {
   tons.div_ceil(100)

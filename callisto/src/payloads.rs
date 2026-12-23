@@ -21,8 +21,17 @@ use super::entity::Vec3;
 use super::ship::FlightPlan;
 use strum_macros::IntoStaticStr;
 
-/// Deserialize f64 from either a number or a string (including scientific notation)
-fn deserialize_f64_flexible<'de, D>(deserializer: D) -> Result<f64, D::Error>
+/// Reads a number written either as a JSON number or as a string, such as `"5.97e24"`.
+///
+/// # Arguments
+/// * `deserializer` - Where the value is read from.
+///
+/// # Returns
+/// The number.
+///
+/// # Errors
+/// Returns an error if the value is neither a number nor a string that parses as one.
+pub(crate) fn deserialize_f64_flexible<'de, D>(deserializer: D) -> Result<f64, D::Error>
 where
   D: Deserializer<'de>,
 {

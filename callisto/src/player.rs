@@ -849,6 +849,7 @@ impl PlayerManager {
   ///
   /// # Panics
   /// Panics if entities cannot be converted.
+  #[cfg(test)]
   #[must_use]
   pub fn get_entities_json(&self) -> String {
     serde_json::to_string(&*self.server.as_ref().unwrap().get_unlocked_entities().unwrap()).unwrap()
