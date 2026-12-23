@@ -57,9 +57,16 @@ pub struct GravityWells {
   pub gravity_radius_025: Option<f64>,
 }
 
+/// Works out how far from a body's centre its pull has a given strength.
+///
+/// # Arguments
+/// * `power` - The strength of the pull, in G. Must be above zero.
+/// * `mass` - The body's mass, in kilograms.
+///
+/// # Returns
+/// The distance, in metres.
 fn gravity_radius(power: f64, mass: f64) -> f64 {
-  const GRAVITY_CONST: f64 = 6.674e-11;
-  (GRAVITY_CONST * mass / (G * power)).sqrt()
+  (G_CONST * mass / (G * power)).sqrt()
 }
 
 fn above_surface_or_none(surface: f64, distance: f64) -> Option<f64> {

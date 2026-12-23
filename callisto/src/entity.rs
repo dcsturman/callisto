@@ -5383,10 +5383,10 @@ mod tests {
     "actions":[],
     "planets":[
         {"name":"Planet1","position":[151_250_000_000.0,2_000_000.0,0.0],"velocity":[0.0,0.0,0.0],"color":"blue","radius":6_371_000.0,"mass":5.972e24,"visual_effects":[],
-        "gravity_radius_1":6_375_069.342_849_095,"gravity_radius_05":9_015_709.525_726_125,"gravity_radius_025":12_750_138.685_698_19},
+        "gravity_radius_1":6_374_591.720_121_858,"gravity_radius_05":9_015_034.065_187_568,"gravity_radius_025":12_749_183.440_243_715},
         {"name":"Planet2","position":[0.0,5_000_000.0,151_250_000_000.0],"velocity":[0.0,0.0,0.0],"color":"red","radius":30_000_000.0,"mass":3.00e23,"visual_effects":[]},
         {"name":"Planet3","position":[106_949_900_654.465_3,8000.0,106_949_900_654.465_3],"velocity":[0.0,0.0,0.0],"color":"green","radius":4_000_000.0,"mass":1e26,"visual_effects":[],
-        "gravity_radius_2":18_446_331.779_326_223,"gravity_radius_1":26_087_052.578_356_97,"gravity_radius_05":36_892_663.558_652_446,"gravity_radius_025":52_174_105.156_713_94}
+        "gravity_radius_2":18_444_949.772_822_74,"gravity_radius_1":26_085_098.126_016_46,"gravity_radius_05":36_889_899.545_645_48,"gravity_radius_025":52_170_196.252_032_92}
      ]});
 
     assert_json_eq!(sent_state(&entities), &cmp);
