@@ -71,7 +71,7 @@ Logging uses `tracing` with `tracing-stackdriver` so structured fields land in G
 - `src/lib/serverManager.ts` — single source of truth for the WebSocket. Builds and dispatches every outgoing request, parses every `ResponseMsg`, and updates Redux slices. Adds `ws://` for http backends, `wss://` for https. The string-form constants like `'"DesignTemplateRequest"'` match Rust enum-as-string serialization.
 - `src/state/` — Redux Toolkit slices: `serverSlice` (entities, templates, auth, socket-ready), `userSlice` (email, joined scenario, role+ship), `uiSlice` (events, proposed plan, results), `actionsSlice` (queued ship actions), `tutorialSlice` (tutorial step + `AppMode`). Persisted to `sessionStorage` via `redux-persist`, with `server` blacklisted (always re-fetched).
 - `src/components/space/` — Three.js scene (Spaceview, Ships, Effects). `src/components/controls/` — HUD/UI. `src/components/scenarios/` — auth and scenario-selection screens.
-- Path aliases configured in `vite.config.ts`: `components/`, `lib/`, `state/`, `assets/`, `@/`. Use these instead of long relative paths.
+- Path aliases configured in `vite.config.mts`: `components/`, `lib/`, `state/`, `assets/`, `@/`. Use these instead of long relative paths.
 
 ## Code style
 

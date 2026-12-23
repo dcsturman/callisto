@@ -119,7 +119,7 @@ nothing has to be exported by hand:
 - Frontend: `fe/callisto/.env` provides `VITE_SENTRY_DSN` and
   `VITE_SENTRY_ENVIRONMENT`. The FE deploy workflows override the environment
   to `canary`/`production` at build time.
-- Source-map upload runs only when `SENTRY_AUTH_TOKEN` is set (vite.config.ts
+- Source-map upload runs only when `SENTRY_AUTH_TOKEN` is set (vite.config.mts
   conditionally includes the plugin). For canary/prod source maps to de-minify
   in the Sentry UI, add `SENTRY_AUTH_TOKEN` (org-level token, scope
   `project:releases`) to the GitHub Actions repo secrets.

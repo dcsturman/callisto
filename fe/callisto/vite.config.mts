@@ -1,3 +1,7 @@
+// This file is .mts because vite and its plugins are ES modules only. Setting
+// "type": "module" in package.json instead would leave the app blank: vite would
+// then import redux-persist, which is CommonJS, the way Node does, and get the
+// module object where the app expects its storage.
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -28,6 +32,12 @@ function buildId(): string {
   return sha ? sha.slice(0, 8) : "dev";
 }
 
+// A group for the bundler that puts the named packages, and whatever they alone
+// depend on, in a chunk called `name`.
+function vendorChunk(name: string, packages: string[]) {
+  return { name, test: new RegExp(`node_modules[\\\\/](${packages.join('|')})[\\\\/]`) };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
@@ -53,11 +63,11 @@ export default defineConfig({
   resolve: {
     alias: {
       // Map the non-relative imports to src directory
-      'components': path.resolve(__dirname, './src/components'),
-      'lib': path.resolve(__dirname, './src/lib'),
-      'state': path.resolve(__dirname, './src/state'),
-      'assets': path.resolve(__dirname, './src/assets'),
-      '@': path.resolve(__dirname, './src'),
+      'components': path.resolve(import.meta.dirname, './src/components'),
+      'lib': path.resolve(import.meta.dirname, './src/lib'),
+      'state': path.resolve(import.meta.dirname, './src/state'),
+      'assets': path.resolve(import.meta.dirname, './src/assets'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   server: {
@@ -67,16 +77,18 @@ export default defineConfig({
   build: {
     outDir: 'build',
     sourcemap: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          // Split vendor code into separate chunks for better caching
-          'react-vendor': ['react', 'react-dom'],
-          'three-vendor': ['three'],
-          'three-react': ['@react-three/fiber'],
-          'three-helpers': ['@react-three/drei', '@react-three/postprocessing'],
-          'animation': ['@react-spring/three', '@react-spring/core'],
-          'redux': ['@reduxjs/toolkit', 'react-redux', 'redux-persist'],
+        codeSplitting: {
+          // Split vendor code into separate chunks for better caching.
+          groups: [
+            vendorChunk('react-vendor', ['react', 'react-dom', 'scheduler']),
+            vendorChunk('three-vendor', ['three']),
+            vendorChunk('three-react', ['@react-three/fiber']),
+            vendorChunk('three-helpers', ['@react-three/drei', '@react-three/postprocessing']),
+            vendorChunk('animation', ['@react-spring/three', '@react-spring/core']),
+            vendorChunk('redux', ['@reduxjs/toolkit', 'react-redux', 'redux-persist']),
+          ],
         },
       },
     },
