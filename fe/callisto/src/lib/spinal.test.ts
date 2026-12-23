@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {checkAllowance, mountClassOf, WeaponGroup} from "lib/hardpoints";
+import {checkAllowance, WeaponGroup} from "lib/hardpoints";
 import {reaches} from "lib/gunnery";
 import {weaponMountPower} from "lib/power";
 import {armament} from "lib/shipDesignTemplates";
@@ -15,6 +15,7 @@ import {
   spinalTons,
 } from "lib/spinal";
 import {Weapon, mountToString, weaponToString} from "lib/weapon";
+import {mountClassOf} from "lib/weaponRules";
 
 const meson = (multiple: number, tl?: number): Weapon => ({
   kind: "Meson",
