@@ -288,6 +288,10 @@ impl Callback for HeaderCallback {
   }
 }
 
+/// The longest a login waits for Google. Every game waits with it, because one
+/// task handles all requests.
+const GOOGLE_LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
+
 #[derive(Debug, Clone)]
 pub struct GoogleAuthenticator {
   /**
@@ -422,6 +426,17 @@ impl GoogleAuthenticator {
   /// Validate a Google authorization code, returning the email claim. Shared
   /// between `authenticate_user` and `register_user` so JWT semantics stay
   /// identical at both gates.
+  ///
+  /// # Arguments
+  /// * `code` - The one-time code Google gave the player's browser when they signed in.
+  ///
+  /// # Returns
+  /// The player's email address, in lower case.
+  ///
+  /// # Errors
+  /// Returns an error if Google can't be reached or doesn't answer within
+  /// `GOOGLE_LOGIN_TIMEOUT`, if its reply can't be read, or if the token in it
+  /// is not a current one that Google signed for this application.
   async fn validate_google_token(&self, code: &str) -> Result<String, Box<dyn Error>> {
     const GRANT_TYPE: &str = "authorization_code";
     let redirect_uri = self.get_web_server();
@@ -439,7 +454,7 @@ impl GoogleAuthenticator {
       self.credentials.client_id, redirect_uri
     );
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder().timeout(GOOGLE_LOGIN_TIMEOUT).build()?;
 
     let token_response = client
       .post(&self.credentials.token_uri)
@@ -1202,6 +1217,18 @@ pub(crate) mod tests {
     assert!(authenticator.validate_google_token("code").await.is_err());
   }
 
+  /// The same, when Google accepts the connection but never answers. The
+  /// clock is paused, so the test does not wait out the limit.
+  #[tokio::test(start_paused = true)]
+  async fn login_gives_up_when_google_does_not_answer() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let authenticator = authenticator_using(format!("http://{address}/token"));
+    let login = authenticator.validate_google_token("code");
+    let outcome = tokio::time::timeout(Duration::from_secs(60), login).await;
+    assert!(outcome.expect("the login must give up by itself").is_err());
+  }
+
   /// The same, when the reply holds a token that can't be read.
   #[tokio::test]
   async fn login_fails_cleanly_on_an_unreadable_token() {
@@ -1225,7 +1252,7 @@ pub(crate) mod tests {
       });
       let authenticator = authenticator_using(format!("http://{address}/token"));
       let error = authenticator.validate_google_token("code").await.unwrap_err().to_string();
-      assert!(error.contains("token header") || error.contains("InvalidToken"), "{error}");
+      assert!(error.contains("token header"), "{error}");
     }
   }
 

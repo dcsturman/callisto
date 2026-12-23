@@ -1023,6 +1023,13 @@ impl Processor {
       return vec![ResponseMsg::PleaseLogin];
     }
 
+    // The handlers of these requests rely on the player having a game.
+    if message.needs_game() && player.server.is_none() {
+      let request: &str = (&message).into();
+      warn!("(handle_request) Refused {request} from a player who is not in a game.");
+      return error_msg("Join a scenario first.".to_string());
+    }
+
     match message {
       RequestMsg::Login(login_msg) => {
         // But we put all this business logic into [PlayerManager.login](PlayerManager::login) rather than
@@ -1824,16 +1831,17 @@ mod idle_tests {
 }
 
 #[cfg(test)]
-mod quit_tests {
+mod request_tests {
   use super::{Processor, RequestMsg};
-  use crate::authentication::{MockAuthenticator, UserDirectory};
+  use crate::authentication::{Authenticator, MockAuthenticator, UserDirectory};
   use crate::payloads::ResponseMsg;
   use crate::player::PlayerManager;
   use std::collections::HashMap;
   use std::sync::{Arc, Mutex, RwLock};
 
-  /// Send Quit from a connection that has not logged in.
-  async fn quit_before_login(test_mode: bool) -> Vec<ResponseMsg> {
+  /// Send `request` from a new connection, logged in as `email` if there is
+  /// one, that has not joined a game.
+  async fn send_before_joining(request: RequestMsg, email: Option<&str>, test_mode: bool) -> Vec<ResponseMsg> {
     let (_connections, connection_receiver) = futures::channel::mpsc::channel(1);
     let (_reloads, reload_receiver) = futures::channel::mpsc::unbounded();
     let mut processor = Processor::new(
@@ -1845,19 +1853,59 @@ mod quit_tests {
       test_mode,
       Arc::new(RwLock::new(Arc::new(UserDirectory::default()))),
     );
-    let mut player = PlayerManager::new(None, Box::new(MockAuthenticator::new("http://localhost")), test_mode);
-    processor.handle_request(RequestMsg::Quit, &mut player).await
+    let mut authenticator = MockAuthenticator::new("http://localhost");
+    authenticator.set_email(email.map(str::to_string).as_ref());
+    let mut player = PlayerManager::new(None, Box::new(authenticator), test_mode);
+    processor.handle_request(request, &mut player).await
   }
 
   /// One task runs every game, so a client must not be able to stop it.
   #[tokio::test]
   async fn quit_is_ignored_outside_test_mode() {
-    assert!(quit_before_login(false).await.is_empty());
+    assert!(send_before_joining(RequestMsg::Quit, None, false).await.is_empty());
   }
 
   #[tokio::test]
   #[should_panic(expected = "Time to exit")]
   async fn quit_stops_the_server_in_test_mode() {
-    quit_before_login(true).await;
+    send_before_joining(RequestMsg::Quit, None, true).await;
+  }
+
+  /// Every request about a game is refused when the player isn't in one.
+  #[tokio::test]
+  async fn game_requests_are_refused_before_joining_a_game() {
+    let requests = [
+      r#"{"AddShip": {"name": "A", "position": [0, 0, 0], "velocity": [0, 0, 0], "design": "Buccaneer"}}"#,
+      r##"{"AddPlanet": {"name": "A", "position": [0, 0, 0], "color": "#fff", "radius": 1, "mass": 1}}"##,
+      r#"{"Remove": "A"}"#,
+      r#"{"RenameEntity": {"current": "A", "new_name": "B"}}"#,
+      r#"{"SetPlan": {"name": "A", "plan": []}}"#,
+      r#"{"PlotCourse": {"ship": "A", "order": {"Navigate": {}}}}"#,
+      r#"{"SetPilotActions": {"ship_name": "A"}}"#,
+      r#"{"SetShipEmissions": {"ship_name": "A"}}"#,
+      r#"{"SetSoftwareRunning": {"ship_name": "A", "software": {"kind": "Library"}, "running": true}}"#,
+      r#"{"SetShipTeam": {"ship_name": "A"}}"#,
+      r#"{"SetSquadron": {"ships": ["A"], "squadron": "B"}}"#,
+      r#"{"RenameSquadron": {"from": "A", "to": "B"}}"#,
+      r#"{"SetShipController": {"ship_name": "A", "controller": "Human"}}"#,
+      r#"{"SetOrders": {"ship_name": "A"}}"#,
+      r#"{"SetAiReport": {"ship_name": "A"}}"#,
+      r#"{"ModifyActions": []}"#,
+      r#"{"CaptainAction": {"ship_name": "A"}}"#,
+      r#"{"ReleaseReserve": "A"}"#,
+      r#"{"SetOpeningView": null}"#,
+      r#"{"SetReady": true}"#,
+      r#"{"HoldRounds": true}"#,
+      r#"{"SaveScenario": {"name": "a", "display_name": "A", "description": "", "force_overwrite": false}}"#,
+      r#""Update""#,
+      r#""EntitiesRequest""#,
+      r#""Exit""#,
+      r#""Reset""#,
+    ];
+    for json in requests {
+      let request: RequestMsg = serde_json::from_str(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+      let responses = send_before_joining(request, Some("player@example.com"), false).await;
+      assert!(matches!(responses.as_slice(), [ResponseMsg::Error(_)]), "{json}: {responses:?}");
+    }
   }
 }

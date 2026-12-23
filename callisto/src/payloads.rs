@@ -1077,6 +1077,57 @@ pub enum RequestMsg {
   Quit,
 }
 
+impl RequestMsg {
+  /// Whether this request acts on the game the player is in, and so has no
+  /// meaning before they join one.
+  ///
+  /// # Returns
+  /// `true` if the request must be refused outside a game. `false` if it needs
+  /// no game, or if its handler gives its own answer when there isn't one.
+  #[must_use]
+  pub fn needs_game(&self) -> bool {
+    match self {
+      RequestMsg::AddShip(_)
+      | RequestMsg::AddPlanet(_)
+      | RequestMsg::Remove(_)
+      | RequestMsg::RenameEntity(_)
+      | RequestMsg::SetPlan(_)
+      | RequestMsg::PlotCourse(_)
+      | RequestMsg::SetPilotActions(_)
+      | RequestMsg::SetShipEmissions(_)
+      | RequestMsg::SetSoftwareRunning(_)
+      | RequestMsg::SetShipTeam(_)
+      | RequestMsg::SetSquadron(_)
+      | RequestMsg::RenameSquadron(_)
+      | RequestMsg::SetShipController(_)
+      | RequestMsg::SetOrders(_)
+      | RequestMsg::SetAiReport(_)
+      | RequestMsg::ModifyActions(_)
+      | RequestMsg::CaptainAction(_)
+      | RequestMsg::Update
+      | RequestMsg::EntitiesRequest
+      | RequestMsg::Reset => true,
+      RequestMsg::Login(_)
+      | RequestMsg::ServiceLogin(_)
+      | RequestMsg::Register(_)
+      | RequestMsg::SetRole(_)
+      | RequestMsg::ReleaseReserve(_)
+      | RequestMsg::SetOpeningView(_)
+      | RequestMsg::SetReady(_)
+      | RequestMsg::HoldRounds(_)
+      | RequestMsg::JoinScenario(_)
+      | RequestMsg::CreateScenario(_)
+      | RequestMsg::SaveScenario(_)
+      | RequestMsg::DesignTemplateRequest
+      | RequestMsg::Exit
+      | RequestMsg::Logout
+      | RequestMsg::Ping
+      | RequestMsg::ValidateSession
+      | RequestMsg::Quit => false,
+    }
+  }
+}
+
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub struct ScenarioLoadErrorMsg {
   pub filename: String,
