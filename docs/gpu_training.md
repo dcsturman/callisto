@@ -237,3 +237,37 @@ BRANCH=canary scripts/cloud_train.sh <ip> <port> side-fighters-1 10 \
 A smoke run on the Mac (400,000 decisions, 240 games × rollout 8, warm-up
 200,000) held the policy still through the warm-up (approx KL 0) and then
 learned, with every kind of fight logged.
+
+## Run: side-even-1 (fights picked to be even, and the Yinsha)
+
+side-gravity-1, the network that ships now, trained on fights drawn at random,
+many of them settled before a shot. This run:
+
+- trains on fights that came out even when side-gravity-1 played itself, found
+  by `src/bin/calibrate.rs`: 826 of them, over 100 of each of the eight kinds,
+  with the Yinsha Alpha, Shiapl and Kia among the designs, escort fights where
+  Red always defends, and one-seat fighters whose pilots do the shooting;
+- draws each slot's next fight by how near even it has lately been
+  (`--curriculum-seeds`), so fights the network has outgrown fade;
+- keeps the scenario files at about 15% of the games and fights beside a world
+  at about 30%, near what side-gravity-1 had. `pools/side-even-1.txt` names
+  those entries several times over, since a family's share of the games is its
+  share of the lines;
+- learns only the value head for the first 3M decisions, as the pool is new;
+- has side-gravity-1 as its first teacher.
+
+The rest is side-gravity-1's. That run took 4 hours 33 minutes for 120M
+decisions with 30 engine threads. Deploy an RTX 4090 with 32 vCPUs if one is
+free; with fewer, lower `--threads` to the vCPUs less two and expect longer.
+
+```
+cd rl-env
+UPLOAD="checkpoints/side-gravity-1/final.pt checkpoints/side-cap-2-defend/final.pt checkpoints/side-20-9/side_120017863_decisions.pt" \
+BRANCH=epic-fleet-control scripts/cloud_train.sh <ip> <port> side-even-1 12 \
+  --init-from checkpoints/side-gravity-1/final.pt --steps 120000000 --games 512 --rollout 8 --groups 2 --threads 30 \
+  --pool-file pools/side-even-1.txt --curriculum-seeds 300 --critic-warmup 3000000 \
+  --teachers "0.15=pt~:checkpoints/side-gravity-1/final.pt,0.10=pt~:checkpoints/side-cap-2-defend/final.pt,0.05=pt~:checkpoints/side-20-9/side_120017863_decisions.pt" \
+  --baselines-start 0.12 --baselines-end 0.12 --baselines close,hold,charger,kiter --hold-bonus 0.005 \
+  --destroy-goals 1.0 --random-goals 0 --firepower-bonus 0.2 --random-starts 0.3 --max-rounds 60 \
+  --learning-rate 0.00015 --final-lr-fraction 0.0 --entropy 0.01 --entropy-end 0.002 --wandb
+```

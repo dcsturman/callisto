@@ -65,11 +65,8 @@ fn main() {
     let send_lines = lines();
     let mut rng = <rand::rngs::SmallRng as rand::SeedableRng>::seed_from_u64(1);
     let clock = Instant::now();
-    let snapshot: std::collections::HashMap<String, callisto::ship::Ship> = world
-      .ships
-      .iter()
-      .map(|(name, ship)| (name.clone(), ship.read().unwrap().clone()))
-      .collect();
+    let snapshot: std::collections::BTreeMap<String, callisto::ship::Ship> =
+      world.ships.iter().map(|(name, ship)| (name.clone(), ship.clone())).collect();
     world.update_all(&snapshot, &callisto::action::BoostMap::default(), &mut rng);
     let round = clock.elapsed();
     let round_lines = lines();

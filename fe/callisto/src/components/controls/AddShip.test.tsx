@@ -8,12 +8,11 @@ import { Provider } from "react-redux";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const sent = vi.hoisted(() => ({
-  adds: [] as { name: string; position: number[]; design: string; aboard?: string; reserve?: boolean }[],
+  adds: [] as { name: string; position: number[]; design: string; aboard?: string; reserve?: boolean; crew?: Crew; controller?: string }[],
   squadrons: [] as [string[], string | null][],
 }));
 vi.mock("lib/serverManager", () => ({
-  addShip: (ship: { name: string; position: number[]; design: string; aboard?: string; reserve?: boolean }) =>
-    sent.adds.push(ship),
+  addShip: (ship: (typeof sent.adds)[number]) => sent.adds.push(ship),
   setSquadron: (ships: string[], squadron: string | null) => sent.squadrons.push([ships, squadron]),
   setOrders: () => {},
   setShipController: () => {},
@@ -22,10 +21,11 @@ vi.mock("lib/serverManager", () => ({
 import { AddShip } from "components/controls/AddShip";
 import { store } from "state/store";
 import { setSquadrons } from "state/uiSlice";
-import { setEntities, setTemplates } from "state/serverSlice";
+import { setAiCrews, setEntities, setTemplates } from "state/serverSlice";
 import { Ship } from "lib/entities";
 import { ShipDesignTemplates } from "lib/shipDesignTemplates";
 import * as carriers from "lib/carriers";
+import type { Crew } from "components/controls/CrewBuilder";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -56,6 +56,7 @@ beforeEach(() => {
   sent.squadrons.length = 0;
   // Squadrons are off by default; these tests use them.
   store.dispatch(setSquadrons(true));
+  store.dispatch(setAiCrews(false));
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -249,5 +250,94 @@ describe("AddShip, held in reserve", () => {
     expect(input('input[name="xpos"]').value).toBe("5000");
     submit();
     expect(sent.adds[0]).toMatchObject({ name: "Lurker", reserve: true });
+  });
+});
+
+describe("AddShip, settings changed while the form is filled in", () => {
+  it("puts nobody in a squadron once squadrons are switched off", () => {
+    render();
+    fill("2", "Lance");
+    act(() => {
+      store.dispatch(setSquadrons(false));
+    });
+    submit();
+    expect(sent.adds).toHaveLength(2);
+    expect(sent.squadrons).toEqual([]);
+  });
+
+  it("gives the AI no ship once AI crews are off", () => {
+    store.dispatch(setAiCrews(true));
+    render();
+    act(() => (container.querySelector(".accordion-header") as HTMLElement).click());
+    setValue(input('input[name="name"]'), "Drone");
+    const ai = [...container.querySelectorAll("form#add-ship label")]
+      .find((label) => /\bAI\b/.test(label.textContent ?? "") && label.querySelector('input[type="checkbox"]'))
+      ?.querySelector("input") as HTMLInputElement;
+    act(() => ai.click());
+    expect(ai.checked).toBe(true);
+    act(() => {
+      store.dispatch(setAiCrews(false));
+    });
+    submit();
+    expect(sent.adds[0].name).toBe("Drone");
+    expect(sent.adds[0].controller).toBeUndefined();
+  });
+});
+
+describe("AddShip, the crew panel", () => {
+  const crew = { pilot: 3, leadership: 2, sensors: [1], engineers: [], gunnery: [2] };
+  const named = { ...fighter, name: "Executor", crew_skills: crew };
+  const open = () => act(() => (container.querySelector(".accordion-header") as HTMLElement).click());
+  const choose = (design: string) => {
+    const select = [...container.querySelectorAll("form#add-ship select")].find((candidate) =>
+      [...(candidate as HTMLSelectElement).options].some((option) => option.value === design),
+    ) as HTMLSelectElement;
+    act(() => {
+      select.value = design;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  };
+
+  it("shows the crew a design brings, and an edit keeps the rest of them", () => {
+    store.dispatch(
+      setTemplates({ "Light Fighter": fighter, Executor: named } as unknown as ShipDesignTemplates),
+    );
+    render();
+    open();
+    choose("Executor");
+    expect(input('input[name="pilot"]').value).toBe("3");
+    expect(input('input[name="leadership"]').value).toBe("2");
+    setValue(input('input[name="pilot"]'), "4");
+    submit();
+    expect(sent.adds[0].crew).toMatchObject({ pilot: 4, leadership: 2, sensors: [1] });
+  });
+
+  it("shows a reserve's own crew, and an edit keeps the rest of them", () => {
+    store.dispatch(
+      setEntities({
+        ships: [],
+        reserves: [{ ...lanceShip("Lurker"), crew, reserve: true }],
+        missiles: [],
+        planets: [],
+        metadata: { name: "test", description: "" },
+        filename: "",
+      }),
+    );
+    render();
+    open();
+    setValue(input('input[name="name"]'), "Lurker");
+    expect(input('input[name="pilot"]').value).toBe("3");
+    setValue(input('input[name="pilot"]'), "4");
+    submit();
+    expect(sent.adds[0].crew).toMatchObject({ pilot: 4, leadership: 2, sensors: [1] });
+  });
+
+  it("keeps an edited crew when the new ship is renamed", () => {
+    render();
+    open();
+    setValue(input('input[name="pilot"]'), "4");
+    setValue(input('input[name="name"]'), "Newcomer");
+    submit();
+    expect(sent.adds[0]).toMatchObject({ name: "Newcomer", crew: { pilot: 4 } });
   });
 });

@@ -17,12 +17,7 @@
 //! score.
 
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(
-  clippy::unwrap_used,
-  clippy::expect_used,
-  clippy::wildcard_enum_match_arm,
-  clippy::iter_over_hash_type
-)]
+#![expect(clippy::expect_used, clippy::wildcard_enum_match_arm)]
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -52,17 +47,13 @@ pub fn side_of(team: Option<callisto::ship::Team>, ship: &str) -> String {
 }
 
 /// Every side in the world and its ships, by name.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[must_use]
 pub fn sides(world: &Entities) -> BTreeMap<String, Vec<String>> {
   let mut sides = BTreeMap::<String, Vec<String>>::new();
   // The craft aboard a carrier are the side's ships too: off the plot
   // until launched, and crewed by the side once they are.
   for ship in world.ships.values() {
-    let ship = ship.read().unwrap();
-    for ship in std::iter::once(&*ship).chain(&ship.embarked) {
+    for ship in std::iter::once(ship).chain(&ship.embarked) {
       sides
         .entry(side_of(ship.team, ship.get_name()))
         .or_default()
@@ -78,9 +69,6 @@ pub fn sides(world: &Entities) -> BTreeMap<String, Vec<String>> {
 /// The hull these ships have left, counting none for a ship no longer in
 /// play. A craft aboard a carrier is not on the plot but is still the side's
 /// hull: she counts at what she has, until the carrier goes down with her.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[must_use]
 pub fn hull_of(world: &Entities, ships: &[String]) -> u32 {
   let aboard: BTreeMap<String, u32> = world
@@ -88,8 +76,6 @@ pub fn hull_of(world: &Entities, ships: &[String]) -> u32 {
     .values()
     .flat_map(|ship| {
       ship
-        .read()
-        .unwrap()
         .embarked
         .iter()
         .map(|craft| (craft.get_name().to_string(), craft.current_hull))
@@ -99,10 +85,10 @@ pub fn hull_of(world: &Entities, ships: &[String]) -> u32 {
   ships
     .iter()
     .map(|name| {
-      world.ships.get(name).map_or_else(
-        || aboard.get(name).copied().unwrap_or(0),
-        |ship| ship.read().unwrap().current_hull,
-      )
+      world
+        .ships
+        .get(name)
+        .map_or_else(|| aboard.get(name).copied().unwrap_or(0), |ship| ship.current_hull)
     })
     .sum()
 }
@@ -135,7 +121,7 @@ impl Retreats {
   /// Look at the world after a round and say which sides have now fled.
   ///
   /// # Panics
-  /// Panics if a ship's lock is poisoned.
+  /// Panics if a ship found in play is then missing from the world, which cannot happen.
   pub fn update(&mut self, world: &Entities, rosters: &BTreeMap<String, Vec<String>>) -> Vec<String> {
     use cgmath::InnerSpace;
     let in_play = |ships: &[String]| -> Vec<String> {
@@ -156,12 +142,12 @@ impl Retreats {
       let mut out = true;
       for ship in &ours {
         let (here, velocity, burn) = {
-          let ship = world.ships[ship].read().unwrap();
+          let ship = &world.ships[ship];
           (ship.get_position(), ship.get_velocity(), ship.plan.first().0)
         };
         let towards = enemies
           .iter()
-          .map(|enemy| world.ships[enemy].read().unwrap().get_position() - here)
+          .map(|enemy| world.ships[enemy].get_position() - here)
           .min_by(|a, b| a.magnitude().total_cmp(&b.magnitude()))
           .expect("there are enemies");
         if towards.magnitude() <= FLEE_DISTANCE {
@@ -175,9 +161,7 @@ impl Retreats {
       } else {
         0
       };
-      let enemy_can_fight = enemies
-        .iter()
-        .any(|enemy| !world.ships[enemy].read().unwrap().weapons().is_empty());
+      let enemy_can_fight = enemies.iter().any(|enemy| !world.ships[enemy].weapons().is_empty());
       if *running >= FLEE_ROUNDS && enemy_can_fight {
         fled.push(side.clone());
       }
@@ -188,15 +172,11 @@ impl Retreats {
 
 /// Where a side holds and how close counts, in metres: its first ship's
 /// post, or the middle of where it started with the default radius.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[must_use]
 pub fn post_of(start: &Entities, now: &Entities, ships: &[String]) -> (Vec3, f64) {
   let posted = ships
     .iter()
     .filter_map(|name| start.ships.get(name))
-    .map(|ship| ship.read().unwrap())
     .find(|ship| ship.post.is_some());
   let radius = posted
     .as_ref()
@@ -209,7 +189,7 @@ pub fn post_of(start: &Entities, now: &Entities, ships: &[String]) -> (Vec3, f64
       let placed: Vec<Vec3> = ships
         .iter()
         .filter_map(|name| start.ships.get(name))
-        .map(|ship| ship.read().unwrap().get_position())
+        .map(callisto::entity::Entity::get_position)
         .collect();
       #[allow(clippy::cast_precision_loss)]
       let count = placed.len().max(1) as f64;
@@ -223,9 +203,6 @@ pub fn post_of(start: &Entities, now: &Entities, ships: &[String]) -> (Vec3, f64
 /// `timeUp`): a side whose goal is Hold with a ship still at its post has
 /// held, and wins; if a Hold side is in the game and none has held, the post
 /// fell, and the attackers win; with no Hold side it is nobody's game.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[must_use]
 pub fn verdict_at_the_limit(
   start: &Entities, end: &Entities, rosters: &BTreeMap<String, Vec<String>>, standing: &[&String],
@@ -235,7 +212,7 @@ pub fn verdict_at_the_limit(
     ships
       .iter()
       .filter_map(|name| start.ships.get(name))
-      .any(|ship| ship.read().unwrap().goal == Some(Goal::Hold))
+      .any(|ship| ship.goal == Some(Goal::Hold))
   };
   let holders: Vec<&String> = rosters.iter().filter(|(_, ships)| holds(ships)).map(|(side, _)| side).collect();
   if holders.is_empty() {
@@ -246,7 +223,7 @@ pub fn verdict_at_the_limit(
     rosters[*side]
       .iter()
       .filter_map(|name| end.ships.get(name))
-      .any(|ship| (ship.read().unwrap().get_position() - post).magnitude() <= radius)
+      .any(|ship| (ship.get_position() - post).magnitude() <= radius)
   });
   held
     .or_else(|| standing.iter().copied().find(|side| !holders.contains(side)))
@@ -328,16 +305,12 @@ pub struct ShipState {
 }
 
 /// Every ship in the world as the log records it.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[must_use]
 pub fn ship_states(world: &Entities) -> Vec<ShipState> {
   let mut states: Vec<ShipState> = world
     .ships
     .values()
     .map(|ship| {
-      let ship = ship.read().unwrap();
       let (p, v) = (ship.get_position(), ship.get_velocity());
       ShipState {
         name: ship.get_name().to_string(),
@@ -370,10 +343,7 @@ pub fn apply(player: &PlayerManager, request: RequestMsg) {
     RequestMsg::SetShipEmissions(emissions) => player.set_ship_emissions(&emissions).map(|_| ()),
     RequestMsg::SetPilotActions(pilot) => player.set_pilot_actions(&pilot).map(|_| ()),
     RequestMsg::SetSoftwareRunning(software) => player.set_software_running(&software).map(|_| ()),
-    RequestMsg::CaptainAction(captain) => {
-      let _ = player.captain_action(&captain);
-      Ok(())
-    }
+    RequestMsg::CaptainAction(captain) => player.captain_action(&captain).map(|_| ()),
     other => Err(format!("the harness does not apply {other:?}")),
   };
   if let Err(e) = result {
@@ -407,7 +377,7 @@ pub async fn opening_view(scenario: &str, side: &str) -> Result<crate::observati
 pub async fn engaged_view(scenario: &str, side: &str) -> Result<crate::observation::Observation, String> {
   let server = Arc::new(Server::new("harness-view", scenario).await);
   let player = PlayerManager::new(Some(server), Box::new(MockAuthenticator::new("")), true).with_seed(1);
-  let world = player.get_entities().map_err(|e| format!("{e:?}"))?;
+  let mut world = player.get_entities().map_err(|e| format!("{e:?}"))?;
   world.establish_initial_contacts();
   let ships = sides(&world)
     .remove(side)
@@ -515,7 +485,7 @@ pub async fn play_recorded(
       }
     }
     let round = player.get_entities().map_or_default(|world| world.round);
-    let (effects, summary) = player.play_round();
+    let (effects, summary) = player.play_round()?;
     if let Some(events) = events.as_mut() {
       let line = serde_json::to_string(&RoundEvents {
         seed,
@@ -611,13 +581,13 @@ mod limit_tests {
       None,
     );
     {
-      let mut picket = world.ships["Picket"].write().unwrap();
+      let picket = world.ships.get_mut("Picket").unwrap();
       picket.team = Some(Team::Blue);
       picket.goal = blue_holds.then_some(Goal::Hold);
       picket.post = blue_holds.then_some(Post::At([0.0, 0.0, 0.0]));
       picket.post_radius = Some(1_000.0);
     }
-    world.ships["Raider"].write().unwrap().team = Some(Team::Red);
+    world.ships.get_mut("Raider").unwrap().team = Some(Team::Red);
     world
   }
 
@@ -648,8 +618,8 @@ mod limit_tests {
   /// radius.
   #[test]
   fn a_side_with_no_post_holds_where_it_started() {
-    let start = world(0.0, true);
-    start.ships["Picket"].write().unwrap().post = None;
+    let mut start = world(0.0, true);
+    start.ships.get_mut("Picket").unwrap().post = None;
     let (post, radius) = post_of(&start, &start, &["Picket".to_string()]);
     assert_eq!(post, Vec3::zero());
     assert_eq!(radius, DEFAULT_POST_RADIUS_KM * 1000.0);
@@ -671,7 +641,7 @@ mod limit_tests {
     let mut world = Entities::default();
     world.add_ship("Mother".to_string(), Vec3::zero(), Vec3::zero(), &carrier, None, None);
     world.add_ship("Chick".to_string(), Vec3::zero(), Vec3::zero(), &fighter, None, None);
-    world.ships["Chick"].write().unwrap().current_hull = 15;
+    world.ships.get_mut("Chick").unwrap().current_hull = 15;
     world.embark_ship("Chick", "Mother").unwrap();
     assert!(!world.ships.contains_key("Chick"), "aboard, not on the plot");
     let roster = ["Mother".to_string(), "Chick".to_string(), "Lost".to_string()];

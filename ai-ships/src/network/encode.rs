@@ -18,10 +18,7 @@
 //! ([`crate::network::action`]), so the order is kept, as a [`Picture`], until the
 //! actions chosen from it come back.
 
-// Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::iter_over_hash_type)]
-
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::observation::{Contact, Observation};
 use callisto::entity::{Entity, Vec3};
@@ -57,7 +54,7 @@ pub struct Seen {
 }
 
 /// A side's memory of the enemies it has held, by name.
-pub type Memory = HashMap<String, Seen>;
+pub type Memory = BTreeMap<String, Seen>;
 
 /// Which ship is in which slot: the enemies and friends, by name, in the
 /// order the observation gave them.
@@ -122,6 +119,33 @@ pub(crate) fn share(part: u32, whole: u32) -> f32 {
 /// warship, the 500,000-ton Tigress, comes to about 1.38; every design the
 /// network was trained on is under 1.
 pub(crate) const MAX_HULL_SIZE: f64 = 1.5;
+
+/// Averages the gunnery skill behind a ship's mounts: each mount's gunner's,
+/// or the pilot's own where nobody is at a mount the pilot can fire.
+///
+/// # Arguments
+/// * `ship` - The ship, with her crew and weapons as they are now.
+///
+/// # Returns
+/// The mean skill, without any DM, counting a mount nobody can fire as 0. 0
+/// for a ship with no mounts.
+pub(crate) fn mean_gunnery(ship: &Ship) -> f32 {
+  let crew = ship.get_crew();
+  let mounts = ship.weapons().len();
+  if mounts == 0 {
+    return 0.0;
+  }
+  let skills: f32 = (0..mounts)
+    .map(|mount| {
+      f32::from(if !crew.has_gunner(mount) && ship.pilot_guns(mount).is_some() {
+        crew.get_pilot_gunnery()
+      } else {
+        crew.get_gunnery(mount)
+      })
+    })
+    .sum();
+  skills / mounts as f32
+}
 
 /// A hull's size as the network sees it: `log10(hull) / 4`, capped at
 /// [`MAX_HULL_SIZE`] so a billion-ton station stays in range.  Below the cap
@@ -314,12 +338,7 @@ fn encode_self(ctx: &Context, me: &Ship, row: &mut [f32], friends: usize, enemie
   row[54] = me.design.countermeasures.map_or(0.0, |cm| (cm as usize + 1) as f32 / 2.0);
   let crew = me.get_crew();
   row[55] = f32::from(crew.get_pilot()).min(4.0) / 4.0;
-  let mounts = me.weapons().len();
-  row[56] = if mounts == 0 {
-    0.0
-  } else {
-    (0..mounts).map(|mount| f32::from(crew.get_gunnery(mount))).sum::<f32>() / mounts as f32 / 4.0
-  };
+  row[56] = mean_gunnery(me) / 4.0;
   row[57] = crew
     .sensor_skills()
     .iter()
@@ -606,7 +625,41 @@ pub fn believed_hull(memory: &Memory) -> f32 {
 
 #[cfg(test)]
 mod tests {
-  use super::{hull_size, MAX_HULL_SIZE};
+  use super::{hull_size, mean_gunnery, MAX_HULL_SIZE};
+  use callisto::crew::Crew;
+  use callisto::entity::{Entities, Vec3};
+  use callisto::ship::{ShipDesignTemplate, Weapon, WeaponMount, WeaponType};
+  use std::sync::Arc;
+
+  /// Where nobody is at a mount, the network is told the skill of the pilot
+  /// who will fire it, and nothing for a mount that is not the pilot's.
+  #[test]
+  fn the_pilots_gunnery_counts_where_there_is_no_gunner() {
+    let gunnery = |mounts: &[WeaponMount], gunners: &[u8]| {
+      let design = Arc::new(ShipDesignTemplate {
+        name: "Fighter".to_string(),
+        weapons: mounts
+          .iter()
+          .map(|mount| Weapon::single(WeaponType::Pulse, mount.clone()))
+          .collect(),
+        ..ShipDesignTemplate::default()
+      });
+      let mut crew = Crew::new();
+      crew.set_pilot_gunnery(3);
+      for &skill in gunners {
+        crew.add_gunnery(skill);
+      }
+      let mut world = Entities::default();
+      let still = Vec3::new(0.0, 0.0, 0.0);
+      world.add_ship("Fighter".to_string(), still, still, &design, Some(crew), None);
+      mean_gunnery(&world.ships["Fighter"])
+    };
+    assert_eq!(gunnery(&[WeaponMount::FixedMount], &[]), 3.0);
+    assert_eq!(gunnery(&[WeaponMount::FixedMount], &[1]), 1.0);
+    assert_eq!(gunnery(&[WeaponMount::FixedMount, WeaponMount::FixedMount], &[1]), 2.0);
+    assert_eq!(gunnery(&[WeaponMount::Barbette], &[]), 0.0);
+    assert_eq!(gunnery(&[], &[]).to_bits(), 0.0_f32.to_bits());
+  }
 
   /// The trained network must see exactly what it always saw for every design
   /// we ship: the cap may only bite above them.

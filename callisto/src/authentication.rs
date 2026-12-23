@@ -271,6 +271,7 @@ impl Error for RegisterError {}
 ///
 /// # Panics
 /// If the file cannot be read.
+#[cfg(test)]
 pub async fn load_authorized_users(users_file: &str) -> Vec<String> {
   let directory = load_user_directory(users_file).await.unwrap_or_else(|_| {
     panic!("(load_authorized_users) Unable to load authorized users file. No such file or directory '{users_file}'.");
@@ -905,6 +906,7 @@ impl MockAuthenticator {
     self
   }
 
+  #[cfg(test)]
   #[must_use]
   pub fn mock_valid_code() -> String {
     "test_code".to_string()

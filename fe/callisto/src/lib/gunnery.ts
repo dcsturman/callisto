@@ -2,132 +2,69 @@
  * What a gunner needs to know before pressing a button: how far a target is,
  * whether a given mount reaches it, and what the shot would roll at.
  *
- * Mirrors the server's `rules_tables.rs` (High Guard pp. 28-33 and the Core
- * Rulebook's range table). The two have to agree: the server decides whether
- * the shot lands, and a board that disagreed would be worse than none.
+ * Reads the server's own tables, through `weaponRules.ts`: the server decides
+ * whether the shot lands, and a board that disagreed would be worse than none.
  */
-import {Weapon, WeaponMount, weaponGuns} from "lib/weapon";
+import {Gun, Weapon, WeaponMount, attackKinds, weaponGuns} from "lib/weapon";
+import {BANDS, Band, WeaponRule, weaponRule} from "lib/weaponRules";
 
-/** The bands, outermost last, as the server orders them. */
-export const BANDS = ["Short", "Medium", "Long", "Very Long", "Distant"] as const;
-export type Band = (typeof BANDS)[number];
+/** Long Range adds a band, "to a maximum of Very Long" (High Guard p. 71). */
+const oneBandFurther = (band: Band): Band =>
+  BANDS[Math.min(BANDS.indexOf(band) + 1, BANDS.indexOf("Very Long"))];
 
 /**
- * The weapon's own to-hit modifier, from the tables the server rolls on
- * (High Guard pp. 28-33). Everything not listed is +0.
+ * A gun's rules as this one is built and carried, or null where the rules do
+ * not sell it in this mount. Mirrors the parts of the server's
+ * `WeaponProfile::with_modifiers` and `on_hull` that reach and accuracy need.
+ *
+ * On a hull under 100 tons every weapon sits on a Firmpoint, where a gun
+ * reaches Short whatever its upgrades and a launcher is not limited (High
+ * Guard p. 26). `displacement` is undefined while the design is not known,
+ * and then no such limit is applied.
  */
-export const WEAPON_HIT_MOD: Record<string, number> = {
-  Beam: 4,
-  Pulse: 2,
+export const gunRule = (gun: Gun, mount: WeaponMount, displacement: number | undefined): WeaponRule | null => {
+  const rule = weaponRule(gun.kind, mount);
+  if (rule == null) {
+    return null;
+  }
+  let {hitMod, maxRange} = rule;
+  for (const modifier of gun.modifiers ?? []) {
+    if (modifier === "Accurate") {
+      hitMod += 1;
+    } else if (modifier === "Inaccurate") {
+      hitMod -= 1;
+    } else if (modifier === "LongRange" && maxRange != null) {
+      maxRange = oneBandFurther(maxRange);
+    }
+  }
+  if (displacement != null && displacement < 100 && maxRange != null) {
+    maxRange = "Short";
+  }
+  return {...rule, hitMod, maxRange};
 };
 
-/** DM to an attack at each band (Core Rulebook p. 169). */
-export const RANGE_MOD: Record<Band, number> = {
-  Short: 1,
-  Medium: 0,
-  Long: -2,
-  "Very Long": -4,
-  Distant: -6,
-};
+/** One of the weapon types a mount can attack with. */
+export interface AttackingGun {
+  kind: string;
+  rule: WeaponRule;
+  /** Whether it launches missiles or torpedoes rather than shooting. */
+  salvo: boolean;
+}
 
 /**
- * The furthest band each weapon reaches, by mount class. `null` means the
- * weapon has no range limit of its own -- a launched salvo flies to its
- * target whatever the range.
+ * What a mount can attack with: one entry for each weapon type, since a mixed
+ * turret fires one type a round. Each has the upgrades of the first gun of its
+ * type, as the server's `Weapon::firing` does. Sandcasters and other defences
+ * are left out, and so is any gun the rules do not sell in this mount.
  */
-const MAX_RANGE: Record<string, Partial<Record<string, Band | null>>> = {
-  Beam: {Turret: "Medium", FixedMount: "Medium", Barbette: "Medium"},
-  Pulse: {Turret: "Long", FixedMount: "Long", Barbette: "Long"},
-  Sand: {Turret: "Short", FixedMount: "Short"},
-  Missile: {Turret: null, FixedMount: null, Barbette: null, Small: null, Medium: null, Large: null},
-  Torpedo: {Barbette: null, Small: null, Medium: null, Large: null},
-  Particle: {
-    Turret: "Very Long",
-    FixedMount: "Very Long",
-    Barbette: "Very Long",
-    Small: "Very Long",
-    Medium: "Very Long",
-    Large: "Distant",
-    Spinal: "Very Long",
-  },
-  Fusion: {
-    Turret: "Medium",
-    FixedMount: "Medium",
-    Barbette: "Medium",
-    Small: "Medium",
-    Medium: "Medium",
-    Large: "Long",
-  },
-  Plasma: {Turret: "Medium", FixedMount: "Medium", Barbette: "Medium"},
-  Railgun: {
-    Turret: "Short",
-    FixedMount: "Short",
-    Barbette: "Medium",
-    Small: "Short",
-    Medium: "Short",
-    Large: "Medium",
-    Spinal: "Medium",
-  },
-  Meson: {Small: "Long", Medium: "Long", Large: "Long", Spinal: "Long"},
-  MassDriver: {Small: "Short", Medium: "Short", Large: "Medium", Spinal: "Short"},
-  Repulsor: {Small: "Short", Medium: "Short", Large: "Short"},
-  Ion: {Barbette: "Medium", Small: "Medium", Medium: "Medium", Large: "Medium"},
-  PointDefense: {Battery: "Short"},
-};
-
-/** The mount class the tables are keyed by. */
-export const mountClass = (mount: WeaponMount): string => {
-  if (typeof mount === "string") {
-    return mount;
-  }
-  if ("Turret" in mount) {
-    return "Turret";
-  }
-  if ("Bay" in mount) {
-    return mount.Bay;
-  }
-  if ("Spinal" in mount) {
-    return "Spinal";
-  }
-  return "Battery";
-};
-
-/** Whether this mount can shoot something at `band`. */
-export const reaches = (weapon: Weapon, band: Band): boolean => {
-  const kinds = weaponGuns(weapon).map((gun) => gun.kind);
-  const cls = mountClass(weapon.mount);
-  return kinds.some((kind) => {
-    const entry = MAX_RANGE[kind];
-    if (entry == null || !(cls in entry)) {
-      return false;
-    }
-    const max = entry[cls];
-    // A launcher has no reach of its own: the salvo flies to the target.
-    if (max == null) {
-      return true;
-    }
-    return BANDS.indexOf(band) <= BANDS.indexOf(max);
+export const attackingGuns = (weapon: Weapon, displacement: number | undefined): AttackingGun[] =>
+  attackKinds(weapon).flatMap((kind) => {
+    const gun = weaponGuns(weapon).find((other) => other.kind === kind);
+    const rule = gun == null ? null : gunRule(gun, weapon.mount, displacement);
+    return rule == null ? [] : [{kind, rule, salvo: rule.salvo != null}];
   });
-};
 
-/** The furthest band this mount reaches, for a summary line. */
-export const maxBand = (weapon: Weapon): Band | null => {
-  const kinds = weaponGuns(weapon).map((gun) => gun.kind);
-  const cls = mountClass(weapon.mount);
-  let furthest: Band | null = null;
-  for (const kind of kinds) {
-    const entry = MAX_RANGE[kind];
-    if (entry == null || !(cls in entry)) {
-      continue;
-    }
-    const max = entry[cls];
-    if (max == null) {
-      // Unlimited beats anything else in the mount.
-      return null;
-    }
-    if (furthest == null || BANDS.indexOf(max) > BANDS.indexOf(furthest)) {
-      furthest = max;
-    }
-  }
-  return furthest;
-};
+/** Whether this gun can attack something at `band`. */
+export const gunReaches = ({rule: {maxRange}}: AttackingGun, band: Band): boolean =>
+  // A launcher has no reach of its own: the salvo flies to the target.
+  maxRange == null || BANDS.indexOf(band) <= BANDS.indexOf(maxRange);

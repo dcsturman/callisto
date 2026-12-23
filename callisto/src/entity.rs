@@ -3,7 +3,6 @@
   clippy::unwrap_used,
   clippy::expect_used,
   clippy::wildcard_enum_match_arm,
-  clippy::iter_over_hash_type,
   clippy::clone_on_ref_ptr,
   clippy::redundant_clone,
   clippy::panic
@@ -16,9 +15,9 @@ use crate::payloads::{EffectMsg, EngineerActionResult, MessageCategory, OrdersSc
 use rand::RngCore;
 
 use serde_with::serde_as;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Debug;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use tracing::{event, Level};
 
 use crate::action::{
@@ -97,7 +96,6 @@ pub trait Entity: Debug + PartialEq + Serialize + Send + Sync {
   fn set_position(&mut self, position: Vec3);
   fn get_velocity(&self) -> Vec3;
   fn set_velocity(&mut self, velocity: Vec3);
-  fn update(&mut self) -> Option<UpdateAction>;
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -119,9 +117,9 @@ pub enum UpdateAction {
 #[serde_as]
 #[derive(Default)]
 pub struct Entities {
-  pub ships: HashMap<String, Arc<RwLock<Ship>>>,
-  pub missiles: HashMap<String, Arc<RwLock<Missile>>>,
-  pub planets: HashMap<String, Arc<RwLock<Planet>>>,
+  pub ships: BTreeMap<String, Ship>,
+  pub missiles: BTreeMap<String, Missile>,
+  pub planets: BTreeMap<String, Planet>,
   pub next_missile_id: u32,
 
   // Actions queued up for when the turn ends.
@@ -243,18 +241,9 @@ impl PartialEq for Entities {
       && self.ships.keys().all(|k| other.ships.contains_key(k))
       && self.missiles.keys().all(|k| other.missiles.contains_key(k))
       && self.planets.keys().all(|k| other.planets.contains_key(k))
-      && self
-        .ships
-        .keys()
-        .all(|k| self.ships[k].read().unwrap().eq(&other.ships[k].read().unwrap()))
-      && self
-        .missiles
-        .keys()
-        .all(|k| self.missiles[k].read().unwrap().eq(&other.missiles[k].read().unwrap()))
-      && self
-        .planets
-        .keys()
-        .all(|k| self.planets[k].read().unwrap().eq(&other.planets[k].read().unwrap()))
+      && self.ships.keys().all(|k| self.ships[k].eq(&other.ships[k]))
+      && self.missiles.keys().all(|k| self.missiles[k].eq(&other.missiles[k]))
+      && self.planets.keys().all(|k| self.planets[k].eq(&other.planets[k]))
   }
 }
 
@@ -474,22 +463,16 @@ pub(crate) fn no_contact_effect(ship_name: &str, target: &str, verb: &str) -> Ef
 impl Entities {
   /// Where a post is now: the body's position, or the point itself. `None`
   /// for a body the scenario does not have.
-  ///
-  /// # Panics
-  /// Panics if a planet's lock is poisoned.
   #[must_use]
   pub fn post_position(&self, post: &Post) -> Option<Vec3> {
     match post {
-      Post::Body(name) => self.planets.get(name).map(|planet| planet.read().unwrap().get_position()),
+      Post::Body(name) => self.planets.get(name).map(Entity::get_position),
       Post::At([x, y, z]) => Some(Vec3::new(*x, *y, *z)),
     }
   }
 
   /// The scenario's sides, by team, and their ships, both in name order: what
   /// the new-game screen offers to people or the AI.
-  ///
-  /// # Panics
-  /// Panics if a ship's lock is poisoned.
   #[must_use]
   pub fn sides(&self) -> Vec<ScenarioSide> {
     let mut sides = std::collections::BTreeMap::<String, Vec<ScenarioShip>>::new();
@@ -497,7 +480,7 @@ impl Entities {
     // new-game screen hands to the AI or to people, and they launch later.
     // Reserves too: the new-game screen is where the AI is handed the corsair
     // the referee will release later.
-    let live: Vec<Ship> = self.ships.values().map(|ship| ship.read().unwrap().clone()).collect();
+    let live: Vec<Ship> = self.ships.values().cloned().collect();
     for ship in live.iter().chain(&self.reserves) {
       for ship in std::iter::once(ship).chain(&ship.embarked) {
         let team = ship.team.map_or_else(|| "Unaligned".to_string(), |team| format!("{team:?}"));
@@ -519,9 +502,9 @@ impl Entities {
   #[must_use]
   pub fn new() -> Self {
     Entities {
-      ships: HashMap::new(),
-      missiles: HashMap::new(),
-      planets: HashMap::new(),
+      ships: BTreeMap::new(),
+      missiles: BTreeMap::new(),
+      planets: BTreeMap::new(),
       next_missile_id: 0,
       actions: vec![],
       metadata: MetaData::default(),
@@ -546,7 +529,7 @@ impl Entities {
   /// Do a deep copy and create and return the copy.
   ///
   /// # Errors
-  /// Returns an error if [`fixup_pointers`](Self::fixup_pointers) fails on
+  /// Returns an error if [`check_references`](Self::check_references) fails on
   /// the copy because a missile target or planet primary references a name
   /// that no longer exists in the source. This signals an inconsistent
   /// `Entities` state — `Player::remove` is responsible for keeping these
@@ -560,41 +543,16 @@ impl Entities {
   /// Do a deep copy from one `Entities` to another.
   ///
   /// # Errors
-  /// Returns an error if `fixup_pointers` fails on the destination. Prior
+  /// Returns an error if `check_references` fails on the destination. Prior
   /// to this guard the code unwrapped here and a single dangling reference
   /// would take down the whole tokio worker (and cascade through
   /// `main.rs::try_send` to crash the container). Callers in the wire
   /// path should propagate the error into a `ResponseMsg::Error` instead
   /// of letting it bubble up.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship, missile, or planet.
   pub fn deep_copy_into(&self, dest: &mut Self) -> Result<(), String> {
-    dest.ships.clear();
-    dest.missiles.clear();
-    dest.planets.clear();
-
-    for ship in self.ships.values() {
-      let ship = ship.read().unwrap();
-      dest
-        .ships
-        .insert(ship.get_name().to_string(), Arc::new(RwLock::new(ship.clone())));
-    }
-
-    for missile in self.missiles.values() {
-      let missile = missile.read().unwrap();
-      dest
-        .missiles
-        .insert(missile.get_name().to_string(), Arc::new(RwLock::new(missile.clone())));
-    }
-
-    for planet in self.planets.values() {
-      let planet = planet.read().unwrap();
-      dest
-        .planets
-        .insert(planet.get_name().to_string(), Arc::new(RwLock::new(planet.clone())));
-    }
-
+    dest.ships.clone_from(&self.ships);
+    dest.missiles.clone_from(&self.missiles);
+    dest.planets.clone_from(&self.planets);
     dest.reserves.clone_from(&self.reserves);
     dest.next_missile_id = self.next_missile_id;
     dest.actions.clone_from(&self.actions);
@@ -606,36 +564,32 @@ impl Entities {
     dest.filename.clone_from(&self.filename);
     dest.departed.clone_from(&self.departed);
 
-    // Drop anything whose target has left play before resolving pointers. The
+    // Drop anything whose target has left play before checking references. The
     // live state should never contain an orphan, but if it does, failing here
     // makes every request for entities fail with it: the client stops getting
     // updates entirely and sits on stale state, still showing ships that are
     // gone. Losing a missile is a far better outcome than losing the session.
     // Scenario *files* are still validated strictly, in `parse_bytes_...`.
     dest.prune_orphaned_missiles();
-    dest.fixup_pointers()?;
-    Ok(())
+    dest.check_references()
   }
 
-  // Build a deep clone of the ships. It does not need to be thread safe so we can drop the use of Arc
-  pub(crate) fn ship_deep_copy(&self) -> HashMap<String, Ship> {
-    self
-      .ships
-      .iter()
-      .map(|(name, ship)| (name.clone(), ship.read().unwrap().clone()))
-      .collect()
+  /// Copies the ships in play, as they are now.
+  ///
+  /// # Returns
+  /// The copies, by name.
+  pub(crate) fn ship_deep_copy(&self) -> BTreeMap<String, Ship> {
+    self.ships.clone()
   }
 
   /// Load a scenario file.  A scenario file is just a JSON encoding of a set of entities.
-  /// After loading the file, the pointers are fixed up and the gravity wells are reset.
+  /// After loading the file, the references between entities are checked and the gravity wells are reset.
   /// # Arguments
   /// * `file_name` - The name of the file to load.
   ///
   /// # Errors
   /// Returns an error if the file cannot be read or the file cannot be parsed (e.g. bad JSON)
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship, missile, or planet.
+  #[cfg(test)]
   pub async fn load_from_file(file_name: &str) -> Result<Self, Box<dyn std::error::Error>> {
     Self::load_from_file_with_ship_templates(file_name, get_ship_templates_snapshot()).await
   }
@@ -650,10 +604,7 @@ impl Entities {
   ///
   /// # Errors
   /// Returns an error if the JSON cannot be parsed (e.g. an unknown
-  /// design name or malformed body) or pointer fix-up fails.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship, missile, or planet.
+  /// design name or malformed body), or if it names a planet or ship it does not have.
   pub fn load_from_bytes(scenario_contents: &[u8], file_name: &str) -> Result<Self, Box<dyn std::error::Error>> {
     Self::parse_bytes_with_ship_templates(scenario_contents, file_name, get_ship_templates_snapshot())
   }
@@ -665,9 +616,6 @@ impl Entities {
   ///
   /// # Errors
   /// Returns an error if the file cannot be read or the file cannot be parsed (e.g. bad JSON)
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship, missile, or planet.
   pub async fn load_from_file_with_ship_templates(
     file_name: &str, ship_templates: Arc<HashMap<String, Arc<ShipDesignTemplate>>>,
   ) -> Result<Self, Box<dyn std::error::Error>> {
@@ -688,13 +636,13 @@ impl Entities {
     // only want the basename so the save dialog defaults match the picker.
     entities.filename = file_name.rsplit('/').next().unwrap_or(file_name).to_string();
 
-    entities.fixup_pointers()?;
+    entities.check_references()?;
 
     // Fix all the initial current values in the ship based on the design.
     // This does limit our ability to load wounded ships into a scenario.  If we need
     // that we can add it later.
     for ship in entities.ships.values_mut() {
-      ship.write().unwrap().fixup_current_values();
+      ship.fixup_current_values();
     }
     for ship in &mut entities.reserves {
       ship.fixup_current_values();
@@ -702,19 +650,18 @@ impl Entities {
 
     #[cfg(not(coverage))]
     for ship in entities.ships.values() {
-      debug!("Loaded entity {:?}", ship.read().unwrap());
+      debug!("Loaded entity {:?}", ship);
     }
 
     #[cfg(not(coverage))]
     for planet in entities.planets.values() {
-      debug!("Loaded entity {:?}", planet.read().unwrap());
+      debug!("Loaded entity {:?}", planet);
     }
 
     #[cfg(not(coverage))]
     for missile in entities.missiles.values() {
-      debug!("Loaded entity {:?}", missile.read().unwrap());
+      debug!("Loaded entity {:?}", missile);
     }
-    assert!(entities.validate(), "Scenario file failed validation");
     Ok(entities)
   }
 
@@ -728,9 +675,6 @@ impl Entities {
   ///
   /// # Errors
   /// Returns a `serde_json::Error` if any contained ship/missile/planet fails to serialize.
-  ///
-  /// # Panics
-  /// Panics if a ship/missile/planet `RwLock` is poisoned.
   pub fn to_scenario_file_json(&self) -> Result<Vec<u8>, serde_json::Error> {
     #[derive(Serialize)]
     struct ScenarioFile<'a> {
@@ -749,7 +693,7 @@ impl Entities {
       .ships
       .values()
       .flat_map(|s| {
-        let mut carrier = s.read().unwrap().clone();
+        let mut carrier = s.clone();
         let name = carrier.get_name().to_string();
         let craft: Vec<Ship> = std::mem::take(&mut carrier.embarked)
           .into_iter()
@@ -762,12 +706,12 @@ impl Entities {
       })
       .chain(self.reserves.iter().cloned())
       .collect();
-    let mut planets: Vec<_> = self.planets.values().map(|p| p.read().unwrap().clone()).collect();
-    let mut missiles: Vec<_> = self.missiles.values().map(|m| m.read().unwrap().clone()).collect();
+    let mut planets: Vec<_> = self.planets.values().cloned().collect();
+    let mut missiles: Vec<_> = self.missiles.values().cloned().collect();
     // Stable ordering matches the existing wire-level Serialize impl, so file diffs are clean.
-    ships.sort_by(|a, b| a.get_name().partial_cmp(b.get_name()).unwrap());
-    planets.sort_by(|a, b| a.get_name().partial_cmp(b.get_name()).unwrap());
-    missiles.sort_by(|a, b| a.get_name().partial_cmp(b.get_name()).unwrap());
+    ships.sort_by(|a, b| a.get_name().cmp(b.get_name()));
+    planets.sort_by(|a, b| a.get_name().cmp(b.get_name()));
+    missiles.sort_by(|a, b| a.get_name().cmp(b.get_name()));
 
     let payload = ScenarioFile {
       metadata: &self.metadata,
@@ -787,25 +731,19 @@ impl Entities {
   /// * `design` - The design of the ship.
   /// * `crew` - The crew of the ship.
   /// * `weapons` - The ship's armament.  `None` means it uses its design's weapons.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read an existing ship that is being modified.
   pub fn add_ship(
     &mut self, name: String, position: Vec3, velocity: Vec3, design: &Arc<ShipDesignTemplate>, crew: Option<Crew>,
     weapons: Option<Vec<Weapon>>,
   ) {
-    // Cloning the Arc (not the ship) releases the borrow on `self.ships`, which
-    // `clear_weapon_actions` needs back as `&mut self` below.
-    let Some(existing) = self.ships.get(&name).cloned() else {
+    let Some(ship) = self.ships.get_mut(&name) else {
       // Create a new ship and add it to the ship table
-      let ship = Arc::new(RwLock::new(Ship::new(name.clone(), position, velocity, design, crew, weapons)));
+      let ship = Ship::new(name.clone(), position, velocity, design, crew, weapons);
       self.ships.insert(name, ship);
       return;
     };
 
     let armament_changed = {
       // If the ship already exists, then just update appropriate values.
-      let mut ship = existing.write().unwrap();
       ship.set_position(position);
       ship.set_velocity(velocity);
       // A ship pointed at a different design is a different ship, so its
@@ -846,9 +784,6 @@ impl Entities {
   ///
   /// # Errors
   /// Returns the reason she cannot.
-  ///
-  /// # Panics
-  /// Panics if a ship's lock is poisoned.
   pub fn berth_check(&self, name: &str, carrier: &str, tons: u32) -> Result<(), String> {
     if name == carrier {
       return Err(format!("{name} cannot be aboard herself."));
@@ -856,9 +791,7 @@ impl Entities {
     let host = self
       .ships
       .get(carrier)
-      .ok_or_else(|| format!("There is no ship named {carrier} to be aboard."))?
-      .read()
-      .unwrap();
+      .ok_or_else(|| format!("There is no ship named {carrier} to be aboard."))?;
     if !host.is_carrier() {
       return Err(format!("{carrier} has no docking space or hangar."));
     }
@@ -875,33 +808,25 @@ impl Entities {
   ///
   /// # Errors
   /// Returns an error if the ship or carrier is unknown or the berth is not there.
-  ///
-  /// # Panics
-  /// Panics if a ship's lock is poisoned.
   pub fn embark_ship(&mut self, name: &str, carrier: &str) -> Result<(), String> {
     let tons = self
       .ships
       .get(name)
       .ok_or_else(|| format!("There is no ship named {name}."))?
-      .read()
-      .unwrap()
       .design
       .displacement;
     self.berth_check(name, carrier, tons)?;
-    let host = self
-      .ships
-      .get(carrier)
-      .cloned()
-      .ok_or_else(|| format!("There is no ship named {carrier}."))?;
     let craft = self
       .ships
       .remove(name)
       .ok_or_else(|| format!("There is no ship named {name}."))?;
-    // Nothing else holds the ship: the Arc was only ever ours.
-    let craft =
-      Arc::try_unwrap(craft).map_or_else(|shared| shared.read().unwrap().clone(), |lock| lock.into_inner().unwrap());
     self.actions.retain(|(owner, _)| owner != name);
-    host.write().unwrap().embark(craft);
+    // `berth_check` found the carrier, and that she is not the craft just removed.
+    let host = self
+      .ships
+      .get_mut(carrier)
+      .ok_or_else(|| format!("There is no ship named {carrier}."))?;
+    host.embark(craft);
     Ok(())
   }
 
@@ -909,24 +834,13 @@ impl Entities {
   /// ship doesn't have. Orders come from clients and outlast changes to the
   /// ships, so this runs before a round reads weapons by index. A craft
   /// aboard a carrier keeps her orders, because she may launch this round.
-  ///
-  /// # Panics
-  /// Panics if a ship's lock is poisoned.
   pub fn drop_orders_without_weapons(&mut self) {
     let ships = &self.ships;
     for (owner, actions) in &mut self.actions {
-      let aboard = || {
-        ships.values().find_map(|carrier| {
-          let carrier = carrier.read().unwrap();
-          let craft = carrier.embarked.iter().find(|craft| craft.get_name() == owner)?;
-          Some(craft.weapons().len())
-        })
-      };
       let mounts = ships
         .get(owner)
-        .map(|ship| ship.read().unwrap().weapons().len())
-        .or_else(aboard)
-        .unwrap_or(0);
+        .or_else(|| ships.values().find_map(|carrier| carrier.craft_aboard(owner)))
+        .map_or(0, |ship| ship.weapons().len());
       actions.retain(|action| match action {
         ShipAction::FireAction { weapon_id, .. }
         | ShipAction::PointDefenseAction { weapon_id, .. }
@@ -994,10 +908,7 @@ impl Entities {
   /// * `mass` - The mass of the planet.
   ///
   /// # Errors
-  /// Returns an error if the primary planet is not found or if for some reason a pointer to the primary planet cannot be created.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a planet.
+  /// Returns an error if the primary planet is not found, or is the planet itself.
   #[allow(clippy::too_many_arguments)]
   pub fn add_planet(
     &mut self, name: String, position: Vec3, color: String, primary: Option<String>, radius: f64, mass: f64,
@@ -1021,49 +932,20 @@ impl Entities {
       }
     }
 
-    let (primary_ptr, dependency) = if let Some(primary_name) = &primary {
-      let primary = self
-        .planets
-        .get(primary_name)
-        .ok_or_else(|| format!("Primary planet {primary_name} not found for planet {name}."))?;
+    let primary = primary
+      .map(|primary_name| {
+        self
+          .planets
+          .get(&primary_name)
+          .ok_or_else(|| format!("Primary planet {primary_name} not found for planet {name}."))
+      })
+      .transpose()?;
 
-      (Some(primary.clone()), primary.read().unwrap().dependency + 1)
-    } else {
-      (None, 0)
-    };
+    let mut planet = Planet::new(name.clone(), position, color, radius, mass, primary);
+    planet.visual_effects = visual_effects;
 
-    // A safety check to ensure we never have a pointer without a name of a primary or vis versa.
-    if primary_ptr.is_some() ^ primary.is_some() {
-      return Err(format!(
-        "Planet {name} has a primary pointer but no primary name or vice versa."
-      ));
-    }
-
-    if let Some(existing_planet) = self.planets.get(&name) {
-      let mut planet = existing_planet.write().unwrap();
-      planet.set_position(position);
-      planet.color = color;
-      planet.primary = primary;
-      planet.primary_ptr = primary_ptr;
-      planet.radius = radius;
-      planet.mass = mass;
-      planet.dependency = dependency;
-      planet.visual_effects = visual_effects;
-      let updated_velocity = if planet.primary_ptr.is_some() {
-        planet.calculate_rotational_velocity()?
-      } else {
-        Vec3::new(0.0, 0.0, 0.0)
-      };
-      planet.set_velocity(updated_velocity);
-
-      debug!("Updated existing planet {:?}", planet);
-    } else {
-      let mut entity = Planet::new(name.clone(), position, color, radius, mass, primary, &primary_ptr, dependency);
-      entity.visual_effects = visual_effects;
-
-      debug!("Added planet with fixed gravity wells {:?}", entity);
-      self.planets.insert(name, Arc::new(RwLock::new(entity)));
-    }
+    debug!("Added planet with fixed gravity wells {:?}", planet);
+    self.planets.insert(name, planet);
 
     Ok(())
   }
@@ -1077,20 +959,15 @@ impl Entities {
   ///
   /// # Returns
   /// `true` if `around` is `planet` or any primary above it.
-  ///
-  /// # Panics
-  /// Panics if a planet's lock is poisoned.
   fn orbits(&self, planet: &str, around: &str) -> bool {
     // Counting the planets ends the walk on a file whose primaries already loop.
-    std::iter::successors(Some(planet.to_string()), |name| {
-      self.planets.get(name)?.read().unwrap().primary.clone()
-    })
-    .take(self.planets.len() + 1)
-    .any(|name| name == around)
+    std::iter::successors(Some(planet), |name| self.planets.get(*name)?.primary.as_deref())
+      .take(self.planets.len() + 1)
+      .any(|name| name == around)
   }
 
   /// Rename a ship or planet in place, preserving the underlying entity
-  /// (and any references to its Arc). Missile renames are not supported.
+  /// and what refers to it by name. Missile renames are not supported.
   ///
   /// On a planet rename, any other planet whose `primary` field points at
   /// the old name is also updated so the parent-child chain stays
@@ -1105,9 +982,6 @@ impl Entities {
   /// * `current` matches a missile (rename not supported for missiles).
   ///
   /// Renaming an entity to its current name is a no-op and returns `Ok`.
-  ///
-  /// # Panics
-  /// Panics if a ship or planet `RwLock` is poisoned.
   pub fn rename(&mut self, current: &str, new_name: &str) -> Result<String, String> {
     let trimmed = new_name.trim();
     if trimmed.is_empty() {
@@ -1128,20 +1002,19 @@ impl Entities {
       reserve.set_name(trimmed.to_string());
       return Ok(format!("Renamed ship {current} to {trimmed}."));
     }
-    if let Some(ship_arc) = self.ships.remove(current) {
-      ship_arc.write().unwrap().set_name(trimmed.to_string());
-      self.ships.insert(trimmed.to_string(), ship_arc);
+    if let Some(mut ship) = self.ships.remove(current) {
+      ship.set_name(trimmed.to_string());
+      self.ships.insert(trimmed.to_string(), ship);
       // Everyone tracking the old name has to follow it, or the rename
       // silently drops their contact and sensor lock.
       self.rename_ship_references(current, trimmed);
       return Ok(format!("Renamed ship {current} to {trimmed}."));
     }
-    if let Some(planet_arc) = self.planets.remove(current) {
-      planet_arc.write().unwrap().set_name(trimmed.to_string());
-      self.planets.insert(trimmed.to_string(), planet_arc);
+    if let Some(mut planet) = self.planets.remove(current) {
+      planet.set_name(trimmed.to_string());
+      self.planets.insert(trimmed.to_string(), planet);
       // Re-parent any planets that referenced the old name.
-      for other in self.planets.values() {
-        let mut other = other.write().unwrap();
+      for other in self.planets.values_mut() {
         if other.primary.as_deref() == Some(current) {
           other.primary = Some(trimmed.to_string());
         }
@@ -1177,7 +1050,7 @@ impl Entities {
     let mut ship = self.reserves.remove(index);
     ship.reserve = false;
     let team = ship.team;
-    self.ships.insert(name.to_string(), Arc::new(RwLock::new(ship)));
+    self.ships.insert(name.to_string(), ship);
     // She joins her side under its standing orders, like any ship added to it.
     if team.is_some() {
       self.take_up_fleet_orders(name);
@@ -1189,15 +1062,11 @@ impl Entities {
   ///
   /// # Errors
   /// Returns an error if no ship in play has that name.
-  ///
-  /// # Panics
-  /// Panics if the ship's lock is poisoned.
   pub fn hold_in_reserve(&mut self, name: &str) -> Result<String, String> {
-    let ship = self
+    let mut ship = self
       .ships
       .remove(name)
       .ok_or_else(|| format!("No ship named {name} is in play."))?;
-    let mut ship = ship.read().unwrap().clone();
     ship.reserve = true;
     self.reserves.push(ship);
     self.reserves.sort_by(|a, b| a.get_name().cmp(b.get_name()));
@@ -1221,9 +1090,6 @@ impl Entities {
   /// # Errors
   /// Returns an error if the source ship is not found.
   /// Returns an error if the target ship is not found.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   pub fn launch_missile(&mut self, source: &str, target: &str, weapon: Weapon, count: u16) -> Result<(), String> {
     // Could use a random number generator here for the name but that makes tests flakey (random)
     // So this counter used to distinguish missiles between the same source and target
@@ -1231,24 +1097,16 @@ impl Entities {
     self.next_missile_id += 1;
 
     let name = format!("{source}::{target}::{id:X}");
-    let source_ptr = self
+    let source_ship = self
       .ships
       .get(source)
-      .ok_or_else(|| format!("Missile source {source} not found for missile {name}."))?
-      .clone();
-
-    let target_ptr = self
+      .ok_or_else(|| format!("Missile source {source} not found for missile {name}."))?;
+    let target_ship = self
       .ships
       .get(target)
-      .ok_or_else(|| format!("Target {target} not found for missile {name}."))?
-      .clone();
-
-    let source_ship = source_ptr.read().unwrap();
-    let target_ship = target_ptr.read().unwrap();
+      .ok_or_else(|| format!("Target {target} not found for missile {name}."))?;
     let direction = (target_ship.get_position() - source_ship.get_position()).normalize();
     let offset = 10000.0 * direction;
-
-    let target_ptr = target_ptr.clone();
 
     let position = source_ship.get_position() + offset;
     let velocity = source_ship.get_velocity();
@@ -1256,8 +1114,7 @@ impl Entities {
     let entity = Missile::new(
       name.clone(),
       source.to_string(),
-      target.to_string(),
-      target_ptr,
+      target_ship,
       position,
       velocity,
       crate::missile::DEFAULT_BURN,
@@ -1266,7 +1123,7 @@ impl Entities {
     );
 
     debug!("(Entities.launch_missile) Added missile {}", &name);
-    self.missiles.insert(name, Arc::new(RwLock::new(entity)));
+    self.missiles.insert(name, entity);
     Ok(())
   }
 
@@ -1281,12 +1138,9 @@ impl Entities {
   ///
   /// # Errors
   /// Returns an error if the ship is not found.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   pub fn set_flight_plan(&mut self, name: &str, plan: &FlightPlan) -> Result<(), String> {
     if let Some(entity) = self.ships.get_mut(name) {
-      entity.write().unwrap().set_flight_plan(plan)
+      entity.set_flight_plan(plan)
     } else {
       Err(format!("Could not set acceleration for non-existent entity {name}"))
     }
@@ -1302,13 +1156,10 @@ impl Entities {
   ///
   /// # Returns
   /// A list of all the effects resulting from the fire actions.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   #[allow(clippy::too_many_lines)]
   pub fn fire_actions(
     &mut self, fire_actions: &[(String, Vec<ShipAction>)], point_defense_actions: &[(String, Vec<ShipAction>)],
-    reloading: &HashMap<String, Vec<usize>>, ship_snapshot: &HashMap<String, Ship>, boost_map: &BoostMap,
+    reloading: &HashMap<String, Vec<usize>>, ship_snapshot: &BTreeMap<String, Ship>, boost_map: &BoostMap,
     rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
     // Nothing fires without fire control: not the guns, not point defence, not
@@ -1353,23 +1204,15 @@ impl Entities {
     // crew queued anything.  That is why this is a separate pass over all ships
     // rather than part of the loop above.
     //
-    // Iterate in name order.  `self.ships` is a HashMap, and rolling in map
-    // order would make the seeded integration tests non-reproducible -- the
-    // same reason missiles are sorted before resolution below.
-    let mut battery_ships: Vec<String> = self.ships.keys().cloned().collect();
-    battery_ships.sort_unstable();
-    for name in battery_ships {
-      let Some(ship) = self.ships.get(&name) else {
-        continue;
-      };
-      let mut ship = ship.write().unwrap();
+    // The map is in name order, so the same seed gives every ship the same rolls.
+    for (name, ship) in &mut self.ships {
       // Screens are rolled in the same pass and for the same reason: they are
       // per-round, need no queued action, and every ship that has one gets them.
-      let screens = roll_screen_pool(&ship, rng);
+      let screens = roll_screen_pool(ship, rng);
       ship.set_screen_pool(screens);
 
       let pools = if ship.station_working(BridgeStation::FireControl) {
-        roll_battery_pool(&ship, rng)
+        roll_battery_pool(ship, rng)
       } else {
         InterceptPools::default()
       };
@@ -1386,7 +1229,7 @@ impl Entities {
           _ => "point defence batteries",
         };
         battery_effects.push(EffectMsg::about(
-          &name,
+          name,
           MessageCategory::Info,
           format!("%s's {what} will intercept up to {pool} missile(s) this round."),
         ));
@@ -1396,7 +1239,7 @@ impl Entities {
     // From our list of point defense actions, go into each ship and build up a proper list of usable point defense actions.
     // These then get used and cleared in `Entities::update_all` after all missiles have been updated.
     for (defender, actions) in point_defense_actions {
-      let Some(ship) = self.ships.get(defender) else {
+      let Some(ship) = self.ships.get_mut(defender) else {
         warn!(
           "(Entities.fire_actions) Cannot find attacker {} for point defense actions.",
           defender
@@ -1419,8 +1262,7 @@ impl Entities {
         )
       });
 
-      let mut ship = ship.write().unwrap();
-      let tallies = build_point_defense_tallies(&ship, &for_self, boost_map, defender);
+      let tallies = build_point_defense_tallies(ship, &for_self, boost_map, defender);
 
       // Every gunner makes one check per round and their Effects add up
       // (Core Rulebook p. 171), so roll the whole list now rather than one
@@ -1437,8 +1279,7 @@ impl Entities {
       // rolls its guns once.
       let reach = ship.running_level(SoftwareKind::PointDefence);
       let here = ship.get_position();
-      drop(ship);
-      let mut by_ward: HashMap<String, Vec<ShipAction>> = HashMap::new();
+      let mut by_ward: BTreeMap<String, Vec<ShipAction>> = BTreeMap::new();
       for action in for_others {
         if let ShipAction::PointDefenseAction {
           protecting: Some(ward), ..
@@ -1461,7 +1302,7 @@ impl Entities {
           continue;
         };
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let distance = (ward_ship.read().unwrap().get_position() - here).magnitude() as u32;
+        let distance = (ward_ship.get_position() - here).magnitude() as u32;
         let band = find_range_band(distance);
         // The book says Close for /1 and Short for /2, and Callisto has no
         // Close band -- Adjacent and Close collapse into Short here. Keeping
@@ -1477,14 +1318,17 @@ impl Entities {
           continue;
         }
 
-        let covering = self.ships.get(defender).unwrap().read().unwrap();
-        let tallies = build_point_defense_tallies(&covering, &ward_actions, boost_map, defender);
-        drop(covering);
+        let Some(covering) = self.ships.get(defender) else {
+          continue;
+        };
+        let tallies = build_point_defense_tallies(covering, &ward_actions, boost_map, defender);
         let checks = roll_point_defense_checks(&tallies, rng);
         let pool: u32 = checks.iter().map(|check| check.removed).sum();
         battery_effects.extend(point_defense_messages(&checks, defender, Some(&ward)));
         if pool > 0 {
-          ward_ship.write().unwrap().add_point_defense_pool(pool);
+          if let Some(ward_ship) = self.ships.get_mut(&ward) {
+            ward_ship.add_point_defense_pool(pool);
+          }
           battery_effects.push(EffectMsg::about(
             defender,
             MessageCategory::Attack,
@@ -1509,8 +1353,7 @@ impl Entities {
         // Debit the mount for what actually left the rails. The snapshot
         // the fire actions worked from capped the salvo; this is where the
         // live ship pays for it.
-        if let Some(ship) = self.ships.get(attacker) {
-          let mut ship = ship.write().unwrap();
+        if let Some(ship) = self.ships.get_mut(attacker) {
           for missile in &missiles {
             let kind = if missile.weapon.has_kind(crate::ship::WeaponType::Torpedo) {
               crate::ship::WeaponType::Torpedo
@@ -1530,7 +1373,7 @@ impl Entities {
         fire
       })
       .collect::<Vec<Fire>>();
-    battery_effects.extend(land_fire(fire, &self.ships, rng));
+    battery_effects.extend(land_fire(fire, &mut self.ships, rng));
     battery_effects
   }
 
@@ -1538,18 +1381,12 @@ impl Entities {
   /// with [`JUMP_SHADOW_MARGIN`] to spare, or `from` itself if she is clear
   /// already: where a ship must be to jump. A limit inside another's (a
   /// moon's in its planet's) is cleared too, the widest first.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a planet.
   #[must_use]
   pub fn jump_shadow(&self, from: Vec3) -> Vec3 {
     let limits: Vec<(Vec3, f64)> = self
       .planets
       .values()
-      .map(|planet| {
-        let planet = planet.read().unwrap();
-        (planet.get_position(), planet.radius * 200.0)
-      })
+      .map(|planet| (planet.get_position(), planet.radius * 200.0))
       .collect();
     let mut at = from;
     // Each push clears one limit; a few more than there are bodies settles it.
@@ -1574,31 +1411,21 @@ impl Entities {
 
   /// Check which ships are jump enabled.  This is done at the end of each round.  It is done
   /// by checking if the ship is more than 100 diameters (200 radii) away from every planet.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read or write a ship or read a planet.
   pub fn check_jump_enabled(&mut self) {
     // Check which ships are jump enabled.
-    for ship in self.ships.values() {
-      let readable_ship = ship.read().unwrap();
+    for ship in self.ships.values_mut() {
       // Is every planet more than 100 diameters (200 radii) away?
-      let can_jump = self.planets.values().all(|planet| {
-        let planet = planet.read().unwrap();
-        (readable_ship.get_position() - planet.get_position()).magnitude() > planet.radius * 200.0
-      });
+      let can_jump = self
+        .planets
+        .values()
+        .all(|planet| (ship.get_position() - planet.get_position()).magnitude() > planet.radius * 200.0);
 
       // If ship can jump, note it in entities.
-      if !can_jump || readable_ship.current_jump == 0 {
-        debug!(
-          "(Entity.check_jump_enabled) Ship {} is NOT jump enabled.",
-          readable_ship.get_name()
-        );
+      if !can_jump || ship.current_jump == 0 {
+        debug!("(Entity.check_jump_enabled) Ship {} is NOT jump enabled.", ship.get_name());
         continue;
       }
 
-      drop(readable_ship);
-
-      let mut ship = ship.write().unwrap();
       ship.enable_jump();
       debug!("(Entity.check_jump_enabled) Ship {} jump enabled.", ship.get_name());
     }
@@ -1618,29 +1445,19 @@ impl Entities {
   /// * `rng` - A random number generator.
   ///
   /// # Panics
-  /// Panics if the lock (read or write) cannot be obtained when reading any specific entity.
+  /// Panics if a missile or ship reports an update that its kind cannot have.
   #[allow(clippy::too_many_lines)]
   pub fn update_all(
-    &mut self, ship_snapshot: &HashMap<String, Ship>, boost_map: &BoostMap, rng: &mut dyn RngCore,
+    &mut self, ship_snapshot: &BTreeMap<String, Ship>, boost_map: &BoostMap, rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
-    let mut planets = self.planets.values_mut().collect::<Vec<_>>();
-    planets.sort_by(|a, b| {
-      let a_ent = a.read().unwrap();
-      let b_ent = b.read().unwrap();
-      a_ent.dependency.cmp(&b_ent.dependency)
-    });
-
-    // If we have effects from planet updates this has to change and get a bit more complex (like missiles below)
-    for planet in planets {
-      planet.write().unwrap().update();
-    }
+    move_planets(&mut self.planets);
 
     // The bodies as the round starts, for the ships to fly among: the
     // planets have just been moved to where the round ends.
     let bodies: Vec<Body> = self
       .planets
       .values()
-      .map(|planet| Body::at_turn_start(&planet.read().unwrap(), DELTA_TIME_F64))
+      .map(|planet| Body::at_turn_start(planet, &|name| self.planets.get(name), DELTA_TIME_F64))
       .collect();
 
     let mut cleanup_missile_list = Vec::<String>::new();
@@ -1651,25 +1468,26 @@ impl Entities {
 
     // Creating this sorted list is necessary ONLY to ensure unit tests run consistently
     // If it ends up being slow we should take it out.
-    let mut sorted_missiles = self.missiles.values().collect::<Vec<_>>();
-    sorted_missiles.sort_by(|a, b| {
-      let a_ent = a.read().unwrap();
-      let b_ent = b.read().unwrap();
-      a_ent.get_name().partial_cmp(b_ent.get_name()).unwrap()
-    });
+    let mut sorted_missiles = self.missiles.values_mut().collect::<Vec<_>>();
+    sorted_missiles.sort_by(|a, b| a.get_name().cmp(b.get_name()));
 
     // Now update all (remaining) missiles.
     let mut effects = sorted_missiles
       .into_iter()
       .filter_map(|missile| {
-        let mut missile = missile.write().unwrap();
         let from = missile.get_position();
-        let update = missile.update();
+        // A target that has left play cannot be flown at, so the missile is spent.
+        let update = match self.ships.get(&missile.target) {
+          Some(target) => missile.update(target),
+          None => Some(UpdateAction::ExhaustedMissile {
+            name: missile.get_name().to_string(),
+          }),
+        };
         // A planet or moon in the way takes the missile (see `cover`): where
         // it was headed this turn is the ship it reached, or where it flew to.
         let headed = match &update {
           Some(UpdateAction::ShipImpact { ship, .. }) => {
-            self.ships.get(ship).map_or_else(|| missile.get_position(), |ship| ship.read().unwrap().get_position())
+            self.ships.get(ship).map_or_else(|| missile.get_position(), Entity::get_position)
           }
           _ => missile.get_position(),
         };
@@ -1710,18 +1528,10 @@ impl Entities {
             // Resolve the impact as an attack by the weapon that launched this
             // object, so a torpedo does a torpedo's 6D rather than a missile's 4D.
             debug!("(Entity.update_all) Missile impact on {} by missile {}.", target_name, missile);
-            let target = self.ships.get(&target_name).map_or_else(
-              || {
-                warn!("Cannot find target {} for missile. It may have been destroyed.", target_name);
-                None
-              },
-              |ship| Some(ship.clone()),
-            );
-
-            if let Some(target) = target {
+            if let Some(target) = self.ships.get_mut(&target_name) {
               // For now assume all missiles are smart missiles.
               let smart_missile_bonus =
-                i32::from(missile_source.design.tl.saturating_sub(target.read().unwrap().design.tl)).clamp(1, 6);
+                i32::from(missile_source.design.tl.saturating_sub(target.design.tl)).clamp(1, 6);
 
               debug!(
                 "(Entity.update_all) Missile {} impacted target {} with smart missile bonus {} (attacker TL {}, target TL {}).",
@@ -1729,9 +1539,8 @@ impl Entities {
                 target_name,
                 smart_missile_bonus,
                 missile_source.design.tl,
-                target.read().unwrap().design.tl
+                target.design.tl
               );
-              let mut target = target.write().unwrap();
 
               // Point defence drains its pool missile by missile, whichever
               // salvo they came in: the pool is the ship's for the round,
@@ -1780,7 +1589,7 @@ impl Entities {
                   },
                   &[],
                   missile_source,
-                  &mut target,
+                  target,
                   &firing,
                   through,
                   title.as_deref(),
@@ -1792,6 +1601,7 @@ impl Entities {
               }
               Some(effects)
             } else {
+              warn!("Cannot find target {} for missile. It may have been destroyed.", target_name);
               debug!(
                 "(Entity.update_all) Missile {} exhausted at position {:?}.",
                 missile, missile_pos
@@ -1839,7 +1649,6 @@ impl Entities {
         .ships
         .values_mut()
         .filter_map(|ship| {
-          let mut ship = ship.write().unwrap();
           let update = ship.update_among(&bodies);
           // Missile attacks are done by this point so clear this up for the next round.
           ship.clear_point_defense();
@@ -1890,7 +1699,7 @@ impl Entities {
       .iter()
       .filter_map(|name| {
         debug!("(Entity.update_all) Removing ship {}", name);
-        self.ships.remove(name).map(|ship| ship.read().unwrap().clone())
+        self.ships.remove(name)
       })
       .collect();
     if !cleanup_ships_list.is_empty() {
@@ -1915,7 +1724,7 @@ impl Entities {
   /// A list of all the effects resulting from the sensor actions.
   ///
   /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
+  /// Panics if a ship named in `actions`, or one she acts on, is not in play.
   pub fn sensor_actions(
     &mut self, actions: &[(String, Vec<ShipAction>)], boost_map: &BoostMap, rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
@@ -1924,11 +1733,11 @@ impl Entities {
     // We do this once, up front, to avoid rebuilding on each ShipAction::BreakSensorLock action.
     let mut reverse_sensor_locks = HashMap::<String, Vec<String>>::new();
     for ship in self.ships.values() {
-      for sensor_lock in &ship.read().unwrap().sensor_locks {
+      for sensor_lock in &ship.sensor_locks {
         reverse_sensor_locks
           .entry(sensor_lock.clone())
           .or_default()
-          .push(ship.read().unwrap().get_name().to_string());
+          .push(ship.get_name().to_string());
       }
     }
 
@@ -1943,7 +1752,7 @@ impl Entities {
         continue;
       }
       // A suite with no power finds nothing and locks onto nothing.
-      if !self.ships.get(ship_name).unwrap().read().unwrap().sensors_powered() {
+      if !self.ships.get(ship_name).unwrap().sensors_powered() {
         effects.push(EffectMsg::about(
           ship_name,
           MessageCategory::Detection,
@@ -2041,8 +1850,8 @@ impl Entities {
   /// Covers both the tech-level difference and the target's stealth; see
   /// `rules_tables::detection_modifiers` for how High Guard separates them.
   fn sensor_detection_modifiers(&self, observer_name: &str, target_name: &str) -> i16 {
-    let observer = self.ships.get(observer_name).unwrap().read().unwrap();
-    let target = self.ships.get(target_name).unwrap().read().unwrap();
+    let observer = self.ships.get(observer_name).unwrap();
+    let target = self.ships.get(target_name).unwrap();
 
     detection_modifiers(observer.design.tl, target.design.tl, target.design.stealth)
   }
@@ -2054,7 +1863,7 @@ impl Entities {
   // The crew's own DM -- losses and radiation -- rides with the skill, as it
   // does on every check the crew makes.
   fn sensor_quality_modifiers(&self, ship_name: &str, operator: usize) -> i16 {
-    let ship = self.ships.get(ship_name).unwrap().read().unwrap();
+    let ship = self.ships.get(ship_name).unwrap();
     let skill = ship.get_crew().get_sensors_at(operator);
     SENSOR_QUALITY_MOD[ship.current_sensors as usize] + i16::from(skill) + ship.crew_dm()
   }
@@ -2066,7 +1875,7 @@ impl Entities {
     if self
       .ships
       .get(ship_name)
-      .is_some_and(|ship| ship.read().unwrap().sensor_locks.contains(&target.to_string()))
+      .is_some_and(|ship| ship.sensor_locks.contains(&target.to_string()))
     {
       return Vec::default();
     }
@@ -2079,19 +1888,9 @@ impl Entities {
 
     if check > 0 {
       // If there is sensor lock, record it.
-      // Scope the write lock so we don't hold it - its the only place we need to write.
-      {
-        // The unwrap after the get is safe as if the ship didn't exist the `continue` up
-        // above would have triggered.
-        self
-          .ships
-          .get(ship_name)
-          .unwrap()
-          .write()
-          .unwrap()
-          .sensor_locks
-          .push(target.to_string());
-      }
+      // The unwrap after the get is safe as if the ship didn't exist the `continue` up
+      // above would have triggered.
+      self.ships.get_mut(ship_name).unwrap().sensor_locks.push(target.to_string());
       vec![sensor_check_effect(
         ship_name,
         "attempts a sensor lock on",
@@ -2128,31 +1927,31 @@ impl Entities {
     self
       .ships
       .get(ship_name)
-      .and_then(|ship| ship.read().unwrap().running_level(SoftwareKind::ElectronicWarfare))
+      .and_then(|ship| ship.running_level(SoftwareKind::ElectronicWarfare))
       .map_or(0, i16::from)
   }
 
   fn jam_comms(
-    &self, ship_name: &String, target: &str, operator: usize, boost: i16, rng: &mut dyn RngCore,
+    &mut self, ship_name: &String, target: &str, operator: usize, boost: i16, rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
     // Rolled jammer-first, then target, to consume the seeded stream in the
     // order this always did.
     let roll = roll_dice(2, rng);
     let dm = self.sensor_quality_modifiers(ship_name, operator)
-      + countermeasures_mod(self.ships.get(ship_name).unwrap().read().unwrap().design.countermeasures)
+      + countermeasures_mod(self.ships.get(ship_name).unwrap().design.countermeasures)
       + self.electronic_warfare_mod(ship_name)
       + boost;
     let other_roll = roll_dice(2, rng);
     let other_dm = self.sensor_quality_modifiers(target, usize::MAX)
-      + countermeasures_mod(self.ships.get(target).unwrap().read().unwrap().design.countermeasures);
+      + countermeasures_mod(self.ships.get(target).unwrap().design.countermeasures);
     let check = i16::from(roll) + dm - i16::from(other_roll) - other_dm;
 
     if check >= 0 {
       // Jamming stops communication, and a sensor hand-off is communication:
       // for the rest of the round this ship can neither share its contacts with
       // its team nor receive theirs.
-      if let Some(target_ship) = self.ships.get(target) {
-        target_ship.write().unwrap().comms_jammed = true;
+      if let Some(target_ship) = self.ships.get_mut(target) {
+        target_ship.comms_jammed = true;
       }
       vec![opposed_check_effect(
         ship_name,
@@ -2183,15 +1982,11 @@ impl Entities {
   /// without their skill -- and since "each salvo can still only be
   /// subjected to one electronic warfare action", a ship whose operator
   /// already jammed this round gains nothing from it.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   pub fn broad_spectrum_pass(&mut self, already_jammed: &HashSet<String>, rng: &mut dyn RngCore) -> Vec<EffectMsg> {
     let candidates: Vec<String> = self
       .ships
       .iter()
       .filter(|(name, ship)| {
-        let ship = ship.read().unwrap();
         !already_jammed.contains(*name)
           && ship.running_level(SoftwareKind::BroadSpectrumEw).is_some()
           && ship.sensors_powered()
@@ -2203,7 +1998,7 @@ impl Entities {
     // there is nothing to report when nothing was launched at them.
     let under_fire: Vec<String> = candidates
       .into_iter()
-      .filter(|name| self.missiles.values().any(|m| m.read().unwrap().target == *name))
+      .filter(|name| self.missiles.values().any(|m| m.target == *name))
       .collect();
 
     let mut effects = Vec::new();
@@ -2227,7 +2022,7 @@ impl Entities {
   /// never more stations than salvoes.
   fn jam_extra_stations(&mut self, ship_name: &String, operator: usize, rng: &mut dyn RngCore) -> Vec<EffectMsg> {
     let stations = {
-      let ship = self.ships.get(ship_name).unwrap().read().unwrap();
+      let ship = self.ships.get(ship_name).unwrap();
       jam_operators(ship.design.displacement)
     };
     if stations <= 1 {
@@ -2237,8 +2032,8 @@ impl Entities {
     let mut salvoes = self
       .missiles
       .iter()
-      .filter(|(_, missile)| missile.read().unwrap().target == *ship_name)
-      .map(|(missile_name, missile)| (missile_name.clone(), missile.read().unwrap().count))
+      .filter(|(_, missile)| missile.target == *ship_name)
+      .map(|(missile_name, missile)| (missile_name.clone(), missile.count))
       .collect::<Vec<_>>();
     salvoes.sort_unstable_by(|(a_name, a_count), (b_name, b_count)| b_count.cmp(a_count).then(a_name.cmp(b_name)));
     // The first station took its pick across every salvo; the rest are
@@ -2279,13 +2074,13 @@ impl Entities {
   fn jam_dm(&self, ship_name: &str, operator: Option<usize>, boost: i16) -> i16 {
     let quality = operator.map_or_else(
       || {
-        let ship = self.ships.get(ship_name).unwrap().read().unwrap();
+        let ship = self.ships.get(ship_name).unwrap();
         SENSOR_QUALITY_MOD[ship.current_sensors as usize]
       },
       |operator| self.sensor_quality_modifiers(ship_name, operator),
     );
     quality
-      + countermeasures_mod(self.ships.get(ship_name).unwrap().read().unwrap().design.countermeasures)
+      + countermeasures_mod(self.ships.get(ship_name).unwrap().design.countermeasures)
       + self.electronic_warfare_mod(ship_name)
       + boost
   }
@@ -2301,8 +2096,8 @@ impl Entities {
     let mut targeting_salvoes = self
       .missiles
       .iter()
-      .filter(|(_, missile)| missile.read().unwrap().target == *ship_name)
-      .map(|(missile_name, missile)| (missile_name.clone(), missile.read().unwrap().count))
+      .filter(|(_, missile)| missile.target == *ship_name)
+      .map(|(missile_name, missile)| (missile_name.clone(), missile.count))
       .collect::<Vec<_>>();
     targeting_salvoes.sort_unstable();
 
@@ -2381,10 +2176,9 @@ impl Entities {
       if lost == 0 {
         continue;
       }
-      let Some(salvo) = self.missiles.get(name).cloned() else {
+      let Some(salvo) = self.missiles.get_mut(name) else {
         continue;
       };
-      let mut salvo = salvo.write().unwrap();
       let what = String::from(&salvo.weapon.primary_kind()).to_lowercase();
       let line = if *count == 1 {
         format!("Missile {name} destroyed by %s's jamming.")
@@ -2397,7 +2191,6 @@ impl Entities {
       effects.push(EffectMsg::about(ship_name, MessageCategory::Destruction, line));
       salvo.count -= lost;
       let empty = salvo.count == 0;
-      drop(salvo);
       if empty {
         self.missiles.remove(name);
       }
@@ -2406,7 +2199,7 @@ impl Entities {
   }
 
   fn break_sensor_lock(
-    &self, ship_name: &String, target: &str, operator: usize, reverse_sensor_locks: &HashMap<String, Vec<String>>,
+    &mut self, ship_name: &String, target: &str, operator: usize, reverse_sensor_locks: &HashMap<String, Vec<String>>,
     boost: i16, rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
     // Check if the target of the BreakSensorLock has a sensor lock on this ship.
@@ -2420,7 +2213,7 @@ impl Entities {
       // order this always did.
       let roll = roll_dice(2, rng);
       let dm = self.sensor_quality_modifiers(ship_name, operator)
-        + countermeasures_mod(self.ships.get(ship_name).unwrap().read().unwrap().design.countermeasures)
+        + countermeasures_mod(self.ships.get(ship_name).unwrap().design.countermeasures)
         + self.electronic_warfare_mod(ship_name)
         + boost;
       let other_dm = self.sensor_quality_modifiers(target, usize::MAX)
@@ -2429,18 +2222,11 @@ impl Entities {
         // `ship_name`. Negating turns the detection penalty into a bonus for
         // the ship breaking free.
         + self.sensor_detection_modifiers(target, ship_name)
-        + countermeasures_mod(self.ships.get(target).unwrap().read().unwrap().design.countermeasures);
+        + countermeasures_mod(self.ships.get(target).unwrap().design.countermeasures);
       let other_roll = roll_dice(2, rng);
       let check = i16::from(roll) + dm - other_dm - i16::from(other_roll);
       if check >= 0 {
-        self
-          .ships
-          .get(target)
-          .unwrap()
-          .write()
-          .unwrap()
-          .sensor_locks
-          .retain(|s| s != ship_name);
+        self.ships.get_mut(target).unwrap().sensor_locks.retain(|s| s != ship_name);
         vec![opposed_check_effect(
           ship_name,
           "breaks the sensor lock held by",
@@ -2464,83 +2250,32 @@ impl Entities {
     }
   }
 
-  /// Validate the entity data structure, performing some important post-load checks.
-  /// These checks include:
-  /// * A planet has a named primary iff it has a pointer to that planet.
-  /// * Every missile has a point to its target and the names match.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a planet or missile.
-  #[must_use]
-  pub fn validate(&self) -> bool {
-    for planet in self.planets.values() {
-      let planet = planet.read().unwrap();
-
-      // Clearer if we spell out each branch
-      #[allow(clippy::match_same_arms)]
-      match (&planet.primary, planet.primary_ptr.as_ref()) {
-        (Some(_), None) => return false,
-        (None, Some(_)) => return false,
-        (Some(primary), Some(primary_ptr)) if primary_ptr.read().unwrap().get_name() != primary => {
-          return false;
-        }
-        _ => {}
-      }
-    }
-
-    for missile in self.missiles.values() {
-      let missile = missile.read().unwrap();
-      if missile.target_ptr.is_none()
-        || missile.target_ptr.as_ref().unwrap().read().unwrap().get_name() != missile.target
-      {
-        return false;
-      }
-    }
-    true
-  }
-
-  /// Fix secondary pointers in entities. For planets this is ensuring a link to the named primary for a planet.
-  /// For missiles this is ensuring a link to the named target for a missile.
+  /// Checks that everything named by a planet or missile is in play: the body
+  /// a planet goes round, and the ship a missile flies at.
   ///
   /// # Errors
-  /// Returns an error if a named planet entity is not found when building a primary pointer.
-  /// Returns an error if a named ship entity is not found when building a target pointer.
-  /// Returns an error if planets orbit each other in a loop.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write to a planet or missile.
-  pub fn fixup_pointers(&mut self) -> Result<(), String> {
-    // Reading a planet's motion follows its primaries to the end, so they must have one.
-    let looped = self.planets.iter().find_map(|(name, planet)| {
-      let primary = planet.read().unwrap().primary.clone()?;
-      self.orbits(&primary, name).then_some((name, primary))
-    });
-    if let Some((name, primary)) = looped {
-      return Err(format!(
-        "Planet {name} cannot orbit {primary}, which is or orbits {name} itself."
-      ));
-    }
-
-    for planet in self.planets.values() {
-      let mut planet = planet.write().unwrap();
-      let name = planet.get_name().to_string();
-      if let Some(primary) = &mut planet.primary {
-        let looked_up = self
-          .planets
-          .get(primary)
-          .ok_or_else(|| format!("Unable to find entity named {primary} as primary for {name}"))?;
-        planet.primary_ptr.replace(looked_up.clone());
+  /// Returns an error naming the first planet or missile whose reference is
+  /// to nothing, or a planet that goes round itself, directly or through others.
+  pub fn check_references(&self) -> Result<(), String> {
+    for (name, planet) in &self.planets {
+      let Some(primary) = &planet.primary else {
+        continue;
+      };
+      // Reading a planet's motion follows its primaries to the end, so they must have one.
+      if self.orbits(primary, name) {
+        return Err(format!(
+          "Planet {name} cannot orbit {primary}, which is or orbits {name} itself."
+        ));
+      }
+      if !self.planets.contains_key(primary) {
+        return Err(format!("Unable to find entity named {primary} as primary for {name}"));
       }
     }
 
-    for missile in self.missiles.values() {
-      let mut missile = missile.write().unwrap();
-      let name = missile.get_name();
-      let looked_up = self
-        .ships
-        .get(&missile.target)
-        .ok_or_else(|| format!("Unable to find entity named {} as target for {name}", missile.target))?;
-      missile.target_ptr.replace(looked_up.clone());
+    for (name, missile) in &self.missiles {
+      if !self.ships.contains_key(&missile.target) {
+        return Err(format!("Unable to find entity named {} as target for {name}", missile.target));
+      }
     }
 
     Ok(())
@@ -2553,10 +2288,7 @@ impl Entities {
   ///
   /// # Errors
   /// Returns an error naming what is wrong.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on a ship.
-  pub fn set_squadron(&self, ships: &[String], squadron: Option<&str>) -> Result<String, String> {
+  pub fn set_squadron(&mut self, ships: &[String], squadron: Option<&str>) -> Result<String, String> {
     // A craft aboard a carrier is not on the plot, so she is reached through
     // her carrier: she keeps her team, and takes the squadron she will
     // launch into.
@@ -2566,45 +2298,30 @@ impl Entities {
       .map(|name| {
         self
           .ships
-          .values()
-          .find(|ship| {
-            ship
-              .read()
-              .unwrap()
-              .embarked
-              .iter()
-              .any(|craft| craft.get_name() == name.as_str())
-          })
-          .cloned()
-          .map(|carrier| ((*name).clone(), carrier))
+          .iter()
+          .find(|(_, ship)| ship.craft_aboard(name).is_some())
+          .map(|(carrier, _)| ((*name).clone(), carrier.clone()))
           .ok_or_else(|| format!("There is no ship named {name}."))
       })
       .collect::<Result<Vec<_>, _>>()?;
-    let set_aboard = |squadron: Option<&str>, orders: Option<String>| {
-      for (name, carrier) in &carriers_of {
-        let mut carrier = carrier.write().unwrap();
-        if let Some(craft) = carrier.embarked.iter_mut().find(|craft| craft.get_name() == name) {
-          craft.squadron = squadron.map(str::to_string);
-          craft.squadron_orders.clone_from(&orders);
+    let Some(name) = squadron else {
+      for name in &on_plot {
+        if let Some(ship) = self.ships.get_mut(*name) {
+          ship.squadron = None;
+          ship.squadron_orders = None;
         }
       }
-    };
-    let found = on_plot
-      .iter()
-      .map(|name| self.ships.get(*name).ok_or_else(|| format!("There is no ship named {name}.")))
-      .collect::<Result<Vec<_>, _>>()?;
-    let Some(name) = squadron else {
-      for ship in &found {
-        let mut ship = ship.write().unwrap();
-        ship.squadron = None;
-        ship.squadron_orders = None;
-      }
-      set_aboard(None, None);
+      self.set_squadron_aboard(&carriers_of, None, None);
       return Ok(format!("{} ship(s) left their squadron.", ships.len()));
     };
     let name = squadron_name(name)?;
-    let mut teams: Vec<Option<Team>> = found.iter().map(|ship| ship.read().unwrap().team).collect();
-    teams.extend(carriers_of.iter().map(|(_, carrier)| carrier.read().unwrap().team));
+    let teams: Vec<Option<Team>> = on_plot
+      .iter()
+      .copied()
+      .chain(carriers_of.iter().map(|(_, carrier)| carrier))
+      .filter_map(|name| self.ships.get(name))
+      .map(|ship| ship.team)
+      .collect();
     let Some(team) = teams.first().copied() else {
       return Ok("No ships to move.".to_string());
     };
@@ -2616,14 +2333,13 @@ impl Entities {
       .ships
       .iter()
       .map(|(ship_name, ship)| {
-        let ship = ship.read().unwrap();
         // The craft aboard count towards the squadron they will launch into.
         let aboard = ship
           .embarked
           .iter()
           .filter(|craft| ships.contains(&craft.get_name().to_string()) || in_squadron(craft))
           .count();
-        usize::from(ships.contains(ship_name) || in_squadron(&ship)) + aboard
+        usize::from(ships.contains(ship_name) || in_squadron(ship)) + aboard
       })
       .sum::<usize>();
     if size > MAX_SQUADRON {
@@ -2636,18 +2352,39 @@ impl Entities {
       .ships
       .iter()
       .filter(|(ship_name, _)| !ships.contains(ship_name))
-      .map(|(_, ship)| ship.read().unwrap())
+      .map(|(_, ship)| ship)
       .find(|ship| ship.team == team && ship.squadron.as_deref() == Some(name))
       .and_then(|ship| ship.squadron_orders.clone());
-    for ship in &found {
-      let mut ship = ship.write().unwrap();
+    for ship_name in &on_plot {
+      let Some(ship) = self.ships.get_mut(*ship_name) else {
+        continue;
+      };
       if ship.squadron.as_deref() != Some(name) {
         ship.squadron_orders.clone_from(&orders);
       }
       ship.squadron = Some(name.to_string());
     }
-    set_aboard(Some(name), orders);
+    self.set_squadron_aboard(&carriers_of, Some(name), orders.as_deref());
     Ok(format!("{} ship(s) joined {name}.", ships.len()))
+  }
+
+  /// Puts craft aboard carriers in a squadron, or takes them out of theirs.
+  ///
+  /// # Arguments
+  /// * `aboard` - Each craft's name, with the name of the carrier she is aboard.
+  /// * `squadron` - The squadron she will launch into, or `None` for none.
+  /// * `orders` - That squadron's orders.
+  fn set_squadron_aboard(&mut self, aboard: &[(String, String)], squadron: Option<&str>, orders: Option<&str>) {
+    for (name, carrier) in aboard {
+      let craft = self
+        .ships
+        .get_mut(carrier)
+        .and_then(|carrier| carrier.embarked.iter_mut().find(|craft| craft.get_name() == name));
+      if let Some(craft) = craft {
+        craft.squadron = squadron.map(str::to_string);
+        craft.squadron_orders = orders.map(str::to_string);
+      }
+    }
   }
 
   /// Rename `team`'s squadron `from` to `to`.
@@ -2655,31 +2392,17 @@ impl Entities {
   /// # Errors
   /// Returns an error if the team has no squadron `from`, `to` is unusable,
   /// or the team already has a squadron `to`.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on a ship.
-  pub fn rename_squadron(&self, team: Option<Team>, from: &str, to: &str) -> Result<String, String> {
+  pub fn rename_squadron(&mut self, team: Option<Team>, from: &str, to: &str) -> Result<String, String> {
     let to = squadron_name(to)?;
-    let in_squadron = |name: &str| {
-      self
-        .ships
-        .values()
-        .filter(|ship| {
-          let ship = ship.read().unwrap();
-          ship.team == team && ship.squadron.as_deref() == Some(name)
-        })
-        .cloned()
-        .collect::<Vec<_>>()
-    };
-    let members = in_squadron(from);
-    if members.is_empty() {
+    let in_squadron = |ship: &Ship, name: &str| ship.team == team && ship.squadron.as_deref() == Some(name);
+    if !self.ships.values().any(|ship| in_squadron(ship, from)) {
       return Err(format!("There is no squadron named {from}."));
     }
-    if to != from && !in_squadron(to).is_empty() {
+    if to != from && self.ships.values().any(|ship| in_squadron(ship, to)) {
       return Err(format!("There is already a squadron named {to}."));
     }
-    for ship in &members {
-      ship.write().unwrap().squadron = Some(to.to_string());
+    for ship in self.ships.values_mut().filter(|ship| in_squadron(ship, from)) {
+      ship.squadron = Some(to.to_string());
     }
     Ok(format!("{from} is now {to}."))
   }
@@ -2692,18 +2415,13 @@ impl Entities {
   /// # Errors
   /// Returns an error if there is no such ship, or squadron orders are given
   /// through a ship in no squadron.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on a ship.
-  pub fn set_orders(&self, ship_name: &str, scope: OrdersScope, orders: Option<&str>) -> Result<String, String> {
+  pub fn set_orders(&mut self, ship_name: &str, scope: OrdersScope, orders: Option<&str>) -> Result<String, String> {
     let orders = orders.map(str::trim).filter(|text| !text.is_empty()).map(ToString::to_string);
     let (team, squadron) = {
       let ship = self
         .ships
         .get(ship_name)
-        .ok_or_else(|| format!("Unable to find ship {ship_name} to give orders to."))?
-        .read()
-        .unwrap();
+        .ok_or_else(|| format!("Unable to find ship {ship_name} to give orders to."))?;
       (ship.team, ship.squadron.clone())
     };
     // The newest order wins: one given to the fleet replaces its squadrons'
@@ -2712,14 +2430,15 @@ impl Entities {
     let replacing = orders.is_some();
     let given = match scope {
       OrdersScope::Ship => {
-        self.ships[ship_name].write().unwrap().orders.clone_from(&orders);
+        if let Some(ship) = self.ships.get_mut(ship_name) {
+          ship.orders.clone_from(&orders);
+        }
         1
       }
       OrdersScope::Squadron => {
         let squadron = squadron.ok_or_else(|| format!("{ship_name} is in no squadron."))?;
         let mut count = 0;
-        for ship in self.ships.values() {
-          let mut ship = ship.write().unwrap();
+        for ship in self.ships.values_mut() {
           if ship.team == team && ship.squadron.as_deref() == Some(squadron.as_str()) {
             ship.squadron_orders.clone_from(&orders);
             if replacing {
@@ -2732,8 +2451,7 @@ impl Entities {
       }
       OrdersScope::Fleet => {
         let mut count = 0;
-        for ship in self.ships.values() {
-          let mut ship = ship.write().unwrap();
+        for ship in self.ships.values_mut() {
           if ship.team == team {
             ship.fleet_orders.clone_from(&orders);
             if replacing {
@@ -2752,22 +2470,20 @@ impl Entities {
 
   /// Give `ship_name` her team's fleet orders, from another ship of the
   /// team: what a ship joining a team takes up.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained on a ship.
-  pub fn take_up_fleet_orders(&self, ship_name: &str) {
-    let Some(joining) = self.ships.get(ship_name) else {
+  pub fn take_up_fleet_orders(&mut self, ship_name: &str) {
+    let Some(team) = self.ships.get(ship_name).map(|ship| ship.team) else {
       return;
     };
-    let team = joining.read().unwrap().team;
     let orders = self
       .ships
       .iter()
       .filter(|(name, _)| name.as_str() != ship_name)
-      .map(|(_, ship)| ship.read().unwrap())
+      .map(|(_, ship)| ship)
       .find(|ship| ship.team == team)
       .and_then(|ship| ship.fleet_orders.clone());
-    joining.write().unwrap().fleet_orders = orders;
+    if let Some(joining) = self.ships.get_mut(ship_name) {
+      joining.fleet_orders = orders;
+    }
   }
 
   /// Give every ship a contact on every other ship that is not stealthed and is
@@ -2782,27 +2498,20 @@ impl Entities {
   ///
   /// Stealthed hulls are excluded even here, and nothing is seeded past
   /// Distant, where everything is an undifferentiated blip regardless.
-  ///
-  /// Takes `&self` because the ships are behind `RwLock`s; the map itself is
-  /// only read.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write to a ship.
-  pub fn establish_initial_contacts(&self) {
+  pub fn establish_initial_contacts(&mut self) {
     // Which ships are loud enough to be taken as already seen. A stealthed hull
     // is not: it has to be found by a detection pass like anything else.
     let mut visible: Vec<(String, Vec3)> = self
       .ships
       .iter()
-      .filter(|(_, ship)| ship.read().unwrap().design.stealth.is_none())
-      .map(|(name, ship)| (name.clone(), ship.read().unwrap().get_position()))
+      .filter(|(_, ship)| ship.design.stealth.is_none())
+      .map(|(name, ship)| (name.clone(), ship.get_position()))
       .collect();
     // Sorted so the wire payload and the test fixtures do not depend on the
     // map's iteration order.
     visible.sort_by(|a, b| a.0.cmp(&b.0));
 
-    for (name, ship) in &self.ships {
-      let mut ship = ship.write().unwrap();
+    for (name, ship) in &mut self.ships {
       let here = ship.get_position();
       ship.contacts = visible
         .iter()
@@ -2825,9 +2534,6 @@ impl Entities {
   /// The gate on every action one ship takes against another: an undetected
   /// ship is not there as far as the observer is concerned, so it cannot be
   /// fired at, locked or jammed.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   #[must_use]
   pub fn has_contact(&self, observer: &str, target: &str) -> bool {
     let Some(observer) = self.ships.get(observer) else {
@@ -2836,22 +2542,18 @@ impl Entities {
     let Some(target) = self.ships.get(target) else {
       return false;
     };
-    observer.read().unwrap().detects(&target.read().unwrap())
+    observer.detects(target)
   }
 
   /// Drop the sensor locks of every ship running dark, as a round runs. A lock
   /// is active illumination, which a dark ship is not doing; see
   /// `Ship::set_emissions`.
-  ///
-  /// # Panics
-  /// Panics if a ship's lock is poisoned.
   pub fn drop_locks_of_dark_ships(&mut self) -> Vec<EffectMsg> {
-    let mut names: Vec<&String> = self.ships.keys().collect();
-    names.sort();
-    names
+    let mut ships: Vec<(&String, &mut Ship)> = self.ships.iter_mut().collect();
+    ships.sort_unstable_by_key(|(name, _)| *name);
+    ships
       .into_iter()
-      .filter_map(|name| {
-        let mut ship = self.ships[name].write().unwrap();
+      .filter_map(|(name, ship)| {
         if ship.active_sensors || ship.sensor_locks.is_empty() {
           return None;
         }
@@ -2866,15 +2568,9 @@ impl Entities {
   }
 
   /// Whether `ship_name` is running its active sensors.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   #[must_use]
   pub fn has_active_sensors(&self, ship_name: &str) -> bool {
-    self
-      .ships
-      .get(ship_name)
-      .is_some_and(|ship| ship.read().unwrap().active_sensors)
+    self.ships.get(ship_name).is_some_and(|ship| ship.active_sensors)
   }
 
   /// Resolve detection for every pair of ships.
@@ -2969,18 +2665,27 @@ impl Entities {
       .collect()
   }
 
+  /// Rolls for every ship to find, keep or lose sight of every other.
+  ///
+  /// # Arguments
+  /// * `ship_snapshot` - The ships as they were when the round began.
+  /// * `fired` - The names of the ships that fired this round, which are easier to see.
+  /// * `boost_map` - The leadership boosts in force this round.
+  /// * `rng` - The random number generator to use.
+  ///
+  /// # Returns
+  /// What was found, lost and rolled for, to report to the players.
+  ///
   /// # Panics
-  /// Panics if the lock cannot be obtained to read or write a ship.
+  /// Panics if a ship leaves play during the pass, which nothing here does.
   pub fn detection_pass(
-    &mut self, ship_snapshot: &HashMap<String, Ship>, fired: &HashSet<String>, boost_map: &BoostMap,
+    &mut self, ship_snapshot: &BTreeMap<String, Ship>, fired: &HashSet<String>, boost_map: &BoostMap,
     rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
     let mut effects = Vec::new();
     // Nothing is seen through a planet or moon (see `cover`).
     let bodies = self.bodies_now();
-    // Sorted so a seeded run is reproducible; `ships` is a HashMap.
-    let mut names: Vec<&String> = self.ships.keys().collect();
-    names.sort();
+    let names: Vec<&String> = self.ships.keys().collect();
 
     // Decisions are collected first and applied after, so no ship is being
     // written while another pair is still reading it.
@@ -3011,8 +2716,8 @@ impl Entities {
           continue;
         }
 
-        let observer = self.ships.get(*observer_name).unwrap().read().unwrap();
-        let target = self.ships.get(*target_name).unwrap().read().unwrap();
+        let observer = self.ships.get(*observer_name).unwrap();
+        let target = self.ships.get(*target_name).unwrap();
 
         // A ship whose sensors have no power acquires nothing. What it
         // already holds it keeps: the plot does not evaporate because the
@@ -3067,7 +2772,7 @@ impl Entities {
             continue;
           }
 
-          let terms = self.detection_dm_terms(observer_name, target_name, &target, fired);
+          let terms = self.detection_dm_terms(observer_name, target_name, target, fired);
           let dm: i16 = terms.iter().map(|(_, value)| value).sum();
           let roll = roll_dice(2, rng);
           let total = i32::from(roll) + i32::from(dm);
@@ -3099,7 +2804,7 @@ impl Entities {
           // so this is purely the leadership boost.
           let boost = boost_for_detection(boost_map, observer_name, target_name);
 
-          let terms = self.detection_dm_terms(observer_name, target_name, &target, fired);
+          let terms = self.detection_dm_terms(observer_name, target_name, target, fired);
           let dm: i16 = terms.iter().map(|(_, value)| value).sum::<i16>() + boost;
           let roll = roll_dice(2, rng);
           let total = i32::from(roll) + i32::from(dm);
@@ -3129,14 +2834,13 @@ impl Entities {
   ///
   /// Applied after every pair has been resolved rather than as they are
   /// decided, so no ship is written while another pair is still reading it.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write to a ship.
-  fn apply_detection_changes(&self, lost: &[(String, String, bool)], acquired: &[(String, String)]) -> Vec<EffectMsg> {
+  fn apply_detection_changes(
+    &mut self, lost: &[(String, String, bool)], acquired: &[(String, String)],
+  ) -> Vec<EffectMsg> {
     let mut effects = Vec::new();
 
     for (observer_name, target_name, rolled) in lost {
-      let mut observer = self.ships.get(observer_name).unwrap().write().unwrap();
+      let observer = self.ships.get_mut(observer_name).unwrap();
       observer.contacts.retain(|name| name != target_name);
       // A lock cannot outlive the contact it was built on.
       observer.sensor_locks.retain(|name| name != target_name);
@@ -3157,7 +2861,7 @@ impl Entities {
     // Acquisitions are never announced separately: every one of them came from
     // a check, and that check's line already ends in "contact".
     for (observer_name, target_name) in acquired {
-      let mut observer = self.ships.get(observer_name).unwrap().write().unwrap();
+      let observer = self.ships.get_mut(observer_name).unwrap();
       observer.contacts.push(target_name.clone());
       observer.contacts.sort();
     }
@@ -3171,11 +2875,6 @@ impl Entities {
   /// the range opened: how hard a ship is to see does not depend on whether the
   /// looker has seen it before. See `rules_tables::emissions_mod` for why High
   /// Guard's two tables are treated as one.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
-  /// The net DM. Production reads [`Self::detection_dm_terms`] so it can report
-  /// the breakdown; this stays for tests that only assert the total.
   #[cfg(test)]
   fn detection_dm(&self, observer_name: &str, target_name: &str, target: &Ship, fired: &HashSet<String>) -> i16 {
     self
@@ -3196,17 +2895,14 @@ impl Entities {
   fn detection_dm_terms(
     &self, observer_name: &str, target_name: &str, target: &Ship, fired: &HashSet<String>,
   ) -> Vec<(&'static str, i16)> {
-    let observer = self.ships.get(observer_name).unwrap().read().unwrap();
-    detection_terms(&observer, target, emissions_of(target, fired.contains(target_name)))
+    let observer = self.ships.get(observer_name).unwrap();
+    detection_terms(observer, target, emissions_of(target, fired.contains(target_name)))
   }
 
   /// A message saying `ship_name` cannot `what` because `station` is out, or
   /// `None` when the station is working (or the ship is gone).
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   fn station_down_effect(&self, ship_name: &str, station: BridgeStation, what: &str) -> Option<EffectMsg> {
-    let working = self.ships.get(ship_name)?.read().unwrap().station_working(station);
+    let working = self.ships.get(ship_name)?.station_working(station);
     (!working).then(|| {
       EffectMsg::about(
         ship_name,
@@ -3220,15 +2916,12 @@ impl Entities {
   /// how many of its frozen watch to wake. They "replace disabled or killed
   /// crew members the following turn" (High Guard p. 27), which is the next
   /// round from here, and lift whatever crew DM the losses carried.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write to a ship.
   #[must_use]
-  pub fn revive_watch_pass(&self, orders: &[(String, u32)]) -> Vec<EffectMsg> {
+  pub fn revive_watch_pass(&mut self, orders: &[(String, u32)]) -> Vec<EffectMsg> {
     orders
       .iter()
       .filter_map(|(ship_name, count)| {
-        let mut ship = self.ships.get(ship_name)?.write().unwrap();
+        let ship = self.ships.get_mut(ship_name)?;
         let in_berths = ship.frozen_watch;
         let short = ship.design.crew.saturating_sub(ship.current_crew);
         let revived = ship.revive_watch(*count);
@@ -3259,12 +2952,9 @@ impl Entities {
   }
 
   /// Count disabled bridge stations down at the end of the round.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write to a ship.
-  pub fn tick_bridge_stations(&self) {
-    for ship in self.ships.values() {
-      ship.write().unwrap().tick_bridge_stations();
+  pub fn tick_bridge_stations(&mut self) {
+    for ship in self.ships.values_mut() {
+      ship.tick_bridge_stations();
     }
   }
 
@@ -3272,12 +2962,9 @@ impl Entities {
   ///
   /// Called at the end of the round, after hand-offs have been resolved, so a
   /// jam lasts exactly the round it was made in.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write to a ship.
-  pub fn clear_comms_jamming(&self) {
-    for ship in self.ships.values() {
-      ship.write().unwrap().comms_jammed = false;
+  pub fn clear_comms_jamming(&mut self) {
+    for ship in self.ships.values_mut() {
+      ship.comms_jammed = false;
     }
   }
 
@@ -3286,14 +2973,10 @@ impl Entities {
   ///
   /// Snapshotted before anything is shared, so a hand-off cannot be relayed
   /// onward within the same pass.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   fn handoff_hosts(&self) -> (Vec<HandoffHost>, Vec<EffectMsg>) {
     let mut effects = Vec::new();
     let mut hosts: Vec<HandoffHost> = Vec::new();
     for (name, ship) in &self.ships {
-      let ship = ship.read().unwrap();
       // A jammed ship cannot send: jamming stops communication, and a
       // hand-off is communication. Jamming already announces itself, so it
       // needs no message here.
@@ -3357,7 +3040,7 @@ impl Entities {
   /// still shoots at what the picket sees.
   ///
   /// # Panics
-  /// Panics if the lock cannot be obtained to read or write a ship.
+  /// Panics if a ship leaves play during the pass, which nothing here does.
   #[allow(clippy::too_many_lines)]
   pub fn sensor_handoff_pass(&mut self) -> Vec<EffectMsg> {
     let (hosts, mut effects) = self.handoff_hosts();
@@ -3374,43 +3057,42 @@ impl Entities {
     let mut host_links: HashMap<String, u32> = hosts
       .iter()
       .map(|(name, _, _)| {
-        let ship = self.ships.get(name).unwrap().read().unwrap();
+        let ship = self.ships.get(name).unwrap();
         (name.clone(), ship.bandwidth_spare())
       })
       .collect();
     let host_networks: HashMap<String, Option<u8>> = hosts
       .iter()
       .map(|(name, _, _)| {
-        let ship = self.ships.get(name).unwrap().read().unwrap();
+        let ship = self.ships.get(name).unwrap();
         (name.clone(), ship.running_level(SoftwareKind::BattleNetwork))
       })
       .collect();
 
     let mut shared = Vec::<(String, String, String)>::new();
     for (recipient_name, recipient) in &self.ships {
-      let recipient_guard = recipient.read().unwrap();
-      let Some(team) = recipient_guard.team else { continue };
-      if recipient_guard.comms_jammed || recipient_guard.handoff_station_down().is_some() {
+      let Some(team) = recipient.team else { continue };
+      if recipient.comms_jammed || recipient.handoff_station_down().is_some() {
         continue;
       }
       // Same reasoning as the host side: a recipient with no Bandwidth is told
       // so, but only once something was actually held out to it. A recipient
       // pays its point whether or not the host is running Battle Network.
-      let no_bandwidth = recipient_guard.bandwidth_spare() == 0;
+      let no_bandwidth = recipient.bandwidth_spare() == 0;
       let mut missed_a_handoff = false;
       // Hand-offs refused for range, so the crew is told why rather than
       // watching a team-mate hold a contact they never receive. Gathered per
       // recipient and said once, since a silent refusal repeats every round.
       let mut distant_hosts = std::collections::BTreeSet::<String>::new();
       let mut distant_contacts = std::collections::BTreeSet::<String>::new();
-      let here = recipient_guard.get_position();
+      let here = recipient.get_position();
 
       for (host_name, host_pos, host_contacts) in &hosts {
         if host_name == recipient_name {
           continue;
         }
         // Same side, and close enough for the link to hold.
-        if self.ships.get(host_name).unwrap().read().unwrap().team != Some(team) {
+        if self.ships.get(host_name).unwrap().team != Some(team) {
           continue;
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -3436,7 +3118,7 @@ impl Entities {
         if band == Range::Distant {
           if host_contacts
             .iter()
-            .any(|contact| contact != recipient_name && !recipient_guard.contacts.contains(contact))
+            .any(|contact| contact != recipient_name && !recipient.contacts.contains(contact))
           {
             distant_hosts.insert(host_name.clone());
           }
@@ -3444,7 +3126,7 @@ impl Entities {
         }
 
         for contact in host_contacts {
-          if contact == recipient_name || recipient_guard.contacts.contains(contact) {
+          if contact == recipient_name || recipient.contacts.contains(contact) {
             continue;
           }
           // A hand-off cannot give the recipient a contact it could not hold.
@@ -3458,7 +3140,7 @@ impl Entities {
             continue;
           };
           #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-          let to_contact = (contact_ship.read().unwrap().get_position() - here).magnitude() as u32;
+          let to_contact = (contact_ship.get_position() - here).magnitude() as u32;
           if find_range_band(to_contact) == Range::Distant {
             distant_contacts.insert(contact.clone());
             continue;
@@ -3508,7 +3190,7 @@ impl Entities {
     }
 
     for (recipient_name, contact, host_name) in shared {
-      let mut recipient = self.ships.get(&recipient_name).unwrap().write().unwrap();
+      let recipient = self.ships.get_mut(&recipient_name).unwrap();
       if recipient.contacts.contains(&contact) {
         continue;
       }
@@ -3532,7 +3214,7 @@ impl Entities {
   ///
   /// `None` when either ship was not in the snapshot, which means it joined
   /// mid-round and so cannot have opened the range during it.
-  fn snapshot_band(snapshot: &HashMap<String, Ship>, observer: &str, target: &str) -> Option<Range> {
+  fn snapshot_band(snapshot: &BTreeMap<String, Ship>, observer: &str, target: &str) -> Option<Range> {
     let observer = snapshot.get(observer)?;
     let target = snapshot.get(target)?;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -3542,10 +3224,9 @@ impl Entities {
 
   /// Drop missiles whose target no longer exists, reporting each as exhausted.
   ///
-  /// A missile holds a resolved pointer to its target, rebuilt by
-  /// `fixup_pointers` on every deep copy. If the target has left play the
-  /// rebuild fails, and because the live state is deep-copied to answer any
-  /// request for entities, one orphaned missile makes the whole scenario
+  /// A missile names its target, which every deep copy checks is in play
+  /// (see [`Self::check_references`]). Because the live state is deep-copied
+  /// to answer any request for entities, one orphaned missile makes the whole scenario
   /// unreadable: the client stops receiving updates and sits on stale state,
   /// still offering the dead ship as a target.
   ///
@@ -3555,17 +3236,12 @@ impl Entities {
   ///
   /// Reported as exhausted rather than deleted silently, so the salvo visibly
   /// goes away instead of vanishing between frames.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a missile.
   pub fn prune_orphaned_missiles(&mut self) -> Vec<EffectMsg> {
     let orphaned: Vec<(String, Vec3)> = self
       .missiles
       .iter()
-      .filter_map(|(name, missile)| {
-        let missile = missile.read().unwrap();
-        (!self.ships.contains_key(&missile.target)).then(|| (name.clone(), missile.get_position()))
-      })
+      .filter(|(_, missile)| !self.ships.contains_key(&missile.target))
+      .map(|(name, missile)| (name.clone(), missile.get_position()))
       .collect();
 
     orphaned
@@ -3582,14 +3258,11 @@ impl Entities {
   ///
   /// Called after ships leave play - destroyed, jumped out or removed by the
   /// referee - so nothing keeps tracking a name that is gone.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write to a ship.
-  pub fn prune_ship_references(&self) {
-    for ship in self.ships.values() {
-      let mut ship = ship.write().unwrap();
-      ship.contacts.retain(|other| self.ships.contains_key(other));
-      ship.sensor_locks.retain(|other| self.ships.contains_key(other));
+  pub fn prune_ship_references(&mut self) {
+    let present: HashSet<String> = self.ships.keys().cloned().collect();
+    for ship in self.ships.values_mut() {
+      ship.contacts.retain(|other| present.contains(other));
+      ship.sensor_locks.retain(|other| present.contains(other));
     }
   }
 
@@ -3600,25 +3273,17 @@ impl Entities {
   /// dropping the lock, and missiles pointing at a target that no longer
   /// existed — which is worse than silent, because an unresolvable missile
   /// target makes the whole scenario fail to serialize.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write to a ship.
-  fn rename_ship_references(&self, from: &str, to: &str) {
+  fn rename_ship_references(&mut self, from: &str, to: &str) {
     // A missile holds its target by name and resolves it on every deep copy,
     // so a rename that does not follow leaves the missile pointing at a ship
     // that no longer exists under that name.
-    for missile in self.missiles.values() {
-      let mut missile = missile.write().unwrap();
+    for missile in self.missiles.values_mut() {
       if missile.target == from {
         missile.target = to.to_string();
       }
     }
 
-    for ship in self.ships.values() {
-      let mut guard = ship.write().unwrap();
-      // Reborrow through the guard once so the two field borrows below are
-      // seen as disjoint rather than as two borrows of the guard itself.
-      let ship = &mut *guard;
+    for ship in self.ships.values_mut() {
       for name in ship.contacts.iter_mut().chain(ship.sensor_locks.iter_mut()) {
         if name == from {
           to.clone_into(name);
@@ -3632,16 +3297,8 @@ impl Entities {
   ///
   /// # Errors
   /// Why she cannot land there.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship or planet.
   pub fn check_can_land(&self, name: &str, body: &str) -> Result<(), String> {
-    let ship = self
-      .ships
-      .get(name)
-      .ok_or_else(|| format!("No ship called '{name}'."))?
-      .read()
-      .unwrap();
+    let ship = self.ships.get(name).ok_or_else(|| format!("No ship called '{name}'."))?;
     let bodies = self.bodies_now();
     let body = bodies
       .iter()
@@ -3659,14 +3316,10 @@ impl Entities {
   ///
   /// # Errors
   /// Why the plan is refused.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship or planet.
   pub fn check_plan_is_safe(&self, name: &str, plan: &FlightPlan) -> Result<(), String> {
     let Some(ship) = self.ships.get(name) else {
       return Ok(());
     };
-    let ship = ship.read().unwrap();
     if ship.safeties_off {
       return Ok(());
     }
@@ -3681,30 +3334,15 @@ impl Entities {
     }
   }
 
-  /// The ships in play in the order of their names, for work whose outcome
-  /// depends on which comes first.
-  ///
-  /// # Returns
-  /// Each ship, still behind her lock.
-  fn ships_by_name(&self) -> Vec<&RwLock<Ship>> {
-    let mut ships: Vec<_> = self.ships.iter().collect();
-    ships.sort_unstable_by_key(|(name, _)| *name);
-    ships.into_iter().map(|(_, ship)| ship.as_ref()).collect()
-  }
-
   /// Each ship whose plan runs her into a body within [`ASSIGN_LOOKAHEAD`]
   /// turns, by her name: when, and whether anything can save her. Worked out
   /// as the world is sent, for her crew to see, and never stored.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   fn collision_warnings(&self, bodies: &[Body]) -> std::collections::BTreeMap<String, CollisionWarning> {
     let mut work = gravity::Work::for_every_ship_avoiding();
     self
-      .ships_by_name()
-      .into_iter()
+      .ships
+      .values()
       .filter_map(|ship| {
-        let ship = ship.read().unwrap();
         let (turns, name) = ship.crash_turn(bodies, ASSIGN_LOOKAHEAD)?;
         let body = bodies.iter().find(|body| body.name == name)?;
         let thrust = G * f64::from(ship.max_acceleration());
@@ -3731,7 +3369,7 @@ impl Entities {
   /// the way. Missiles and torpedoes are launched regardless, and meet the
   /// world on their flight if it is in their path. Judged on the snapshot.
   fn drop_fire_through_planets(
-    &self, fire_actions: Vec<(String, Vec<ShipAction>)>, ship_snapshot: &HashMap<String, Ship>,
+    &self, fire_actions: Vec<(String, Vec<ShipAction>)>, ship_snapshot: &BTreeMap<String, Ship>,
   ) -> (Vec<(String, Vec<ShipAction>)>, Vec<EffectMsg>) {
     if self.planets.is_empty() {
       return (fire_actions, Vec::new());
@@ -3795,13 +3433,9 @@ impl Entities {
   /// above the body is set down on it. One that is not (her course drifted,
   /// or the body is gone) is not: the setting down is struck from her plan,
   /// and her pilot is told.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write a ship.
-  fn set_down(&self, bodies: &[Body]) -> Vec<EffectMsg> {
+  fn set_down(&mut self, bodies: &[Body]) -> Vec<EffectMsg> {
     let mut effects = Vec::new();
-    for ship in self.ships.values() {
-      let mut ship = ship.write().unwrap();
+    for ship in self.ships.values_mut() {
       let Some(name) = ship.plan.setting_down().map(str::to_string) else {
         continue;
       };
@@ -3827,48 +3461,26 @@ impl Entities {
   /// The bodies as each coming turn starts, the next turn first: the planets
   /// moved on copies exactly as the turns will move them, so a plan worked
   /// out among these is flown to the same place when the turns are played.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a planet.
   pub(crate) fn bodies_ahead(&self) -> impl Iterator<Item = Vec<Body>> {
-    // Copies of the planets, each going round the copy of its primary.
     let names: Vec<String> = self.planets.keys().cloned().collect();
-    let copies: HashMap<String, Arc<RwLock<Planet>>> = self
-      .planets
-      .iter()
-      .map(|(name, planet)| (name.clone(), Arc::new(RwLock::new(planet.read().unwrap().clone()))))
-      .collect();
-    for planet in copies.values() {
-      let mut planet = planet.write().unwrap();
-      planet.primary_ptr = planet.primary.as_ref().and_then(|primary| copies.get(primary).cloned());
-    }
-    // Moved in the order the turn moves them: a primary before what goes
-    // round it.
-    let mut order: Vec<Arc<RwLock<Planet>>> = copies.values().cloned().collect();
-    order.sort_by_key(|planet| planet.read().unwrap().dependency);
+    let mut planets = self.planets.clone();
     std::iter::repeat_with(move || {
-      for planet in &order {
-        planet.write().unwrap().update();
-      }
+      move_planets(&mut planets);
       names
         .iter()
-        .map(|name| Body::at_turn_start(&copies[name].read().unwrap(), DELTA_TIME_F64))
+        .map(|name| Body::at_turn_start(&planets[name], &|name| planets.get(name), DELTA_TIME_F64))
         .collect()
     })
   }
 
   /// Before the ships fly: any whose plan would carry her into a body within
   /// [`GUARD_LOOKAHEAD`] turns has her flight computer take the helm and
-  /// steer clear (see [`avoid`]), unless her pilot has turned the safeties
+  /// steer clear (see [`avoid_within`]), unless her pilot has turned the safeties
   /// off. A ship that cannot burn is only warned of.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to write a ship.
-  fn guard_ships(&self, bodies: &[Body]) -> Vec<EffectMsg> {
+  fn guard_ships(&mut self, bodies: &[Body]) -> Vec<EffectMsg> {
     let mut effects = Vec::new();
     let mut work = gravity::Work::for_every_ship_avoiding();
-    for ship in self.ships_by_name() {
-      let mut ship = ship.write().unwrap();
+    for ship in self.ships.values_mut() {
       if ship.safeties_off {
         continue;
       }
@@ -3907,29 +3519,22 @@ impl Entities {
   }
 
   /// The planets as bodies that pull, where they are now.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a planet.
   #[must_use]
   pub fn bodies_now(&self) -> Vec<Body> {
     self
       .planets
       .values()
-      .map(|planet| Body::at_turn_start(&planet.read().unwrap(), 0.0))
+      .map(|planet| Body::at_turn_start(planet, &|name| self.planets.get(name), 0.0))
       .collect()
   }
 
   /// What gravity is doing to each ship near a body, by her name: worked out
   /// as the world is sent, for her crew to see, and never stored.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   fn gravity_reports(&self, bodies: &[Body]) -> std::collections::BTreeMap<String, GravityReport> {
     self
       .ships
       .values()
       .filter_map(|ship| {
-        let ship = ship.read().unwrap();
         let thrust = ship.can_accelerate().then(|| f64::from(ship.max_acceleration()) * G);
         let mut report = GravityReport::at(bodies, ship.get_position(), thrust)?;
         // A ship whose plan leaves the pull to act is falling, and so is
@@ -3949,15 +3554,11 @@ impl Entities {
   /// Where each ship will be at the end of next turn, by her name: the turn
   /// flown on copies of her, with the bodies and without, so what a client
   /// draws is what the turn will do. Never stored.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   fn next_turns(&self, bodies: &[Body]) -> std::collections::BTreeMap<String, NextTurn> {
     self
       .ships
       .values()
       .filter_map(|ship| {
-        let ship = ship.read().unwrap();
         if ship.current_hull == 0 {
           return None;
         }
@@ -3989,9 +3590,6 @@ impl Entities {
   /// 3) They are a jam missiles action and there are no missiles incoming.
   /// 4) They are a sensor lock action and a sensor lock has been achieved.
   /// 5) They are a break sensor lock action and the sensor lock has been broken.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read a ship.
   pub fn reset_actions(&mut self) {
     self.actions.iter_mut().for_each(|(ship_name, actions)| {
       // Find the actual ship. If it no longer exists we don't need any of these actions.
@@ -4008,7 +3606,7 @@ impl Entities {
         self
           .ships
           .get(ship_name)
-          .is_some_and(|s| s.read().unwrap().sensor_locks.iter().any(|n| n == target))
+          .is_some_and(|s| s.sensor_locks.iter().any(|n| n == target))
       };
 
       actions.retain_mut(|action| {
@@ -4022,7 +3620,6 @@ impl Entities {
           // Keep BreakSensorLock if the target still exists and the target has a sensor lock.
           ShipAction::BreakSensorLock { target, .. } => {
             if let Some(target_ship) = self.ships.get(target) {
-              let target_ship = target_ship.read().unwrap();
               return target_ship.sensor_locks.contains(ship_name);
             }
             false
@@ -4036,7 +3633,7 @@ impl Entities {
           // had no room for wait for next round. Craft launched, lost, or in
           // a berth release (which runs on its own) come off the list.
           ShipAction::Launch { craft } => {
-            let carrier = self.ships[ship_name.as_str()].read().unwrap();
+            let carrier = &self.ships[ship_name.as_str()];
             craft.retain(|name| carrier.craft_aboard(name).is_some() && !carrier.in_flight_op(name));
             !craft.is_empty()
           }
@@ -4097,7 +3694,7 @@ impl Entities {
   /// One `EffectMsg::EngineerAction` per evaluated action, in input order.
   ///
   /// # Panics
-  /// Panics if the lock cannot be obtained to read or write the ship.
+  /// Panics if a ship leaves play while her own engineers are acting, which nothing here does.
   pub fn engineer_actions(
     &mut self, actions: &[(String, Vec<ShipAction>)], boost_map: &BoostMap, rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
@@ -4120,7 +3717,7 @@ impl Entities {
       // the computer makes itself or a DM on someone else's (CRB p. 161).
       // The attempts are ordered explicitly; whatever is left over goes to
       // the engineers' own repairs, since an unspent point does nothing.
-      let mut auto_repair_left = self.ships.get(ship_name).unwrap().read().unwrap().auto_repair_mod();
+      let mut auto_repair_left = self.ships.get(ship_name).unwrap().auto_repair_mod();
       for action in ship_actions {
         if let ShipAction::ComputerRepair { system } = action {
           if auto_repair_left == 0 {
@@ -4149,13 +3746,7 @@ impl Entities {
           warn!("(engineer_actions) {ship_name}'s engineer #{engineer} already has a job; skipping {action:?}.");
           continue;
         }
-        self
-          .ships
-          .get(ship_name)
-          .unwrap()
-          .write()
-          .unwrap()
-          .set_engineer_action_taken(true);
+        self.ships.get_mut(ship_name).unwrap().set_engineer_action_taken(true);
 
         let boost = boost_for_engineer(boost_map, ship_name, engineer);
 
@@ -4177,7 +3768,7 @@ impl Entities {
             let (result, jumped) = self.process_jump(ship_name, engineer, boost, rng);
             if jumped {
               jumped_ships.push(ship_name.clone());
-              let team = self.ships.get(ship_name).and_then(|ship| ship.read().unwrap().team);
+              let team = self.ships.get(ship_name).and_then(|ship| ship.team);
               self.departed.push(Departure {
                 name: ship_name.clone(),
                 team,
@@ -4186,8 +3777,6 @@ impl Entities {
               // The craft aboard go with her, as her ships of the side.
               let craft: Vec<(String, Option<Team>)> = self.ships.get(ship_name).map_or_else(Vec::new, |ship| {
                 ship
-                  .read()
-                  .unwrap()
                   .embarked
                   .iter()
                   .map(|craft| (craft.get_name().to_string(), craft.team))
@@ -4236,7 +3825,6 @@ impl Entities {
     self
       .planets
       .values()
-      .map(|planet| planet.read().unwrap())
       .filter(|planet| planet.mass >= STAR_MASS_KG)
       .min_by(|a, b| {
         (a.get_position() - position)
@@ -4268,7 +3856,6 @@ impl Entities {
       .ships
       .values()
       .filter_map(|ship| {
-        let ship = ship.read().unwrap();
         (ship.design.jump > 0)
           .then(|| self.jump_speed(ship.get_position(), ship.get_velocity()))
           .flatten()
@@ -4289,7 +3876,7 @@ impl Entities {
   fn process_jump(
     &mut self, ship_name: &str, engineer: usize, boost: i16, rng: &mut dyn RngCore,
   ) -> (EngineerActionResult, bool) {
-    let ship = self.ships.get(ship_name).unwrap().read().unwrap();
+    let ship = self.ships.get(ship_name).unwrap();
     let action = ShipAction::Jump { engineer };
 
     let stations_down: Vec<String> = [BridgeStation::Astrogation, BridgeStation::Computer]
@@ -4345,7 +3932,6 @@ impl Entities {
     let skill = ship.get_crew().engineer_at(engineer).jump;
     let crew = ship.crew_dm();
     let speed = self.jump_speed_dm(ship.get_position(), ship.get_velocity());
-    drop(ship);
 
     let target: u8 = 6;
     let (total, check) = engineer_check(
@@ -4403,20 +3989,17 @@ impl Entities {
   ///
   /// # Returns
   /// The result of the overload drive action.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read or write the ship.
   fn process_overload_drive(
     &mut self, ship_name: &str, engineer: usize, boost: i16, crits: &mut Vec<EffectMsg>, rng: &mut dyn RngCore,
   ) -> EngineerActionResult {
-    let ship = self.ships.get(ship_name).unwrap();
-    let skill = ship.read().unwrap().get_crew().engineer_at(engineer).maneuver;
-    let crew = ship.read().unwrap().crew_dm();
+    let ship = self.ships.get_mut(ship_name).unwrap();
+    let skill = ship.get_crew().engineer_at(engineer).maneuver;
+    let crew = ship.crew_dm();
     let target: u8 = 10;
     // "This check suffers a cumulative DM-2 each time it is attempted after
     // the first" (Core Rulebook p. 171). The penalty only comes off with 1D
     // hours of maintenance, which is not something done mid-fight.
-    let attempts = ship.read().unwrap().overload_drive_attempts;
+    let attempts = ship.overload_drive_attempts;
     let (total, check) = engineer_check(
       roll_dice(2, rng),
       &[
@@ -4427,7 +4010,7 @@ impl Entities {
       ],
       target,
     );
-    ship.write().unwrap().overload_drive_attempts = attempts.saturating_add(1);
+    ship.overload_drive_attempts = attempts.saturating_add(1);
 
     let action = ShipAction::OverloadDrive { engineer };
 
@@ -4436,7 +4019,7 @@ impl Entities {
       // and an Effect of 0 still buys one. The book gives a single round,
       // which made a hard check worth very little.
       let rounds = (total - target).saturating_add(1);
-      ship.write().unwrap().set_temporary_maneuver(1, rounds);
+      ship.set_temporary_maneuver(1, rounds);
       EngineerActionResult {
         ship_name: ship_name.to_string(),
         action,
@@ -4449,7 +4032,7 @@ impl Entities {
       }
     } else if total <= 4 {
       // Critical failure (fail by 6+) - apply crit to maneuver drive
-      crits.append(&mut apply_crit(1, ShipSystem::Maneuver, &mut ship.write().unwrap(), rng));
+      crits.append(&mut apply_crit(1, ShipSystem::Maneuver, ship, rng));
       EngineerActionResult {
         ship_name: ship_name.to_string(),
         action,
@@ -4484,18 +4067,15 @@ impl Entities {
   ///
   /// # Returns
   /// The result of the overload plant action.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read or write the ship.
   fn process_overload_plant(
     &mut self, ship_name: &str, engineer: usize, boost: i16, crits: &mut Vec<EffectMsg>, rng: &mut dyn RngCore,
   ) -> EngineerActionResult {
-    let ship = self.ships.get(ship_name).unwrap();
-    let skill = ship.read().unwrap().get_crew().engineer_at(engineer).power;
-    let crew = ship.read().unwrap().crew_dm();
+    let ship = self.ships.get_mut(ship_name).unwrap();
+    let skill = ship.get_crew().engineer_at(engineer).power;
+    let crew = ship.crew_dm();
     let target: u8 = 10;
     // The same cumulative DM-2 the drive takes, for the same reason.
-    let attempts = ship.read().unwrap().overload_plant_attempts;
+    let attempts = ship.overload_plant_attempts;
     let (total, check) = engineer_check(
       roll_dice(2, rng),
       &[
@@ -4506,14 +4086,14 @@ impl Entities {
       ],
       target,
     );
-    ship.write().unwrap().overload_plant_attempts = attempts.saturating_add(1);
+    ship.overload_plant_attempts = attempts.saturating_add(1);
 
     let action = ShipAction::OverloadPlant { engineer };
 
     if total >= target {
       // Same house rule as the drive: Effect in rounds, minimum one.
       let rounds = (total - target).saturating_add(1);
-      ship.write().unwrap().set_temporary_power_multiplier(1.1, rounds);
+      ship.set_temporary_power_multiplier(1.1, rounds);
       EngineerActionResult {
         ship_name: ship_name.to_string(),
         action,
@@ -4526,7 +4106,7 @@ impl Entities {
       }
     } else if total <= 4 {
       // Critical failure (fail by 6+) - apply crit to powerplant
-      crits.append(&mut apply_crit(1, ShipSystem::Powerplant, &mut ship.write().unwrap(), rng));
+      crits.append(&mut apply_crit(1, ShipSystem::Powerplant, ship, rng));
       EngineerActionResult {
         ship_name: ship_name.to_string(),
         action,
@@ -4558,9 +4138,6 @@ impl Entities {
   /// gives no target number, so it uses the same Average (8+) every other
   /// engineering job here does. Bringing a system back takes the round but no
   /// check -- it is switching it on, not nursing it.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read or write the ship.
   fn process_set_power(
     &mut self, ship_name: &str, system: PowerSystem, online: bool, engineer: usize, boost: i16, rng: &mut dyn RngCore,
   ) -> EngineerActionResult {
@@ -4569,15 +4146,15 @@ impl Entities {
       online,
       engineer,
     };
-    let ship = self.ships.get(ship_name).unwrap();
+    let ship = self.ships.get_mut(ship_name).unwrap();
 
     // Basic ship systems cannot be switched off, but High Guard p. 17 lets a
     // desperate crew run them at half. `online` says which way: off means
     // half, on means back to full. Throwing that switch is a breaker, not a
     // repair, so it takes the engineer's round but no check.
     if system == PowerSystem::Basic {
-      ship.write().unwrap().set_basic_power_halved(!online);
-      let spare = ship.read().unwrap().power_spare();
+      ship.set_basic_power_halved(!online);
+      let spare = ship.power_spare();
       let state = if online {
         "back to full power"
       } else {
@@ -4596,16 +4173,14 @@ impl Entities {
     }
 
     let label = ship
-      .read()
-      .unwrap()
       .power_lines()
       .into_iter()
       .find(|line| line.system == system)
       .map_or_else(|| format!("{system:?}"), |line| line.label);
 
     if online {
-      ship.write().unwrap().set_online(system, true);
-      let spare = ship.read().unwrap().power_spare();
+      ship.set_online(system, true);
+      let spare = ship.power_spare();
       return EngineerActionResult {
         ship_name: ship_name.to_string(),
         action,
@@ -4618,8 +4193,8 @@ impl Entities {
       };
     }
 
-    let skill = ship.read().unwrap().get_crew().engineer_at(engineer).power;
-    let crew = ship.read().unwrap().crew_dm();
+    let skill = ship.get_crew().engineer_at(engineer).power;
+    let crew = ship.crew_dm();
     let target: u8 = 8;
     let (total, check) = engineer_check(
       roll_dice(2, rng),
@@ -4632,8 +4207,8 @@ impl Entities {
     );
 
     if total >= target {
-      ship.write().unwrap().set_online(system, false);
-      let spare = ship.read().unwrap().power_spare();
+      ship.set_online(system, false);
+      let spare = ship.power_spare();
       EngineerActionResult {
         ship_name: ship_name.to_string(),
         action,
@@ -4658,7 +4233,13 @@ impl Entities {
     }
   }
 
-  /// Process a repair engineer action.
+  /// A repair the computer runs through the ship's drones.
+  ///
+  /// The drones "are considered to have an Engineer skill level of 1 ... in
+  /// all specialities for the Repair System action alone" (Core Rulebook
+  /// p. 159), so this is a skill-1 attempt that costs no one their action --
+  /// and it is why a ship with its engineer dead can still put itself back
+  /// together, slowly.
   ///
   /// # Arguments
   /// * `ship_name` - The name of the ship performing the action.
@@ -4667,16 +4248,6 @@ impl Entities {
   ///
   /// # Returns
   /// The result of the repair action.
-  ///
-  /// # Panics
-  /// Panics if the lock cannot be obtained to read or write the ship.
-  /// A repair the computer runs through the ship's drones.
-  ///
-  /// The drones "are considered to have an Engineer skill level of 1 ... in
-  /// all specialities for the Repair System action alone" (Core Rulebook
-  /// p. 159), so this is a skill-1 attempt that costs no one their action --
-  /// and it is why a ship with its engineer dead can still put itself back
-  /// together, slowly.
   fn process_computer_repair(
     &mut self, ship_name: &str, system: ShipSystem, rng: &mut dyn RngCore,
   ) -> EngineerActionResult {
@@ -4690,7 +4261,7 @@ impl Entities {
   /// at it, as it is at every other engineering skill.
   fn drone_repair_dm(&self, ship_name: &str) -> i16 {
     self.ships.get(ship_name).map_or(0, |ship| {
-      let crew = ship.read().unwrap().get_crew().clone();
+      let crew = ship.get_crew().clone();
       (0..crew.engineer_count().max(1))
         .map(|index| crew.engineer_at(index).drone_repair_dm())
         .max()
@@ -4730,15 +4301,14 @@ impl Entities {
       };
     }
 
-    // Read before the write lock, since it reads the crew through the map.
+    // Read before borrowing the ship to change her, since it reads the crew through the map.
     let drone_dm = if engineer.is_none() {
       self.drone_repair_dm(ship_name)
     } else {
       0
     };
 
-    let ship = self.ships.get(ship_name).unwrap();
-    let mut ship_write = ship.write().unwrap();
+    let ship = self.ships.get_mut(ship_name).unwrap();
 
     // Engineering for the drives and the power plant; Mechanic for the rest
     // of the ship's equipment. A drone run brings whoever is flying them,
@@ -4746,7 +4316,7 @@ impl Entities {
     let (skill, skill_name): (i16, &str) = match engineer {
       None => (drone_dm, "repair drones (remote ops)"),
       Some(engineer) => {
-        let engineer = ship_write.get_crew().engineer_at(engineer);
+        let engineer = ship.get_crew().engineer_at(engineer);
         match system {
           ShipSystem::Jump => (i16::from(engineer.jump), "engineering (j-drive)"),
           ShipSystem::Powerplant => (i16::from(engineer.power), "engineering (power)"),
@@ -4757,13 +4327,13 @@ impl Entities {
     };
 
     // Get current crit level for the system
-    let crit_level = ship_write.crit_level[system as usize];
+    let crit_level = ship.crit_level[system as usize];
 
     // Get repair bonus if last_repair_component matches this system
-    let repair_bonus = if ship_write.get_last_repair_component() == Some(system) {
-      ship_write.get_repair_bonus()
+    let repair_bonus = if ship.get_last_repair_component() == Some(system) {
+      ship.get_repair_bonus()
     } else {
-      ship_write.set_repair_bonus(0);
+      ship.set_repair_bonus(0);
       0
     };
 
@@ -4780,23 +4350,23 @@ impl Entities {
         ("damage", -i16::from(crit_level)),
         ("auto-repair", i16::from(drones)),
         // The drones carry no crew DM; an engineer does.
-        ("crew", if engineer.is_some() { ship_write.crew_dm() } else { 0 }),
+        ("crew", if engineer.is_some() { ship.crew_dm() } else { 0 }),
       ],
       target,
     );
 
     if total >= target {
       // Success - reduce crit level by 1
-      if ship_write.crit_level[system as usize] > 0 {
-        ship_write.crit_level[system as usize] -= 1;
+      if ship.crit_level[system as usize] > 0 {
+        ship.crit_level[system as usize] -= 1;
       }
-      ship_write.set_repair_bonus(0);
-      ship_write.set_last_repair_component(Some(system));
+      ship.set_repair_bonus(0);
+      ship.set_last_repair_component(Some(system));
       // Give back what the severity just repaired had taken: thrust, power,
       // jump, sensors, a weapon mount, a bridge station. Lowering the number
       // alone left a ship with its drive repaired and no thrust.
-      let level = ship_write.crit_level[system as usize];
-      let restored = ship_write.undo_damage(system, level);
+      let level = ship.crit_level[system as usize];
+      let restored = ship.undo_damage(system, level);
       let station = if restored.is_empty() {
         String::new()
       } else {
@@ -4814,9 +4384,9 @@ impl Entities {
       }
     } else {
       // Failure - increment repair bonus
-      let current_bonus = ship_write.get_repair_bonus();
-      ship_write.set_repair_bonus(current_bonus.saturating_add(1));
-      ship_write.set_last_repair_component(Some(system));
+      let current_bonus = ship.get_repair_bonus();
+      ship.set_repair_bonus(current_bonus.saturating_add(1));
+      ship.set_last_repair_component(Some(system));
       EngineerActionResult {
         ship_name: ship_name.to_string(),
         action,
@@ -4829,6 +4399,43 @@ impl Entities {
       }
     }
   }
+}
+
+/// Moves every planet along its orbit for one turn, each after the body it goes
+/// round, so that a moon keeps its place beside its planet. A planet with no
+/// primary stays where it is.
+///
+/// # Arguments
+/// * `planets` - The planets, by name.
+fn move_planets(planets: &mut BTreeMap<String, Planet>) {
+  let mut order: Vec<(usize, String)> = planets
+    .keys()
+    .map(|name| (primaries_above(planets, name), name.clone()))
+    .collect();
+  order.sort_unstable();
+  for (_, name) in order {
+    // Out of the map while it moves, so that its primary can be read from there.
+    if let Some(mut planet) = planets.remove(&name) {
+      planet.update(planet.primary.as_ref().and_then(|primary| planets.get(primary)));
+      planets.insert(name, planet);
+    }
+  }
+}
+
+/// How many bodies a planet goes round, directly or through its primary: 0
+/// for a star, 1 for its planets and 2 for their moons.
+///
+/// # Arguments
+/// * `planets` - The planets, by name.
+/// * `name` - The planet to count for.
+///
+/// # Returns
+/// The count, which is never more than the number of planets.
+fn primaries_above(planets: &BTreeMap<String, Planet>, name: &str) -> usize {
+  std::iter::successors(planets.get(name), |planet| planets.get(planet.primary.as_ref()?))
+    .take(planets.len() + 1)
+    .count()
+    .saturating_sub(1)
 }
 
 use std::fmt::{Display, Error, Formatter};
@@ -4847,13 +4454,13 @@ impl std::fmt::Display for Entities {
 
     writeln!(f, "Entities {{")?;
     for ship in self.ships.values() {
-      writeln!(f, "  {:?},", ship.read().unwrap())?;
+      writeln!(f, "  {ship:?},")?;
     }
     for missile in self.missiles.values() {
-      writeln!(f, "  {:?},", missile.read().unwrap())?;
+      writeln!(f, "  {missile:?},")?;
     }
     for planet in self.planets.values() {
-      writeln!(f, "  {:?},", planet.read().unwrap())?;
+      writeln!(f, "  {planet:?},")?;
     }
     write!(f, "}}")?;
     Ok(())
@@ -4864,7 +4471,7 @@ impl std::fmt::Display for Entities {
 // Production wire-path code should call [`Entities::deep_copy`] directly so
 // inconsistent state surfaces as a `Result::Err` instead of a panic. This
 // `Clone` impl keeps tests + scenario-reset terse, but it WILL panic if the
-// source's pointer references are dangling (planet primary / missile target).
+// source names a planet's primary or a missile's target that is not there.
 impl Clone for Entities {
   fn clone(&self) -> Self {
     self
@@ -4934,21 +4541,17 @@ impl Serialize for Entities {
         .ships
         .values()
         .map(|s| {
-          let mut ship = s.read().unwrap().clone();
+          let mut ship = s.clone();
           ship.flight_deck = ship.flight_deck();
           ship
         })
         .collect::<Vec<Ship>>(),
-      missiles: self
-        .missiles
-        .values()
-        .map(|m| m.read().unwrap().clone())
-        .collect::<Vec<Missile>>(),
+      missiles: self.missiles.values().cloned().collect::<Vec<Missile>>(),
       planets: self
         .planets
         .values()
         .map(|p| {
-          let planet = p.read().unwrap().clone();
+          let planet = p.clone();
           let wells = planet.gravity_wells();
           WirePlanet { planet, wells }
         })
@@ -4962,13 +4565,9 @@ impl Serialize for Entities {
 
     //The following sort_by is not necessary and adds inefficiency BUT ensures we serialize each item in the same order
     //each time. This makes writing tests a lot easier!
-    entities.ships.sort_by(|a, b| a.get_name().partial_cmp(b.get_name()).unwrap());
-    entities
-      .missiles
-      .sort_by(|a, b| a.get_name().partial_cmp(b.get_name()).unwrap());
-    entities
-      .planets
-      .sort_by(|a, b| a.planet.get_name().partial_cmp(b.planet.get_name()).unwrap());
+    entities.ships.sort_by(|a, b| a.get_name().cmp(b.get_name()));
+    entities.missiles.sort_by(|a, b| a.get_name().cmp(b.get_name()));
+    entities.planets.sort_by(|a, b| a.planet.get_name().cmp(b.planet.get_name()));
     entities.actions.sort_by_key(|a| a.0.clone());
 
     entities.serialize(serializer)
@@ -5043,20 +4642,9 @@ impl<'de> Deserialize<'de> for Entities {
       host.embarked.push(craft);
     }
     Ok(crate::entity::Entities {
-      ships: ships
-        .into_iter()
-        .map(|e| (e.get_name().to_string(), Arc::new(RwLock::new(e))))
-        .collect(),
-      missiles: guts
-        .missiles
-        .into_iter()
-        .map(|e| (e.get_name().to_string(), Arc::new(RwLock::new(e))))
-        .collect(),
-      planets: guts
-        .planets
-        .into_iter()
-        .map(|e| (e.get_name().to_string(), Arc::new(RwLock::new(e))))
-        .collect(),
+      ships: ships.into_iter().map(|e| (e.get_name().to_string(), e)).collect(),
+      missiles: guts.missiles.into_iter().map(|e| (e.get_name().to_string(), e)).collect(),
+      planets: guts.planets.into_iter().map(|e| (e.get_name().to_string(), e)).collect(),
       next_missile_id: 0,
       actions: guts.actions,
       metadata: guts.metadata,
@@ -5212,9 +4800,9 @@ mod tests {
       None,
     );
 
-    assert_eq!(entities.ships.get("Ship1").unwrap().read().unwrap().get_name(), "Ship1");
-    assert_eq!(entities.ships.get("Ship2").unwrap().read().unwrap().get_name(), "Ship2");
-    assert_eq!(entities.ships.get("Ship3").unwrap().read().unwrap().get_name(), "Ship3");
+    assert_eq!(entities.ships.get("Ship1").unwrap().get_name(), "Ship1");
+    assert_eq!(entities.ships.get("Ship2").unwrap().get_name(), "Ship2");
+    assert_eq!(entities.ships.get("Ship3").unwrap().get_name(), "Ship3");
   }
 
   #[test_log::test]
@@ -5261,28 +4849,21 @@ mod tests {
       )
       .unwrap();
 
-    // Capture the Arc identity so we can confirm rename mutates in place
-    // rather than constructing a new entity (which would clone state).
-    let ship1_arc_before = Arc::clone(entities.ships.get("Ship1").unwrap());
+    // Mark the ship, so that a rename which built a new one would show.
+    entities.ships.get_mut("Ship1").unwrap().current_hull = 1;
 
     // Happy path: rename Ship1 → Buccaneer.
     entities.rename("Ship1", "Buccaneer").unwrap();
     assert!(!entities.ships.contains_key("Ship1"), "Old key should be gone");
     let renamed = entities.ships.get("Buccaneer").expect("New key should exist");
-    assert_eq!(renamed.read().unwrap().get_name(), "Buccaneer");
-    assert!(
-      Arc::ptr_eq(renamed, &ship1_arc_before),
-      "Should preserve Arc identity (no copy)"
-    );
+    assert_eq!(renamed.get_name(), "Buccaneer");
+    assert_eq!(renamed.current_hull, 1, "Should keep the ship's state");
 
     // Happy path planet rename also rewrites child planet's `primary`.
     entities.rename("Star", "Sol").unwrap();
     assert!(!entities.planets.contains_key("Star"));
-    assert_eq!(entities.planets.get("Sol").unwrap().read().unwrap().get_name(), "Sol");
-    assert_eq!(
-      entities.planets.get("Planet1").unwrap().read().unwrap().primary.as_deref(),
-      Some("Sol")
-    );
+    assert_eq!(entities.planets.get("Sol").unwrap().get_name(), "Sol");
+    assert_eq!(entities.planets.get("Planet1").unwrap().primary.as_deref(), Some("Sol"));
 
     // No-op when current == new.
     assert!(entities.rename("Buccaneer", "Buccaneer").is_ok());
@@ -5361,29 +4942,29 @@ mod tests {
     let expected_position2 = Vec3::new(11_442_884.8, 5_724_442.4, -11_432_884.8);
     let expected_position3 = Vec3::new(-5_712_442.4, -5_711_442.4, 9000.0);
     assert_relative_eq!(
-      entities.ships.get("Ship1").unwrap().read().unwrap().get_position(),
+      entities.ships.get("Ship1").unwrap().get_position(),
       expected_position1,
       epsilon = 1e-7
     );
     assert_relative_eq!(
-      entities.ships.get("Ship2").unwrap().read().unwrap().get_position(),
+      entities.ships.get("Ship2").unwrap().get_position(),
       expected_position2,
       epsilon = 1e-7
     );
     assert_relative_eq!(
-      entities.ships.get("Ship3").unwrap().read().unwrap().get_position(),
+      entities.ships.get("Ship3").unwrap().get_position(),
       expected_position3,
       epsilon = 1e-7
     );
   }
 
   #[test_log::test]
-  fn test_entities_validate() -> Result<(), String> {
+  fn test_entities_check_references() -> Result<(), String> {
     let mut entities = Entities::new();
     let design = Arc::new(ShipDesignTemplate::default());
 
     // Test 1: Empty entities should be valid
-    assert!(entities.validate(), "Empty entities should be valid");
+    assert!(entities.check_references().is_ok(), "Empty entities should be valid");
 
     // Test 2: Add a valid planet
     entities.add_planet(
@@ -5395,7 +4976,10 @@ mod tests {
       1.989e30,
       vec![],
     )?;
-    assert!(entities.validate(), "Entities with a single valid planet should be valid");
+    assert!(
+      entities.check_references().is_ok(),
+      "Entities with a single valid planet should be valid"
+    );
 
     // Test 3: Add a valid ship
     entities.add_ship(
@@ -5406,7 +4990,10 @@ mod tests {
       None,
       None,
     );
-    assert!(entities.validate(), "Entities with a valid planet and ship should be valid");
+    assert!(
+      entities.check_references().is_ok(),
+      "Entities with a valid planet and ship should be valid"
+    );
 
     // Test 4: Add a second ship
     entities.add_ship(
@@ -5418,54 +5005,44 @@ mod tests {
       None,
     );
     assert!(
-      entities.validate(),
+      entities.check_references().is_ok(),
       "Entities with a valid planet and two ships should be valid"
     );
 
     // Test 5: Add a valid missile
     entities.launch_missile("Ship1", "Ship2", test_missile_weapon(), 1).unwrap();
     assert!(
-      entities.validate(),
+      entities.check_references().is_ok(),
       "Entities with a valid planet, two ships, and missile should be valid"
     );
 
-    // Test 5: Add a planet with a missing primary_ptr
-    let planet = Planet::new(
-      String::from("InvalidPlanet2"),
-      Vec3::new(7.0, 8.0, 9.0),
-      String::from("red"),
-      6371e3,
-      5.97e24,
-      Some(String::from("Sun")),
-      &None,
-      1,
-    );
-
-    entities
-      .planets
-      .insert(String::from("InvalidPlanet2"), Arc::new(RwLock::new(planet)));
-    assert!(!entities.validate(), "Entities with an invalid primary_ptr should be invalid");
-
-    // Test 6: Fix the invalid primary_ptr
+    // Test 6: A planet whose primary is not in play
     {
-      let planets_table = &mut entities.planets;
-      let sun = planets_table.get_mut("Sun").unwrap().clone();
-      let mut planet = planets_table.get_mut("InvalidPlanet2").unwrap().write().unwrap();
-      planet.primary_ptr = Some(sun);
-    }
-    assert!(entities.validate(), "Entities with fixed primary_ptr should be valid");
-
-    // Test 7: Make the primary_ptr have a different name from the primary
-    {
-      let planets_table = &mut entities.planets;
-      let invalid_planet = planets_table.get_mut("InvalidPlanet2").unwrap().clone();
-      let mut planet = planets_table.get_mut("InvalidPlanet2").unwrap().write().unwrap();
-      planet.primary_ptr = Some(invalid_planet);
-      planet.primary = Some(String::from("Sun"));
+      let mut stray = Planet::new(
+        String::from("InvalidPlanet2"),
+        Vec3::new(7.0, 8.0, 9.0),
+        String::from("red"),
+        6371e3,
+        5.97e24,
+        entities.planets.get("Sun"),
+      );
+      stray.primary = Some(String::from("Nowhere"));
+      entities.planets.insert(String::from("InvalidPlanet2"), stray);
     }
     assert!(
-      !entities.validate(),
-      "Entities with a primary_ptr having a different name should be invalid"
+      entities.check_references().is_err(),
+      "Entities with a planet round an unknown primary should be invalid"
+    );
+
+    // Test 7: Give it a primary that is
+    entities.planets.get_mut("InvalidPlanet2").unwrap().primary = Some(String::from("Sun"));
+    entities.check_references()?;
+
+    // Test 8: A planet cannot go round itself
+    entities.planets.get_mut("InvalidPlanet2").unwrap().primary = Some(String::from("InvalidPlanet2"));
+    assert!(
+      entities.check_references().is_err(),
+      "Entities with a planet round itself should be invalid"
     );
 
     let mut entities = Entities::new();
@@ -5489,31 +5066,15 @@ mod tests {
       None,
     );
     entities.launch_missile("Ship1", "Ship2", test_missile_weapon(), 1).unwrap();
-    // Test 8: Create a missile with no target_ptr
-    {
-      entities
-        .missiles
-        .get_mut("Ship1::Ship2::0")
-        .unwrap()
-        .write()
-        .unwrap()
-        .target_ptr = None;
-    }
+    // Test 9: A missile whose target is not in play
+    entities.missiles.get_mut("Ship1::Ship2::0").unwrap().target = String::from("Nobody");
     assert!(
-      !entities.validate(),
-      "Entities with a missile with no target_ptr should be invalid"
+      entities.check_references().is_err(),
+      "Entities with a missile at an unknown target should be invalid"
     );
-    // Test 9: Fix the missile target_ptr
-    {
-      let missiles_table = &mut entities.missiles;
-      let ship2 = entities.ships.get("Ship2").unwrap().clone();
-      let mut missile = missiles_table.get_mut("Ship1::Ship2::0").unwrap().write().unwrap();
-      missile.target_ptr = Some(ship2);
-    }
-    assert!(
-      entities.validate(),
-      "Entities with a missile with fixed target_ptr should be valid"
-    );
+    // Test 10: Aim it back at a ship that is
+    entities.missiles.get_mut("Ship1::Ship2::0").unwrap().target = String::from("Ship2");
+    entities.check_references()?;
 
     Ok(())
   }
@@ -5546,10 +5107,7 @@ mod tests {
 
     // Validate the position remains the same
     let expected_position = Vec3::new(0.0, 0.0, 0.0);
-    assert_eq!(
-      entities.planets.get("Sun").unwrap().read().unwrap().get_position(),
-      expected_position
-    );
+    assert_eq!(entities.planets.get("Sun").unwrap().get_position(), expected_position);
     Ok(())
   }
   #[test_log::test]
@@ -5617,7 +5175,7 @@ mod tests {
     assert_eq!(
       (true, true),
       check_radius_and_y(
-        entities.planets.get("Planet1").unwrap().read().unwrap().get_position(),
+        entities.planets.get("Planet1").unwrap().get_position(),
         Vec3::zero(),
         EARTH_RADIUS,
         2_000_000.0
@@ -5626,7 +5184,7 @@ mod tests {
     assert_eq!(
       (true, true),
       check_radius_and_y(
-        entities.planets.get("Planet2").unwrap().read().unwrap().get_position(),
+        entities.planets.get("Planet2").unwrap().get_position(),
         Vec3::zero(),
         EARTH_RADIUS,
         5_000_000.0
@@ -5635,7 +5193,7 @@ mod tests {
     assert_eq!(
       (true, true),
       check_radius_and_y(
-        entities.planets.get("Planet3").unwrap().read().unwrap().get_position(),
+        entities.planets.get("Planet3").unwrap().get_position(),
         Vec3::zero(),
         EARTH_RADIUS,
         8_000.0
@@ -5650,16 +5208,7 @@ mod tests {
   fn test_serialize_planet() {
     let _ = pretty_env_logger::try_init();
 
-    let tst_planet = Planet::new(
-      String::from("Sun"),
-      Vec3::zero(),
-      String::from("yellow"),
-      7e8,
-      100.0,
-      None,
-      &None,
-      0,
-    );
+    let tst_planet = Planet::new(String::from("Sun"), Vec3::zero(), String::from("yellow"), 7e8, 100.0, None);
 
     let tst_str = serde_json::to_string(&tst_planet).unwrap();
     assert_eq!(
@@ -5667,6 +5216,8 @@ mod tests {
       r#"{"name":"Sun","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],"color":"yellow","radius":700000000.0,"mass":100.0,"visual_effects":[]}"#
     );
 
+    let mut planet1 = tst_planet.clone();
+    planet1.set_name("planet1".to_string());
     let tst_planet_2 = Planet::new(
       String::from("planet2"),
       Vec3 {
@@ -5677,9 +5228,7 @@ mod tests {
       String::from("red"),
       4e6,
       100.0,
-      Some(String::from("planet1")),
-      &Some(Arc::new(RwLock::new(tst_planet))),
-      1,
+      Some(&planet1),
     );
 
     let tst_str = serde_json::to_string(&tst_planet_2).unwrap();
@@ -5688,18 +5237,9 @@ mod tests {
       r#"{"name":"planet2","position":[1000000000.0,0.0,0.0],"velocity":[0.0,0.0,2.583215051055564e-9],"color":"red","radius":4000000.0,"mass":100.0,"primary":"planet1","visual_effects":[]}"#
     );
 
-    // This is a special case of an planet.  It typically should never have a primary that is Some(...) but a primary_ptr that is None
-    // However, the one exception is when it comes off the wire, which is what we are testing here.
-    let tst_planet_3 = Planet::new(
-      String::from("planet2"),
-      Vec3::zero(),
-      String::from("red"),
-      4e6,
-      100.0,
-      Some(String::from("planet1")),
-      &None,
-      0,
-    );
+    // A planet off the wire names its primary, and has whatever velocity it was sent with.
+    let mut tst_planet_3 = Planet::new(String::from("planet2"), Vec3::zero(), String::from("red"), 4e6, 100.0, None);
+    tst_planet_3.primary = Some("planet1".to_string());
 
     let tst_str = r#"{"name":"planet2","position":[0,0,0],"velocity":[0.0,0.0,0.0],
         "color":"red","radius":4e6,"mass":100.0,"primary":"planet1"}"#;
@@ -5845,10 +5385,10 @@ mod tests {
     "actions":[],
     "planets":[
         {"name":"Planet1","position":[151_250_000_000.0,2_000_000.0,0.0],"velocity":[0.0,0.0,0.0],"color":"blue","radius":6_371_000.0,"mass":5.972e24,"visual_effects":[],
-        "gravity_radius_1":6_375_069.342_849_095,"gravity_radius_05":9_015_709.525_726_125,"gravity_radius_025":12_750_138.685_698_19},
+        "gravity_radius_1":6_374_591.720_121_858,"gravity_radius_05":9_015_034.065_187_568,"gravity_radius_025":12_749_183.440_243_715},
         {"name":"Planet2","position":[0.0,5_000_000.0,151_250_000_000.0],"velocity":[0.0,0.0,0.0],"color":"red","radius":30_000_000.0,"mass":3.00e23,"visual_effects":[]},
         {"name":"Planet3","position":[106_949_900_654.465_3,8000.0,106_949_900_654.465_3],"velocity":[0.0,0.0,0.0],"color":"green","radius":4_000_000.0,"mass":1e26,"visual_effects":[],
-        "gravity_radius_2":18_446_331.779_326_223,"gravity_radius_1":26_087_052.578_356_97,"gravity_radius_05":36_892_663.558_652_446,"gravity_radius_025":52_174_105.156_713_94}
+        "gravity_radius_2":18_444_949.772_822_74,"gravity_radius_1":26_085_098.126_016_46,"gravity_radius_05":36_889_899.545_645_48,"gravity_radius_025":52_170_196.252_032_92}
      ]});
 
     assert_json_eq!(sent_state(&entities), &cmp);
@@ -5861,7 +5401,7 @@ mod tests {
     config_test_ship_templates().await;
 
     let entities = Entities::load_from_file("./tests/scenarios/test-scenario.json").await.unwrap();
-    assert!(entities.validate(), "Scenario file failed validation");
+    entities.check_references().expect("Scenario file failed validation");
   }
 
   #[test_log::test(tokio::test)]
@@ -5948,7 +5488,7 @@ mod tests {
 
     let _ = fs::remove_file(&scenario_path);
 
-    let ship = entities.ships.get("Snapshot Test Ship").unwrap().read().unwrap();
+    let ship = entities.ships.get("Snapshot Test Ship").unwrap();
     assert_eq!(ship.design.power, 25);
     assert_eq!(get_ship_template("Scenario Snapshot Test").unwrap().power, 99);
   }
@@ -6003,23 +5543,11 @@ mod tests {
     assert_eq!(entities1, entities2, "Entities should be equal");
 
     // Modify one entity and test inequality
-    entities2
-      .ships
-      .get_mut("Ship1")
-      .unwrap()
-      .write()
-      .unwrap()
-      .set_position(Vec3::new(1.1, 2.1, 3.1));
+    entities2.ships.get_mut("Ship1").unwrap().set_position(Vec3::new(1.1, 2.1, 3.1));
     assert_ne!(entities1, entities2, "Entities should not be equal after modifying a ship");
 
     // Reset entities2
-    entities2
-      .ships
-      .get_mut("Ship1")
-      .unwrap()
-      .write()
-      .unwrap()
-      .set_position(Vec3::new(1.0, 2.0, 3.0));
+    entities2.ships.get_mut("Ship1").unwrap().set_position(Vec3::new(1.0, 2.0, 3.0));
 
     // Add an extra entity to entities1
     entities1.add_ship(
@@ -6073,8 +5601,6 @@ mod tests {
       .planets
       .get_mut("Planet1")
       .unwrap()
-      .write()
-      .unwrap()
       .set_position(Vec3::new(7.0 + 1e-32, 8.0, 9.0));
     assert_eq!(entities1, entities3, "Entities should be equal within floating-point precision");
 
@@ -6082,8 +5608,6 @@ mod tests {
     entities3
       .planets
       .get_mut("Planet1")
-      .unwrap()
-      .write()
       .unwrap()
       .set_position(Vec3::new(7.0 + 1e-6, 8.0, 9.0));
     assert_ne!(
@@ -6096,8 +5620,6 @@ mod tests {
     entities4
       .missiles
       .get_mut("Ship1::Ship2::0")
-      .unwrap()
-      .write()
       .unwrap()
       .set_velocity(Vec3::new(0.41, 0.51, 0.61));
     assert_ne!(entities1, entities4, "Entities should not be equal after velocity change");
@@ -6177,14 +5699,14 @@ mod tests {
   }
 
   #[test_log::test(tokio::test)]
-  async fn test_fixup_pointers() {
+  async fn test_check_references() {
     config_test_ship_templates().await;
 
     // The best way to test this to to build a scenario file and then
     // deserialize it into an Entities struct.
-    // Then we run fixup_pointers on it.
+    // Then we run check_references on it.
     // Then we do the same thing but with an invalid scenario file.
-    // Then we run fixup_pointers on it and it should fail.
+    // Then we run check_references on it and it should fail.
 
     // Test 1: Valid file
     let scenario = json!({"ships":[
@@ -6198,8 +5720,11 @@ mod tests {
              "planets":[{"name":"sun","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],"color":"yellow","radius":6.96e8,"mass":1.989e30},
                         {"name":"earth","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],"color":"blue","radius":6.371e6,"mass":5.972e24,"primary":"sun"}]});
 
-    let mut entities = serde_json::from_value::<Entities>(scenario).unwrap();
-    assert!(entities.fixup_pointers().is_ok(), "Error fixing up pointers");
+    let entities = serde_json::from_value::<Entities>(scenario).unwrap();
+    assert!(
+      entities.check_references().is_ok(),
+      "A planet or missile names something that is not there"
+    );
 
     // Test 2: Add missile with a non-existent target
     let bad_scenario = json!({"ships":[
@@ -6214,10 +5739,10 @@ mod tests {
              "planets":[{"name":"sun","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],"color":"yellow","radius":6.96e8,"mass":1.989e30},
                         {"name":"earth","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],"color":"blue","radius":6.371e6,"mass":5.972e24,"primary":"sun"}]});
 
-    let mut entities = serde_json::from_value::<Entities>(bad_scenario).unwrap();
+    let entities = serde_json::from_value::<Entities>(bad_scenario).unwrap();
     assert!(
-      entities.fixup_pointers().is_err(),
-      "Scenario file with bad missile should fail fixup_pointers"
+      entities.check_references().is_err(),
+      "Scenario file with bad missile should fail check_references"
     );
 
     // Test3: Add a planet with a non-existent primary
@@ -6232,10 +5757,10 @@ mod tests {
              "planets":[{"name":"sun","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],"color":"yellow","radius":6.96e8,"mass":1.989e30},
                         {"name":"earth","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],"color":"blue","radius":6.371e6,"mass":5.972e24,"primary":"InvalidPlanet"}]});
 
-    let mut entities = serde_json::from_value::<Entities>(bad_scenario).unwrap();
+    let entities = serde_json::from_value::<Entities>(bad_scenario).unwrap();
     assert!(
-      entities.fixup_pointers().is_err(),
-      "Scenario file with bad planet should fail fixup_pointers"
+      entities.check_references().is_err(),
+      "Scenario file with bad planet should fail check_references"
     );
   }
   #[test_log::test]
@@ -6265,7 +5790,7 @@ mod tests {
 
     // Verify that the flight plan was set correctly
     if let Some(ship) = entities.ships.get("TestShip") {
-      let ship_plan = &ship.read().unwrap().plan;
+      let ship_plan = &ship.plan;
       assert_eq!(ship_plan.first().0, acceleration, "Acceleration should match");
       assert_eq!(ship_plan.first().1, duration, "Duration should match");
       assert!(ship_plan.second().is_none(), "Second acceleration should be None");
@@ -6301,17 +5826,17 @@ mod tests {
 
     // Create a ship with good sensor skills
     let ship = create_test_ship_sensors("defender", 4);
-    entities.ships.insert("defender".to_string(), Arc::new(RwLock::new(ship)));
+    entities.ships.insert("defender".to_string(), ship);
 
     let actions = vec![("defender".to_string(), vec![ShipAction::JamMissiles { operator: 0 }])];
 
     // Create missiles targeting the defender
     for i in 1..=8 {
       let missile = create_test_missile(&format!("missile{i}"), "defender");
-      entities.missiles.insert(format!("missile{i}"), Arc::new(RwLock::new(missile)));
+      entities.missiles.insert(format!("missile{i}"), missile);
     }
 
-    entities.fixup_pointers().unwrap();
+    entities.check_references().unwrap();
 
     let boost_map = BoostMap::default();
     let effects = entities.sensor_actions(&actions, &boost_map, &mut rng);
@@ -6327,21 +5852,17 @@ mod tests {
     let mut entities = Entities::default();
     let mut rng = StepRng::new(1, 0); // Will always roll 1 for predictable results
     let ship = create_test_ship_sensors("defender", 4);
-    entities.ships.insert("defender".to_string(), Arc::new(RwLock::new(ship)));
+    entities.ships.insert("defender".to_string(), ship);
 
     let actions = vec![("defender".to_string(), vec![ShipAction::JamMissiles { operator: 0 }])];
 
     // Create missiles targeting the defender
     let missile1 = create_test_missile("missile1", "defender");
     let missile2 = create_test_missile("missile2", "defender");
-    entities
-      .missiles
-      .insert("missile1".to_string(), Arc::new(RwLock::new(missile1)));
-    entities
-      .missiles
-      .insert("missile2".to_string(), Arc::new(RwLock::new(missile2)));
+    entities.missiles.insert("missile1".to_string(), missile1);
+    entities.missiles.insert("missile2".to_string(), missile2);
 
-    entities.fixup_pointers().unwrap();
+    entities.check_references().unwrap();
 
     let boost_map = BoostMap::default();
     let effects = entities.sensor_actions(&actions, &boost_map, &mut rng);
@@ -6380,20 +5901,16 @@ mod tests {
     let run = |tons: u32, counts: &[u16]| -> (Vec<String>, Vec<u16>) {
       let mut entities = Entities::default();
       let mut rng = StepRng::new(5, 0); // Always a 6: every check made is made.
-      entities
-        .ships
-        .insert("defender".to_string(), Arc::new(RwLock::new(big(tons, "defender"))));
+      entities.ships.insert("defender".to_string(), big(tons, "defender"));
       for (i, count) in counts.iter().enumerate() {
         let name = format!("salvo{i}");
-        entities
-          .missiles
-          .insert(name.clone(), Arc::new(RwLock::new(salvo(&name, "defender", *count))));
+        entities.missiles.insert(name.clone(), salvo(&name, "defender", *count));
       }
-      entities.fixup_pointers().unwrap();
+      entities.check_references().unwrap();
       let actions = vec![("defender".to_string(), vec![ShipAction::JamMissiles { operator: 0 }])];
       let effects = entities.sensor_actions(&actions, &BoostMap::default(), &mut rng);
       let lines: Vec<String> = effects.iter().map(EffectMsg::rendered).collect();
-      let mut left: Vec<u16> = entities.missiles.values().map(|m| m.read().unwrap().count).collect();
+      let mut left: Vec<u16> = entities.missiles.values().map(|m| m.count).collect();
       left.sort_unstable();
       (lines, left)
     };
@@ -6436,10 +5953,10 @@ mod tests {
     let mut entities = Entities::default();
     let mut ship = Ship::new("Big".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     ship.current_crew = 900;
-    entities.ships.insert("Big".to_string(), Arc::new(RwLock::new(ship)));
+    entities.ships.insert("Big".to_string(), ship);
     let ship = Ship::new("Whole".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
-    entities.ships.insert("Whole".to_string(), Arc::new(RwLock::new(ship)));
-    entities.fixup_pointers().unwrap();
+    entities.ships.insert("Whole".to_string(), ship);
+    entities.check_references().unwrap();
 
     let effects = entities.revive_watch_pass(&[
       ("Big".to_string(), 30),
@@ -6454,7 +5971,7 @@ mod tests {
       lines[0]
     );
     assert!(lines[1].contains("full strength"), "{}", lines[1]);
-    let big = entities.ships.get("Big").unwrap().read().unwrap();
+    let big = entities.ships.get("Big").unwrap();
     assert_eq!((big.current_crew, big.frozen_watch), (930, 20));
   }
 
@@ -6476,14 +5993,12 @@ mod tests {
     // is that the missile is in `self.missiles` when `jam_missiles` runs,
     // which is exactly what happens once the jam pass moves after
     // `fire_actions`.
-    entities.ships.insert(
-      "attacker".to_string(),
-      Arc::new(RwLock::new(create_test_ship_sensors("attacker", 0))),
-    );
-    entities.ships.insert(
-      "defender".to_string(),
-      Arc::new(RwLock::new(create_test_ship_sensors("defender", 4))),
-    );
+    entities
+      .ships
+      .insert("attacker".to_string(), create_test_ship_sensors("attacker", 0));
+    entities
+      .ships
+      .insert("defender".to_string(), create_test_ship_sensors("defender", 4));
 
     // Mimic the post-fix round ordering: a launch (from fire_actions) followed
     // by a jam pass (the second sensor_actions call).
@@ -6525,8 +6040,8 @@ mod tests {
         operator: 0,
       }],
     )];
-    entities.ships.insert("attacker".to_string(), Arc::new(RwLock::new(ship1)));
-    entities.ships.insert("target".to_string(), Arc::new(RwLock::new(ship2)));
+    entities.ships.insert("attacker".to_string(), ship1);
+    entities.ships.insert("target".to_string(), ship2);
     // Inserting straight into the map bypasses add_ship, so seed the contacts a
     // loaded scenario would already have. Without them the action is refused
     // for want of a sensor contact rather than resolved.
@@ -6547,7 +6062,7 @@ mod tests {
         EffectMsg::Message { .. } if e.rendered().contains("attempts a sensor lock on target") && e.rendered().contains("lock established")
     )));
 
-    let attacker = entities.ships.get("attacker").unwrap().read().unwrap();
+    let attacker = entities.ships.get("attacker").unwrap();
 
     assert!(attacker.sensor_locks.contains(&"target".to_string()));
   }
@@ -6571,10 +6086,8 @@ mod tests {
       }],
     )];
 
-    entities.ships.insert("defender".to_string(), Arc::new(RwLock::new(ship1)));
-    entities
-      .ships
-      .insert("attacker".to_string(), Arc::new(RwLock::new(ship2.clone())));
+    entities.ships.insert("defender".to_string(), ship1);
+    entities.ships.insert("attacker".to_string(), ship2.clone());
 
     let boost_map = BoostMap::default();
     let effects = entities.sensor_actions(&actions, &boost_map, &mut rng);
@@ -6585,7 +6098,7 @@ mod tests {
     )));
 
     {
-      let attacker = entities.ships.get("attacker").unwrap().read().unwrap();
+      let attacker = entities.ships.get("attacker").unwrap();
       assert!(
         attacker.sensor_locks.is_empty(),
         "the lock should have been broken: {:?}",
@@ -6596,9 +6109,7 @@ mod tests {
     let mut rng = StepRng::new(1, 1); // Increment rolls to have attacker win (they roll second)
     entities
       .ships
-      .get("attacker")
-      .unwrap()
-      .write()
+      .get_mut("attacker")
       .unwrap()
       .sensor_locks
       .push("defender".to_string());
@@ -6628,8 +6139,8 @@ mod tests {
       }],
     )];
 
-    entities.ships.insert("jammer".to_string(), Arc::new(RwLock::new(ship1)));
-    entities.ships.insert("target".to_string(), Arc::new(RwLock::new(ship2)));
+    entities.ships.insert("jammer".to_string(), ship1);
+    entities.ships.insert("target".to_string(), ship2);
     // Bypassing add_ship means no contacts; seed them as a scenario load would.
     entities.establish_initial_contacts();
 
@@ -6679,12 +6190,8 @@ mod tests {
     target_ship.set_crew(target_crew);
 
     // Add ships to entities
-    entities
-      .ships
-      .insert(attack_name.to_string(), Arc::new(RwLock::new(attack_ship)));
-    entities
-      .ships
-      .insert(target_name.to_string(), Arc::new(RwLock::new(target_ship)));
+    entities.ships.insert(attack_name.to_string(), attack_ship);
+    entities.ships.insert(target_name.to_string(), target_ship);
 
     entities
   }
@@ -6714,15 +6221,7 @@ mod tests {
   }
 
   fn holds_contact(entities: &Entities, observer: &str, target: &str) -> bool {
-    entities
-      .ships
-      .get(observer)
-      .unwrap()
-      .read()
-      .unwrap()
-      .contacts
-      .iter()
-      .any(|name| name == target)
+    entities.ships.get(observer).unwrap().contacts.iter().any(|name| name == target)
   }
 
   /// A stealthed hull is not handed to the enemy at scenario load; an ordinary
@@ -6765,13 +6264,7 @@ mod tests {
   #[test]
   fn a_dark_ship_acquires_nothing() {
     let mut entities = detection_pair(Some(crate::ship::Stealth::Basic), 10_000.0);
-    entities
-      .ships
-      .get("Seeker")
-      .unwrap()
-      .write()
-      .unwrap()
-      .set_emissions(Some(false), None);
+    entities.ships.get_mut("Seeker").unwrap().set_emissions(Some(false), None);
     let snapshot = entities.ship_deep_copy();
     let mut rng = SmallRng::seed_from_u64(4);
 
@@ -6812,14 +6305,14 @@ mod tests {
       for i in 1..=count {
         let name = format!("{team:?} {i}");
         entities.add_ship(name.clone(), Vec3::zero(), Vec3::zero(), &design, None, None);
-        entities.ships.get(&name).unwrap().write().unwrap().team = Some(team);
+        entities.ships.get_mut(&name).unwrap().team = Some(team);
       }
     }
     entities
   }
 
   fn squadron_of(entities: &Entities, ship: &str) -> Option<String> {
-    entities.ships.get(ship).unwrap().read().unwrap().squadron.clone()
+    entities.ships.get(ship).unwrap().squadron.clone()
   }
 
   fn names(prefix: &str, range: std::ops::RangeInclusive<usize>) -> Vec<String> {
@@ -6828,7 +6321,7 @@ mod tests {
 
   #[test]
   fn ships_join_and_leave_a_squadron() {
-    let entities = two_fleets(3, 0);
+    let mut entities = two_fleets(3, 0);
     entities.set_squadron(&names("Blue", 1..=2), Some("  Lance ")).unwrap();
     assert_eq!(squadron_of(&entities, "Blue 1").as_deref(), Some("Lance"));
     assert_eq!(squadron_of(&entities, "Blue 3"), None);
@@ -6839,7 +6332,7 @@ mod tests {
 
   #[test]
   fn a_squadron_holds_at_most_twenty() {
-    let entities = two_fleets(22, 0);
+    let mut entities = two_fleets(22, 0);
     entities.set_squadron(&names("Blue", 1..=20), Some("Lance")).unwrap();
     let err = entities.set_squadron(&names("Blue", 21..=21), Some("Lance")).unwrap_err();
     assert!(err.contains("at most 20"), "{err}");
@@ -6850,7 +6343,7 @@ mod tests {
 
   #[test]
   fn a_squadron_is_within_one_team() {
-    let entities = two_fleets(1, 1);
+    let mut entities = two_fleets(1, 1);
     let both = vec!["Blue 1".to_string(), "Red 1".to_string()];
     assert!(entities.set_squadron(&both, Some("Mixed")).is_err());
     assert_eq!(squadron_of(&entities, "Blue 1"), None);
@@ -6864,7 +6357,7 @@ mod tests {
 
   #[test]
   fn squadron_names_and_renames_are_checked() {
-    let entities = two_fleets(2, 0);
+    let mut entities = two_fleets(2, 0);
     assert!(entities.set_squadron(&names("Blue", 1..=1), Some("   ")).is_err());
     assert!(entities.set_squadron(&names("Blue", 1..=1), Some(&"x".repeat(41))).is_err());
     assert!(entities.set_squadron(&names("Blue", 1..=1), Some("Nobody")).is_ok());
@@ -6877,13 +6370,13 @@ mod tests {
   }
 
   fn orders_on(entities: &Entities, ship: &str) -> (Option<String>, Option<String>, Option<String>) {
-    let ship = entities.ships.get(ship).unwrap().read().unwrap();
+    let ship = entities.ships.get(ship).unwrap();
     (ship.fleet_orders.clone(), ship.squadron_orders.clone(), ship.orders.clone())
   }
 
   #[test]
   fn orders_go_to_their_scope() {
-    let entities = two_fleets(3, 1);
+    let mut entities = two_fleets(3, 1);
     entities.set_squadron(&names("Blue", 1..=2), Some("Lance")).unwrap();
     entities
       .set_orders("Blue 3", OrdersScope::Fleet, Some("Hold the gate."))
@@ -6917,7 +6410,7 @@ mod tests {
 
   #[test]
   fn the_newest_order_replaces_the_narrower_ones_under_it() {
-    let entities = two_fleets(3, 1);
+    let mut entities = two_fleets(3, 1);
     entities.set_squadron(&names("Blue", 1..=2), Some("Lance")).unwrap();
     entities
       .set_orders("Blue 1", OrdersScope::Squadron, Some("Fighters first."))
@@ -6961,7 +6454,7 @@ mod tests {
 
   #[test]
   fn a_ship_takes_up_her_squadrons_orders_and_leaves_them_behind() {
-    let entities = two_fleets(3, 0);
+    let mut entities = two_fleets(3, 0);
     entities.set_squadron(&names("Blue", 1..=1), Some("Lance")).unwrap();
     entities
       .set_orders("Blue 1", OrdersScope::Squadron, Some("Fighters first."))
@@ -6979,7 +6472,7 @@ mod tests {
       entities.add_ship(name.to_string(), Vec3::new(pos, 0.0, 0.0), Vec3::zero(), &design, None, None);
     }
     {
-      let mut picket = entities.ships.get("Picket").unwrap().write().unwrap();
+      let picket = entities.ships.get_mut("Picket").unwrap();
       picket.team = picket_team;
       picket.set_handoff_sensors(true);
     }
@@ -6987,7 +6480,7 @@ mod tests {
     // is what the hand-off is for.
     entities.establish_initial_contacts();
     {
-      let mut mate = entities.ships.get("Mate").unwrap().write().unwrap();
+      let mate = entities.ships.get_mut("Mate").unwrap();
       mate.team = mate_team;
       mate.contacts.clear();
     }
@@ -7021,9 +6514,7 @@ mod tests {
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
     entities
       .ships
-      .get("Bogey")
-      .unwrap()
-      .write()
+      .get_mut("Bogey")
       .unwrap()
       .set_position(Vec3::new(2.0e9, 0.0, 0.0));
 
@@ -7038,13 +6529,7 @@ mod tests {
 
     // And when it is the link itself that is too long.
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
-    entities
-      .ships
-      .get("Mate")
-      .unwrap()
-      .write()
-      .unwrap()
-      .set_position(Vec3::new(2.0e9, 0.0, 0.0));
+    entities.ships.get_mut("Mate").unwrap().set_position(Vec3::new(2.0e9, 0.0, 0.0));
 
     let effects = entities.sensor_handoff_pass();
     assert!(!holds_contact(&entities, "Mate", "Bogey"));
@@ -7063,7 +6548,7 @@ mod tests {
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
 
     // Round one: the recipient is jammed, so nothing reaches it.
-    entities.ships.get("Mate").unwrap().write().unwrap().comms_jammed = true;
+    entities.ships.get_mut("Mate").unwrap().comms_jammed = true;
     entities.sensor_handoff_pass();
     assert!(!holds_contact(&entities, "Mate", "Bogey"), "jammed, so nothing this round");
 
@@ -7191,7 +6676,7 @@ mod tests {
     let mut entities = Entities::default();
     entities.add_ship("Magenta".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     {
-      let mut ship = entities.ships.get("Magenta").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Magenta").unwrap();
       ship.crit_level[ShipSystem::Sensors as usize] = 1;
       assert_eq!(ship.auto_repair_mod(), 2, "two points a round");
       // Somebody aboard who can actually fly them, which the drones hold to
@@ -7217,7 +6702,7 @@ mod tests {
       &mut rng,
     );
     assert_eq!(
-      entities.ships.get("Magenta").unwrap().read().unwrap().crit_level[ShipSystem::Sensors as usize],
+      entities.ships.get("Magenta").unwrap().crit_level[ShipSystem::Sensors as usize],
       0,
       "{effects:?}"
     );
@@ -7249,7 +6734,7 @@ mod tests {
 
     // Someone who actually knows the job is still held to the drones.
     {
-      let mut ship = entities.ships.get("Magenta").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Magenta").unwrap();
       let mut crew = ship.get_crew().clone();
       let mut engineer = crew.engineer_at(0);
       engineer.remote_ops = 3;
@@ -7275,7 +6760,7 @@ mod tests {
     });
     let mut entities = Entities::default();
     entities.add_ship("Bare".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
-    entities.ships.get("Bare").unwrap().write().unwrap().crit_level[ShipSystem::Sensors as usize] = 1;
+    entities.ships.get_mut("Bare").unwrap().crit_level[ShipSystem::Sensors as usize] = 1;
 
     let mut rng = StepRng::new(u64::MAX, 0);
     let effects = entities.engineer_actions(
@@ -7289,7 +6774,7 @@ mod tests {
       &mut rng,
     );
     assert_eq!(
-      entities.ships.get("Bare").unwrap().read().unwrap().crit_level[ShipSystem::Sensors as usize],
+      entities.ships.get("Bare").unwrap().crit_level[ShipSystem::Sensors as usize],
       1,
       "nothing should have been repaired"
     );
@@ -7305,7 +6790,7 @@ mod tests {
   fn running_software_eats_the_bandwidth_a_handoff_needs() {
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
     {
-      let mut picket = entities.ships.get("Picket").unwrap().write().unwrap();
+      let picket = entities.ships.get_mut("Picket").unwrap();
       picket.current_computer = 10;
       picket.software = vec![Software::new(SoftwareKind::Evade, 1)];
       picket.software_running = vec![Software::new(SoftwareKind::Evade, 1)];
@@ -7324,9 +6809,7 @@ mod tests {
     // Shut the program down and the link is there again.
     entities
       .ships
-      .get("Picket")
-      .unwrap()
-      .write()
+      .get_mut("Picket")
       .unwrap()
       .set_software_running(Software::new(SoftwareKind::Evade, 1), false);
     entities.sensor_handoff_pass();
@@ -7341,7 +6824,7 @@ mod tests {
   fn battle_network_feeds_a_squadron_on_one_program() {
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
     {
-      let mut picket = entities.ships.get("Picket").unwrap().write().unwrap();
+      let picket = entities.ships.get_mut("Picket").unwrap();
       picket.current_computer = 10;
       // Every point spent on the program itself, so nothing is left to buy
       // links with the usual rule.
@@ -7367,7 +6850,7 @@ mod tests {
     };
 
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
-    entities.ships.get("Mate").unwrap().write().unwrap().current_computer = 0;
+    entities.ships.get_mut("Mate").unwrap().current_computer = 0;
     let effects = entities.sensor_handoff_pass();
     assert!(
       !holds_contact(&entities, "Mate", "Bogey"),
@@ -7379,7 +6862,7 @@ mod tests {
     );
 
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
-    entities.ships.get("Picket").unwrap().write().unwrap().current_computer = 0;
+    entities.ships.get_mut("Picket").unwrap().current_computer = 0;
     let effects = entities.sensor_handoff_pass();
     assert!(
       !holds_contact(&entities, "Mate", "Bogey"),
@@ -7398,7 +6881,7 @@ mod tests {
     // A host with the setting on but no contacts of its own.
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
     {
-      let mut picket = entities.ships.get("Picket").unwrap().write().unwrap();
+      let picket = entities.ships.get_mut("Picket").unwrap();
       picket.current_computer = 0;
       picket.contacts.clear();
     }
@@ -7410,8 +6893,8 @@ mod tests {
     // A recipient that already holds everything the host could offer.
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
     {
-      let picket_contacts = entities.ships.get("Picket").unwrap().read().unwrap().contacts.clone();
-      let mut mate = entities.ships.get("Mate").unwrap().write().unwrap();
+      let picket_contacts = entities.ships.get("Picket").unwrap().contacts.clone();
+      let mate = entities.ships.get_mut("Mate").unwrap();
       mate.current_computer = 0;
       mate.contacts = picket_contacts;
     }
@@ -7452,7 +6935,7 @@ mod tests {
     .unwrap();
 
     for name in ["Picket", "Mate"] {
-      let ship = entities.ships.get(name).unwrap().read().unwrap();
+      let ship = entities.ships.get(name).unwrap();
       assert_eq!(
         ship.current_computer, ship.design.computer,
         "{name} should take its Bandwidth from its design"
@@ -7465,7 +6948,7 @@ mod tests {
     // rule working, not a fault: a point of Bandwidth has to be found at
     // each end (High Guard p. 78). Shut it down and the link is there.
     for name in ["Picket", "Mate"] {
-      let mut ship = entities.ships.get(name).unwrap().write().unwrap();
+      let ship = entities.ships.get_mut(name).unwrap();
       ship.software_running.clear();
       assert!(ship.bandwidth_spare() > 0, "{name} should have Bandwidth free now");
     }
@@ -7489,13 +6972,7 @@ mod tests {
     // link to the picket holds (inside Distant) but the Bogey itself is not.
     let place_mate = |x: f64| {
       let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
-      entities
-        .ships
-        .get("Mate")
-        .unwrap()
-        .write()
-        .unwrap()
-        .set_position(Vec3::new(x, 0.0, 0.0));
+      entities.ships.get_mut("Mate").unwrap().set_position(Vec3::new(x, 0.0, 0.0));
       entities.sensor_handoff_pass();
       holds_contact(&entities, "Mate", "Bogey")
     };
@@ -7513,13 +6990,7 @@ mod tests {
   #[test]
   fn handoff_breaks_beyond_distant() {
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
-    entities
-      .ships
-      .get("Mate")
-      .unwrap()
-      .write()
-      .unwrap()
-      .set_position(Vec3::new(6.0e7, 0.0, 0.0));
+    entities.ships.get_mut("Mate").unwrap().set_position(Vec3::new(6.0e7, 0.0, 0.0));
     entities.sensor_handoff_pass();
     assert!(
       !holds_contact(&entities, "Mate", "Bogey"),
@@ -7550,14 +7021,13 @@ mod tests {
     let inherited = parse(json!({"ships":[
       {"name":"Executor","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],
        "plan":[[[0.0,0.0,0.0],50000]],"design":"HMS Executor"}]}));
-    let ship = inherited.ships.get("Executor").unwrap().read().unwrap();
+    let ship = inherited.ships.get("Executor").unwrap();
     assert_eq!(
       ship.get_crew().get_sensors(),
       from_design.get_sensors(),
       "a scenario that names no crew should fly with the design's"
     );
     assert_eq!(ship.get_crew().get_gunnery(0), from_design.get_gunnery(0));
-    drop(ship);
 
     // An explicit crew wins -- including one deliberately less skilled than the
     // design's, which is the case an all-zero default could never express.
@@ -7565,7 +7035,7 @@ mod tests {
       {"name":"Executor","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],
        "plan":[[[0.0,0.0,0.0],50000]],"design":"HMS Executor",
        "crew":{"pilot":0,"sensors":[],"engineers":[],"gunnery":[]}}]}));
-    let ship = overridden.ships.get("Executor").unwrap().read().unwrap();
+    let ship = overridden.ships.get("Executor").unwrap();
     assert_eq!(
       ship.get_crew().get_sensors(),
       0,
@@ -7603,7 +7073,7 @@ mod tests {
     );
 
     {
-      let mut executor = entities.ships.get("HMS Executor").unwrap().write().unwrap();
+      let executor = entities.ships.get_mut("HMS Executor").unwrap();
       executor.plan = FlightPlan::acceleration(Vec3::new(5.0 * G, 0.0, 0.0));
       executor.crit_level[0] = 4; // criticals totalling severity 4
       assert_eq!(executor.thrust_in_g(), 5);
@@ -7612,11 +7082,11 @@ mod tests {
       // Pinned here rather than read from the design. This test documents a
       // rules question -- how eight terms sum to a DM that looks impossible --
       // and must not start failing because the scenario was rebalanced.
-      let mut taiao = entities.ships.get("Tai'ao").unwrap().write().unwrap();
+      let taiao = entities.ships.get_mut("Tai'ao").unwrap();
       taiao.set_crew(serde_json::from_value(json!({"sensors": 4})).unwrap());
     }
 
-    let target = entities.ships.get("HMS Executor").unwrap().read().unwrap().clone();
+    let target = entities.ships.get("HMS Executor").unwrap().clone();
     let fired = HashSet::from(["HMS Executor".to_string()]);
     let terms = entities.detection_dm_terms("Tai'ao", "HMS Executor", &target, &fired);
     let named: HashMap<&str, i16> = terms.iter().copied().collect();
@@ -7671,7 +7141,6 @@ mod tests {
       let entities = Entities::parse_bytes_with_ship_templates(&bytes, &name, get_ship_templates_snapshot())
         .unwrap_or_else(|e| panic!("{name}: failed to load: {e}"));
       for (ship_name, ship) in &entities.ships {
-        let ship = ship.read().unwrap();
         if ship.design.software.is_empty() {
           continue;
         }
@@ -7750,13 +7219,7 @@ mod tests {
         vec![],
       )
       .unwrap();
-    entities
-      .planets
-      .get("Near")
-      .unwrap()
-      .write()
-      .unwrap()
-      .set_velocity(Vec3::new(1e6, 0.0, 0.0));
+    entities.planets.get_mut("Near").unwrap().set_velocity(Vec3::new(1e6, 0.0, 0.0));
     let dm = |speed_kms: f64| entities.jump_speed_dm(Vec3::zero(), Vec3::new(1e6 + speed_kms * 1000.0, 0.0, 0.0));
     assert_eq!(dm(0.0), 0, "at rest against the nearest star");
     assert_eq!(dm(9.9), 0);
@@ -7801,11 +7264,10 @@ mod tests {
     let bytes = fs::read(name).expect("the missiles lesson's scenario");
     let entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
     assert_eq!(entities.missiles.len(), 2);
+    assert!(entities.ships.contains_key("Warden"));
     for missile in entities.missiles.values() {
-      let missile = missile.read().unwrap();
       assert_eq!(missile.source, "Raider");
       assert_eq!(missile.target, "Warden");
-      assert!(missile.target_ptr.is_some(), "the missile is aimed at the loaded Warden");
     }
   }
 
@@ -7829,7 +7291,6 @@ mod tests {
       );
       // A post names a body the scenario has.
       for ship in entities.ships.values() {
-        let ship = ship.read().unwrap();
         if let Some(post) = &ship.post {
           assert!(
             entities.post_position(post).is_some(),
@@ -7867,7 +7328,7 @@ mod tests {
     entities.embark_ship("Gale 01", "Sirocco").unwrap();
     assert!(!entities.ships.contains_key("Gale 01"));
     {
-      let carrier = entities.ships["Sirocco"].read().unwrap();
+      let carrier = &entities.ships["Sirocco"];
       let craft = carrier.embarked.iter().find(|craft| craft.get_name() == "Gale 01").unwrap();
       assert_eq!(craft.carrier.as_deref(), Some("Sirocco"));
       assert!(craft.aboard.is_none());
@@ -7880,19 +7341,14 @@ mod tests {
       .unwrap();
     assert_eq!(reply, "2 ship(s) joined Wind Wing 1.");
     let aboard_squadron = entities.ships["Sirocco"]
-      .read()
-      .unwrap()
       .embarked
       .iter()
       .find(|craft| craft.get_name() == "Gale 01")
       .and_then(|craft| craft.squadron.clone());
     assert_eq!(aboard_squadron.as_deref(), Some("Wind Wing 1"));
-    assert_eq!(
-      entities.ships["Gale 02"].read().unwrap().squadron.as_deref(),
-      Some("Wind Wing 1")
-    );
+    assert_eq!(entities.ships["Gale 02"].squadron.as_deref(), Some("Wind Wing 1"));
     entities.set_squadron(&["Gale 01".to_string()], None).unwrap();
-    let left = entities.ships["Sirocco"].read().unwrap().embarked[0].squadron.clone();
+    let left = entities.ships["Sirocco"].embarked[0].squadron.clone();
     assert!(left.is_none());
   }
 
@@ -7916,9 +7372,7 @@ mod tests {
     let snapshot = entities.ship_deep_copy();
     entities
       .ships
-      .get("Quarry")
-      .unwrap()
-      .write()
+      .get_mut("Quarry")
       .unwrap()
       .set_position(Vec3::new(5.0e6, 0.0, 0.0));
 
@@ -7935,9 +7389,7 @@ mod tests {
     let snapshot = entities.ship_deep_copy();
     entities
       .ships
-      .get("Quarry")
-      .unwrap()
-      .write()
+      .get_mut("Quarry")
       .unwrap()
       .set_position(Vec3::new(1.0e6, 0.0, 0.0));
     let effects = entities.detection_pass(&snapshot, &HashSet::new(), &BoostMap::default(), &mut rng);
@@ -7955,24 +7407,16 @@ mod tests {
   fn no_range_band_report_without_a_contact() {
     let mut entities = detection_pair(None, 1.0e6);
     for name in ["Seeker", "Quarry"] {
-      entities.ships.get(name).unwrap().write().unwrap().contacts.clear();
+      entities.ships.get_mut(name).unwrap().contacts.clear();
     }
     // Dark on both sides, so nothing is acquired during the pass either.
     for name in ["Seeker", "Quarry"] {
-      entities
-        .ships
-        .get(name)
-        .unwrap()
-        .write()
-        .unwrap()
-        .set_emissions(Some(false), None);
+      entities.ships.get_mut(name).unwrap().set_emissions(Some(false), None);
     }
     let snapshot = entities.ship_deep_copy();
     entities
       .ships
-      .get("Quarry")
-      .unwrap()
-      .write()
+      .get_mut("Quarry")
       .unwrap()
       .set_position(Vec3::new(5.0e6, 0.0, 0.0));
 
@@ -8004,7 +7448,7 @@ mod tests {
     entities.establish_initial_contacts();
     let snapshot = entities.ship_deep_copy();
     for name in ["Quarry", "Decoy"] {
-      let mut ship = entities.ships.get(name).unwrap().write().unwrap();
+      let ship = entities.ships.get_mut(name).unwrap();
       let y = ship.get_position().y;
       ship.set_position(Vec3::new(5.0e6, y, 0.0));
     }
@@ -8056,7 +7500,7 @@ mod tests {
 
     let run = |boost: bool| {
       let mut entities = detection_pair(Some(crate::ship::Stealth::Advanced), 1.0e6);
-      entities.ships.get("Seeker").unwrap().write().unwrap().contacts.clear();
+      entities.ships.get_mut("Seeker").unwrap().contacts.clear();
       let snapshot = entities.ship_deep_copy();
       let mut map = BoostMap::default();
       if boost {
@@ -8119,13 +7563,7 @@ mod tests {
   fn no_roll_is_reported_when_no_check_is_made() {
     // Observer dark: it cannot acquire, so there is nothing to roll.
     let mut entities = detection_pair(Some(crate::ship::Stealth::Basic), 1.0e6);
-    entities
-      .ships
-      .get("Seeker")
-      .unwrap()
-      .write()
-      .unwrap()
-      .set_emissions(Some(false), None);
+    entities.ships.get_mut("Seeker").unwrap().set_emissions(Some(false), None);
     let snapshot = entities.ship_deep_copy();
     let mut rng = SmallRng::seed_from_u64(3);
 
@@ -8237,7 +7675,7 @@ mod tests {
 
     entities.rename("Quarry", "Zulu").expect("(test) rename");
 
-    let target = entities.missiles.values().next().unwrap().read().unwrap().target.clone();
+    let target = entities.missiles.values().next().unwrap().target.clone();
     assert_eq!(target, "Zulu", "the missile should follow the rename");
     entities.deep_copy().expect("and the scenario stays readable");
   }
@@ -8266,14 +7704,14 @@ mod tests {
 
     entities.add_ship("Dragon".to_string(), Vec3::zero(), Vec3::zero(), &big, None, None);
     {
-      let ship = entities.ships.get("Dragon").unwrap().read().unwrap();
+      let ship = entities.ships.get("Dragon").unwrap();
       assert_eq!(ship.current_hull, 120);
       assert_eq!(ship.current_maneuver, 4);
     }
 
     entities.add_ship("Dragon".to_string(), Vec3::zero(), Vec3::zero(), &small, None, None);
 
-    let ship = entities.ships.get("Dragon").unwrap().read().unwrap();
+    let ship = entities.ships.get("Dragon").unwrap();
     assert_eq!(ship.current_hull, 40, "hull should follow the new design down");
     assert_eq!(ship.current_maneuver, 2, "so should thrust");
     assert_eq!(
@@ -8313,13 +7751,12 @@ mod tests {
       None,
       None,
     );
-    let mut dragon = entities.ships.get("Dragon").unwrap().write().unwrap();
+    let dragon = entities.ships.get_mut("Dragon").unwrap();
     dragon.enable_jump();
     // Jump Control starts stopped on every ship; this one is meant to be
     // ready to jump, so its astrogator has switched it on.
     dragon.set_software_running(Software::new(SoftwareKind::JumpControl, 2), true);
     dragon.contacts = vec!["Quarry".to_string()];
-    drop(dragon);
     entities
   }
 
@@ -8332,7 +7769,7 @@ mod tests {
     let mut entities = Entities::new();
     // 6,000 km across and pulling 1 G at its surface.
     let radius = 6.0e6;
-    let mass = G * radius * radius / 6.673e-11;
+    let mass = G * radius * radius / crate::gravity::G_CONST;
     entities
       .add_planet(
         "World".to_string(),
@@ -8354,7 +7791,7 @@ mod tests {
     entities.add_ship("Falling".to_string(), high, Vec3::zero(), &design, None, None);
     entities.add_ship("Doomed".to_string(), low, Vec3::zero(), &design, None, None);
     for name in ["Falling", "Doomed"] {
-      entities.ships[name].write().unwrap().disable_station(BridgeStation::Pilot);
+      entities.ships.get_mut(name).unwrap().disable_station(BridgeStation::Pilot);
     }
 
     let sent = serde_json::to_value(&entities).unwrap();
@@ -8391,7 +7828,7 @@ mod tests {
         "blue".to_string(),
         None,
         radius,
-        G * radius * radius / 6.673e-11,
+        G * radius * radius / crate::gravity::G_CONST,
         vec![],
       )
       .unwrap();
@@ -8408,7 +7845,7 @@ mod tests {
       None,
     );
     {
-      let mut diver = entities.ships["Diver"].write().unwrap();
+      let diver = entities.ships.get_mut("Diver").unwrap();
       diver.safeties_off = safeties_off;
       diver
         .set_flight_plan(&FlightPlan::new((Vec3::new(-2.0 * G, 0.0, 0.0), 50_000).into(), None))
@@ -8439,7 +7876,7 @@ mod tests {
       let said = lines(&effects);
       assert!(entities.ships.contains_key("Diver"), "she crashed: {said:?}");
     }
-    let diver = entities.ships["Diver"].read().unwrap();
+    let diver = &entities.ships["Diver"];
     assert_ne!(diver.plan.first().0, Vec3::new(-2.0 * G, 0.0, 0.0), "her plan was changed");
     assert!((diver.get_position().magnitude()) > 6.0e6);
   }
@@ -8466,8 +7903,8 @@ mod tests {
         vec![],
       )
       .unwrap();
-    entities.fixup_pointers().unwrap();
-    let moving = entities.planets["World"].read().unwrap().get_velocity();
+    entities.check_references().unwrap();
+    let moving = entities.planets["World"].get_velocity();
     assert!(moving.magnitude() > 29_000.0, "the world goes round its sun: {moving:?}");
     let design = Arc::new(ShipDesignTemplate {
       maneuver: thrust,
@@ -8487,26 +7924,26 @@ mod tests {
 
   /// Give "Diver" the plan her computer works out to orbit "World"
   /// `altitude` metres up, as Compute and Assign would.
-  fn plan_an_orbit(entities: &Entities, altitude: f64) -> (gravity::OrbitOrder, gravity::OrbitRoute) {
+  fn plan_an_orbit(entities: &mut Entities, altitude: f64) -> (gravity::OrbitOrder, gravity::OrbitRoute) {
     let order = gravity::OrbitOrder {
       body: "World".to_string(),
       altitude,
     };
-    let mut diver = entities.ships["Diver"].write().unwrap();
+    let diver = &entities.ships["Diver"];
     let thrust = G * f64::from(diver.max_acceleration());
     let route = order
       .route(entities.bodies_ahead(), diver.get_position(), diver.get_velocity(), thrust)
       .expect("the world is there to orbit");
-    diver.set_flight_plan(&route.plan).unwrap();
+    entities.ships.get_mut("Diver").unwrap().set_flight_plan(&route.plan).unwrap();
     (order, route)
   }
 
   /// Give "Diver" the plan that lands her on "World", as Compute and Assign
   /// would: the course to a stop above it, then the setting down.
-  fn plan_a_landing(entities: &Entities) {
+  fn plan_a_landing(entities: &mut Entities) {
     let bodies = entities.bodies_now();
     let world = bodies.iter().find(|body| body.name == "World").unwrap();
-    let mut diver = entities.ships["Diver"].write().unwrap();
+    let diver = &entities.ships["Diver"];
     let thrust = G * f64::from(diver.max_acceleration());
     let (mut course, _) = gravity::landing_course(
       &bodies,
@@ -8519,7 +7956,7 @@ mod tests {
     course.plan.push(crate::ship::Operation::SetDown {
       body: "World".to_string(),
     });
-    diver.set_flight_plan(&course.plan).unwrap();
+    entities.ships.get_mut("Diver").unwrap().set_flight_plan(&course.plan).unwrap();
   }
 
   /// Play turns until "Diver" has flown the plan `route` gave her and `more`
@@ -8537,7 +7974,7 @@ mod tests {
       let warnings = entities.collision_warnings(&entities.bodies_now());
       assert!(warnings.is_empty(), "turn {turn}: {warnings:?}");
       if let Some(planned) = route.path.get(turn + 1) {
-        let off = (entities.ships["Diver"].read().unwrap().get_position() - planned).magnitude();
+        let off = (entities.ships["Diver"].get_position() - planned).magnitude();
         assert!(off < 1000.0, "turn {turn}: {off:.0} m off her planned route");
       }
     }
@@ -8548,26 +7985,26 @@ mod tests {
   #[test]
   fn a_ship_flies_her_plan_onto_an_orbit_and_stays_there() {
     let mut entities = diving_at_a_world(false);
-    entities.ships["Diver"]
-      .write()
+    entities
+      .ships
+      .get_mut("Diver")
       .unwrap()
       .set_position(Vec3::new(6.0e6 + 1.4e7, 0.0, 0.0));
-    let (order, route) = plan_an_orbit(&entities, 2.0e6);
+    let (order, route) = plan_an_orbit(&mut entities, 2.0e6);
     let arrives = route.on_orbit_after.expect("the plan reaches the orbit");
     assert!(arrives < 12.0 * DELTA_TIME_F64, "only after {arrives} s");
     // Everything she will do is in her plan, and it ends in a fall with no end.
     assert_eq!(route.plan.operations().last(), Some(&crate::ship::Operation::drive_idle(None)));
     fly_the_route(&mut entities, &route, 30);
-    let diver = entities.ships["Diver"].read().unwrap();
+    let diver = &entities.ships["Diver"];
     let bodies = entities.bodies_now();
     assert!(order.holds(&bodies[0], diver.get_position(), diver.get_velocity()));
     assert_relative_eq!(diver.get_position().magnitude(), 8.0e6, max_relative = 0.02);
     assert_eq!(diver.plan.operations(), [crate::ship::Operation::drive_idle(None)]);
-    drop(diver);
     // Held by a flight operation she spends no thrust, but she was spending
     // none: she goes on falling round, and stays on her orbit.
     {
-      let mut diver = entities.ships["Diver"].write().unwrap();
+      let diver = entities.ships.get_mut("Diver").unwrap();
       diver.pinned = true;
       for _ in 0..10 {
         assert!(diver.update_among(&bodies).is_none());
@@ -8600,13 +8037,13 @@ mod tests {
     ];
     for (case, thrust, height, drift, turns) in cases {
       let mut entities = beside_a_world_going_round_its_sun(thrust, height, drift);
-      let (order, route) = plan_an_orbit(&entities, 6.37e5);
+      let (order, route) = plan_an_orbit(&mut entities, 6.37e5);
       let arrives = route
         .on_orbit_after
         .unwrap_or_else(|| panic!("{case}: the plan reaches the orbit"));
       assert!(arrives <= turns * DELTA_TIME_F64, "{case}: only after {arrives} s");
       fly_the_route(&mut entities, &route, 60);
-      let diver = entities.ships["Diver"].read().unwrap();
+      let diver = &entities.ships["Diver"];
       let bodies = entities.bodies_now();
       let world = bodies.iter().find(|body| body.name == "World").unwrap();
       assert!(
@@ -8623,7 +8060,7 @@ mod tests {
   #[test]
   fn a_plan_to_land_sets_her_down_on_a_world_that_goes_round_its_sun() {
     let mut entities = beside_a_world_going_round_its_sun(2, 1.4e7, Vec3::zero());
-    plan_a_landing(&entities);
+    plan_a_landing(&mut entities);
     let mut rng = SmallRng::seed_from_u64(1);
     let mut landed_after = None;
     for turn in 0..20 {
@@ -8634,8 +8071,8 @@ mod tests {
         landed_after.get_or_insert(turn);
       }
       if landed_after.is_some() {
-        let world = entities.planets["World"].read().unwrap();
-        let diver = entities.ships["Diver"].read().unwrap();
+        let world = &entities.planets["World"];
+        let diver = &entities.ships["Diver"];
         assert!(diver.landed.is_some());
         let up = (diver.get_position() - world.get_position()).magnitude() - world.radius;
         assert!((0.0..1000.0).contains(&up), "{up} m up on turn {turn}");
@@ -8649,13 +8086,13 @@ mod tests {
   #[test]
   fn a_ship_not_stopped_above_the_ground_is_not_set_down() {
     let mut entities = diving_at_a_world(false);
-    entities.ships["Diver"].write().unwrap().plan = FlightPlan::of([crate::ship::Operation::SetDown {
+    entities.ships.get_mut("Diver").unwrap().plan = FlightPlan::of([crate::ship::Operation::SetDown {
       body: "World".to_string(),
     }]);
     let snapshot = entities.ship_deep_copy();
     let said = lines(&entities.update_all(&snapshot, &BoostMap::default(), &mut SmallRng::seed_from_u64(1)));
     assert!(said.iter().any(|line| line.contains("could not set down on World")), "{said:?}");
-    let diver = entities.ships["Diver"].read().unwrap();
+    let diver = &entities.ships["Diver"];
     assert!(diver.landed.is_none() && diver.plan.empty());
   }
 
@@ -8666,7 +8103,7 @@ mod tests {
   fn a_ship_ordered_to_land_stops_above_the_ground_sets_down_and_lifts_off() {
     let mut entities = diving_at_a_world(false);
     {
-      let mut diver = entities.ships["Diver"].write().unwrap();
+      let diver = entities.ships.get_mut("Diver").unwrap();
       diver.design = Arc::new(ShipDesignTemplate {
         maneuver: 2,
         streamlined: true,
@@ -8676,7 +8113,7 @@ mod tests {
       diver.set_flight_plan(&FlightPlan::default()).unwrap();
     }
     entities.check_can_land("Diver", "World").unwrap();
-    plan_a_landing(&entities);
+    plan_a_landing(&mut entities);
     let mut rng = SmallRng::seed_from_u64(1);
     let mut landed_after = None;
     for turn in 0..20 {
@@ -8699,20 +8136,21 @@ mod tests {
     for _ in 0..3 {
       let snapshot = entities.ship_deep_copy();
       entities.update_all(&snapshot, &BoostMap::default(), &mut rng);
-      let diver = entities.ships["Diver"].read().unwrap();
+      let diver = &entities.ships["Diver"];
       assert_eq!(diver.landed.as_ref().map(|landed| landed.body.as_str()), Some("World"));
       assert_relative_eq!(diver.get_position().magnitude(), 6.0e6 + 100.0, max_relative = 1e-9);
       assert_eq!(diver.get_velocity(), Vec3::zero());
     }
     // A plan straight up lifts her off.
-    entities.ships["Diver"]
-      .write()
+    entities
+      .ships
+      .get_mut("Diver")
       .unwrap()
       .set_flight_plan(&FlightPlan::new((Vec3::new(2.0 * G, 0.0, 0.0), 360).into(), None))
       .unwrap();
     let snapshot = entities.ship_deep_copy();
     entities.update_all(&snapshot, &BoostMap::default(), &mut rng);
-    let diver = entities.ships["Diver"].read().unwrap();
+    let diver = &entities.ships["Diver"];
     assert!(diver.landed.is_none(), "she lifted off");
     assert!(diver.get_position().magnitude() > 6.0e6 + 1.0e5, "{:?}", diver.get_position());
   }
@@ -8721,10 +8159,10 @@ mod tests {
   /// can land.
   #[test]
   fn only_a_streamlined_ship_strong_enough_can_land() {
-    let entities = diving_at_a_world(false);
+    let mut entities = diving_at_a_world(false);
     let refused = entities.check_can_land("Diver", "World").unwrap_err();
     assert!(refused.contains("streamlined"), "{refused}");
-    entities.ships["Diver"].write().unwrap().design = Arc::new(ShipDesignTemplate {
+    entities.ships.get_mut("Diver").unwrap().design = Arc::new(ShipDesignTemplate {
       maneuver: 1,
       streamlined: true,
       ..Default::default()
@@ -8738,7 +8176,7 @@ mod tests {
   #[test]
   fn a_landed_ship_is_harder_to_detect() {
     let entities = diving_at_a_world(false);
-    let mut diver = entities.ships["Diver"].read().unwrap().clone();
+    let mut diver = entities.ships["Diver"].clone();
     let observer = diver.clone();
     let quiet = emissions_of(&diver, false);
     assert!(!detection_terms(&observer, &diver, quiet)
@@ -8780,15 +8218,15 @@ mod tests {
   /// already going in, and with them off take anything.
   #[test]
   fn the_safeties_refuse_a_course_into_a_planet() {
-    let entities = diving_at_a_world(false);
+    let mut entities = diving_at_a_world(false);
     let dive = FlightPlan::new((Vec3::new(-2.0 * G, 0.0, 0.0), 50_000).into(), None);
     let climb = FlightPlan::new((Vec3::new(2.0 * G, 0.0, 0.0), 50_000).into(), None);
     // She is diving already, so another dive is no worse: allowed.
     assert!(entities.check_plan_is_safe("Diver", &dive).is_ok());
-    entities.ships["Diver"].write().unwrap().set_flight_plan(&climb).unwrap();
+    entities.ships.get_mut("Diver").unwrap().set_flight_plan(&climb).unwrap();
     let refused = entities.check_plan_is_safe("Diver", &dive).unwrap_err();
     assert!(refused.contains("into World"), "{refused}");
-    entities.ships["Diver"].write().unwrap().safeties_off = true;
+    entities.ships.get_mut("Diver").unwrap().safeties_off = true;
     assert!(entities.check_plan_is_safe("Diver", &dive).is_ok());
   }
 
@@ -8796,7 +8234,7 @@ mod tests {
   #[test]
   fn a_ship_that_cannot_burn_is_only_warned_of() {
     let mut entities = diving_at_a_world(false);
-    entities.ships["Diver"].write().unwrap().disable_station(BridgeStation::Pilot);
+    entities.ships.get_mut("Diver").unwrap().disable_station(BridgeStation::Pilot);
     let mut rng = SmallRng::seed_from_u64(1);
     let snapshot = entities.ship_deep_copy();
     let said = lines(&entities.update_all(&snapshot, &BoostMap::default(), &mut rng));
@@ -8807,10 +8245,9 @@ mod tests {
   /// then back on its own.
   #[test]
   fn disabled_station_is_out_this_round_and_next() {
-    let entities = bridge_board();
-    let dragon = entities.ships.get("Dragon").unwrap();
+    let mut entities = bridge_board();
     {
-      let mut ship = dragon.write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       ship.set_pilot_actions(Some(2), Some(true)).expect("(test) evade");
       ship.disable_station(BridgeStation::Pilot);
       assert!(!ship.can_accelerate());
@@ -8819,10 +8256,10 @@ mod tests {
     }
 
     entities.tick_bridge_stations();
-    assert!(!dragon.read().unwrap().can_accelerate(), "still out for the next round");
+    assert!(!entities.ships["Dragon"].can_accelerate(), "still out for the next round");
 
     entities.tick_bridge_stations();
-    let ship = dragon.read().unwrap();
+    let ship = &entities.ships["Dragon"];
     assert!(ship.can_accelerate(), "back after that");
     assert_eq!(ship.get_dodge_thrust(), 2, "with the pilot's orders intact");
   }
@@ -8831,17 +8268,16 @@ mod tests {
   #[test]
   fn ship_without_a_pilot_coasts() {
     let mut entities = bridge_board();
-    let dragon = entities.ships.get("Dragon").unwrap();
     {
-      let mut ship = dragon.write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       ship
         .set_flight_plan(&FlightPlan::new((Vec3::new(0.0, 2.0 * G, 0.0), 10_000).into(), None))
         .expect("(test) plan");
       ship.destroy_station(BridgeStation::Pilot);
     }
-    entities.ships.get_mut("Dragon").unwrap().write().unwrap().update();
+    entities.ships.get_mut("Dragon").unwrap().update();
 
-    let ship = entities.ships.get("Dragon").unwrap().read().unwrap();
+    let ship = entities.ships.get("Dragon").unwrap();
     assert_eq!(ship.get_velocity(), Vec3::zero(), "no burn");
     assert!(!ship.plan.empty(), "the plan waits");
   }
@@ -8851,7 +8287,7 @@ mod tests {
   fn bridge_repair_brings_a_destroyed_station_back() {
     let mut entities = bridge_board();
     {
-      let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       ship.bridge_hit_destroy(1, BridgeStation::Computer);
       ship.bridge_hit_bandwidth(1, 0);
       // Low, so a 12 on the check clears the crit level's penalty.
@@ -8874,7 +8310,7 @@ mod tests {
       &mut rng,
     );
 
-    let ship = entities.ships.get("Dragon").unwrap().read().unwrap();
+    let ship = entities.ships.get("Dragon").unwrap();
     assert!(ship.station_working(BridgeStation::Computer));
     assert_eq!(ship.current_computer, 10, "at full Bandwidth");
     assert!(ship.can_jump());
@@ -8906,10 +8342,10 @@ mod tests {
     // Two hits on the drive and one on the plant, as the shooting went.
     let mut rng = StepRng::new(5, 0);
     {
-      let mut ship = entities.ships.get("Thrasher").unwrap().write().unwrap();
-      crate::combat::apply_crit(1, ShipSystem::Maneuver, &mut ship, &mut rng);
-      crate::combat::apply_crit(2, ShipSystem::Maneuver, &mut ship, &mut rng);
-      crate::combat::apply_crit(1, ShipSystem::Powerplant, &mut ship, &mut rng);
+      let ship = entities.ships.get_mut("Thrasher").unwrap();
+      crate::combat::apply_crit(1, ShipSystem::Maneuver, ship, &mut rng);
+      crate::combat::apply_crit(2, ShipSystem::Maneuver, ship, &mut rng);
+      crate::combat::apply_crit(1, ShipSystem::Powerplant, ship, &mut rng);
       assert_eq!(ship.current_maneuver, 2, "two hits, two points of thrust");
       assert_eq!(ship.current_power, 180, "and a tenth of the plant");
       // A crew who can actually fix it.
@@ -8931,31 +8367,19 @@ mod tests {
 
     let effects = repair(&mut entities, ShipSystem::Maneuver);
     {
-      let ship = entities.ships.get("Thrasher").unwrap().read().unwrap();
+      let ship = entities.ships.get("Thrasher").unwrap();
       assert_eq!(ship.crit_level[ShipSystem::Maneuver as usize], 1);
       assert_eq!(ship.current_maneuver, 3, "the second hit's point comes back");
     }
     assert!(format!("{effects:?}").contains("thrust back to 3"), "{effects:?}");
 
     // The ship has to be told to try again; one repair is one severity.
-    entities
-      .ships
-      .get("Thrasher")
-      .unwrap()
-      .write()
-      .unwrap()
-      .reset_temporary_bonuses();
+    entities.ships.get_mut("Thrasher").unwrap().reset_temporary_bonuses();
     repair(&mut entities, ShipSystem::Maneuver);
-    entities
-      .ships
-      .get("Thrasher")
-      .unwrap()
-      .write()
-      .unwrap()
-      .reset_temporary_bonuses();
+    entities.ships.get_mut("Thrasher").unwrap().reset_temporary_bonuses();
     repair(&mut entities, ShipSystem::Powerplant);
 
-    let ship = entities.ships.get("Thrasher").unwrap().read().unwrap();
+    let ship = entities.ships.get("Thrasher").unwrap();
     assert_eq!(ship.current_maneuver, 4, "fully repaired, fully flying");
     assert_eq!(ship.current_power, 200, "and the plant back to its rating");
     assert_eq!(ship.crit_level[ShipSystem::Maneuver as usize], 0);
@@ -8965,8 +8389,8 @@ mod tests {
   /// most recent first.
   #[test]
   fn bridge_repairs_undo_damage_newest_first() {
-    let entities = bridge_board();
-    let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+    let mut entities = bridge_board();
+    let ship = entities.ships.get_mut("Dragon").unwrap();
     ship.bridge_hit_bandwidth(3, 5);
     ship.bridge_hit_destroy(4, BridgeStation::Pilot);
     ship.bridge_hit_destroy(5, BridgeStation::Computer);
@@ -8999,8 +8423,8 @@ mod tests {
   /// already destroyed it.
   #[test]
   fn undoing_a_second_destroy_keeps_the_first() {
-    let entities = bridge_board();
-    let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+    let mut entities = bridge_board();
+    let ship = entities.ships.get_mut("Dragon").unwrap();
     ship.bridge_hit_destroy(4, BridgeStation::Pilot);
     ship.bridge_hit_destroy(6, BridgeStation::Pilot);
 
@@ -9029,7 +8453,7 @@ mod tests {
     });
     entities.add_ship("Thresher".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     {
-      let mut ship = entities.ships.get("Thresher").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Thresher").unwrap();
       let mut crew = Crew::new();
       crew.set_skill(Skills::EngineeringPower, 2);
       ship.set_crew(crew);
@@ -9051,30 +8475,18 @@ mod tests {
       )
     };
 
-    let before = entities.ships.get("Thresher").unwrap().read().unwrap().max_acceleration();
+    let before = entities.ships.get("Thresher").unwrap().max_acceleration();
     let effects = order(&mut entities, false, 4);
     {
-      let ship = entities.ships.get("Thresher").unwrap().read().unwrap();
+      let ship = entities.ships.get("Thresher").unwrap();
       assert!(!ship.is_online(PowerSystem::Weapon(0)), "{effects:?}");
       assert!(ship.max_acceleration() > before, "the drive gets the barbette's share");
     }
     assert!(format!("{effects:?}").contains("Power spare"), "{effects:?}");
 
-    entities
-      .ships
-      .get("Thresher")
-      .unwrap()
-      .write()
-      .unwrap()
-      .reset_temporary_bonuses();
+    entities.ships.get_mut("Thresher").unwrap().reset_temporary_bonuses();
     order(&mut entities, true, 4);
-    assert!(entities
-      .ships
-      .get("Thresher")
-      .unwrap()
-      .read()
-      .unwrap()
-      .is_online(PowerSystem::Weapon(0)));
+    assert!(entities.ships.get("Thresher").unwrap().is_online(PowerSystem::Weapon(0)));
   }
 
   /// House rule: an overload holds for the Effect of the check in rounds, so
@@ -9083,7 +8495,7 @@ mod tests {
   fn an_overload_holds_for_its_effect_in_rounds() {
     let mut entities = bridge_board();
     {
-      let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       let mut crew = Crew::new();
       crew.set_skill(Skills::EngineeringManeuver, 4);
       ship.set_crew(crew);
@@ -9098,21 +8510,21 @@ mod tests {
     );
     assert!(format!("{effects:?}").contains("for 7 round(s)"), "{effects:?}");
 
-    let ship = entities.ships.get("Dragon").unwrap();
-    assert_eq!(ship.read().unwrap().get_temporary_maneuver(), 1);
+    let ship = entities.ships.get_mut("Dragon").unwrap();
+    assert_eq!(ship.get_temporary_maneuver(), 1);
     for remaining in (1..7).rev() {
-      ship.write().unwrap().reset_temporary_bonuses();
+      ship.reset_temporary_bonuses();
       assert_eq!(
-        ship.read().unwrap().temporary_maneuver_rounds(),
+        ship.temporary_maneuver_rounds(),
         remaining,
         "the overload should still be running"
       );
-      assert_eq!(ship.read().unwrap().get_temporary_maneuver(), 1);
+      assert_eq!(ship.get_temporary_maneuver(), 1);
     }
 
     // And the last round spends the last of it.
-    ship.write().unwrap().reset_temporary_bonuses();
-    assert_eq!(ship.read().unwrap().get_temporary_maneuver(), 0, "then it lapses");
+    ship.reset_temporary_bonuses();
+    assert_eq!(ship.get_temporary_maneuver(), 0, "then it lapses");
   }
 
   /// Overloading again and again gets harder: a cumulative DM-2 each time,
@@ -9127,7 +8539,7 @@ mod tests {
         &BoostMap::default(),
         &mut rng,
       );
-      entities.ships.get("Dragon").unwrap().write().unwrap().reset_temporary_bonuses();
+      entities.ships.get_mut("Dragon").unwrap().reset_temporary_bonuses();
       format!("{effects:?}")
     };
 
@@ -9147,7 +8559,7 @@ mod tests {
   fn every_operator_gets_an_action() {
     let mut entities = bridge_board();
     {
-      let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       let mut crew = Crew::new();
       crew.add_sensor_operator(3);
       crew.add_sensor_operator(2);
@@ -9204,7 +8616,7 @@ mod tests {
   fn every_engineer_gets_a_job() {
     let mut entities = bridge_board();
     {
-      let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       let mut crew = Crew::new();
       crew.add_engineer(crate::crew::Engineer {
         maneuver: 3,
@@ -9238,7 +8650,7 @@ mod tests {
       &mut rng,
     );
 
-    let ship = entities.ships.get("Dragon").unwrap().read().unwrap();
+    let ship = entities.ships.get("Dragon").unwrap();
     assert_eq!(ship.crit_level[ShipSystem::Maneuver as usize], 0, "{effects:?}");
     assert_eq!(ship.crit_level[ShipSystem::Sensors as usize], 0, "{effects:?}");
   }
@@ -9249,7 +8661,7 @@ mod tests {
   fn the_engineer_given_the_job_is_the_one_who_rolls() {
     let mut entities = bridge_board();
     {
-      let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       let mut crew = Crew::new();
       crew.add_engineer(crate::crew::Engineer {
         mechanic: 4,
@@ -9287,7 +8699,7 @@ mod tests {
   fn the_operator_working_an_action_is_the_one_who_rolls() {
     let mut entities = bridge_board();
     {
-      let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       let mut crew = Crew::new();
       crew.add_sensor_operator(4);
       crew.add_sensor_operator(0);
@@ -9332,7 +8744,7 @@ mod tests {
     crew.set_skill(Skills::Mechanic, 3);
     crew.set_skill(Skills::EngineeringManeuver, 1);
     {
-      let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       ship.set_crew(crew);
       ship.crit_level[ShipSystem::Sensors as usize] = 1;
     }
@@ -9364,8 +8776,8 @@ mod tests {
       let mut crew = Crew::new();
       crew.set_skill(Skills::Mechanic, 3);
       crew.set_skill(Skills::EngineeringManeuver, 3);
-      entities.ships.get("Dragon").unwrap().write().unwrap().set_crew(crew);
-      entities.ships.get("Dragon").unwrap().write().unwrap().crit_level[system as usize] = 1;
+      entities.ships.get_mut("Dragon").unwrap().set_crew(crew);
+      entities.ships.get_mut("Dragon").unwrap().crit_level[system as usize] = 1;
 
       let mut rng = StepRng::new(u64::MAX, 0);
       let effects = entities.engineer_actions(
@@ -9375,8 +8787,7 @@ mod tests {
       );
       assert!(format!("{effects:?}").contains("cannot repair"), "{system:?}: {effects:?}");
       assert_eq!(
-        entities.ships["Dragon"].read().unwrap().crit_level[system as usize],
-        1,
+        entities.ships["Dragon"].crit_level[system as usize], 1,
         "{system:?} stays damaged"
       );
     }
@@ -9395,7 +8806,7 @@ mod tests {
       let mut entities =
         Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
       {
-        let mut killer = entities.ships["Killer"].write().unwrap();
+        let killer = entities.ships.get_mut("Killer").unwrap();
         killer.enable_jump();
         // Room for Jump Control, as the lesson has the player make.
         killer.set_software_running(
@@ -9443,7 +8854,7 @@ mod tests {
     let mut entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
     let fighter = get_ship_template("Light Fighter").unwrap();
     {
-      let mut killer = entities.ships["Killer"].write().unwrap();
+      let killer = entities.ships.get_mut("Killer").unwrap();
       killer.enable_jump();
       killer.set_software_running(
         Software {
@@ -9489,7 +8900,7 @@ mod tests {
     let fighter = get_ship_template("Light Fighter").unwrap();
     entities.add_ship("Sirocco".to_string(), Vec3::zero(), Vec3::zero(), &wind, None, None);
     {
-      let mut carrier = entities.ships["Sirocco"].write().unwrap();
+      let carrier = entities.ships.get_mut("Sirocco").unwrap();
       for n in 1..=3 {
         carrier.embark(Ship::new(format!("Gale {n}"), Vec3::zero(), Vec3::zero(), &fighter, None, None));
       }
@@ -9522,8 +8933,6 @@ mod tests {
       Entities::parse_bytes_with_ship_templates(&bytes, "Keelhaven", get_ship_templates_snapshot()).unwrap();
     let aboard = |entities: &Entities, carrier: &str| -> Vec<String> {
       let mut names: Vec<String> = entities.ships[carrier]
-        .read()
-        .unwrap()
         .embarked
         .iter()
         .map(|c| c.get_name().to_string())
@@ -9548,7 +8957,7 @@ mod tests {
     assert_eq!(again.ships.len(), entities.ships.len());
     for carrier in ["Sirocco", "Keelhaven Bastion"] {
       assert_eq!(aboard(&again, carrier), aboard(&entities, carrier));
-      let craft = &again.ships[carrier].read().unwrap().embarked[0];
+      let craft = &again.ships[carrier].embarked[0];
       assert!(craft.squadron.is_some());
       assert_eq!(craft.carrier.as_deref(), Some(carrier));
     }
@@ -9595,7 +9004,7 @@ mod tests {
     assert!(no_berth.contains("no docking space or hangar"), "{no_berth}");
     let fine = load(scenario("Host", "Strike Carrier - Wind")).unwrap();
     assert_eq!(fine.ships.len(), 1);
-    assert_eq!(fine.ships["Host"].read().unwrap().embarked.len(), 1);
+    assert_eq!(fine.ships["Host"].embarked.len(), 1);
   }
 
   /// A ship held in reserve is out of play until released: not among the
@@ -9628,11 +9037,10 @@ mod tests {
 
     entities.release_reserve("Lurker").unwrap();
     assert!(entities.reserves.is_empty(), "{:?}", entities.reserves);
-    let lurker = entities.ships["Lurker"].read().unwrap();
+    let lurker = &entities.ships["Lurker"];
     assert!(!lurker.reserve);
     assert_eq!(lurker.get_position(), Vec3::new(5e7, 0.0, 0.0));
     assert_eq!(lurker.get_velocity(), Vec3::new(1000.0, 0.0, 0.0));
-    drop(lurker);
     assert!(entities.release_reserve("Lurker").is_err(), "released once only");
   }
 
@@ -9671,7 +9079,7 @@ mod tests {
     entities.add_ship("Watcher".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     entities.add_ship("Ghost".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     {
-      let mut watcher = entities.ships["Watcher"].write().unwrap();
+      let watcher = entities.ships.get_mut("Watcher").unwrap();
       watcher.contacts = vec!["Ghost".to_string()];
       watcher.sensor_locks = vec!["Ghost".to_string()];
     }
@@ -9680,10 +9088,9 @@ mod tests {
     entities.hold_in_reserve("Ghost").unwrap();
     assert!(entities.is_reserve("Ghost"));
     assert!(entities.reserves[0].reserve);
-    let watcher = entities.ships["Watcher"].read().unwrap();
+    let watcher = &entities.ships["Watcher"];
     assert!(watcher.contacts.is_empty(), "{:?}", watcher.contacts);
     assert!(watcher.sensor_locks.is_empty(), "{:?}", watcher.sensor_locks);
-    drop(watcher);
     assert!(entities.actions.is_empty(), "{:?}", entities.actions);
     assert!(entities.hold_in_reserve("Ghost").is_err(), "she is no longer in play");
 
@@ -9697,9 +9104,7 @@ mod tests {
     let mut entities = bridge_board();
     entities
       .ships
-      .get("Dragon")
-      .unwrap()
-      .write()
+      .get_mut("Dragon")
       .unwrap()
       .disable_station(BridgeStation::Astrogation);
 
@@ -9720,7 +9125,7 @@ mod tests {
   fn sensor_and_fire_actions_need_their_stations() {
     let mut entities = bridge_board();
     {
-      let mut ship = entities.ships.get("Dragon").unwrap().write().unwrap();
+      let ship = entities.ships.get_mut("Dragon").unwrap();
       ship.disable_station(BridgeStation::Sensors);
       ship.destroy_station(BridgeStation::FireControl);
     }
@@ -9739,7 +9144,7 @@ mod tests {
     );
     assert!(format!("{effects:?}").contains("sensors station is out"), "{effects:?}");
     assert!(
-      entities.ships.get("Dragon").unwrap().read().unwrap().sensor_locks.is_empty(),
+      entities.ships.get("Dragon").unwrap().sensor_locks.is_empty(),
       "Dragon should hold no locks"
     );
 
@@ -9789,7 +9194,7 @@ mod tests {
       &mut rng,
     );
 
-    let ship = entities.ships.get("Dragon").unwrap().read().unwrap();
+    let ship = entities.ships.get("Dragon").unwrap();
     assert_eq!(ship.crit_level[ShipSystem::Maneuver as usize], 1);
     assert_eq!(ship.current_maneuver, 3, "a level 1 drive crit costs a point of thrust");
     assert!(
@@ -9818,14 +9223,8 @@ mod tests {
     assert!(!holds_contact(&entities, "Flayer", "Thrasher"), "not seeded");
 
     for name in ["Flayer", "Thrasher"] {
-      entities.ships.get(name).unwrap().write().unwrap().team = Some(Team::Green);
-      entities
-        .ships
-        .get(name)
-        .unwrap()
-        .write()
-        .unwrap()
-        .set_emissions(Some(false), Some(false));
+      entities.ships.get_mut(name).unwrap().team = Some(Team::Green);
+      entities.ships.get_mut(name).unwrap().set_emissions(Some(false), Some(false));
     }
 
     assert!(
@@ -9848,9 +9247,9 @@ mod tests {
       entities.add_ship(name.to_string(), Vec3::zero(), Vec3::zero(), &hidden, None, None);
     }
     for name in ["Flayer", "Thrasher"] {
-      entities.ships.get(name).unwrap().write().unwrap().team = Some(Team::Green);
+      entities.ships.get_mut(name).unwrap().team = Some(Team::Green);
     }
-    entities.ships.get("Stranger").unwrap().write().unwrap().team = Some(Team::Red);
+    entities.ships.get_mut("Stranger").unwrap().team = Some(Team::Red);
 
     assert!(entities.has_contact("Flayer", "Thrasher"));
     assert!(!entities.has_contact("Flayer", "Stranger"), "the other side is still hidden");
@@ -9862,7 +9261,7 @@ mod tests {
   #[test]
   fn jamming_the_host_breaks_the_handoff() {
     let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
-    entities.ships.get("Picket").unwrap().write().unwrap().comms_jammed = true;
+    entities.ships.get_mut("Picket").unwrap().comms_jammed = true;
 
     entities.sensor_handoff_pass();
 
@@ -9884,15 +9283,15 @@ mod tests {
       None,
     );
     {
-      let mut wingman = entities.ships.get("Wingman").unwrap().write().unwrap();
+      let wingman = entities.ships.get_mut("Wingman").unwrap();
       wingman.team = Some(crate::ship::Team::Red);
     }
     // add_ship re-seeds every ship's contacts, so blind the two quiet ships
     // again afterwards: the point of the test is what the hand-off gives them.
     for quiet in ["Mate", "Wingman"] {
-      entities.ships.get(quiet).unwrap().write().unwrap().contacts.clear();
+      entities.ships.get_mut(quiet).unwrap().contacts.clear();
     }
-    entities.ships.get("Mate").unwrap().write().unwrap().comms_jammed = true;
+    entities.ships.get_mut("Mate").unwrap().comms_jammed = true;
 
     entities.sensor_handoff_pass();
 
@@ -9903,12 +9302,12 @@ mod tests {
   /// A jam lasts the round it was made in and no longer.
   #[test]
   fn comms_jamming_is_cleared_at_the_end_of_the_round() {
-    let entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
-    entities.ships.get("Picket").unwrap().write().unwrap().comms_jammed = true;
+    let mut entities = handoff_pair(Some(crate::ship::Team::Red), Some(crate::ship::Team::Red));
+    entities.ships.get_mut("Picket").unwrap().comms_jammed = true;
 
     entities.clear_comms_jamming();
 
-    assert!(!entities.ships.get("Picket").unwrap().read().unwrap().comms_jammed);
+    assert!(!entities.ships.get("Picket").unwrap().comms_jammed);
   }
 
   /// A contact once shared belongs to the receiver outright. Losing the picket,
@@ -9963,13 +9362,13 @@ mod tests {
   fn firing_from_concealment_can_be_detected() {
     let quiet = {
       let entities = detection_pair(Some(crate::ship::Stealth::Advanced), 1.0e6);
-      let target = entities.ships.get("Quarry").unwrap().read().unwrap().clone();
+      let target = entities.ships.get("Quarry").unwrap().clone();
       entities.detection_dm("Seeker", "Quarry", &target, &HashSet::new())
     };
 
     let firing = {
       let entities = detection_pair(Some(crate::ship::Stealth::Advanced), 1.0e6);
-      let target = entities.ships.get("Quarry").unwrap().read().unwrap().clone();
+      let target = entities.ships.get("Quarry").unwrap().clone();
       let fired: HashSet<String> = ["Quarry".to_string()].into_iter().collect();
       entities.detection_dm("Seeker", "Quarry", &target, &fired)
     };
@@ -9988,17 +9387,17 @@ mod tests {
     let fired: HashSet<String> = ["Quarry".to_string()].into_iter().collect();
 
     let dark_quiet = {
-      let mut t = entities.ships.get("Quarry").unwrap().read().unwrap().clone();
+      let mut t = entities.ships.get("Quarry").unwrap().clone();
       t.set_emissions(Some(false), None);
       entities.detection_dm("Seeker", "Quarry", &t, &HashSet::new())
     };
     let dark_firing = {
-      let mut t = entities.ships.get("Quarry").unwrap().read().unwrap().clone();
+      let mut t = entities.ships.get("Quarry").unwrap().clone();
       t.set_emissions(Some(false), None);
       entities.detection_dm("Seeker", "Quarry", &t, &fired)
     };
     let lit_firing = {
-      let t = entities.ships.get("Quarry").unwrap().read().unwrap().clone();
+      let t = entities.ships.get("Quarry").unwrap().clone();
       entities.detection_dm("Seeker", "Quarry", &t, &fired)
     };
 
@@ -10019,9 +9418,7 @@ mod tests {
     let snapshot = entities.ship_deep_copy();
     entities
       .ships
-      .get("Quarry")
-      .unwrap()
-      .write()
+      .get_mut("Quarry")
       .unwrap()
       .set_position(Vec3::new(6.0e7, 0.0, 0.0));
 
@@ -10049,20 +9446,14 @@ mod tests {
       let mut entities = detection_pair(stealth, start);
       // Give the seeker the contact either way, so the only variable is stealth.
       {
-        let mut seeker = entities.ships.get("Seeker").unwrap().write().unwrap();
+        let seeker = entities.ships.get_mut("Seeker").unwrap();
         if !seeker.contacts.iter().any(|n| n == "Quarry") {
           seeker.contacts.push("Quarry".to_string());
         }
       }
       let snapshot = entities.ship_deep_copy();
       // Now open the range to the next band.
-      entities
-        .ships
-        .get("Quarry")
-        .unwrap()
-        .write()
-        .unwrap()
-        .set_position(Vec3::new(end, 0.0, 0.0));
+      entities.ships.get_mut("Quarry").unwrap().set_position(Vec3::new(end, 0.0, 0.0));
 
       // A roll of 2 fails any check, so a stealthed target is certainly lost.
       let mut rng = StepRng::new(0, 0);
@@ -10082,15 +9473,13 @@ mod tests {
   fn closing_the_range_never_costs_contact() {
     let mut entities = detection_pair(Some(crate::ship::Stealth::Advanced), 5.0e6);
     {
-      let mut seeker = entities.ships.get("Seeker").unwrap().write().unwrap();
+      let seeker = entities.ships.get_mut("Seeker").unwrap();
       seeker.contacts.push("Quarry".to_string());
     }
     let snapshot = entities.ship_deep_copy();
     entities
       .ships
-      .get("Quarry")
-      .unwrap()
-      .write()
+      .get_mut("Quarry")
       .unwrap()
       .set_position(Vec3::new(1.0e6, 0.0, 0.0));
 
@@ -10109,21 +9498,19 @@ mod tests {
   fn losing_contact_drops_the_lock() {
     let mut entities = detection_pair(None, 1.0e6);
     {
-      let mut seeker = entities.ships.get("Seeker").unwrap().write().unwrap();
+      let seeker = entities.ships.get_mut("Seeker").unwrap();
       seeker.sensor_locks.push("Quarry".to_string());
     }
     let snapshot = entities.ship_deep_copy();
     entities
       .ships
-      .get("Quarry")
-      .unwrap()
-      .write()
+      .get_mut("Quarry")
       .unwrap()
       .set_position(Vec3::new(6.0e7, 0.0, 0.0));
     let mut rng = SmallRng::seed_from_u64(1);
     entities.detection_pass(&snapshot, &HashSet::new(), &BoostMap::default(), &mut rng);
 
-    let seeker = entities.ships.get("Seeker").unwrap().read().unwrap();
+    let seeker = entities.ships.get("Seeker").unwrap();
     assert!(
       seeker.contacts.is_empty(),
       "nothing should have been detected: {:?}",
@@ -10143,19 +9530,19 @@ mod tests {
       entities.add_ship(name.to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     }
     entities.establish_initial_contacts();
-    entities.ships["Alpha"].write().unwrap().sensor_locks.push("Bravo".to_string());
+    entities.ships.get_mut("Alpha").unwrap().sensor_locks.push("Bravo".to_string());
 
-    let at_stake = entities.ships["Alpha"].write().unwrap().set_emissions(Some(false), None);
+    let at_stake = entities.ships.get_mut("Alpha").unwrap().set_emissions(Some(false), None);
     assert!(at_stake, "going dark with a lock held should say the lock is at stake");
     assert_eq!(
-      entities.ships["Alpha"].read().unwrap().sensor_locks,
+      entities.ships["Alpha"].sensor_locks,
       vec!["Bravo".to_string()],
       "the lock holds until the round runs"
     );
 
     let effects = entities.drop_locks_of_dark_ships();
     assert_eq!(effects.len(), 1, "one ship lost its locks: {effects:?}");
-    let alpha = entities.ships["Alpha"].read().unwrap();
+    let alpha = &entities.ships["Alpha"];
     assert!(!alpha.active_sensors);
     assert!(alpha.sensor_locks.is_empty(), "locks should not survive a round run dark");
     assert_eq!(alpha.contacts, vec!["Bravo".to_string()], "contacts should survive going dark");
@@ -10172,14 +9559,14 @@ mod tests {
     }
     entities.establish_initial_contacts();
     {
-      let mut alpha = entities.ships["Alpha"].write().unwrap();
+      let alpha = entities.ships.get_mut("Alpha").unwrap();
       alpha.sensor_locks.push("Bravo".to_string());
       alpha.set_emissions(Some(false), None);
       assert!(!alpha.set_emissions(Some(true), None), "coming back up puts nothing at stake");
     }
 
     assert_eq!(entities.drop_locks_of_dark_ships().len(), 0, "nothing to drop");
-    assert_eq!(entities.ships["Alpha"].read().unwrap().sensor_locks, vec!["Bravo".to_string()]);
+    assert_eq!(entities.ships["Alpha"].sensor_locks, vec!["Bravo".to_string()]);
   }
 
   /// Only going dark puts locks at stake; coming back up, or setting the state
@@ -10205,22 +9592,14 @@ mod tests {
   fn a_dark_ship_cannot_sensor_lock() {
     let mut entities = Entities::default();
     let mut rng = StepRng::new(5, 0);
-    entities.ships.insert(
-      "attacker".to_string(),
-      Arc::new(RwLock::new(create_test_ship_sensors("attacker", 2))),
-    );
-    entities.ships.insert(
-      "target".to_string(),
-      Arc::new(RwLock::new(create_test_ship_sensors("target", 2))),
-    );
-    entities.establish_initial_contacts();
     entities
       .ships
-      .get("attacker")
-      .unwrap()
-      .write()
-      .unwrap()
-      .set_emissions(Some(false), None);
+      .insert("attacker".to_string(), create_test_ship_sensors("attacker", 2));
+    entities
+      .ships
+      .insert("target".to_string(), create_test_ship_sensors("target", 2));
+    entities.establish_initial_contacts();
+    entities.ships.get_mut("attacker").unwrap().set_emissions(Some(false), None);
 
     let actions = vec![(
       "attacker".to_string(),
@@ -10238,7 +9617,7 @@ mod tests {
       "expected a running-dark refusal, got {effects:?}"
     );
     assert!(
-      entities.ships.get("attacker").unwrap().read().unwrap().sensor_locks.is_empty(),
+      entities.ships.get("attacker").unwrap().sensor_locks.is_empty(),
       "a dark ship should not acquire a lock"
     );
   }
@@ -10255,7 +9634,7 @@ mod tests {
     entities.establish_initial_contacts();
 
     for (name, ship) in &entities.ships {
-      let contacts = &ship.read().unwrap().contacts;
+      let contacts = &ship.contacts;
       let expected: Vec<String> = ["Alpha", "Bravo", "Charlie"]
         .iter()
         .filter(|other| *other != name)
@@ -10273,19 +9652,12 @@ mod tests {
     for name in ["Alpha", "Bravo"] {
       entities.add_ship(name.to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     }
-    entities
-      .ships
-      .get("Alpha")
-      .unwrap()
-      .write()
-      .unwrap()
-      .sensor_locks
-      .push("Bravo".to_string());
+    entities.ships.get_mut("Alpha").unwrap().sensor_locks.push("Bravo".to_string());
 
     entities.ships.remove("Bravo");
     entities.prune_ship_references();
 
-    let alpha = entities.ships.get("Alpha").unwrap().read().unwrap();
+    let alpha = entities.ships.get("Alpha").unwrap();
     assert!(alpha.contacts.is_empty(), "contact on a departed ship should be dropped");
     assert!(alpha.sensor_locks.is_empty(), "lock on a departed ship should be dropped");
   }
@@ -10301,18 +9673,11 @@ mod tests {
     }
     // This test is about the rename following references, so give it some.
     entities.establish_initial_contacts();
-    entities
-      .ships
-      .get("Alpha")
-      .unwrap()
-      .write()
-      .unwrap()
-      .sensor_locks
-      .push("Bravo".to_string());
+    entities.ships.get_mut("Alpha").unwrap().sensor_locks.push("Bravo".to_string());
 
     entities.rename("Bravo", "Zulu").expect("(test) rename should succeed");
 
-    let alpha = entities.ships.get("Alpha").unwrap().read().unwrap();
+    let alpha = entities.ships.get("Alpha").unwrap();
     assert_eq!(alpha.contacts, vec!["Zulu".to_string()], "contact should follow the rename");
     assert_eq!(alpha.sensor_locks, vec!["Zulu".to_string()], "lock should follow the rename");
   }
@@ -10322,14 +9687,12 @@ mod tests {
   fn actions_against_an_undetected_ship_are_refused() {
     let mut entities = Entities::default();
     let mut rng = StepRng::new(5, 0);
-    entities.ships.insert(
-      "attacker".to_string(),
-      Arc::new(RwLock::new(create_test_ship_sensors("attacker", 2))),
-    );
-    entities.ships.insert(
-      "target".to_string(),
-      Arc::new(RwLock::new(create_test_ship_sensors("target", 2))),
-    );
+    entities
+      .ships
+      .insert("attacker".to_string(), create_test_ship_sensors("attacker", 2));
+    entities
+      .ships
+      .insert("target".to_string(), create_test_ship_sensors("target", 2));
     // Deliberately no contacts: the attacker cannot see the target at all.
 
     let boost_map = BoostMap::default();
@@ -10360,7 +9723,7 @@ mod tests {
     }
 
     assert!(
-      entities.ships.get("attacker").unwrap().read().unwrap().sensor_locks.is_empty(),
+      entities.ships.get("attacker").unwrap().sensor_locks.is_empty(),
       "no lock should have been established on an undetected ship"
     );
   }
@@ -10443,6 +9806,28 @@ mod tests {
     let entities = Entities::new();
     entities.sensor_detection_modifiers("nonexistent_attacker", "nonexistent_target");
   }
+
+  /// A moon read from a scenario file stays the same distance from its planet,
+  /// though her name comes before the planet's.
+  #[test]
+  fn a_loaded_moon_keeps_up_with_its_planet() {
+    let body = |name: &str, x: f64, mass: f64, primary: Option<&str>| {
+      json!({"name": name, "position": [x, 0.0, 0.0], "velocity": [0.0, 0.0, 0.0], "color": "grey",
+             "radius": 1.0e6, "mass": mass, "primary": primary})
+    };
+    let planets = [
+      body("Aster", 1.504e11, 7.0e21, Some("Planet")),
+      body("Planet", 1.5e11, 5.97e24, Some("Star")),
+      body("Star", 0.0, 1.989e30, None),
+    ];
+    let mut entities: Entities =
+      serde_json::from_value(json!({"ships": [], "missiles": [], "planets": planets})).unwrap();
+    for _ in 0..5 {
+      move_planets(&mut entities.planets);
+      let apart = (entities.planets["Aster"].get_position() - entities.planets["Planet"].get_position()).magnitude();
+      assert!((apart - 4.0e8).abs() < 1.0e5, "she is {apart} m from her planet");
+    }
+  }
 }
 
 /// A launch from one mount flies as one salvo and is resolved missile by
@@ -10451,7 +9836,7 @@ mod tests {
 mod salvo_tests {
   use super::*;
   use crate::crew::{Crew, Skills};
-  use crate::ship::{ShipDesignTemplate, WeaponMount, WeaponType};
+  use crate::ship::{Gun, ShipDesignTemplate, WeaponModifier, WeaponMount, WeaponType};
   use cgmath::Zero;
   use rand::rngs::mock::StepRng;
   use rand::rngs::SmallRng;
@@ -10485,7 +9870,7 @@ mod salvo_tests {
   }
 
   fn hull(entities: &Entities) -> u32 {
-    entities.ships["Target"].read().unwrap().get_current_hull_points()
+    entities.ships["Target"].get_current_hull_points()
   }
 
   fn lines(effects: &[EffectMsg]) -> Vec<String> {
@@ -10506,7 +9891,67 @@ mod salvo_tests {
     let mut entities = duel();
     entities.launch_missile("Shooter", "Target", missile_rack(), 120).unwrap();
     assert_eq!(entities.missiles.len(), 1);
-    assert_eq!(entities.missiles.values().next().unwrap().read().unwrap().count, 120);
+    assert_eq!(entities.missiles.values().next().unwrap().count, 120);
+  }
+
+  /// A missile fired from a turret that lists two beam lasers before its rack
+  /// lands exactly as one from a turret with only the rack: the same rolls and
+  /// damage, and the same report when point defence stops it.
+  #[test]
+  fn a_mixed_turrets_missile_lands_as_a_missile() {
+    let rack = Gun::with_modifiers(WeaponType::Missile, vec![WeaponModifier::Accurate]);
+    let beam = Gun::new(WeaponType::Beam);
+    // The hull left and the lines reported once a turret of `guns` has fired
+    // its missile and it has arrived.
+    let fired = |guns: Vec<Gun>, point_defence: u32, seed: u64| {
+      let mut entities = duel();
+      let design = Arc::new(ShipDesignTemplate {
+        weapons: vec![Weapon {
+          guns,
+          ..Weapon::single(WeaponType::Missile, WeaponMount::Turret)
+        }],
+        ..(*entities.ships["Shooter"].design).clone()
+      });
+      let mut crew = Crew::default();
+      crew.add_gunnery(0);
+      entities.add_ship("Shooter".to_string(), Vec3::zero(), Vec3::zero(), &design, Some(crew), None);
+      entities.ships.get_mut("Shooter").unwrap().contacts.push("Target".to_string());
+      let fire = ShipAction::FireAction {
+        weapon_id: 0,
+        target: "Target".to_string(),
+        called_shot_system: None,
+        firing_kind: Some(WeaponType::Missile),
+        salvo_size: None,
+        fire_control_dm: 0,
+        computer_fired: false,
+      };
+      let snapshot = entities.ship_deep_copy();
+      entities.fire_actions(
+        &[("Shooter".to_string(), vec![fire])],
+        &[],
+        &HashMap::new(),
+        &snapshot,
+        &BoostMap::default(),
+        &mut SmallRng::seed_from_u64(seed),
+      );
+      assert_eq!(entities.missiles.len(), 1, "one salvo in flight");
+      entities.ships.get_mut("Target").unwrap().set_point_defense_pool(point_defence);
+      let lines = lines(&resolve(&mut entities, seed));
+      (hull(&entities), lines)
+    };
+
+    let mixed = || vec![beam.clone(), beam.clone(), rack.clone()];
+    for seed in 0..20 {
+      let (left, lines) = fired(mixed(), 0, seed);
+      assert_eq!((left, lines.clone()), fired(vec![rack.clone()], 0, seed), "seed {seed}");
+      assert!(
+        lines.iter().any(|line| line.starts_with("Shooter missile -> Target")),
+        "{lines:?}"
+      );
+    }
+    let (left, lines) = fired(mixed(), 1, 0);
+    assert_eq!(left, 100_000);
+    assert_eq!(lines, vec!["1 missile destroyed by Target's point defence."]);
   }
 
   /// "Each one rolls to hit": a salvo of twelve does exactly what twelve
@@ -10559,7 +10004,7 @@ mod salvo_tests {
         vec![],
       )
       .unwrap();
-    let design = entities.ships["Shooter"].read().unwrap().design.clone();
+    let design = entities.ships["Shooter"].design.clone();
     let laser = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
     entities.add_ship(
       "Shooter".to_string(),
@@ -10569,8 +10014,8 @@ mod salvo_tests {
       None,
       Some(vec![laser]),
     );
-    entities.ships["Shooter"].write().unwrap().team = Some(crate::ship::Team::Blue);
-    entities.ships["Target"].write().unwrap().team = Some(crate::ship::Team::Red);
+    entities.ships.get_mut("Shooter").unwrap().team = Some(crate::ship::Team::Blue);
+    entities.ships.get_mut("Target").unwrap().team = Some(crate::ship::Team::Red);
     entities
   }
 
@@ -10594,7 +10039,7 @@ mod salvo_tests {
   #[test]
   fn a_moon_in_the_way_stops_direct_fire() {
     let mut entities = duel_round_a_moon();
-    entities.ships["Shooter"].write().unwrap().contacts.push("Target".to_string());
+    entities.ships.get_mut("Shooter").unwrap().contacts.push("Target".to_string());
     let snapshot = entities.ship_deep_copy();
     let fire = ShipAction::FireAction {
       weapon_id: 0,
@@ -10628,7 +10073,7 @@ mod salvo_tests {
   #[test]
   fn a_moon_in_the_way_hides_a_ship() {
     let mut entities = duel_round_a_moon();
-    entities.ships["Shooter"].write().unwrap().contacts.push("Target".to_string());
+    entities.ships.get_mut("Shooter").unwrap().contacts.push("Target".to_string());
     let snapshot = entities.ship_deep_copy();
     let effects = entities.detection_pass(
       &snapshot,
@@ -10643,9 +10088,9 @@ mod salvo_tests {
         .any(|line| line == "Shooter has lost sensor contact with Target: Moon is in the way."),
       "{lines:?}"
     );
-    assert_eq!(entities.ships["Shooter"].read().unwrap().contacts, Vec::<String>::new());
+    assert_eq!(entities.ships["Shooter"].contacts, Vec::<String>::new());
     assert_eq!(
-      entities.ships["Target"].read().unwrap().contacts,
+      entities.ships["Target"].contacts,
       Vec::<String>::new(),
       "nor does the Target find her"
     );
@@ -10658,7 +10103,7 @@ mod salvo_tests {
       &BoostMap::default(),
       &mut SmallRng::seed_from_u64(1),
     );
-    assert_eq!(entities.ships["Target"].read().unwrap().contacts, vec!["Shooter".to_string()]);
+    assert_eq!(entities.ships["Target"].contacts, vec!["Shooter".to_string()]);
   }
 
   /// A salvo of one reads as a lone missile always has.
@@ -10678,7 +10123,7 @@ mod salvo_tests {
     let mut entities = duel();
     entities.launch_missile("Shooter", "Target", missile_rack(), 6).unwrap();
     entities.launch_missile("Shooter", "Target", missile_rack(), 6).unwrap();
-    entities.ships["Target"].write().unwrap().set_point_defense_pool(8);
+    entities.ships.get_mut("Target").unwrap().set_point_defense_pool(8);
     let lines = lines(&resolve(&mut entities, 1));
 
     assert!(
@@ -10704,7 +10149,7 @@ mod salvo_tests {
     let mut entities = duel();
     let tube = Weapon::single(WeaponType::Torpedo, WeaponMount::Barbette);
     entities.launch_missile("Shooter", "Target", tube, 3).unwrap();
-    entities.ships["Target"].write().unwrap().set_point_defense_pool(5);
+    entities.ships.get_mut("Target").unwrap().set_point_defense_pool(5);
     let lines = lines(&resolve(&mut entities, 1));
     assert!(
       lines.contains(&"2 torpedos destroyed by Target's point defence.".to_string()),
@@ -10731,20 +10176,18 @@ mod salvo_tests {
     let mut ship = Ship::default();
     ship.set_crew(crew);
     ship.set_name("defender".to_string());
-    entities.ships.insert("defender".to_string(), Arc::new(RwLock::new(ship)));
+    entities.ships.insert("defender".to_string(), ship);
     for (name, count) in [("a", 5), ("b", 5), ("c", 5)] {
-      entities
-        .missiles
-        .insert(name.to_string(), Arc::new(RwLock::new(salvo_at(name, "defender", count))));
+      entities.missiles.insert(name.to_string(), salvo_at(name, "defender", count));
     }
-    entities.fixup_pointers().unwrap();
+    entities.check_references().unwrap();
 
     // Every die a 6: the same check that destroys seven missiles in
     // `test_jam_missiles`.
     let actions = vec![("defender".to_string(), vec![ShipAction::JamMissiles { operator: 0 }])];
     let effects = entities.sensor_actions(&actions, &BoostMap::default(), &mut StepRng::new(5, 0));
 
-    let left: u16 = entities.missiles.values().map(|m| m.read().unwrap().count).sum();
+    let left: u16 = entities.missiles.values().map(|m| m.count).sum();
     assert_eq!(left, 15 - 7, "seven missiles jammed out of fifteen");
     let lines = lines(&effects);
     let reported: u16 = lines
@@ -10773,7 +10216,7 @@ mod salvo_tests {
     };
     let jam = ShipAction::JamMissiles { operator: 0 };
     let craft = Ship::new("Craft".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
-    entities.ships["Exec"].write().unwrap().embarked.push(craft);
+    entities.ships.get_mut("Exec").unwrap().embarked.push(craft);
     entities.actions = vec![
       (
         "Exec".to_string(),
@@ -10819,7 +10262,7 @@ mod salvo_tests {
     assert!(add("Star", Some("Star")).is_err());
     assert!(add("Star", Some("Moon")).is_err());
     assert!(add("Moon", Some("Star")).is_ok());
-    assert!(entities.planets["Star"].read().unwrap().primary.is_none());
+    assert!(entities.planets["Star"].primary.is_none());
   }
 
   /// A scenario file is refused if its planets go round each other, whether

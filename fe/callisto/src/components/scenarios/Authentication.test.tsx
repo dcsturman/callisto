@@ -9,10 +9,8 @@ import { Provider } from "react-redux";
 // every state update during tests.
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// We avoid @testing-library/react here because @testing-library/dom is not
-// installed as a dependency (peer-dep of testing-library/react that would
-// require touching package.json — out of scope for this agent). Plain
-// createRoot + document queries get the job done for these assertions.
+// Rendered with plain createRoot and document queries: there is no React
+// testing library in this project.
 
 // Capture the onSuccess handler that Authentication wires into useGoogleLogin
 // so we can synthesize an OAuth callback in tests.

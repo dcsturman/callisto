@@ -1,8 +1,3 @@
-// Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::unwrap_used)]
-
-use std::sync::{Arc, RwLock};
-
 use cgmath::{InnerSpace, Zero};
 use derivative::Derivative;
 use serde::{Deserialize, Serialize};
@@ -32,14 +27,12 @@ pub struct Missile {
   velocity: Vec3,
   pub source: String,
   pub target: String,
-  #[serde(skip)]
-  #[derivative(PartialEq = "ignore")]
-  pub target_ptr: Option<Arc<RwLock<Ship>>>,
   #[serde_as(as = "Vec3asVec")]
   pub acceleration: Vec3,
   pub burns: i32,
-  /// The weapon that launched this object.  Carried so a torpedo resolves with
-  /// a torpedo's damage on impact instead of a missile's, and defaulted so
+  /// The launching mount with only the guns that fired, all of one type.
+  /// Impact, point defence and jamming read that type from the first gun, so a
+  /// torpedo does a torpedo's damage rather than a missile's. Defaulted so
   /// scenarios saved before torpedoes existed still load.
   #[serde(default = "default_launcher")]
   pub weapon: Weapon,
@@ -69,30 +62,34 @@ fn default_launcher() -> Weapon {
 }
 
 impl Missile {
-  /// Constructor to create a new missile.
+  /// Creates a missile salvo, already burning towards its target.
   ///
-  /// # Panics
+  /// # Arguments
+  /// * `name` - The salvo's name, unique in its world.
+  /// * `source` - The name of the ship that launched it.
+  /// * `target` - The ship it flies at.
+  /// * `position` - Where it starts, in metres.
+  /// * `velocity` - Its velocity as it starts, in m/s.
+  /// * `burns` - How many turns of propellant it has.
+  /// * `weapon` - The weapon that launched it.
+  /// * `count` - How many missiles fly in it. Nought is taken as one.
   ///
-  /// Panics if the lock cannot be obtained to read the target ship.
+  /// # Returns
+  /// The missile, with the first acceleration of its course.
   // Every parameter is an independent property of the launch; bundling them
   // into a struct would only move the same list one level out.
   #[allow(clippy::too_many_arguments)]
   pub fn new(
-    name: String, source: String, target: String, target_ptr: Arc<RwLock<Ship>>, position: Vec3, velocity: Vec3,
-    burns: i32, weapon: Weapon, count: u16,
+    name: String, source: String, target: &Ship, position: Vec3, velocity: Vec3, burns: i32, weapon: Weapon, count: u16,
   ) -> Self {
     // We need to construct an initial route for the missile primarily so
     // it can be shown in the UX once creation of the missile returns.
-    let target_pos = target_ptr.read().unwrap().get_position();
-    let target_vel = target_ptr.read().unwrap().get_velocity();
-    let target_accel = target_ptr.read().unwrap().get_acceleration();
-
     let params = TargetParams::new(
       position,
-      target_pos,
+      target.get_position(),
       velocity,
-      target_vel,
-      target_accel,
+      target.get_velocity(),
+      target.get_acceleration(),
       MAX_MISSILE_ACCELERATION,
     );
 
@@ -112,45 +109,27 @@ impl Missile {
       position,
       velocity,
       source,
-      target,
-      target_ptr: Some(target_ptr),
+      target: target.get_name().to_string(),
       acceleration,
       burns,
       weapon,
       count: count.max(1),
     }
   }
-}
 
-impl Entity for Missile {
-  fn get_name(&self) -> &str {
-    &self.name
-  }
-
-  fn set_name(&mut self, name: String) {
-    self.name = name;
-  }
-
-  fn get_position(&self) -> Vec3 {
-    self.position
-  }
-
-  fn set_position(&mut self, position: Vec3) {
-    self.position = position;
-  }
-
-  fn get_velocity(&self) -> Vec3 {
-    self.velocity
-  }
-
-  fn set_velocity(&mut self, velocity: Vec3) {
-    self.velocity = velocity;
-  }
-
-  fn update(&mut self) -> Option<UpdateAction> {
+  /// Flies the missile at its target for one turn.
+  ///
+  /// # Arguments
+  /// * `target` - The ship named by [`Missile::target`], where she is now.
+  ///
+  /// # Returns
+  /// What became of it: an impact, or exhaustion once it is out of propellant
+  /// or has no course to the target. `None` if it flies on.
+  ///
+  /// # Panics
+  /// Panics if the course found has two burns, which a missile's never does.
+  pub fn update(&mut self, target: &Ship) -> Option<UpdateAction> {
     debug!("Updating missile {:?}", self.name);
-    // Using unwrap() below as it is an error condition if for some reason the target_ptr isn't set.
-    let target = self.target_ptr.as_ref().unwrap().read().unwrap();
     if self.burns > 0 {
       debug!(
         "(update) Computing path for missile {} targeting {}: End pos: {:0.0?} End vel: {:0.0?}",
@@ -246,6 +225,32 @@ impl Entity for Missile {
   }
 }
 
+impl Entity for Missile {
+  fn get_name(&self) -> &str {
+    &self.name
+  }
+
+  fn set_name(&mut self, name: String) {
+    self.name = name;
+  }
+
+  fn get_position(&self) -> Vec3 {
+    self.position
+  }
+
+  fn set_position(&mut self, position: Vec3) {
+    self.position = position;
+  }
+
+  fn get_velocity(&self) -> Vec3 {
+    self.velocity
+  }
+
+  fn set_velocity(&mut self, velocity: Vec3) {
+    self.velocity = velocity;
+  }
+}
+
 impl Default for Missile {
   fn default() -> Self {
     Missile {
@@ -254,7 +259,6 @@ impl Default for Missile {
       velocity: Vec3::zero(),
       source: "Default Source".to_string(),
       target: "Default Target".to_string(),
-      target_ptr: None,
       acceleration: Vec3::zero(),
       burns: 0,
       weapon: default_launcher(),
@@ -269,7 +273,7 @@ mod tests {
   use crate::entity::Vec3;
   use crate::ship::{Ship, ShipDesignTemplate};
   use cgmath::Zero;
-  use std::sync::{Arc, RwLock};
+  use std::sync::Arc;
 
   #[test_log::test]
   fn test_missile_basics() {
@@ -277,15 +281,14 @@ mod tests {
     let mut missile = Missile::new(
       String::from("missile1"),
       String::from("source1"),
-      String::from("target1"),
-      Arc::new(RwLock::new(Ship::new(
+      &Ship::new(
         String::from("target1"),
         Vec3::zero(),
         Vec3::zero(),
         &Arc::new(ShipDesignTemplate::default()),
         None,
         None,
-      ))),
+      ),
       Vec3::zero(),
       Vec3::zero(),
       100,

@@ -169,8 +169,8 @@ impl Server {
         }
       };
       let to_people = |entities: &mut Entities| {
-        for ship in entities.ships.values() {
-          to_people_one(&mut ship.write().unwrap_or_else(std::sync::PoisonError::into_inner));
+        for ship in entities.ships.values_mut() {
+          to_people_one(ship);
         }
         entities.reserves.iter_mut().for_each(to_people_one);
       };
@@ -202,8 +202,8 @@ impl Server {
     // Reserves too: the corsair the referee releases later is crewed as the
     // new-game screen said.
     let assign = |entities: &mut Entities| {
-      for ship in entities.ships.values() {
-        assign_with_craft(&mut ship.write().unwrap_or_else(std::sync::PoisonError::into_inner));
+      for ship in entities.ships.values_mut() {
+        assign_with_craft(ship);
       }
       entities.reserves.iter_mut().for_each(assign_with_craft);
     };
@@ -531,7 +531,7 @@ mod ai_tests {
   fn with_an_ai_ship(entities: &mut Entities) {
     let design = get_ship_template("Buccaneer").unwrap();
     entities.add_ship("Pirate".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
-    entities.ships["Pirate"].write().unwrap().controller = Controller::Ai;
+    entities.ships.get_mut("Pirate").unwrap().controller = Controller::Ai;
   }
 
   /// A game started without AI crews hands any ship its scenario gave the AI
@@ -544,15 +544,9 @@ mod ai_tests {
     with_an_ai_ship(server.entities.get_mut().unwrap());
     let server = server.with_ai(false);
     assert!(!server.ai_enabled());
+    assert_eq!(server.initial_scenario.ships["Pirate"].controller, Controller::Human);
     assert_eq!(
-      server.initial_scenario.ships["Pirate"].read().unwrap().controller,
-      Controller::Human
-    );
-    assert_eq!(
-      server.get_unlocked_entities().unwrap().ships["Pirate"]
-        .read()
-        .unwrap()
-        .controller,
+      server.get_unlocked_entities().unwrap().ships["Pirate"].controller,
       Controller::Human
     );
   }
@@ -567,21 +561,20 @@ mod ai_tests {
       .with_ai_ships(&["Sirocco".to_string(), "Gale 01".to_string()]);
     {
       let mut entities = server.get_unlocked_entities().unwrap();
-      let craft = entities.ships["Sirocco"]
-        .write()
+      let craft = entities
+        .ships
+        .get_mut("Sirocco")
         .unwrap()
         .release("Gale 01", Vec3::zero())
         .unwrap();
       assert_eq!(craft.controller, Controller::Ai, "chosen for the AI in her berth");
-      entities
-        .ships
-        .insert("Gale 01".to_string(), std::sync::Arc::new(std::sync::RwLock::new(craft)));
-      assert_eq!(entities.ships["Sirocco"].read().unwrap().embarked.len(), 79);
+      entities.ships.insert("Gale 01".to_string(), craft);
+      assert_eq!(entities.ships["Sirocco"].embarked.len(), 79);
     }
     server.reset();
     let entities = server.get_unlocked_entities().unwrap();
     assert!(!entities.ships.contains_key("Gale 01"));
-    let sirocco = entities.ships["Sirocco"].read().unwrap();
+    let sirocco = &entities.ships["Sirocco"];
     assert_eq!(sirocco.embarked.len(), 80);
     let gale = sirocco.craft_aboard("Gale 01").unwrap();
     assert_eq!(gale.controller, Controller::Ai);
@@ -600,7 +593,7 @@ mod ai_tests {
       entities.add_ship("Merchant".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     }
     let server = server.with_ai(true).with_ai_ships(&["Merchant".to_string()]);
-    let controller = |entities: &Entities, ship: &str| entities.ships[ship].read().unwrap().controller;
+    let controller = |entities: &Entities, ship: &str| entities.ships[ship].controller;
     assert_eq!(controller(&server.initial_scenario, "Merchant"), Controller::Ai);
     assert_eq!(controller(&server.initial_scenario, "Pirate"), Controller::Human);
     let now = server.get_unlocked_entities().unwrap();
@@ -616,10 +609,7 @@ mod ai_tests {
     let server = server.with_ai(true);
     assert!(server.ai_enabled());
     assert_eq!(
-      server.get_unlocked_entities().unwrap().ships["Pirate"]
-        .read()
-        .unwrap()
-        .controller,
+      server.get_unlocked_entities().unwrap().ships["Pirate"].controller,
       Controller::Ai
     );
   }

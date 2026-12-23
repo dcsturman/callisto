@@ -2,7 +2,8 @@
  * Power arithmetic, kept apart from `entities.ts` because that module reaches
  * into the component tree and cannot be imported from a plain unit test.
  */
-import {Weapon, WeaponMount, spinalOf, weaponGuns, weaponToString} from "lib/weapon";
+import {Weapon, spinalOf, weaponGuns, weaponToString} from "lib/weapon";
+import {MOUNT_POWER, mountClassOf, weaponRule} from "lib/weaponRules";
 
 /** The parts of a ship this module needs. */
 export interface PoweredShip {
@@ -37,11 +38,11 @@ export const availablePower = (ship: PoweredShip): number =>
 
 // --- The power budget -----------------------------------------------------
 //
-// Mirrors the server's `Ship::power_lines` (ship.rs) and the weapon tables in
-// `rules_tables.rs`, which in turn are High Guard pp. 16-33. The engineer's
-// board reads from here, and the two have to agree: the server decides what a
-// ship can actually do, and a board that disagreed with it would be worse than
-// no board.
+// Mirrors the server's `Ship::power_lines` (ship.rs), which in turn is High
+// Guard pp. 16-33. What each weapon draws comes from the server's own table,
+// through `weaponRules.ts`. The engineer's board reads from here, and the two
+// have to agree: the server decides what a ship can actually do, and a board
+// that disagreed with it would be worse than no board.
 
 /** One call on the plant, as the server names them. */
 export type PowerSystem =
@@ -175,46 +176,6 @@ const SENSOR_POWER: {[grade: string]: number} = {
   Advanced: 6,
 };
 
-/** Per-gun Power by weapon and mount class (High Guard pp. 28-33). */
-const WEAPON_POWER: {[kind: string]: {[mount: string]: number}} = {
-  Missile: {Turret: 0, FixedMount: 0, Barbette: 0, Small: 5, Medium: 10, Large: 20},
-  Torpedo: {Barbette: 2, Small: 2, Medium: 5, Large: 10},
-  Sand: {Turret: 0, FixedMount: 0},
-  Beam: {Turret: 4, FixedMount: 4, Barbette: 12},
-  Pulse: {Turret: 4, FixedMount: 4, Barbette: 12},
-  // A spinal's figure is per multiple of its Base Size (High Guard p. 35).
-  Railgun: {Turret: 2, FixedMount: 2, Barbette: 5, Small: 10, Medium: 15, Large: 25, Spinal: 500},
-  Fusion: {Turret: 12, FixedMount: 12, Barbette: 20, Small: 50, Medium: 80, Large: 100},
-  Plasma: {Turret: 6, FixedMount: 6, Barbette: 12},
-  Particle: {Turret: 8, FixedMount: 8, Barbette: 15, Small: 30, Medium: 50, Large: 80, Spinal: 1000},
-  Ion: {Barbette: 10, Small: 20, Medium: 30, Large: 40},
-  Meson: {Small: 20, Medium: 30, Large: 120, Spinal: 1000},
-  MassDriver: {Small: 15, Medium: 25, Large: 35, Spinal: 250},
-  Repulsor: {Small: 50, Medium: 100, Large: 200},
-  PointDefense: {},
-};
-
-/** The mount's own draw: a turret of any size takes one (High Guard p. 28). */
-const mountPower = (mount: WeaponMount): number =>
-  typeof mount === "object" && ("Turret" in mount || "Battery" in mount) ? 1 : 0;
-
-/** The key `WEAPON_POWER` is indexed by for this mount. */
-const mountKey = (mount: WeaponMount): string => {
-  if (typeof mount === "string") {
-    return mount;
-  }
-  if ("Turret" in mount) {
-    return "Turret";
-  }
-  if ("Bay" in mount) {
-    return mount.Bay;
-  }
-  if ("Spinal" in mount) {
-    return "Spinal";
-  }
-  return "Battery";
-};
-
 /**
  * The share of its kind's Power a gun draws, in percent (High Guard p. 70):
  * less 25% for each Energy Efficient advantage, to a quarter, and 30% more for
@@ -227,16 +188,16 @@ const gunPowerPercent = (modifiers: string[] | undefined): number => {
 
 /** What one mount draws with everything in it running. */
 export const weaponMountPower = (weapon: Weapon): number => {
-  const key = mountKey(weapon.mount);
+  const mountClass = mountClassOf(weapon.mount);
   const guns =
     weaponGuns(weapon).reduce(
       (total, gun) =>
-        total + Math.floor(((WEAPON_POWER[gun.kind]?.[key] ?? 0) * gunPowerPercent(gun.modifiers)) / 100),
+        total + Math.floor(((weaponRule(gun.kind, weapon.mount)?.power ?? 0) * gunPowerPercent(gun.modifiers)) / 100),
       0,
     ) *
     (spinalOf(weapon.mount)?.multiple ?? 1);
   // A battery draws for every mount in it.
-  return (guns + mountPower(weapon.mount)) * (weapon.count ?? 1);
+  return (guns + (mountClass == null ? 0 : MOUNT_POWER[mountClass])) * (weapon.count ?? 1);
 };
 
 /** The parts of a ship and its design the budget needs. */
@@ -404,6 +365,18 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
   }
 
   return lines;
+};
+
+/** The Thrust the drive can give now, limited by damage and by the Power left for it. */
+export const driveThrust = (
+  ship: PowerBudgetShip & {current_maneuver: number},
+  design: PowerBudgetDesign,
+  weapons: Weapon[],
+): number => {
+  const received = powerLines(ship, design, weapons).find((line) => line.system === "Maneuver")?.received ?? 0;
+  const perG = (design.displacement * efficientPercent(design.drive_energy_efficient)) / 1000;
+  const powered = perG > 0 ? Math.floor(received / perG) : design.maneuver;
+  return Math.min(powered, ship.current_maneuver);
 };
 
 /**

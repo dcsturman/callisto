@@ -1,9 +1,7 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::expect_used, clippy::wildcard_enum_match_arm, clippy::redundant_clone)]
+#![expect(clippy::wildcard_enum_match_arm, clippy::redundant_clone)]
 
-use std::collections::{HashMap, HashSet};
-use std::hash::BuildHasher;
-use std::sync::{Arc, RwLock};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -124,38 +122,6 @@ pub fn boost_for_point_defense(map: &BoostMap, ship_name: &str, weapon_id: usize
   }))
 }
 
-/// Stable ordinal ordering for `BoostTarget` kinds: `Fire` < `PointDefense`
-/// < `Sensor` < `Engineer` < `Evade` < `AssistGunner`. Used for the
-/// deterministic boost-truncation ordering in the leadership phase.
-#[must_use]
-pub fn boost_target_kind_ord(t: &BoostTarget) -> u8 {
-  match t {
-    BoostTarget::Fire { .. } => 0,
-    BoostTarget::PointDefense { .. } => 1,
-    BoostTarget::Sensor { .. } => 2,
-    BoostTarget::Detection { .. } => 3,
-    BoostTarget::Engineer { .. } => 4,
-    BoostTarget::Evade { .. } => 5,
-    BoostTarget::AssistGunner { .. } => 6,
-  }
-}
-
-/// Sort key tuple for `BoostTarget`: (ship name, kind ordinal, weapon id).
-/// `weapon_id` defaults to 0 for kinds that don't carry one so they all sort
-/// consistently.
-#[must_use]
-pub fn boost_target_sort_key(t: &BoostTarget) -> (String, u8, usize) {
-  let (ship, weapon) = match t {
-    BoostTarget::Fire { ship, weapon_id } | BoostTarget::PointDefense { ship, weapon_id } => (ship.clone(), *weapon_id),
-    BoostTarget::Sensor { ship, .. }
-    | BoostTarget::Engineer { ship, .. }
-    | BoostTarget::Evade { ship }
-    | BoostTarget::AssistGunner { ship }
-    | BoostTarget::Detection { ship, .. } => (ship.clone(), 0),
-  };
-  (ship, boost_target_kind_ord(t), weapon)
-}
-
 /// How a boost reads in the results log: "the gunner on turret 2",
 /// "the engineer", "the sensop searching for Raider".
 ///
@@ -191,36 +157,21 @@ pub fn describe_boost(target: &BoostTarget) -> String {
 /// there is a matching queued action in `actions`; for pilot-state targets
 /// (Evade / `AssistGunner`), the underlying ship state is set. Used by Phase
 /// 0 to drop boosts whose target is no longer applicable.
-///
-/// # Panics
-/// Panics if a ship lock cannot be acquired for read.
 #[must_use]
-pub fn boost_target_alive<S: BuildHasher>(
-  target: &BoostTarget, actions: &ShipActionList, ships: &HashMap<String, Arc<RwLock<Ship>>, S>,
-) -> bool {
+pub fn boost_target_alive(target: &BoostTarget, actions: &ShipActionList, ships: &BTreeMap<String, Ship>) -> bool {
   match target {
     BoostTarget::Evade { ship } => {
-      let Some(ship_lock) = ships.get(ship) else {
-        return false;
-      };
-      let ship_ref = ship_lock.read().expect("(boost_target_alive) Unable to read ship lock.");
-      return ship_ref.get_dodge_thrust() > 0;
+      return ships.get(ship).is_some_and(|ship| ship.get_dodge_thrust() > 0);
     }
     BoostTarget::AssistGunner { ship } => {
-      let Some(ship_lock) = ships.get(ship) else {
-        return false;
-      };
-      let ship_ref = ship_lock.read().expect("(boost_target_alive) Unable to read ship lock.");
-      return ship_ref.get_assist_gunners();
+      return ships.get(ship).is_some_and(Ship::get_assist_gunners);
     }
     // Backed by no action: live whenever there is still something to find.
     BoostTarget::Detection { ship, target } => {
       let (Some(observer), Some(quarry)) = (ships.get(ship), ships.get(target)) else {
         return false;
       };
-      let observer = observer.read().expect("(boost_target_alive) Unable to read ship lock.");
-      let quarry = quarry.read().expect("(boost_target_alive) Unable to read ship lock.");
-      return !observer.detects(&quarry);
+      return !observer.detects(quarry);
     }
     _ => {}
   }
@@ -463,16 +414,6 @@ pub enum ShipAction {
   ClearLeadershipCheck,
 }
 
-/// Returns true if the action is an engineer action.
-///
-/// Jump is included: it consumes the engineer's turn just like the other
-/// engineer actions, is mutually exclusive with them in `merge`, and is
-/// resolved alongside them in `engineer_actions`.
-#[must_use]
-pub fn is_engineer_action(action: &ShipAction) -> bool {
-  engineer_of(action).is_some()
-}
-
 /// Which engineer an action belongs to, or `None` if it is not one of theirs.
 #[must_use]
 pub fn engineer_of(action: &ShipAction) -> Option<usize> {
@@ -550,9 +491,6 @@ pub fn check_action_count(queued: &ShipActionList, new_actions: &ShipActionList)
 /// # Arguments
 /// * `entities` - The entities to merge the actions into.  We pass this as we need both ship data and the existing actions.
 /// * `new_actions` - The new actions to merge into the entities.
-///
-/// # Panics
-/// Panics if the lock cannot be obtained to read a ship.
 #[allow(clippy::too_many_lines)]
 pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
   let ships = &entities.ships;
@@ -610,10 +548,9 @@ pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
           // We need a specific "anti-action" so we can differentiate between a client that is just missing some information and
           // one that actually wants to eliminate the action.
           ShipAction::DeleteFireAction { weapon_id } => {
-            let Some(ship_lock) = ships.get(&next_ship) else {
+            let Some(ship) = ships.get(&next_ship) else {
               continue;
             };
-            let ship = ship_lock.read().expect("(Action.merge) Unable to read ship lock.");
             let weapons = ship.weapons();
             // Orders name mounts by index, and the client may name one the ship doesn't have.
             let Some(weapon) = weapons.get(weapon_id) else {
@@ -709,8 +646,9 @@ mod tests {
   use super::*;
   use crate::entity::Vec3;
   use crate::ship::{Ship, ShipDesignTemplate};
+  use std::sync::Arc;
 
-  fn make_ship_map(name: &str, dodge: u8, assist: bool) -> HashMap<String, Arc<RwLock<Ship>>> {
+  fn make_ship_map(name: &str, dodge: u8, assist: bool) -> BTreeMap<String, Ship> {
     let mut ship = Ship::new(
       name.to_string(),
       Vec3::new(0.0, 0.0, 0.0),
@@ -728,8 +666,8 @@ mod tests {
         .set_pilot_actions(None, Some(assist))
         .expect("(test) set_pilot_actions failed");
     }
-    let mut map: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
-    map.insert(name.to_string(), Arc::new(RwLock::new(ship)));
+    let mut map: BTreeMap<String, Ship> = BTreeMap::new();
+    map.insert(name.to_string(), ship);
     map
   }
 
@@ -982,7 +920,7 @@ mod tests {
     assert!(boost_target_alive(&target, &actions, &ships));
 
     // Ship missing -> not alive.
-    let empty: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
+    let empty: BTreeMap<String, Ship> = BTreeMap::new();
     assert!(!boost_target_alive(&target, &actions, &empty));
   }
 
@@ -999,7 +937,7 @@ mod tests {
     assert!(boost_target_alive(&target, &actions, &ships));
 
     // Ship missing -> not alive.
-    let empty: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
+    let empty: BTreeMap<String, Ship> = BTreeMap::new();
     assert!(!boost_target_alive(&target, &actions, &empty));
   }
 

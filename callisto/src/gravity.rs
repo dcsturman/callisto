@@ -36,7 +36,8 @@ use crate::payloads::Vec3asVec;
 use crate::planet::Planet;
 use crate::ship::{AccelPair, FlightPlan, Operation};
 
-/// The Gravitational Constant, in m^3 / (kg s^2).
+/// The Gravitational Constant, in m^3 / (kg s^2). Not to be confused with
+/// [`G`], the acceleration of one standard gravity.
 pub const G_CONST: f64 = 6.673e-11;
 
 /// A pull weaker than this, in m/s^2, is ignored: 0.01 G moves a ship 6 km
@@ -67,24 +68,19 @@ pub struct Body {
 }
 
 impl Body {
-  /// A body that goes round nothing: it moves in a straight line.
-  #[must_use]
-  pub fn adrift(name: &str, position: Vec3, velocity: Vec3, mu: f64, radius: f64) -> Self {
-    Body {
-      name: name.to_string(),
-      position,
-      velocity,
-      accel: Vec3::zero(),
-      mu,
-      radius,
-    }
-  }
-
   /// The body a planet is as a turn starts, from the planet as that turn
   /// ends `turn` seconds later (planets are moved before ships are).
+  ///
+  /// # Arguments
+  /// * `planet` - The planet.
+  /// * `find` - Looks up a planet of the same world by name, for its primary.
+  /// * `turn` - How long ago the turn started, in seconds: nought for the planet as it is now.
+  ///
+  /// # Returns
+  /// The body.
   #[must_use]
-  pub fn at_turn_start(planet: &Planet, turn: f64) -> Self {
-    let accel = planet.acceleration();
+  pub fn at_turn_start<'a>(planet: &Planet, find: &impl Fn(&str) -> Option<&'a Planet>, turn: f64) -> Self {
+    let accel = planet.acceleration(find);
     Body {
       name: planet.get_name().to_string(),
       position: planet.get_position() - planet.get_velocity() * turn + accel * turn * turn / 2.0,

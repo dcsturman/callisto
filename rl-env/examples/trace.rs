@@ -53,7 +53,6 @@ fn main() {
       .ships
       .values()
       .map(|ship| {
-        let ship = ship.read().unwrap();
         format!(
           "{}:{} hull {} at {:.0}km v {:.0}",
           ship.team.map_or("-".to_string(), |team| format!("{team:?}")),

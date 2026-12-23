@@ -1,8 +1,7 @@
 import * as React from "react";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { findRangeBand } from "lib/Util";
-import { SHIP_SYSTEMS } from "lib/universal";
-import { Ship, Entity, findShip, stringToShipSystem } from "lib/entities";
+import { Ship, Entity, findShip, SHIP_SYSTEMS, ShipSystem, stringToShipSystem, SYSTEM_NAMES } from "lib/entities";
 import {
   compressedWeapons,
   describeScreens,
@@ -14,6 +13,7 @@ import {
   Weapon,
   WeaponMount,
   actionWeaponKind,
+  attackKinds,
   isActionableWeapon,
   isLaserKind,
   isLauncherKind,
@@ -29,6 +29,7 @@ import {
   WEAPON_COLORS,
 } from "lib/weapon";
 import {liveMounts} from "lib/crewStrength";
+import {hasGunner, pilotFires, pilotFiringDm} from "lib/pilotGuns";
 import { spinalSizeDm } from "lib/spinal";
 import { EntitySelector, EntitySelectorType } from "lib/EntitySelector";
 import {
@@ -44,7 +45,6 @@ import {
 } from "components/controls/Actions";
 import { ViewMode, hasRole } from "lib/view";
 import { PowerSystem, screensName } from "lib/power";
-import { SYSTEM_NAMES } from "components/controls/EngineerTasks";
 import { setCrewActions } from "lib/serverManager";
 import {
   EMPTY_MAGAZINE,
@@ -96,8 +96,6 @@ import { entitiesSelector, templatesSelector } from "state/serverSlice";
 import { isUndetected, sameSide } from "lib/contacts";
 
 // Consistent set of colors for both type of weapons and fire states.
-/** Kinds the crew never orders, so they never get a fire button of their own. */
-const PASSIVE_KINDS = new Set(["Sand", "PointDefense", "Repulsor"]);
 
 /// Searching gets a colour of its own: it is the only row here that is not an
 /// order, so it should not be mistaken for one of the sensop's actions.
@@ -143,6 +141,8 @@ export const WeaponButton = (props: {
   alongside?: string[];
   /** Nobody is at this mount, and no program is covering it. */
   unmanned?: boolean;
+  /** The DM the pilot fires this mount at, when nobody else is at it. */
+  pilot?: number;
   /**
    * Mounts in each of these, when they are batteries: the button stands for
    * a battery, which takes one target and fires every mount at it.
@@ -175,8 +175,12 @@ export const WeaponButton = (props: {
           .join(", ")}`
       : battery;
     return props.unmanned
-      ? `${shared} — nobody is at this mount, so it cannot fire. A gunner, Fire Control or a Virtual Gunner would change that.`
-      : shared;
+      ? `${shared} — nobody is at this mount, so it cannot fire. A gunner, Fire Control or a Virtual Gunner would change that. The pilot can fire one single turret, or fixed mounts.`
+      : props.pilot != null
+        ? `${shared} — no gunner, so the pilot fires it${
+            props.pilot === 0 ? "" : ` at DM${props.pilot}, being busy flying`
+          }`
+        : shared;
   };
   const buttonClass = [
     "weapon-button",
@@ -498,9 +502,9 @@ function CalledShotMenu(args: {
       <option key="none" value="No called shot">
         No called shot
       </option>
-      {SHIP_SYSTEMS.map((system) => (
+      {SHIP_SYSTEMS.map((system, index) => (
         <option key={system} value={system}>
-          {system}
+          {SYSTEM_NAMES[index as ShipSystem]}
         </option>
       ))}
     </select>
@@ -671,29 +675,56 @@ export const FireControl: React.FC<FireControlProps> = () => {
     return available;
   }, [computerShipName, computerShipWeapons, weaponDetails, actions]);
 
+  const [fireTarget, setFireTarget] = useState<Entity | null>(null);
+
+  const POINT_DEFENSE_NAME = useMemo(() => "<Point Defense>", []);
+
   /**
-   * How many mounts of each group have someone at them.
+   * Whether anyone is at the mount each group's button would order next, and
+   * the DM on it when that is the pilot.
    *
    * A gun fires because a gunner fires it, so a mount with nobody at it is
    * dead weight -- unless the computer is covering it, which Virtual Gunner
-   * does for every mount at once and Fire Control does a point at a time.
+   * does for every mount at once and Fire Control does a point at a time, or
+   * the pilot can fire it from the helm. The pilot fires but does not run
+   * point defence, which is a gunner's reaction.
    * The buttons go grey rather than silently failing when the order is given.
    */
-  const mannedCounts = useMemo(() => {
+  const {mannedGroups, pilotGroups} = useMemo(() => {
+    const manned = {} as {[key: string]: boolean};
+    const pilot = {} as {[key: string]: number};
     const ship = computerShipName ? findShip(entities, computerShipName) : null;
-    const gunnery = ship?.crew?.gunnery ?? [];
+    if (computerShipName == null || ship == null) {
+      return {mannedGroups: manned, pilotGroups: pilot};
+    }
+    const queued = actions[computerShipName]?.fire ?? [];
+    const defending = fireTarget?.name === POINT_DEFENSE_NAME;
     const covered =
-      (ship?.software_running?.some((software) => software.kind === "VirtualGunner") ?? false) ||
-      (ship?.software_running?.find((software) => software.kind === "FireControl")?.level ?? 0) > 0;
-    const manned = {} as {[key: string]: number};
-    computerShipWeapons.forEach((weapon, index) => {
-      const name = getWeaponName(computerShipWeapons, index);
-      manned[name] = (manned[name] ?? 0) + (covered || index < gunnery.length ? 1 : 0);
-    });
-    return manned;
-  }, [computerShipName, computerShipWeapons, entities]);
-
-  const [fireTarget, setFireTarget] = useState<Entity | null>(null);
+      (ship.software_running?.some((software) => software.kind === "VirtualGunner") ?? false) ||
+      (ship.software_running?.find((software) => software.kind === "FireControl")?.level ?? 0) > 0;
+    for (const name in weaponDetails) {
+      const {total} = weaponDetails[name];
+      // The next one of the group, or its last once all are ordered.
+      const next = findNthWeapon(computerShipWeapons, name, Math.min(total, total - availableCounts[name] + 1));
+      const crewed = covered || hasGunner(ship, next);
+      const byPilot = !crewed && !defending && pilotFires(ship, computerShipWeapons, next, queued) != null;
+      manned[name] = crewed || byPilot;
+      if (byPilot) {
+        pilot[name] = pilotFiringDm(ship, shipTemplates[ship.design], computerShipWeapons);
+      }
+    }
+    return {mannedGroups: manned, pilotGroups: pilot};
+  }, [
+    actions,
+    availableCounts,
+    computerShipName,
+    computerShipWeapons,
+    entities,
+    fireTarget,
+    shipTemplates,
+    weaponDetails,
+    POINT_DEFENSE_NAME,
+  ]);
 
   useEffect(() => {
     if (computerShipName === fireTarget?.name) {
@@ -701,7 +732,6 @@ export const FireControl: React.FC<FireControlProps> = () => {
     }
   }, [computerShipName, fireTarget]);
 
-  const POINT_DEFENSE_NAME = useMemo(() => "<Point Defense>", []);
   const POINT_DEFENSE_PHANTOM = useMemo(
     () =>
       ({
@@ -858,11 +888,11 @@ export const FireControl: React.FC<FireControlProps> = () => {
           // A mixed turret may only use one type per round, so it gets a button
           // per orderable type rather than one for the mount.  A uniform mount
           // has a single kind and so still renders exactly one button.
-          const kinds = weaponKinds(
+          const kinds = attackKinds(
             weapon.guns != null
               ? { mount: weapon.mount, guns: weapon.guns }
               : { kind: weapon.kind, mount: weapon.mount },
-          ).filter((kind) => !PASSIVE_KINDS.has(kind));
+          );
           const choices = kinds.length > 0 ? kinds : [weapon.kind];
           const mixed = choices.length > 1;
           return choices.map((kind) => (
@@ -878,12 +908,13 @@ export const FireControl: React.FC<FireControlProps> = () => {
               }
               disabled={
                 isWeaponDisabled({ kind, mount: weapon.mount }) ||
-                (mannedCounts[weapon_name] ?? 0) === 0
+                !mannedGroups[weapon_name]
               }
               // Grey rather than the weapon's own colour when nobody is at
               // the mount: it cannot fire, and the reason should be visible
               // before the order is given rather than after it fails.
-              unmanned={(mannedCounts[weapon_name] ?? 0) === 0}
+              unmanned={!mannedGroups[weapon_name]}
+              pilot={pilotGroups[weapon_name]}
               // Everything else in the mount, including the guns that cannot be
               // fired: sand is exactly what distinguishes a mixed turret from a
               // plain one, and it never gets a button of its own.
@@ -901,6 +932,8 @@ export const FireControl: React.FC<FireControlProps> = () => {
       computerShipWeapons,
       availableCounts,
       downCounts,
+      mannedGroups,
+      pilotGroups,
       handleWeaponClick,
       isWeaponDisabled,
     ],
@@ -1589,9 +1622,7 @@ export function Actions(args: {
             )}
             {renderBoostCheckbox(pdBoostTarget)}
           </div>
-        ) : (
-          <></>
-        );
+        ) : null;
       })}
 
       {/* Detection is free and happens every round, so there is no order to

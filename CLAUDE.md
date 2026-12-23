@@ -4,10 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository layout
 
-Two-part app communicating over a JSON-over-WebSocket protocol:
+A backend and a frontend that talk over a JSON-over-WebSocket protocol, plus the AI that crews ships and the code that trains it:
 
 - `callisto/` — Rust crate. Both the binary (`src/main.rs`) and library (`src/lib.rs`) live here. All game logic, physics, and the WS server.
 - `fe/callisto/` — Vite + React 19 frontend using Three.js via `@react-three/fiber`. Redux Toolkit for state.
+- `ai-ships/` — Rust crate. The AI that crews ships: the trained network, scripted commanders and the language-model admiral. Runs as its own service beside the backend, and logs in to it as a service (`callisto/src/service_auth.rs`, `ai_service.rs`).
+- `rl-env/` — Rust crate and Python package that train the network. It links `ai-ships` and `callisto`, so a change to either can break it.
 - `compose.yaml` + `compose.override.yaml` — local Docker dev. The override sets `TLS_UPGRADE=0` so the backend runs without TLS for local dev.
 - `math/BangBang.ipynb` — derivation notebook for the bang-bang flight-path solver used by `computer.rs`.
 
@@ -18,7 +20,7 @@ Two-part app communicating over a JSON-over-WebSocket protocol:
 - Build / run locally without TLS (matches `compose.override.yaml` and CI): `cargo build --features ci,no_tls_upgrade`
 - Lint (must pass; CI uses clippy pedantic with `-D warnings`): `cargo fmt -- --check` and `cargo clippy --all-targets --all-features -- -D warnings`
 - Unit + integration tests: `cargo test --release` (or `cargo nextest r --all --features ci,no_tls_upgrade` to match CI)
-- Run a single test: `cargo test --release <test_name>` — integration tests live in `tests/webserver.rs`; unit tests live next to their modules and are aggregated under `src/unit_tests.rs`
+- Run a single test: `cargo test --release <test_name>` — integration tests live in `tests/webserver.rs`; unit tests live next to their modules, and `src/unit_tests.rs` holds the ones that drive a `PlayerManager` directly, without a socket
 - Coverage: `./scripts/run_coverage.sh` (uses `cargo llvm-cov`; cd's into `callisto/` itself)
 - Integration tests require TLS certs. Generate them once: `./scripts/build_keys.sh` (accept defaults; cd's into `callisto/keys/` itself). Or run with `--features no_tls_upgrade` to skip TLS entirely.
 
@@ -27,7 +29,7 @@ Two-part app communicating over a JSON-over-WebSocket protocol:
 - Dev server: `npm start` (alias for `vite`). `LOCAL_DEV.md` shows the full incantation: `export VITE_CALLISTO_BACKEND=http://localhost:30000 && export VITE_NODE_SERVER=http://localhost:50001 && npm start -- --port 50001`
 - Build (typechecks first): `npm run build` (= `tsc && vite build`)
 - Tests: `npm test` (Vitest)
-- Lint: `npx eslint .`
+- Lint: `npx eslint . --max-warnings 0`
 
 ### Full stack via Docker
 
@@ -45,10 +47,11 @@ Core types and where they live:
 
 - `processor::Processor` — owns the WS connection receiver, the auth template, the live `servers` map, and the `ServerMembersTable`. Multiplexes incoming WS frames against connection events and reload notifications using `futures::select`.
 - `server::Server` — one per active scenario instance. Holds `Mutex<Entities>` (current state) plus `initial_scenario` (immutable copy used for `Reset`). Server IDs are random and shared between players in the same scenario.
-- `entity::Entities` — the per-scenario world: ships, missiles, planets, the queued `ShipActionList` for the next turn, and `MetaData`. Ship/planet/missile values are wrapped `Arc<RwLock<_>>` because actions, combat, and updates need fine-grained borrows. This predates the `Arc` rule under Code style: no two threads or tasks share a single ship, so don't copy the pattern for new types.
+- `entity::Entities` — the per-scenario world: ships, missiles, planets, the queued `ShipActionList` for the next turn, and `MetaData`. Ships, planets and missiles are plain values owned by maps kept in name order (so that a seed always gives the same game), and refer to each other by name; the one lock is the `Mutex<Entities>` in `Server`.
 - `player::PlayerManager` — per-connection wrapper holding a `Weak` reference to its `Server` so dropping a player doesn't keep the scenario alive.
 - `payloads.rs` — the JSON wire types. `RequestMsg` (client → server) and `ResponseMsg` (server → client) are the entry points; everything else is reachable from those enums.
 - `combat.rs`, `computer.rs`, `crew.rs`, `missile.rs`, `planet.rs`, `ship.rs`, `action.rs`, `rules_tables.rs` — game logic. `computer.rs` solves flight paths via the `gomez` nonlinear solver.
+- `gravity.rs` (the pull of planets and how the flight computer flies through it), `cover.rs` (planets in the line of fire), `flight.rs` (carriers launching and recovering craft), `helm.rs` (what the pilot asks of the navigation computer), `tactics.rs` (a commander's orders turned into what a console sends), `software.rs` (ship software and Bandwidth), `reload.rs`, `summary.rs` (a round's results added up) and `game_log.rs` (a record of each game) — more game logic, each with a module comment at the top.
 - `authentication.rs` — `Authenticator` trait with `GoogleAuthenticator` (OAuth, validates JWTs against fetched Google public keys) and `MockAuthenticator` (used when `--test` is set).
 
 Global, hot-reloadable state lives in `OnceCell<RwLock<Arc<...>>>`s:
@@ -68,7 +71,7 @@ Logging uses `tracing` with `tracing-stackdriver` so structured fields land in G
 - `src/lib/serverManager.ts` — single source of truth for the WebSocket. Builds and dispatches every outgoing request, parses every `ResponseMsg`, and updates Redux slices. Adds `ws://` for http backends, `wss://` for https. The string-form constants like `'"DesignTemplateRequest"'` match Rust enum-as-string serialization.
 - `src/state/` — Redux Toolkit slices: `serverSlice` (entities, templates, auth, socket-ready), `userSlice` (email, joined scenario, role+ship), `uiSlice` (events, proposed plan, results), `actionsSlice` (queued ship actions), `tutorialSlice` (tutorial step + `AppMode`). Persisted to `sessionStorage` via `redux-persist`, with `server` blacklisted (always re-fetched).
 - `src/components/space/` — Three.js scene (Spaceview, Ships, Effects). `src/components/controls/` — HUD/UI. `src/components/scenarios/` — auth and scenario-selection screens.
-- Path aliases configured in `vite.config.ts`: `components/`, `lib/`, `state/`, `assets/`, `@/`. Use these instead of long relative paths.
+- Path aliases configured in `vite.config.mts`: `components/`, `lib/`, `state/`, `assets/`, `@/`. Use these instead of long relative paths.
 
 ## Code style
 
@@ -86,11 +89,11 @@ Logging uses `tracing` with `tracing-stackdriver` so structured fields land in G
 Formatting and linting:
 
 - Rust: `rustfmt.toml` enforces 2-space indent, max width 120, compressed fn-param layout. Clippy pedantic is on with `-D warnings` in CI; `similar_names` is allowed.
-- TypeScript: ESLint flat config with `typescript-eslint` recommended + React recommended. `react/no-unknown-property` is off because @react-three/fiber relies on unknown props.
+- TypeScript: ESLint 10 flat config with `typescript-eslint` recommended + `@eslint-react` recommended. Leave `@eslint-react/dom-no-unknown-property` off, because @react-three/fiber relies on unknown props.
 
 ## Things to know
 
 - Scenarios are JSON files under `callisto/scenarios/` and load by filename. Editing one in place reloads it server-side within ~5s.
 - `--scenario-dir` can be a GCS path (`gs://callisto-scenarios`); the code paths in `lib.rs` (`list_local_or_cloud_dir`, `read_local_or_cloud_file`, `get_local_or_cloud_dir_fingerprint`) transparently handle both. Cloud mode requires `gcloud auth application-default login` or `GOOGLE_APPLICATION_CREDENTIALS`.
-- Game-mechanics deviations from Mongoose Traveller (no dogfighting, missile differences, no planetary gravity, etc.) are documented in `callisto/FAQ.md`. Read it before changing combat or flight-path behavior.
+- Game-mechanics deviations from Mongoose Traveller (no dogfighting, missile differences, how planetary gravity and cover work, etc.) are documented in `callisto/FAQ.md`. Read it before changing combat or flight-path behavior.
 - `LOCAL_DEV.md` has the most accurate local-dev recipe and OAuth troubleshooting tips.

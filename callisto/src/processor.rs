@@ -924,8 +924,22 @@ impl Processor {
   ///
   /// Whoever pressed Next Round -- or, with no referee, whoever was last to say
   /// Ready -- runs it; every ready flag is cleared for the round that follows.
+  /// If the round can't be played, the flags stay set and the player gets an
+  /// error.
+  ///
+  /// # Arguments
+  /// * `player` - Whoever set the round off; their game is the one played.
+  /// * `server_id` - The game's id, for its ready flags and its list of
+  ///   players. `None` leaves both alone.
+  ///
+  /// # Returns
+  /// The messages for the table: the round's results and the new world, or one
+  /// error.
   fn advance_round(&mut self, player: &PlayerManager, server_id: Option<&str>) -> Vec<ResponseMsg> {
-    let (effects, summary) = player.play_round();
+    let (effects, summary) = match player.play_round() {
+      Ok(results) => results,
+      Err(e) => return error_msg(e),
+    };
     if let Some(server_id) = server_id {
       self.members.clear_ready(server_id);
     }
@@ -1138,10 +1152,13 @@ impl Processor {
       },
       RequestMsg::SetOpeningView(view) => match self.refereeing_check(player, "set the opening view") {
         Some(refused) => refused,
-        None => response_with_update(player, Ok(player.set_opening_view(view))),
+        None => response_with_update(player, player.set_opening_view(view)),
       },
       RequestMsg::CaptainAction(msg) => {
-        let result = player.captain_action(&msg);
+        let result = match player.captain_action(&msg) {
+          Ok(result) => result,
+          Err(e) => return error_msg(e),
+        };
         match player.clone_entities() {
           Ok(entities) => vec![
             ResponseMsg::CaptainActionResult(result),
@@ -1387,20 +1404,14 @@ impl Processor {
           scenario = create_scenario.name,
           action = "join"
         );
-        player.set_server(server.clone());
+        player.set_server(server);
 
-        // Get a clone of entities as we need update the user.
-        let entities = server.get_unlocked_entities().unwrap().clone();
-
-        vec![
+        let mut msgs = vec![
           ResponseMsg::JoinedScenario(create_scenario.name),
           ResponseMsg::Scenarios(self.build_scenarios_msg()),
-          // As on joining: without it the creator's console offered no way
-          // to hand a ship to the AI, only to take one back.
-          ResponseMsg::AiCrews(self.ai_crews_shown(player)),
-          ResponseMsg::EntityResponse(Box::new(entities)),
-          ResponseMsg::Users(self.members.get_user_context(server.get_id())),
-        ]
+        ];
+        msgs.append(&mut self.build_post_join_msgs(player));
+        msgs
       }
       RequestMsg::SaveScenario(save_msg) => self.handle_save_scenario(player, save_msg).await,
       RequestMsg::Quit => {
@@ -1471,19 +1482,25 @@ impl Processor {
 
   /// Build the list of messages to send back to the client after a successful join of a scenario.
   ///
-  /// # Panics
-  /// Panics if the server entities cannot be unlocked.
+  /// # Arguments
+  /// * `player` - The player who has just joined.
+  ///
+  /// # Returns
+  /// Whether AI crews can be used, the world, and who else is playing. An error
+  /// takes the world's place if it can't be read. Empty if the player is not in
+  /// a game.
   #[must_use]
   pub fn build_post_join_msgs(&self, player: &PlayerManager) -> Vec<ResponseMsg> {
-    if let Some(server) = &player.server {
-      vec![
-        ResponseMsg::AiCrews(self.ai_crews_shown(player)),
-        ResponseMsg::EntityResponse(Box::new(server.get_unlocked_entities().unwrap().clone())),
-        ResponseMsg::Users(self.members.get_user_context(server.get_id())),
-      ]
-    } else {
-      vec![]
+    let Some(server) = &player.server else {
+      return vec![];
+    };
+    let mut msgs = vec![ResponseMsg::AiCrews(self.ai_crews_shown(player))];
+    match player.clone_entities() {
+      Ok(entities) => msgs.push(ResponseMsg::EntityResponse(Box::new(entities))),
+      Err(e) => msgs.append(&mut entity_clone_failure_response(&e)),
     }
+    msgs.push(ResponseMsg::Users(self.members.get_user_context(server.get_id())));
+    msgs
   }
 
   /// Persist the player's currently-loaded scenario to the configured scenario
@@ -1934,6 +1951,42 @@ mod request_tests {
       });
       assert_eq!(users, Some(0), "{json}: {responses:?}");
     }
+  }
+
+  /// Joining a game that broke in a panic is answered with an error in place
+  /// of the world.
+  #[tokio::test]
+  async fn joining_a_broken_game_gives_an_error() {
+    crate::ship::config_test_ship_templates().await;
+    let server = Arc::new(Server::new("game", "").await);
+    let broken = Arc::clone(&server);
+    let panicked = std::thread::spawn(move || {
+      let _world = broken.get_unlocked_entities().unwrap();
+      panic!("break the lock");
+    })
+    .join();
+    assert!(panicked.is_err());
+
+    let mut processor = processor(false);
+    processor.servers.insert("game".to_string(), server);
+    let mut authenticator = MockAuthenticator::new("http://localhost");
+    authenticator.set_email(Some(&"player@example.com".to_string()));
+    authenticator.set_session_key("key");
+    let mut player = PlayerManager::new(None, Box::new(authenticator), false);
+    let request: RequestMsg = serde_json::from_str(r#"{"JoinScenario": {"scenario_name": "game"}}"#).unwrap();
+    let responses = processor.handle_request(request, &mut player).await;
+    assert!(
+      matches!(
+        responses.as_slice(),
+        [
+          ResponseMsg::JoinedScenario(_),
+          ResponseMsg::AiCrews(_),
+          ResponseMsg::Error(_),
+          ResponseMsg::Users(_)
+        ]
+      ),
+      "{responses:?}"
+    );
   }
 
   /// Taking a role outside a game is refused. It is answered in two parts, so

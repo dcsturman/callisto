@@ -5,6 +5,10 @@
 //! ```text
 //! cargo run --release --example balance_probe -- skirmish,strike 150 8 10 > probe.jsonl
 //! ```
+//!
+//! A fifth argument, `cross`, pits each fight's blue against the red of
+//! another seed's fight of the same kind: sides bought to unrelated budgets,
+//! for data with a wide spread of mismatches.
 
 // Existing code, not yet checked against docs/code_review_guide.md.
 #![expect(clippy::unwrap_used, clippy::string_slice)]
@@ -19,12 +23,7 @@ use callisto_rl::generate::{generate, Kind};
 use serde_json::json;
 
 fn side(world: &Entities, team: Team) -> serde_json::Value {
-  let ships: Vec<_> = world
-    .ships
-    .values()
-    .map(|ship| ship.read().unwrap())
-    .filter(|ship| ship.team == Some(team))
-    .collect();
+  let ships: Vec<_> = world.ships.values().filter(|ship| ship.team == Some(team)).collect();
   let n = ships.len().max(1) as f64;
   let price: f64 = ships
     .iter()
@@ -77,6 +76,7 @@ fn main() {
   let fights: u64 = given[1].parse().unwrap();
   let games: u32 = given[2].parse().unwrap();
   let threads: usize = given[3].parse().unwrap();
+  let cross = given.get(4).is_some_and(|mode| mode == "cross");
   let network = "../ai-ships/networks/side.cside";
   tokio::runtime::Builder::new_current_thread()
     .enable_all()
@@ -104,7 +104,13 @@ fn main() {
           let next = queue.lock().unwrap().pop();
           let Some((kind, seed)) = next else { break };
           let designs = callisto::ship::get_ship_templates_snapshot();
-          let world = generate(kind, seed, &designs);
+          let mut world = generate(kind, seed, &designs);
+          if cross {
+            let other = generate(kind, seed + 1_000_000, &designs);
+            let red = |ship: &callisto::ship::Ship| ship.team == Some(Team::Red);
+            world.ships.retain(|_, ship| !red(ship));
+            world.ships.extend(other.ships.into_iter().filter(|(_, ship)| red(ship)));
+          }
           let path =
             std::env::temp_dir().join(format!("probe-{}-{}-{seed}.json", std::process::id(), &kind.name()[4..]));
           std::fs::write(&path, world.to_scenario_file_json().unwrap()).unwrap();

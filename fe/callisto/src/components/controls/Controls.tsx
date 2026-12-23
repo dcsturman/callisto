@@ -29,7 +29,9 @@ import {
   Missile,
   findShip,
   availablePower,
+  ShipSystem,
   stationsDown,
+  SYSTEM_NAMES,
 } from "lib/entities";
 import { missileCount } from "lib/missileCount";
 import { isUndetectedBy } from "lib/contacts";
@@ -533,30 +535,17 @@ export function Controls() {
                   <SectionTag icon={<FaExclamationTriangle />}>Critical Hits</SectionTag>
                   <pre className="plan-accel-text">
                     {(() => {
-                      const systems = [
-                        "Sensors",
-                        "Power",
-                        "Fuel",
-                        "Weapon",
-                        "Armor",
-                        "Hull",
-                        "Maneuver",
-                        "Cargo",
-                        "Jump",
-                        "Crew",
-                        "Bridge",
-                      ];
                       const crits = (computerShip.crit_level ?? [])
                         .map((level, index) => {
                           if (level === 0) return null;
-                          return `${systems[index]}: ${level}`;
+                          return `${SYSTEM_NAMES[index as ShipSystem]}: ${level}`;
                         })
                         .filter(Boolean);
 
-                      // Group into rows of 3
+                      // Two to a row is as many as the pane is wide enough for.
                       const rows = [];
-                      for (let i = 0; i < crits.length; i += 3) {
-                        rows.push(crits.slice(i, i + 3).join(", "));
+                      for (let i = 0; i < crits.length; i += 2) {
+                        rows.push(crits.slice(i, i + 2).join(", "));
                       }
                       // Stations that are out get their own line, since
                       // they are what stops the crew doing something.

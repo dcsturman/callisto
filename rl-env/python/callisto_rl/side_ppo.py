@@ -7,7 +7,9 @@ orders, its log-probability the sum over ships and heads.
 
 In each game the learner plays one side (alternating between game slots)
 and the other is drawn from the pool: the network as it is now, a snapshot
-of an earlier one, or a baseline the engine plays.
+of an earlier one, or a baseline the engine plays. With a curriculum
+(``curriculum_seeds``), each slot's next fight is drawn by
+:mod:`callisto_rl.curriculum` instead, and the learner's side by a coin.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import numpy as np
 import torch
 
 from ._engine import SideEngine
+from .curriculum import Curriculum, Knobs, expand, family
 from .ppo import WINS
 from .selfplay import Mix, Opponent
 from .sidenet import HEADS, SideNet
@@ -129,6 +132,19 @@ class Settings:
     #: player's small batches while it is also learning (measured: 4,574
     #: decisions a second choosing on the cpu, 3,907 on the GPU).
     play_device: str = ""
+    #: Success-guided sampling (see :mod:`callisto_rl.curriculum`): each kind
+    #: of generated fight in the pool, the capital, carrier and fleet kinds
+    #: among them, becomes this many fights each played as drawn, and every slot's next fight is drawn by how near
+    #: even it has lately been. 0 plays the pool as given, a slot apiece.
+    curriculum_seeds: int = 0
+    #: The results a fight's win rate is taken over, its last this many.
+    curriculum_window: int = 20
+    #: How sharply the draw favours even fights (higher: sharper), and how
+    #: much the temperature softens that (higher: softer; 1: not at all).
+    curriculum_kappa: float = 2.0
+    curriculum_temperature: float = 2.0
+    #: Pseudo-games, an even split, a fight starts with.
+    curriculum_prior: float = 4.0
 
 
 def teachers(spec: str) -> list[tuple[float, str, str]]:
@@ -155,6 +171,10 @@ class Group:
         self.learner_side = np.array([(g // len(scenarios)) % 2 for g in range(self.games)])
         self.learner_rows = 2 * np.arange(self.games) + self.learner_side
         self.opponent_rows = 2 * np.arange(self.games) + (1 - self.learner_side)
+        #: With a curriculum, the pool entry each slot is playing, and the one
+        #: queued for it next.
+        self.playing: list[str] = list(scenarios[: self.games])
+        self.next: list[str] = []
         self.opponents: list[Opponent] = [Opponent("self")] * self.games
         self.views: Any = None
         self.done = np.zeros(self.games, dtype=bool)
@@ -183,6 +203,7 @@ class Player(threading.Thread):
         self.snapshots: list[SideNet] = []
         self.error: BaseException | None = None
         self.rng = random.Random(settings.seed)
+        self.curriculum: Curriculum | None = None
 
     def refresh(self, state: dict) -> None:
         with self.lock:
@@ -220,12 +241,23 @@ class Player(threading.Thread):
             hold_bonus=s.hold_bonus,
         )
         group = Group(eng, scenarios)
+        if self.curriculum:
+            group.next = [self.curriculum.draw() for _ in range(group.games)]
+            for g, entry in enumerate(group.next):
+                eng.queue(g, entry)
         for g in range(group.games):
             self._seat(group, g)
         group.views = eng.observe()
         return group
 
     def _seat(self, group: "Group", game: int) -> None:
+        if self.curriculum:
+            # A slot no longer keeps one fight, so a coin, not the slot,
+            # says which side the learner plays.
+            side = self.rng.randrange(2)
+            group.learner_side[game] = side
+            group.learner_rows[game] = 2 * game + side
+            group.opponent_rows[game] = 2 * game + 1 - side
         opponent = group.opponents[game] = self.draw()
         by_engine = opponent.kind in ("baseline", "teacher") and opponent.which not in self.played_here
         group.eng.stand_in(game, int(1 - group.learner_side[game]), opponent.which if by_engine else None)
@@ -279,12 +311,38 @@ class Player(threading.Thread):
                 "return": float(game["returns"][side]), "rounds": int(game["rounds"]),
                 "at_post": bool(game["at_post"][side]), "crashes": int(game["crashes"]),
             })
+            if self.curriculum:
+                # Blue's result, from games both sides played about as well:
+                # the network against itself or a recent snapshot of itself.
+                if group.opponents[g].kind in ("self", "past"):
+                    blue = outcome_for(game, 0)
+                    self.curriculum.record(group.playing[g], None if blue == "draw" else blue in ("won", "drove off"))
+                # The engine has already started the fight queued for this
+                # slot; queue the one after.
+                group.playing[g] = group.next[g]
+                group.next[g] = self.curriculum.draw()
+                group.eng.queue(g, group.next[g])
             self._seat(group, g)
 
     def _run(self) -> None:
         s = self.s
         scenarios = list(s.scenarios or default_pool(GRAVITY_POOL))
-        groups = [self._group(scenarios, k) for k in range(max(1, s.groups))]
+        if s.curriculum_seeds > 0:
+            pool, shares = expand(scenarios, s.curriculum_seeds)
+            knobs = Knobs(window=s.curriculum_window, kappa=s.curriculum_kappa,
+                          temperature=s.curriculum_temperature, prior=s.curriculum_prior)
+            self.curriculum = Curriculum(pool, shares, knobs, seed=s.seed)
+            per_group = s.games // max(1, s.groups)
+            # Each slot starts on a fight of its own drawing. The scenario
+            # files come after, so the engine has them loaded to be queued; a
+            # generated fight it draws when queued.
+            files = [entry for entry in pool if family(entry) == "files"]
+            groups = [
+                self._group([self.curriculum.draw() for _ in range(per_group)] + files, k)
+                for k in range(max(1, s.groups))
+            ]
+        else:
+            groups = [self._group(scenarios, k) for k in range(max(1, s.groups))]
         # While one group's engine steps on this thread (it lets go of
         # Python's lock), the next group's orders are chosen on a helper
         # thread, so the engine and the network overlap. The engine has to
@@ -346,6 +404,7 @@ class Player(threading.Thread):
                 "results": results,
                 "steps": s.rollout * sum(g.games for g in groups),
                 "timing": timing,
+                "curriculum": self.curriculum.stats() if self.curriculum else {},
             }
             clock = time.perf_counter()
             self.out.put(batch)
@@ -479,16 +538,19 @@ class Learner:
         held = collections.defaultdict(list)
         crashed = collections.defaultdict(list)
         for r in self.recent:
+            # A generated fight counts under its kind, never its seed: a pool
+            # holds thousands of seeds, and each would be a series of its own.
+            kind = family(r["scenario"])
+            scenario = r["scenario"] if kind == "files" else kind
             if r["goal"] == "hold":
                 held["hold/at_post"].append(r["at_post"])
-                held[f"hold/at_post/{r['scenario']}"].append(r["at_post"])
+                held[f"hold/at_post/{scenario}"].append(r["at_post"])
             by_opponent[r["opponent"]].append(r["outcome"])
             if r["opponent"] not in ("self", "past") and not r["opponent"].startswith("teacher"):
-                by_side[f"{r['scenario']}/{r['side']}"].append(r["outcome"] in WINS)
+                by_side[f"{scenario}/{r['side']}"].append(r["outcome"] in WINS)
             by_goal[r["goal"]].append(r["return"] > 0)
             # Each kind of fight against each kind of opponent, so a skill
             # slipping in one kind of fight shows while the run goes on.
-            kind = ":".join(r["scenario"].split(":")[:2]) if r["scenario"].startswith("gen:") else "files"
             who = (
                 "self"
                 if r["opponent"] in ("self", "past")
@@ -551,6 +613,7 @@ def train(net: SideNet, s: Settings, total_steps: int, log: Callable, save: Call
             stats["time/learn_waiting"] = waited
             player.refresh({k: v.detach().to("cpu").clone() for k, v in net.state_dict().items()})
             stats.update(learner.record(batch))
+            stats.update(batch["curriculum"])
             done = min(1.0, learner.decisions / max(1, s.taper_steps))
             player.baseline_share = s.baselines_start + (s.baselines_end - s.baselines_start) * done
             stats["pool/baseline_share"] = player.baseline_share

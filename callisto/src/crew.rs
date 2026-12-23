@@ -71,6 +71,8 @@ impl Engineer {
 #[serde(from = "CrewWire", into = "CrewWire")]
 pub struct Crew {
   pilot: u8,
+  /// The pilot's own Gunner skill, for a mount fired from the helm.
+  pilot_gunnery: u8,
   /// One entry per sensor operator on duty.
   sensors: Vec<u8>,
   /// One entry per engineer on duty.
@@ -92,6 +94,8 @@ pub struct Crew {
 pub struct CrewWire {
   #[serde(default)]
   pilot: u8,
+  #[serde(default, skip_serializing_if = "is_zero")]
+  pilot_gunnery: u8,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   sensors: Option<SensorsField>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,6 +152,7 @@ impl From<CrewWire> for Crew {
     });
     Crew {
       pilot: wire.pilot,
+      pilot_gunnery: wire.pilot_gunnery,
       sensors,
       engineers,
       gunnery: wire.gunnery,
@@ -161,6 +166,7 @@ impl From<Crew> for CrewWire {
   fn from(crew: Crew) -> Self {
     CrewWire {
       pilot: crew.pilot,
+      pilot_gunnery: crew.pilot_gunnery,
       sensors: Some(SensorsField::Many(crew.sensors)),
       engineers: Some(crew.engineers),
       engineering_jump: None,
@@ -182,6 +188,7 @@ fn default_gunnery() -> Vec<u8> {
 impl PartialEq for Crew {
   fn eq(&self, other: &Self) -> bool {
     self.pilot == other.pilot
+      && self.pilot_gunnery == other.pilot_gunnery
       && self.sensors == other.sensors
       && self.engineers == other.engineers
       && self.gunnery == other.gunnery
@@ -195,6 +202,7 @@ impl Crew {
   pub fn new() -> Crew {
     Crew {
       pilot: 0,
+      pilot_gunnery: 0,
       sensors: vec![],
       engineers: vec![],
       gunnery: vec![],
@@ -215,6 +223,7 @@ impl Crew {
   ///
   /// # Panics
   /// Panics if the skill is gunnery.
+  #[cfg(test)]
   #[must_use]
   pub fn get_skill(&self, skill: Skills) -> u8 {
     match skill {
@@ -232,6 +241,24 @@ impl Crew {
   #[must_use]
   pub fn get_pilot(&self) -> u8 {
     self.pilot
+  }
+
+  /// Gives the pilot's own Gunner skill, used when the pilot fires a mount
+  /// that has no gunner.
+  ///
+  /// # Returns
+  /// The skill level, 0 when the crew states none.
+  #[must_use]
+  pub fn get_pilot_gunnery(&self) -> u8 {
+    self.pilot_gunnery
+  }
+
+  /// Sets the pilot's own Gunner skill.
+  ///
+  /// # Arguments
+  /// * `skill` - The skill level. It does not change the pilot's Pilot skill.
+  pub fn set_pilot_gunnery(&mut self, skill: u8) {
+    self.pilot_gunnery = skill;
   }
 
   /// How many sensor operators are on duty. Zero is a real answer: a ship with
@@ -352,6 +379,7 @@ impl Crew {
   }
 
   /// Append a Gunner (screen) skill, mirroring `add_gunnery`.
+  #[cfg(test)]
   pub fn add_screen_gunnery(&mut self, skill: u8) {
     self.screen_gunnery.push(skill);
   }
@@ -400,8 +428,8 @@ impl Crew {
     self.sensors.push(skill);
   }
 
-  /// Add an engineer to the watch.
   /// Replace one engineer's skills, extending the engine room if need be.
+  #[cfg(test)]
   pub fn set_engineer(&mut self, index: usize, engineer: Engineer) {
     while self.engineers.len() <= index {
       self.engineers.push(Engineer::default());
@@ -409,6 +437,7 @@ impl Crew {
     self.engineers[index] = engineer;
   }
 
+  /// Add an engineer to the watch.
   pub fn add_engineer(&mut self, engineer: Engineer) {
     self.engineers.push(engineer);
   }
@@ -581,6 +610,22 @@ mod tests {
     assert_eq!(crew.engineer_count(), 2);
     assert_eq!(crew.engineer_at(1).mechanic, 4);
     assert_eq!(crew.engineer_at(1).life_support, 2);
+  }
+
+  /// A crew that says nothing of the pilot's gunnery loads at 0 and is
+  /// written back without it; one that states it keeps it.
+  #[test_log::test]
+  fn the_pilots_gunnery_is_optional() {
+    let quiet: Crew = serde_json::from_str(r#"{"pilot":2,"gunnery":[]}"#).unwrap();
+    assert_eq!(quiet.get_pilot_gunnery(), 0);
+    let json = serde_json::to_value(&quiet).unwrap();
+    assert!(json.get("pilot_gunnery").is_none());
+
+    let stated: Crew = serde_json::from_str(r#"{"pilot":2,"pilot_gunnery":1,"gunnery":[]}"#).unwrap();
+    assert_eq!((stated.get_pilot(), stated.get_pilot_gunnery()), (2, 1));
+    assert_ne!(stated, quiet);
+    let back: Crew = serde_json::from_value(serde_json::to_value(&stated).unwrap()).unwrap();
+    assert_eq!(back, stated);
   }
 
   #[test_log::test]

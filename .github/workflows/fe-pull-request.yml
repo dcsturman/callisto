@@ -1,0 +1,41 @@
+name: Validate the frontend on pull request
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+      - canary
+    paths:
+      - "fe/**"
+      - ".github/workflows/fe-pull-request.yml"
+jobs:
+  check-fe:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./fe/callisto
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: fe/callisto/package-lock.json
+
+      # The same install the deploy workflows use.
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npx eslint . --max-warnings 0
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Test
+        run: npx vitest run

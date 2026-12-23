@@ -170,13 +170,11 @@ mod tests {
       let entities = Entities::load_from_file(name).await.unwrap();
       assert!(entities.planets.len() <= MAX_PLANETS, "{name}");
       for planet in entities.planets.values() {
-        let planet = planet.read().unwrap();
         check_vector("Position", planet.get_position(), MAX_DISTANCE).unwrap();
         check_value("Radius", planet.radius, MAX_PLANET_RADIUS).unwrap();
         check_value("Mass", planet.mass, MAX_PLANET_MASS).unwrap();
       }
       for ship in entities.ships.values() {
-        let ship = ship.read().unwrap();
         check_vector("Position", ship.get_position(), MAX_DISTANCE).unwrap();
         check_vector("Speed", ship.get_velocity(), MAX_SPEED).unwrap();
         check_mounts(ship.weapons()).unwrap();

@@ -12,10 +12,8 @@ import { Users, UserList, sideOf } from "components/UserList";
 import type { Ship } from "lib/entities";
 import { ViewMode } from "lib/view";
 
-// We avoid @testing-library/react here because @testing-library/dom is not
-// installed as a dependency (it's a peer dep of testing-library/react that
-// would require touching package.json — out of scope for this agent).
-// Plain createRoot + document queries get the job done.
+// Rendered with plain createRoot and document queries: there is no React
+// testing library in this project.
 
 let container: HTMLDivElement;
 let root: Root;
