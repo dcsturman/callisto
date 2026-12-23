@@ -6,6 +6,9 @@
 //! cargo run --release --example balance_probe -- skirmish,strike 150 8 10 > probe.jsonl
 //! ```
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::string_slice)]
+
 use std::sync::{Arc, Mutex};
 
 use ai_ships::harness::play;

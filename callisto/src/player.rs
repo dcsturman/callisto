@@ -1,3 +1,12 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::panic
+)]
+
 use std::collections::{HashMap, HashSet};
 use std::result::Result;
 use std::sync::{Arc, Mutex, RwLock};

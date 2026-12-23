@@ -1,3 +1,6 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::expect_used, clippy::clone_on_ref_ptr, clippy::panic)]
+
 use std::boxed::Box;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};

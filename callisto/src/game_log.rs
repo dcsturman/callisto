@@ -14,6 +14,9 @@
 //! without one nothing is written. A failure to write is logged and the game
 //! carries on: the record is never worth a game.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm)]
+
 use std::fs::{create_dir_all, File};
 use std::io::{BufWriter, Write};
 use std::path::Path;

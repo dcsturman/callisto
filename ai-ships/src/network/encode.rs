@@ -18,6 +18,9 @@
 //! ([`crate::network::action`]), so the order is kept, as a [`Picture`], until the
 //! actions chosen from it come back.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::iter_over_hash_type)]
+
 use std::collections::HashMap;
 
 use crate::observation::{Contact, Observation};

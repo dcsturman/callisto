@@ -116,26 +116,44 @@ If there is nothing to report, say so, and say what was checked.
 
 ## What Clippy checks
 
-Clippy fails CI on the rules below, through `[lints.clippy]` in each crate's `Cargo.toml`. Lints marked * were already on, through Clippy's defaults or `pedantic`. CI covers `callisto/` and `ai-ships/`, so run Clippy by hand for `rl-env/`.
+Clippy fails CI on the rules below, through `[lints.clippy]` in each crate's `Cargo.toml`. Lints marked * come from Clippy's defaults or `pedantic`.
 
 | Rule | Lints |
 |---|---|
 | Doc sections | `missing_errors_doc`*, `missing_panics_doc`*, `missing_safety_doc`* (public functions only), `undocumented_unsafe_blocks` |
-| Borrowing | `ptr_arg`*, `needless_pass_by_value`*, `implicit_clone`* |
-| `Arc` and `Rc` | `arc_with_non_send_sync`*, `rc_buffer`, `rc_mutex`, `mutex_atomic` |
+| Borrowing and clones | `ptr_arg`*, `needless_pass_by_value`*, `implicit_clone`*, `redundant_clone` |
+| `Arc` and `Rc` | `arc_with_non_send_sync`*, `rc_buffer`, `rc_mutex`, `mutex_atomic`, `clone_on_ref_ptr` |
+| Panics | `unwrap_used`, `expect_used`, `panic`, `unreachable`, `string_slice` |
+| Enums | `wildcard_enum_match_arm` |
+| Reproducibility | `iter_over_hash_type` (`for` loops only, not iterator chains) |
 | Locks | `await_holding_lock`*, `significant_drop_in_scrutinee` |
 | Unfinished code | `dbg_macro`, `todo`, `unimplemented` |
 
-The lints below match rules in this guide, but older code breaks them, so turning them on would fail CI. Until that code is cleaned up, reviewers run them as warnings and look only at the changed lines:
+### Exceptions
+
+There are two kinds, and they look different on purpose.
+
+- **Known to be right.** Use `#[allow(...)]` on the statement, with a comment above it that gives the reason. For `iter_over_hash_type`, say why the order can't matter.
+- **Existing code, not yet checked.** Files that broke a lint when it was turned on have `#![expect(...)]` at the top, under the comment "Existing code, not yet checked". It says nothing about whether the code is safe. Never add one to a new file, and never add a lint to an existing one.
+
+While a file has an `#![expect(...)]`, Clippy says nothing about new violations in it, so reviewers check changed lines in those files by eye. To list what is left:
 
 ```bash
-cargo clippy --all-targets --all-features -- \
-  -W missing_docs -W clippy::missing_docs_in_private_items \
-  -W clippy::unwrap_used -W clippy::clone_on_ref_ptr -W clippy::redundant_clone \
-  -W clippy::needless_collect -W clippy::wildcard_enum_match_arm \
-  -W clippy::iter_over_hash_type -W clippy::significant_drop_tightening
+grep -rnA1 "Existing code, not yet checked" --include=*.rs callisto ai-ships rl-env
 ```
 
-These are prompts to look, not verdicts. `unwrap_used` also reports tests, which are exempt, and `iter_over_hash_type` reports loops whose order makes no difference. `redundant_clone` and `significant_drop_tightening` are experimental and can be wrong.
+To clean up a file, delete a lint from its `#![expect(...)]` and fix or justify everything Clippy then reports. When the last violation goes, Clippy fails until the lint is removed from the list, so the exceptions can't outlive the code they cover.
 
-When a cleanup PR brings a lint's count to zero, turn the lint on in `Cargo.toml` and move it to the first table. No lint checks for `# Arguments`, `# Returns`, or comments that describe history, so those always need a reviewer.
+Tests are exempt from `unwrap_used`, `expect_used`, `wildcard_enum_match_arm`, `iter_over_hash_type`, `clone_on_ref_ptr`, `redundant_clone`, `panic`, `unreachable` and `string_slice`. Unit tests get this from the crate root. A new file under `tests/` needs the same `#![allow(...)]` as the files beside it.
+
+### Rules no lint enforces
+
+These lints relate to rules in this guide, but would be mostly noise if they were on:
+
+- `missing_docs` and `missing_docs_in_private_items` can't be limited to functions. They also demand a comment on every struct field and enum variant.
+- `significant_drop_tightening` is experimental, and reports locks that are already held for as short a time as they can be.
+- `indexing_slicing` mostly reports fixed-size arrays with known positions, such as the AI network's inputs.
+- `arithmetic_side_effects` reports hundreds of ordinary sums, including vector maths that can't fail.
+- `needless_collect` is experimental, and reports `collect()` calls that are needed to end a borrow.
+
+So these always need a reviewer: missing function documentation, `# Arguments` and `# Returns`, comments that describe history, indexing, integer division and overflow, whether an `Arc` is really shared, and how long locks are held.

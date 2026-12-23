@@ -20,6 +20,22 @@
 //! * [`observation`] -- what a side may know: fog of war, in one place.
 //! * [`auth`] -- the credentials the service presents to the backend.
 
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![cfg_attr(
+  test,
+  allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::iter_over_hash_type,
+    clippy::clone_on_ref_ptr,
+    clippy::redundant_clone,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::string_slice,
+  )
+)]
+
 pub mod admiral;
 pub mod api;
 pub mod auth;

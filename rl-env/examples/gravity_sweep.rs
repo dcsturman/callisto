@@ -3,6 +3,9 @@
 //! hard it pulls against her drive, and whether her plan as written flies her
 //! into it within five turns.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::iter_over_hash_type)]
+
 use callisto::entity::{Entities, Entity, G};
 use callisto::gravity::GravityReport;
 
