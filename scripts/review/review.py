@@ -8,13 +8,16 @@ Run from anywhere inside the repository:
     scripts/review/review.py unreferenced     # Rust items whose name appears nowhere else
     scripts/review/review.py test-only        # Rust items that only tests refer to
     scripts/review/review.py repeats          # runs of lines that appear more than once
-    scripts/review/review.py panics           # unwrap, expect and panic! outside tests, by file
+    scripts/review/review.py panics           # unwrap, expect, panic! and unreachable! outside tests, by file
 
 These are text searches, not a compiler, so each result is a place to look
 and has to be confirmed in the code before it is reported. They know two
-things about this repository: Rust is formatted by rustfmt, so a function
-ends at the first closing brace at its own indent, and a file's tests are
-everything from its first `#[cfg(test)]` module to its end.
+things about this repository: Rust is formatted by rustfmt, so an item ends
+at the first closing brace at its own indent, and test code is whatever
+follows a `#[cfg(test)]` attribute, whether a module or a single function.
+
+It reads the files as they are on disk, so `numbers` starts with the commit
+and whether anything is uncommitted.
 
 The numbers are only comparable from week to week while this file counts
 them the same way, so a change to how something is counted should be
@@ -41,7 +44,7 @@ LONG_FUNCTION = 300
 EXEMPTION = "Existing code, not yet checked"
 ITEM = re.compile(r"^\s*(?:pub(?:\([a-z]+\))? )?(?:async )?(?:const )?(fn|struct|enum|const|static|type|trait) (\w+)")
 FUNCTION = re.compile(r"^(\s*)(?:pub(?:\([a-z]+\))? )?(?:async )?(?:const )?fn (\w+)")
-TEST_MODULE = re.compile(r"^\s*#\[cfg\(test\)\]")
+TEST_ONLY = re.compile(r"^(\s*)#\[cfg\(test\)\]\s*$")
 WORD = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 # Names that are called through a trait or a macro, never by their own name.
 IMPLICIT = {"main", "new", "default", "fmt", "from", "deref", "drop"}
@@ -55,7 +58,7 @@ def tracked(*patterns):
 
 def read(path):
   """A tracked file's lines."""
-  return (ROOT / path).read_text(encoding="utf-8", errors="replace").split("\n")
+  return (ROOT / path).read_text(encoding="utf-8", errors="replace").splitlines()
 
 
 def rust_files(roots):
@@ -68,12 +71,37 @@ def is_test_file(path):
   return "/tests/" in path or path.endswith("unit_tests.rs")
 
 
-def tests_start(lines):
-  """The index of a file's first `#[cfg(test)] mod`, or the file's length if it has none."""
-  for i, line in enumerate(lines[:-1]):
-    if TEST_MODULE.match(line) and re.search(r"\bmod\b", lines[i + 1]):
-      return i
-  return len(lines)
+def without_tests(lines):
+  """The lines with every `#[cfg(test)]` item emptied, so that line numbers still hold.
+
+  An item is the attribute, any attributes and comments after it, and then
+  either one line ending in `;` or everything up to the closing brace at the
+  attribute's indent.
+  """
+  kept = list(lines)
+  i = 0
+  while i < len(lines):
+    match = TEST_ONLY.match(lines[i])
+    if not match:
+      i += 1
+      continue
+    indent = match.group(1)
+    end = i + 1
+    # Further attributes and doc comments belong to the same item.
+    while end < len(lines) and lines[end].strip().startswith(("#[", "//")):
+      end += 1
+    start = end
+    while end < len(lines):
+      text = lines[end].rstrip()
+      if text == indent + "}" or (text.endswith("}") and end == start):
+        break
+      if text.endswith(";") and "{" not in "".join(lines[start : end + 1]):
+        break
+      end += 1
+    for k in range(i, min(end + 1, len(lines))):
+      kept[k] = ""
+    i = end + 1
+  return kept
 
 
 def without_comments(lines):
@@ -87,8 +115,7 @@ def shipped_rust():
   for path in rust_files(RUST_SOURCE):
     if is_test_file(path):
       continue
-    lines = read(path)
-    files[path] = lines[: tests_start(lines)]
+    files[path] = without_tests(read(path))
   return files
 
 
@@ -117,12 +144,13 @@ def functions():
 
 
 def panic_counts():
-  """unwrap, expect and panic! outside tests as (total, file, has an exemption)."""
+  """unwrap, expect, panic! and unreachable! outside tests as (total, file, has an exemption)."""
   rows = []
   for path, lines in shipped_rust().items():
     code = "\n".join(without_comments(lines))
-    total = len(re.findall(r"\.unwrap\(\)", code)) + len(re.findall(r"\.expect\(", code)) + len(re.findall(r"\bpanic!\(", code))
-    exempt = EXEMPTION in "\n".join(lines[:12])
+    total = sum(len(re.findall(pattern, code)) for pattern in (r"\.unwrap\(\)", r"\.expect\(", r"\bpanic!\(", r"\bunreachable!\("))
+    # A file can carry its exemption anywhere, on a module inside it as well as at the top.
+    exempt = any(EXEMPTION in line for line in lines)
     rows.append((total, path, exempt))
   return sorted(rows, reverse=True)
 
@@ -159,12 +187,11 @@ def test_only():
 
 
 def repeats(window):
-  """Runs of at least `window` lines that appear twice, as (length, first place, second place)."""
+  """Runs of at least `window` lines that appear more than once, as (length, every place it starts)."""
   sources = {}
   for path in rust_files(RUST_SOURCE):
     if not is_test_file(path):
-      lines = read(path)
-      sources[path] = lines[: tests_start(lines)]
+      sources[path] = without_tests(read(path))
   for path in tracked(FRONTEND):
     if path.endswith((".ts", ".tsx")) and ".test." not in path:
       sources[path] = read(path)
@@ -195,7 +222,7 @@ def repeats(window):
       length += 1
     for step in range(length - window + 1):
       seen.add((path_a, a + step, path_b, b + step))
-    found.append((length, f"{path_a}:{lines_a[a][0] + 1}", f"{path_b}:{lines_b[b][0] + 1}"))
+    found.append((length, [f"{path}:{squeezed[path][k][0] + 1}" for path, k in places]))
   return sorted(found, reverse=True)
 
 
@@ -205,7 +232,7 @@ def numbers():
   remote = subprocess.run(["git", "ls-remote", "--heads", "origin"], capture_output=True, text=True, cwd=ROOT)
   lines = lambda paths, ends: sum(len(read(p)) for p in tracked(*paths) if p.endswith(ends))
   return [
-    ("unwrap, expect and panic! outside tests", sum(row[0] for row in panics)),
+    ("unwrap, expect, panic! and unreachable! outside tests", sum(row[0] for row in panics)),
     ("files with a lint exemption", sum(1 for row in panics if row[2])),
     (f"functions over {LONG_FUNCTION} lines", sum(1 for row in functions() if row[0] > LONG_FUNCTION)),
     ("items nothing refers to", len(unreferenced())),
@@ -217,6 +244,13 @@ def numbers():
   ]
 
 
+def version():
+  """The commit the files were read at, and whether the working tree differs from it."""
+  git = lambda *args: subprocess.run(["git", *args], capture_output=True, text=True, cwd=ROOT).stdout.strip()
+  state = "with uncommitted changes" if git("status", "--porcelain") else "clean"
+  return f"{git('rev-parse', '--abbrev-ref', 'HEAD')} at {git('rev-parse', '--short', 'HEAD')}, {state}"
+
+
 def main():
   parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
   parser.add_argument("command", choices=["numbers", "long-functions", "unreferenced", "test-only", "repeats", "panics"])
@@ -225,6 +259,7 @@ def main():
   args = parser.parse_args()
 
   if args.command == "numbers":
+    print(version())
     for name, value in numbers():
       print(f"{value:>8}  {name}")
   elif args.command == "long-functions":
@@ -238,8 +273,8 @@ def main():
     for path, line, kind, name in (unreferenced() if args.command == "unreferenced" else test_only())[: args.limit]:
       print(f"{path}:{line}  {kind} {name}")
   else:
-    for length, first, second in repeats(args.window)[: args.limit]:
-      print(f"{length:>4}  {first}  {second}")
+    for length, places in repeats(args.window)[: args.limit]:
+      print(f"{length:>4}  {'  '.join(places)}")
 
 
 if __name__ == "__main__":
