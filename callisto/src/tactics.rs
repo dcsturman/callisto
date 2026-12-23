@@ -23,6 +23,7 @@ use crate::combat::{
   attack_terms, find_range_band, point_defense_score, AttackSituation, HitMods, STANDARD_ROLL_THRESHOLD,
 };
 use crate::computer::{plot_course, FlightPathResult, PathMode};
+use crate::debug;
 use crate::entity::{detection_terms, emissions_of, Entities, Entity, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
 use crate::gravity::{self, Body};
 use crate::payloads::{
@@ -30,8 +31,8 @@ use crate::payloads::{
 };
 use crate::rules_tables::{damage_multiple, profile_for, RANGE_BANDS};
 use crate::ship::{
-  uses_munitions, FlightPlan, Magazine, MountClass, PowerSystem, Range, Salvo, Ship, ShipSystem, Weapon, WeaponMount,
-  WeaponProfile, WeaponType,
+  uses_munitions, FlightPlan, Magazine, MountClass, PilotGuns, PowerSystem, Range, Salvo, Ship, ShipSystem, Weapon,
+  WeaponMount, WeaponProfile, WeaponType,
 };
 use crate::software::SoftwareKind;
 
@@ -1280,6 +1281,8 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
   requests.extend(helm_requests(world, &own, ship_name, intent)?);
 
   let mut actions = flight_actions(world, &own, flight.as_ref());
+  // Who fires best depends on what the pilot does this round, not last.
+  let own = with_helm_orders(own, &requests);
   let mut committed = std::collections::HashSet::new();
   // Reloads first. Spare gunners take them in order, and a mount whose own
   // gunner reloads it is spoken for: it neither fires nor defends.
@@ -1360,6 +1363,37 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
     requests.push(RequestMsg::ModifyActions(vec![(ship_name.to_string(), actions)]));
   }
   Ok(requests)
+}
+
+/// Gives a ship as she will be once her helm orders are carried out.
+///
+/// # Arguments
+/// * `ship` - The ship before the orders.
+/// * `requests` - Her requests for the round, in order. Only the pilot's
+///   actions and the plan are used.
+///
+/// # Returns
+/// The ship with those orders on her. One the game would refuse is left out,
+/// as the game leaves it out.
+fn with_helm_orders(mut ship: Ship, requests: &[RequestMsg]) -> Ship {
+  for request in requests {
+    let refused = if let RequestMsg::SetPilotActions(pilot) = request {
+      ship
+        .set_pilot_actions(pilot.dodge_thrust, pilot.assist_gunners)
+        .map_err(|error| error.get_msg())
+    } else if let RequestMsg::SetPlan(plan) = request {
+      ship.set_flight_plan(&plan.plan)
+    } else {
+      Ok(())
+    };
+    if let Err(why) = refused {
+      debug!(
+        "(Tactics.with_helm_orders) An order for {} would be refused: {why}",
+        ship.get_name()
+      );
+    }
+  }
+  ship
 }
 
 /// The point-defence orders for a round: the mounts `intent` names, or the
@@ -1505,7 +1539,6 @@ pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<
 
   // What each mount would do on attack this round, against the target the
   // fire orders would give it.
-  let gunnery = |index: usize| i32::from(own.get_crew().get_gunnery(index));
   let mut attack: std::collections::HashMap<usize, f64> = std::collections::HashMap::new();
   for engage in &intent.fire {
     if !own.contacts.contains(&engage.target) {
@@ -1515,7 +1548,7 @@ pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<
       continue;
     };
     let band = band_between(own, target);
-    let odds = engagement(own, target, &gunnery, target.get_current_armor());
+    let odds = engagement(own, target, &|index| own.expected_gunnery(index), target.get_current_armor());
     let Some(here) = odds.iter().find(|odds| odds.band == band) else {
       continue;
     };
@@ -1539,7 +1572,9 @@ pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<
         && own.get_crew().has_gunner(*index)
     })
     .map(|(index, weapon)| {
-      let bonus = i32::from(point_defense_score(weapon)) - 1 + gunnery(index) + i32::from(own.crew_dm());
+      let bonus = i32::from(point_defense_score(weapon)) - 1
+        + i32::from(own.get_crew().get_gunnery(index))
+        + i32::from(own.crew_dm());
       (index, attack.get(&index).copied().unwrap_or(0.0), expected_stops(bonus))
     })
     .collect();
@@ -1903,7 +1938,10 @@ fn boost_target(ship: &str, boost: &Boost) -> BoostTarget {
 /// console lets a gunner choose; a commander would not want to.
 fn spend_fire_control(own: &Ship, actions: &mut [ShipAction]) {
   let mut pool = own.running_level(SoftwareKind::FireControl).unwrap_or(0);
-  // A mount nobody is at fires only if the computer fires it, for a point.
+  // The computer fires the mounts nobody is at, for a point each. Fixed
+  // mounts are left to the pilot, who can fire all of them, unless the DM for
+  // also flying makes the computer the better shot. Of the mounts the points
+  // don't stretch to, the pilot takes a turret or the fixed mounts.
   for action in actions.iter_mut() {
     if let ShipAction::FireAction {
       weapon_id,
@@ -1911,7 +1949,10 @@ fn spend_fire_control(own: &Ship, actions: &mut [ShipAction]) {
       ..
     } = action
     {
-      if pool > 0 && !own.get_crew().has_gunner(*weapon_id) {
+      if pool > 0
+        && !own.get_crew().has_gunner(*weapon_id)
+        && (own.pilot_guns(*weapon_id) != Some(PilotGuns::Fixed) || own.expected_gunnery(*weapon_id) < 0)
+      {
         *computer_fired = true;
         pool -= 1;
       }
@@ -2733,6 +2774,49 @@ mod tests {
     assert_eq!(pilots, vec![Some(drive)], "one pilot order, keeping the dodge");
     let burn = plan_of(&requests).first().0.magnitude();
     assert!(burn < 1e-9, "no thrust left to burn, burns {burn}");
+  }
+
+  /// Fire Control takes the fixed mounts from a pilot who will be flying this
+  /// round, and leaves them to one who will only fire, whatever the pilot did
+  /// last round.
+  #[tokio::test]
+  async fn fire_control_is_spent_on_this_rounds_flying() {
+    let mut world = two_ships(500.0 * KM).await;
+    {
+      let mut design = (*hunter(&world).design).clone();
+      design.weapons = vec![Weapon::single(WeaponType::Beam, WeaponMount::FixedMount)];
+      let (still, crew) = (Vec3::zero(), Some(crate::crew::Crew::new()));
+      world.add_ship("Hunter".to_string(), still, still, &std::sync::Arc::new(design), crew, None);
+      let ship = world.ships.get_mut("Hunter").unwrap();
+      ship.contacts = vec!["Quarry".to_string()];
+      ship.plan = FlightPlan::default();
+      ship.software_running = vec![crate::software::Software::new(SoftwareKind::FireControl, 1)];
+    }
+    let computer_fires = |world: &Entities, evade: u8| {
+      let intent = Intent {
+        evade: Some(evade),
+        keep_dodge: true,
+        fire: vec![Engage {
+          target: "Quarry".to_string(),
+          ..Engage::default()
+        }],
+        ..Intent::default()
+      };
+      let requests = orders(world, "Hunter", &intent).unwrap();
+      let fired: Vec<bool> = fire_actions(&requests)
+        .iter()
+        .filter_map(|action| match action {
+          ShipAction::FireAction { computer_fired, .. } => Some(*computer_fired),
+          _ => None,
+        })
+        .collect();
+      assert_eq!(fired.len(), 1, "{requests:?}");
+      fired[0]
+    };
+    assert!(computer_fires(&world, 1), "coasting before, dodging now");
+    let ship = world.ships.get_mut("Hunter").unwrap();
+    ship.set_pilot_actions(Some(1), None).unwrap();
+    assert!(!computer_fires(&world, 0), "dodging before, only firing now");
   }
 
   /// A ship under way with nothing in reach of her guns puts the whole drive

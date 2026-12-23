@@ -177,13 +177,8 @@ fn tables(own: &[Ship], ships: &[Ship], contacts: &[Contact]) -> (Vec<Engagement
       ships.iter().filter(known).map(move |contact| Engagement {
         ours: ship.get_name().to_string(),
         contact: contact.get_name().to_string(),
-        // Our gunners we know; their armour is what their class carries.
-        we_hit: engagement(
-          ship,
-          contact,
-          &|mount| i32::from(ship.get_crew().get_gunnery(mount)),
-          contact.design.armor,
-        ),
+        // Our crew we know; their armour is what their class carries.
+        we_hit: engagement(ship, contact, &|mount| ship.expected_gunnery(mount), contact.design.armor),
         // Their gunners we can only guess at; our armour we know.
         they_hit: engagement(contact, ship, &|_| ASSUMED_ENEMY_GUNNERY, ship.get_current_armor()),
       })

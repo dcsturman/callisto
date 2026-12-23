@@ -28,6 +28,8 @@ export interface Engineer {
  */
 export interface Crew {
   pilot: number;
+  /** The pilot's own Gunner skill, for a mount they fire from the helm. */
+  pilot_gunnery?: number;
   sensors: number[];
   engineers: Engineer[];
   gunnery: number[];
@@ -140,6 +142,16 @@ export const CrewBuilder: React.FC<CrewBuilderProps> = ({
             name="pilot"
             type="text"
             value={customCrew.pilot}
+            onChange={handleChange}
+          />
+        </label>
+        <label className="crew-skill-row" title="The pilot's own Gunner skill, for a mount with no gunner">
+          <span>Pilot&apos;s gunnery</span>
+          <input
+            className="control-input crew-skill-input"
+            name="pilot_gunnery"
+            type="text"
+            value={customCrew.pilot_gunnery ?? 0}
             onChange={handleChange}
           />
         </label>

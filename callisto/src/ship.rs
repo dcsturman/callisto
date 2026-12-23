@@ -2712,6 +2712,93 @@ impl Ship {
     self.get_crew().gunners().saturating_sub(self.weapons().len())
   }
 
+  /// Says how the pilot could fire a mount from the helm, whoever else may be
+  /// at it.
+  ///
+  /// "A pilot may fire any weapons in a single turret at DM-2 to the attack
+  /// roll or weapons noted as being in fixed mounts" (Core Rulebook, Attack
+  /// Step). [`Ship::pilot_firing_dm`] gives the DM. A battery of turrets is
+  /// several turrets, so it is not a pilot's to fire.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount, as an index into the ship's weapons.
+  ///
+  /// # Returns
+  /// The kind of mount it is to the pilot, or `None` if the pilot cannot fire
+  /// it, the pilot's station is out, or there is no such mount.
+  #[must_use]
+  pub fn pilot_guns(&self, weapon_id: usize) -> Option<PilotGuns> {
+    if !self.station_working(BridgeStation::Pilot) {
+      return None;
+    }
+    let weapon = self.weapons().get(weapon_id)?;
+    match weapon.mount {
+      WeaponMount::FixedMount => Some(PilotGuns::Fixed),
+      WeaponMount::Turret if weapon.count == 1 => Some(PilotGuns::Turret),
+      WeaponMount::Turret
+      | WeaponMount::Barbette
+      | WeaponMount::Bay(_)
+      | WeaponMount::Battery(_)
+      | WeaponMount::Spinal { .. } => None,
+    }
+  }
+
+  /// Says whether the pilot is doing more than firing this round.
+  ///
+  /// # Returns
+  /// True if the ship burns this round, or the pilot holds back Thrust to
+  /// dodge or is assisting the gunners. A ship that only coasts, falls or
+  /// stays landed leaves the pilot free, and so does one whose drive can
+  /// give no thrust.
+  #[must_use]
+  pub fn pilot_is_flying(&self) -> bool {
+    let moving = !self.pinned
+      && self.station_working(BridgeStation::Pilot)
+      && (self.dodge_thrust > 0
+        || (self.can_accelerate() && self.max_acceleration() > 0 && self.plan.burns_within(DELTA_TIME)));
+    moving || self.get_assist_gunners()
+  }
+
+  /// Gives the DM on the pilot's attack rolls this round, with a turret or a
+  /// fixed mount.
+  ///
+  /// The book has DM-2 on every attack a pilot makes. Callisto asks it only
+  /// of a pilot who is also flying (see FAQ.md).
+  ///
+  /// # Returns
+  /// -2 if the pilot is also flying, otherwise 0.
+  #[must_use]
+  pub fn pilot_firing_dm(&self) -> i32 {
+    if self.pilot_is_flying() {
+      -2
+    } else {
+      0
+    }
+  }
+
+  /// Works out the skill a mount would be fired with this round, for judging
+  /// a shot before it is ordered.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount, as an index into the ship's weapons.
+  ///
+  /// # Returns
+  /// The skill of the mount's gunner, else of a running Virtual Gunner, else
+  /// of the pilot with the DM for also flying. 0 if none of them can fire it.
+  #[must_use]
+  pub fn expected_gunnery(&self, weapon_id: usize) -> i32 {
+    let crew = self.get_crew();
+    if crew.has_gunner(weapon_id) {
+      return i32::from(crew.get_gunnery(weapon_id));
+    }
+    if let Some(level) = self.running_level(SoftwareKind::VirtualGunner) {
+      return i32::from(level);
+    }
+    self
+      .pilot_guns(weapon_id)
+      .map_or(0, |_| i32::from(crew.get_pilot_gunnery()) + self.pilot_firing_dm())
+  }
+
   /// Reset every current value to what the design says, discarding damage.
   ///
   /// `fixup_current_values` raises a current value to the design's but never
@@ -4881,6 +4968,15 @@ fn initial_running(design: &ShipDesignTemplate) -> Vec<Software> {
 /// hand-off, which is how a carrier feeds a squadron.
 const COMPUTER_CORE_PROCESSING: u32 = 40;
 
+/// A mount as the pilot fires it from the helm ([`Ship::pilot_guns`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PilotGuns {
+  /// A single turret: one a round, and nothing else with it.
+  Turret,
+  /// A fixed mount: any number of them a round.
+  Fixed,
+}
+
 /// The crew a ship sails with: the one it was given, else the design's, else
 /// a nameless one.
 ///
@@ -5668,6 +5764,30 @@ impl FlightPlan {
   #[must_use]
   pub fn duration(&self) -> u64 {
     self.0.iter().filter_map(Operation::seconds).sum()
+  }
+
+  /// Says whether her drive burns at all in the next part of the plan.
+  ///
+  /// # Arguments
+  /// * `seconds` - How far into the plan to look, from its start.
+  ///
+  /// # Returns
+  /// True if any acceleration starts before `seconds` have passed. Coasting,
+  /// falling and setting down are not burns.
+  #[must_use]
+  pub fn burns_within(&self, seconds: u64) -> bool {
+    let mut start: u64 = 0;
+    for operation in &self.0 {
+      if start >= seconds {
+        return false;
+      }
+      let lasts = operation.seconds().unwrap_or(u64::MAX);
+      if lasts > 0 && operation.acceleration().magnitude2() > 0.0 {
+        return true;
+      }
+      start = start.saturating_add(lasts);
+    }
+    false
   }
 
   /// The plan has her do nothing: she coasts, held against any pull.
