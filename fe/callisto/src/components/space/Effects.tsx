@@ -446,10 +446,17 @@ function shipsIn(event: Event): ShipRef[] {
  * often as "this one" -- a referee watching a boarding action, a sensop
  * watching every sensor check on one hull. Only the ships and kinds actually
  * in this round's results get a chip, so the rows stay short.
+ *
+ * Ships lost this round come first and say so: they are gone from everywhere
+ * else on the screen, and what happened to them is what is most often looked
+ * up.
+ *
+ * `ships` are the ships chosen that still count; see `useShipFilter`.
  */
-function ResultFilter(args: {events: Event[]}) {
+function ResultFilter(args: {events: Event[]; ships: string[]}) {
   const dispatch = useAppDispatch();
-  const ships = useAppSelector((state) => state.ui.resultShips);
+  const ships = args.ships;
+  const summary = useAppSelector((state) => state.ui.summary);
   const categories = useAppSelector((state) => state.ui.resultCategories);
 
   const present = useMemo(() => {
@@ -463,32 +470,46 @@ function ResultFilter(args: {events: Event[]}) {
       }
       kinds.add(messageRole(event.category));
     }
+    const lost = new Set((summary?.losses ?? []).map((loss) => loss.ship.name));
+    // A chosen ship keeps her chip through a round with nothing about her, so
+    // that the choice can be seen and undone.
+    for (const name of ships) {
+      if (!byName.has(name)) {
+        byName.set(name, {name});
+      }
+    }
     return {
-      ships: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      ships: [...byName.values()].sort(
+        (a, b) => Number(lost.has(b.name)) - Number(lost.has(a.name)) || a.name.localeCompare(b.name)
+      ),
+      lost,
       kinds: [...kinds].sort(),
     };
-  }, [args.events]);
-
-  if (present.ships.length <= 1 && present.kinds.length <= 1) {
-    return null;
-  }
+  }, [args.events, ships, summary]);
 
   const filtering = ships.length > 0 || categories.length > 0;
+
+  if (!filtering && present.ships.length <= 1 && present.kinds.length <= 1) {
+    return null;
+  }
 
   return (
     <div className="result-filter">
       <div className="result-filter-row">
         {present.ships.map((who) => {
           const on = ships.includes(who.name);
+          const lost = present.lost.has(who.name);
+          const what = on ? `Showing ${who.name}` : `Show only ${who.name} and whoever else is chosen`;
           return (
             <button
               key={who.name}
               type="button"
               className={on ? "result-chip result-chip-on" : "result-chip"}
               style={{color: teamLabelColor(who.team ?? null)}}
-              title={on ? `Showing ${who.name}` : `Show only ${who.name} and whoever else is chosen`}
+              title={lost ? `${who.name} was lost this round. ${what}` : what}
               onClick={() => dispatch(toggleResultShip(who.name))}>
               {who.name}
+              {lost && " (lost)"}
             </button>
           );
         })}
@@ -525,6 +546,21 @@ function ResultFilter(args: {events: Event[]}) {
 }
 
 /**
+ * The ships chosen in the filter that still count: those named in this
+ * round's results, and those in play. The choice carries over from round to
+ * round, and a ship chosen in the round she was lost would otherwise hide
+ * every result after it.
+ */
+function useShipFilter(messages: Event[]): string[] {
+  const chosen = useAppSelector((state) => state.ui.resultShips);
+  const entities = useAppSelector(entitiesSelector);
+  return useMemo(() => {
+    const named = new Set(messages.flatMap(shipsIn).map((who) => who.name));
+    return chosen.filter((name) => named.has(name) || findShip(entities, name) != null);
+  }, [chosen, entities, messages]);
+}
+
+/**
  * The most result lines drawn at once. A round between two big fleets has
  * thousands, and drawing them all held the page up for seconds; the filter
  * is how to find the rest.
@@ -547,7 +583,7 @@ export function ResultsWindow() {
   }, [dispatch]);
 
   const messages = useMemo(() => events?.filter((event) => event.kind === MESSAGE_EVENT) ?? [], [events]);
-  const shipFilter = useAppSelector((state) => state.ui.resultShips);
+  const shipFilter = useShipFilter(messages);
   const categoryFilter = useAppSelector((state) => state.ui.resultCategories);
   const summary = useAppSelector((state) => state.ui.summary);
   const view = useAppSelector((state) => state.ui.resultsView);
@@ -646,7 +682,7 @@ export function ResultsWindow() {
       {switcher}
       {view === "summary" && <RoundSummaryView summary={summary} onShip={onShip} />}
       {view === "details" && messages.length === 0 && <h2>No results</h2>}
-      {view === "details" && messages.length > 0 && <ResultFilter events={messages} />}
+      {view === "details" && messages.length > 0 && <ResultFilter events={messages} ships={shipFilter} />}
       {view === "details" && messages.length > 0 && shown.length === 0 && (
         <p className="sensor-empty">Nothing matches the filter.</p>
       )}

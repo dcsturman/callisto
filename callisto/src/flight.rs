@@ -522,6 +522,7 @@ pub fn end_round(entities: &mut Entities, snapshot: &BTreeMap<String, Ship>, rng
       )
       .at(name)
     }));
+    entities.wrecks.push(ship);
   }
 
   // A round aboard rearms a craft from the carrier's stores.
@@ -940,6 +941,9 @@ mod tests {
     let fighter = entities.ships.get("Fighter 1").map(|s| s.current_hull);
     // 22 hull: a roll of 3+ wrecks her, and then she is gone.
     assert!(fighter.is_none_or(|hull| hull == hull_before.1 - carrier_lost), "{fighter:?}");
+    let wrecks: Vec<&str> = entities.wrecks.iter().map(Entity::get_name).collect();
+    let expected = if fighter.is_none() { vec!["Fighter 1"] } else { vec![] };
+    assert_eq!(wrecks, expected, "a craft wrecked on the deck is in the round summary");
     assert_eq!(entities.ships["Carrier"].embarked.len(), 0);
   }
 

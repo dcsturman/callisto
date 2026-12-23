@@ -80,4 +80,41 @@ describe("the round summary", () => {
     act(() => root.render(<RoundSummaryView summary={null} onShip={() => {}} />));
     expect(container.textContent).toContain("Nobody fired on anybody this round.");
   });
+
+  const missiles = (at: string, rounds_ago: number, counts: object) => ({
+    by: { name: "Claw 04", team: "Red" as const },
+    at: { name: at, team: "Blue" as const },
+    kind: "Missile",
+    rounds_ago,
+    launched: 0,
+    jammed: 0,
+    hits: 0,
+    ...counts,
+  });
+
+  it("says missiles were launched or jammed when nothing landed", () => {
+    const summary = { missiles: [missiles("Dauntless", 0, { launched: 2, jammed: 1 })] };
+    act(() => root.render(<RoundSummaryView summary={summary} onShip={() => {}} />));
+    const text = container.textContent ?? "";
+    expect(text).toContain("Red: 2 missiles launched, 1 missile jammed.");
+    expect(text).not.toContain("Nobody fired");
+  });
+
+  it("says when a missile that hit was launched in an earlier round", () => {
+    const hurt = (name: string) => ({ ...SUMMARY.damaged![0], ship: { name, team: "Blue" as const } });
+    const summary: RoundSummary = {
+      damaged: [hurt("Krait"), hurt("Taipan")],
+      losses: [{ ship: { name: "Mamba", team: "Blue" }, by: { name: "Claw 04", team: "Red" }, tons: 1000 }],
+      missiles: [
+        missiles("Krait", 1, { hits: 1 }),
+        missiles("Taipan", 0, { launched: 1, hits: 1 }),
+        missiles("Mamba", 2, { hits: 3 }),
+      ],
+    };
+    act(() => root.render(<RoundSummaryView summary={summary} onShip={() => {}} />));
+    const [krait, taipan] = [...container.querySelectorAll(".summary-hurt")].map((row) => row.textContent);
+    expect(krait).toContain("with 1 missile launched last round");
+    expect(taipan).not.toContain("launched");
+    expect(container.textContent).toMatch(/Mamba by Claw 04 with 3 missiles launched 2 rounds ago/);
+  });
 });

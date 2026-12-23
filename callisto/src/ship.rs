@@ -162,6 +162,20 @@ pub struct Taken {
   pub criticals: u32,
   /// Missiles of the attacker's that point defence stopped short.
   pub intercepted: u32,
+  /// The attacker's missiles and torpedoes, a tally for each kind and age.
+  pub missiles: Vec<MissileTally>,
+}
+
+/// What became this round of one attacker's missiles of one kind and age, all
+/// aimed at one ship.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissileTally {
+  pub kind: WeaponType,
+  /// Rounds since they were launched: 0 for this round's.
+  pub rounds_ago: u32,
+  pub launched: u32,
+  pub jammed: u32,
+  pub hits: u32,
 }
 
 #[skip_serializing_none]
@@ -3411,6 +3425,34 @@ impl Ship {
     taken.hits += 1;
     taken.hull = taken.hull.saturating_add(hull);
     taken.criticals = taken.criticals.saturating_add(criticals);
+  }
+
+  /// The tally of one attacker's missiles at this ship, added when there is
+  /// none yet.
+  ///
+  /// # Arguments
+  /// * `attacker` - The ship that launched them.
+  /// * `kind` - Missiles or torpedoes.
+  /// * `rounds_ago` - Rounds since they were launched.
+  ///
+  /// # Returns
+  /// The tally, to be counted up.
+  pub fn missile_tally(&mut self, attacker: &str, kind: WeaponType, rounds_ago: u32) -> &mut MissileTally {
+    let tallies = &mut self.taken.entry(attacker.to_string()).or_default().missiles;
+    let index = tallies
+      .iter()
+      .position(|tally| tally.kind == kind && tally.rounds_ago == rounds_ago)
+      .unwrap_or_else(|| {
+        tallies.push(MissileTally {
+          kind,
+          rounds_ago,
+          launched: 0,
+          jammed: 0,
+          hits: 0,
+        });
+        tallies.len() - 1
+      });
+    &mut tallies[index]
   }
 
   /// `count` of `attacker`'s missiles stopped by this ship's point defence.
