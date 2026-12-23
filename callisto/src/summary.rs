@@ -6,9 +6,6 @@
 //! notes what was done to her as it happens (`Ship::taken`); this reads those
 //! notes against the ships as the round began.
 
-// Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::unwrap_used)]
-
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
@@ -18,9 +15,6 @@ use crate::ship::{Ship, Taken, Team};
 
 /// The round just played, from `snapshot` (the ships as it began) and
 /// `entities` (the world after it, with this round's `wrecks`).
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[must_use]
 pub fn round_summary<S: BuildHasher>(snapshot: &HashMap<String, Ship, S>, entities: &Entities) -> RoundSummary {
   let named = |name: &str| ShipRef {
@@ -68,7 +62,6 @@ pub fn round_summary<S: BuildHasher>(snapshot: &HashMap<String, Ship, S>, entiti
     .ships
     .values()
     .filter_map(|ship| {
-      let ship = ship.read().unwrap();
       let before = snapshot.get(ship.get_name())?;
       let hull = ship.get_current_hull_points();
       let hull_lost = before.get_current_hull_points().saturating_sub(hull);
@@ -79,7 +72,7 @@ pub fn round_summary<S: BuildHasher>(snapshot: &HashMap<String, Ship, S>, entiti
         hull,
         max_hull: ship.get_max_hull_points(),
         criticals,
-        by: ranked(&ship),
+        by: ranked(ship),
         squadron: ship.squadron.clone(),
         tons: ship.design.displacement,
       })
@@ -95,11 +88,7 @@ pub fn round_summary<S: BuildHasher>(snapshot: &HashMap<String, Ship, S>, entiti
 
   // Every note on every ship, live or lost, is one attacker's fire at her.
   let mut fire: Vec<SideFire> = Vec::new();
-  let live = entities
-    .ships
-    .values()
-    .map(|ship| ship.read().unwrap().taken.clone())
-    .collect::<Vec<_>>();
+  let live = entities.ships.values().map(|ship| ship.taken.clone()).collect::<Vec<_>>();
   for (attacker, taken) in live.iter().chain(entities.wrecks.iter().map(|wreck| &wreck.taken)).flatten() {
     let Taken {
       attacks,
@@ -147,7 +136,7 @@ mod tests {
   use cgmath::Zero;
   use rand::rngs::StdRng;
   use rand::SeedableRng;
-  use std::sync::{Arc, RwLock};
+  use std::sync::Arc;
 
   fn ship(name: &str, team: Team, hull: u32) -> Ship {
     let design = Arc::new(ShipDesignTemplate {
@@ -227,7 +216,7 @@ mod tests {
     }
     let mut entities = Entities::new();
     for ship in [hunter, prey] {
-      entities.ships.insert(ship.get_name().to_string(), Arc::new(RwLock::new(ship)));
+      entities.ships.insert(ship.get_name().to_string(), ship);
     }
     entities.wrecks.push(carrier);
 

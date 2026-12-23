@@ -68,10 +68,9 @@ fn a_fight_beside_a_world_opens_with_one_and_every_ship_clear_of_it() {
       with += u32::from(world.planets.contains_key("World"));
       moons += u32::from(world.planets.contains_key("Moon"));
       for planet in world.planets.values() {
-        let planet = planet.read().unwrap();
         places.push(planet.get_position());
         for ship in world.ships.values() {
-          let out = (ship.read().unwrap().get_position() - planet.get_position()).magnitude();
+          let out = (ship.get_position() - planet.get_position()).magnitude();
           assert!(
             out >= planet.radius * WORLD_CLEARANCE * 0.999,
             "{entry} #{seed}: a ship opens {:.1} radii from {}",

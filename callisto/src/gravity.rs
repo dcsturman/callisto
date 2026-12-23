@@ -81,9 +81,17 @@ impl Body {
 
   /// The body a planet is as a turn starts, from the planet as that turn
   /// ends `turn` seconds later (planets are moved before ships are).
+  ///
+  /// # Arguments
+  /// * `planet` - The planet.
+  /// * `find` - Looks up a planet of the same world by name, for its primary.
+  /// * `turn` - How long ago the turn started, in seconds: nought for the planet as it is now.
+  ///
+  /// # Returns
+  /// The body.
   #[must_use]
-  pub fn at_turn_start(planet: &Planet, turn: f64) -> Self {
-    let accel = planet.acceleration();
+  pub fn at_turn_start<'a>(planet: &Planet, find: &impl Fn(&str) -> Option<&'a Planet>, turn: f64) -> Self {
+    let accel = planet.acceleration(find);
     Body {
       name: planet.get_name().to_string(),
       position: planet.get_position() - planet.get_velocity() * turn + accel * turn * turn / 2.0,

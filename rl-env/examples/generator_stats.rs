@@ -53,7 +53,7 @@ fn main() {
   for seed in 0..fights {
     let world = generate(kind, seed, &designs);
     // The ships on the plot and, after each carrier, the craft aboard her.
-    let on_plot: Vec<_> = world.ships.values().map(|ship| ship.read().unwrap().clone()).collect();
+    let on_plot: Vec<_> = world.ships.values().cloned().collect();
     aboard += on_plot.iter().map(|ship| ship.embarked.len()).sum::<usize>();
     let ships: Vec<Ship> = on_plot
       .iter()

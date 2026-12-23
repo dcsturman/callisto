@@ -1248,7 +1248,7 @@ async fn integration_update_ship() {
 
   let entities = drain_entity_response(&mut stream).await;
   if let ResponseMsg::EntityResponse(entities) = entities {
-    let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+    let ship = entities.ships.get("ship1").unwrap();
     assert_eq!(ship.get_position(), Vec3::new(1000.0 * DELTA_TIME_F64, 0.0, 0.0));
     assert_eq!(ship.get_velocity(), Vec3::new(1000.0, 0.0, 0.0));
   } else {
@@ -1484,7 +1484,7 @@ async fn integration_remove_ship() {
 }
 
 /// Removing a planet that another planet orbits used to corrupt entity
-/// state so the next deep-clone (`fixup_pointers`) would panic and crash
+/// state so the next deep-clone (`check_references`) would panic and crash
 /// the tokio worker. The fix is two-fold:
 /// 1. `Player::remove` refuses to remove a planet with children, returning
 ///    an actionable error to the client.
@@ -1609,7 +1609,7 @@ async fn integration_set_acceleration() {
 
   let entities = drain_entity_response(&mut stream).await;
   if let ResponseMsg::EntityResponse(entities) = entities {
-    let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+    let ship = entities.ships.get("ship1").unwrap();
     let flight_plan = &ship.plan;
     assert_eq!(flight_plan.first().0, [0.0, 0.0, 0.0].into());
     assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
@@ -1628,7 +1628,7 @@ async fn integration_set_acceleration() {
 
   let entities = drain_entity_response(&mut stream).await;
   if let ResponseMsg::EntityResponse(entities) = entities {
-    let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+    let ship = entities.ships.get("ship1").unwrap();
     let flight_plan = &ship.plan;
     assert_eq!(flight_plan.first().0, [1.0, 2.0, 2.0].into());
     assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
@@ -2128,7 +2128,7 @@ async fn integration_set_crew_actions() {
   let response = drain_entity_response(&mut stream).await;
 
   if let ResponseMsg::EntityResponse(entities) = response {
-    let ship = entities.ships.get("test_ship").unwrap().read().unwrap();
+    let ship = entities.ships.get("test_ship").unwrap();
     let crew = ship.get_crew();
     debug!("(integration_set_crew_actions) Crew: ({:?})", crew);
     assert_eq!(crew.get_pilot(), 2);
@@ -2967,9 +2967,7 @@ async fn integration_squadrons() {
   .await;
   assert!(matches!(reply, ResponseMsg::SimpleMsg(_)), "{reply:?}");
   let entities = entities_after(&mut stream).await;
-  let squadron = |entities: &callisto::entity::Entities, ship: &str| {
-    entities.ships.get(ship).unwrap().read().unwrap().squadron.clone()
-  };
+  let squadron = |entities: &callisto::entity::Entities, ship: &str| entities.ships.get(ship).unwrap().squadron.clone();
   assert_eq!(squadron(&entities, "Lance 1").as_deref(), Some("Lance"));
   assert_eq!(squadron(&entities, "Lance 2").as_deref(), Some("Lance"));
 

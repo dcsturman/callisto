@@ -9,7 +9,7 @@
 //! the plan is assigned.
 
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::unwrap_used, clippy::wildcard_enum_match_arm)]
+#![expect(clippy::wildcard_enum_match_arm)]
 
 use cgmath::{InnerSpace, Zero};
 
@@ -66,13 +66,13 @@ fn know(entities: &Entities, ship: &Ship, target: &CourseTarget) -> Result<Known
     CourseTarget::Entity(name) if name == ship.get_name() => Err(format!("{name} cannot plot a course to herself.")),
     CourseTarget::Entity(name) => {
       if let Some(planet) = entities.planets.get(name) {
-        let planet = planet.read().unwrap();
         return Ok(Known {
           position: planet.get_position(),
           velocity: planet.get_velocity(),
           // A planet's path bends round its primary, and a course to it
           // must lead that bend to arrive where the planet will be.
-          acceleration: Some(planet.acceleration()).filter(|bend| bend.magnitude2() > 0.0),
+          acceleration: Some(planet.acceleration(&|name| entities.planets.get(name)))
+            .filter(|bend| bend.magnitude2() > 0.0),
           standoff: planet.radius * PLANET_STANDOFF,
           moves: true,
         });
@@ -80,13 +80,11 @@ fn know(entities: &Entities, ship: &Ship, target: &CourseTarget) -> Result<Known
       let other = entities
         .ships
         .get(name)
-        .ok_or_else(|| format!("No ship or planet called '{name}' to plot a course to."))?
-        .read()
-        .unwrap();
+        .ok_or_else(|| format!("No ship or planet called '{name}' to plot a course to."))?;
       Ok(Known {
         position: other.get_position(),
         velocity: other.get_velocity(),
-        acceleration: ship.detects(&other).then(|| other.plan.burn()),
+        acceleration: ship.detects(other).then(|| other.plan.burn()),
         standoff: SHIP_STANDOFF,
         moves: true,
       })
@@ -99,20 +97,15 @@ fn know(entities: &Entities, ship: &Ship, target: &CourseTarget) -> Result<Known
 /// # Errors
 /// If the ship or the target does not exist, or the order needs a target and
 /// has none.
-///
-/// # Panics
-/// If the lock on a ship or planet cannot be obtained.
 pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, String> {
   let ship = entities
     .ships
     .get(&msg.ship)
-    .ok_or_else(|| format!("Cannot plot a course for unknown ship named '{}'", msg.ship))?
-    .read()
-    .unwrap();
+    .ok_or_else(|| format!("Cannot plot a course for unknown ship named '{}'", msg.ship))?;
   let (start, velocity) = (ship.get_position(), ship.get_velocity());
   let thrust = G * f64::from(ship.max_acceleration());
   let bodies: Vec<Body> = entities.bodies_now();
-  let target = msg.target.as_ref().map(|target| know(entities, &ship, target)).transpose()?;
+  let target = msg.target.as_ref().map(|target| know(entities, ship, target)).transpose()?;
   let needs_target = || target.as_ref().ok_or_else(|| "This order needs a target.".to_string());
   // A held burn at the thrust asked for, or what the drive has left after
   // the pilot's evasion and help for the gunners.
@@ -661,11 +654,11 @@ mod tests {
 
   #[test]
   fn land_brings_a_streamlined_ship_to_a_stop_just_above_the_ground() {
-    let entities = world();
+    let mut entities = world();
     let to_world = || Some(CourseTarget::Entity("World".to_string()));
     let refused = ask_for("Lander", &entities, to_world(), CourseOrder::Land).unwrap_err();
     assert!(refused.contains("streamlined"), "{refused}");
-    entities.ships["Lander"].write().unwrap().design = Arc::new(ShipDesignTemplate {
+    entities.ships.get_mut("Lander").unwrap().design = Arc::new(ShipDesignTemplate {
       maneuver: 2,
       streamlined: true,
       ..Default::default()
@@ -689,10 +682,11 @@ mod tests {
   /// wherever that leaves her, not back where she started.
   #[test]
   fn stop_brakes_straight_to_rest_as_fast_as_the_drive_allows() {
-    let entities = world();
+    let mut entities = world();
     // Hunter is a 2 G ship; at 30 km/s she needs 30,000 / 19.6 seconds.
-    entities.ships["Hunter"]
-      .write()
+    entities
+      .ships
+      .get_mut("Hunter")
       .unwrap()
       .set_velocity(Vec3::new(30_000.0, 0.0, 0.0));
     let stop = ask(&entities, None, CourseOrder::Stop).unwrap();
@@ -713,7 +707,7 @@ mod tests {
     assert_relative_eq!(end.x, 30_000.0 * burn_for / 2.0, max_relative = 1e-3);
 
     // Already at rest there is nothing to do.
-    entities.ships["Hunter"].write().unwrap().set_velocity(Vec3::zero());
+    entities.ships.get_mut("Hunter").unwrap().set_velocity(Vec3::zero());
     let still = ask(&entities, None, CourseOrder::Stop).unwrap();
     assert!(still.plan.empty());
   }
@@ -744,8 +738,8 @@ mod tests {
         vec![],
       )
       .unwrap();
-    entities.fixup_pointers().unwrap();
-    let giant = entities.planets["Giant"].read().unwrap().clone();
+    entities.check_references().unwrap();
+    let giant = entities.planets["Giant"].clone();
     let along = giant.get_velocity().normalize();
     let design = Arc::new(ShipDesignTemplate {
       maneuver: 6,
@@ -783,7 +777,7 @@ mod tests {
       }]),
       mode: PathMode::default(),
     };
-    let runner = entities.ships["Runner"].read().unwrap().clone();
+    let runner = entities.ships["Runner"].clone();
     let fly = |entities: &Entities| {
       with_grav_comp_off(entities, &course, runner.get_position(), runner.get_velocity(), 6.0 * G)
     };
@@ -810,12 +804,12 @@ mod tests {
       ]
     );
 
-    entities.ships["Runner"].write().unwrap().set_flight_plan(&flung.plan).unwrap();
+    entities.ships.get_mut("Runner").unwrap().set_flight_plan(&flung.plan).unwrap();
     let mut rng = <rand::rngs::SmallRng as rand::SeedableRng>::seed_from_u64(1);
     for (turn, drawn) in flung.path.iter().enumerate().skip(1) {
       let snapshot = entities.ship_deep_copy();
       entities.update_all(&snapshot, &crate::action::BoostMap::default(), &mut rng);
-      let at = entities.ships["Runner"].read().unwrap().get_position();
+      let at = entities.ships["Runner"].get_position();
       assert!(
         (at - drawn).magnitude() < 1_000.0,
         "turn {turn}: {:.0} m off",

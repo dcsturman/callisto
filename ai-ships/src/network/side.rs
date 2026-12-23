@@ -288,7 +288,12 @@ pub fn encode_side(ctx: &SideContext, buffers: &mut Buffers) -> Tokens {
   foes.truncate(FOES);
   let frame = frame.facing(&foes.iter().map(|foe| foe.position).collect::<Vec<_>>());
 
-  let bodies: Vec<Body> = view.planets.iter().map(|planet| Body::at_turn_start(planet, 0.0)).collect();
+  let find = |name: &str| view.planets.iter().find(|planet| planet.get_name() == name);
+  let bodies: Vec<Body> = view
+    .planets
+    .iter()
+    .map(|planet| Body::at_turn_start(planet, &find, 0.0))
+    .collect();
   for (i, ship) in own.iter().enumerate() {
     let row = &mut buffers.own[i * OWN_FEATS..(i + 1) * OWN_FEATS];
     own_token(ctx, ship, frame, row);
@@ -827,8 +832,8 @@ mod salvo_tests {
     let mut world = Entities::default();
     world.add_ship("Blue".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     world.add_ship("Red".to_string(), Vec3::new(5.0e7, 0.0, 0.0), Vec3::zero(), &design, None, None);
-    world.ships["Blue"].write().unwrap().team = Some(Team::Blue);
-    world.ships["Red"].write().unwrap().team = Some(Team::Red);
+    world.ships.get_mut("Blue").unwrap().team = Some(Team::Blue);
+    world.ships.get_mut("Red").unwrap().team = Some(Team::Red);
     world.establish_initial_contacts();
     let rack = Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 1);
     for count in salvoes {
@@ -928,11 +933,11 @@ mod reload_tests {
     let mut world = Entities::default();
     world.add_ship("Blue".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     world.add_ship("Red".to_string(), Vec3::new(5.0e7, 0.0, 0.0), Vec3::zero(), &design, None, None);
-    world.ships["Blue"].write().unwrap().team = Some(Team::Blue);
-    world.ships["Red"].write().unwrap().team = Some(Team::Red);
+    world.ships.get_mut("Blue").unwrap().team = Some(Team::Blue);
+    world.ships.get_mut("Red").unwrap().team = Some(Team::Red);
     world.establish_initial_contacts();
     {
-      let mut blue = world.ships["Blue"].write().unwrap();
+      let blue = world.ships.get_mut("Blue").unwrap();
       blue.loaded[0].missiles = racks[0];
       blue.loaded[1].missiles = racks[1];
       blue.magazine.missiles = 120 - spent - racks[0] - racks[1];
@@ -1047,8 +1052,8 @@ mod fingerprint_tests {
     let mut world = Entities::default();
     world.add_ship("Blue".to_string(), Vec3::zero(), Vec3::zero(), blue, None, None);
     world.add_ship("Red".to_string(), Vec3::new(distance, 0.0, 0.0), Vec3::zero(), red, None, None);
-    world.ships["Blue"].write().unwrap().team = Some(Team::Blue);
-    world.ships["Red"].write().unwrap().team = Some(Team::Red);
+    world.ships.get_mut("Blue").unwrap().team = Some(Team::Blue);
+    world.ships.get_mut("Red").unwrap().team = Some(Team::Red);
     world.establish_initial_contacts();
     let view = observe(&world, &["Blue".to_string()]);
     let memory = Memory::default();
@@ -1296,7 +1301,7 @@ mod capital_tests {
 
   fn add(world: &mut Entities, name: &str, team: Team, at: Vec3, design: &Arc<ShipDesignTemplate>) {
     world.add_ship(name.to_string(), at, Vec3::zero(), design, None, None);
-    world.ships[name].write().unwrap().team = Some(team);
+    world.ships.get_mut(name).unwrap().team = Some(team);
   }
 
   /// The carrier on Blue at the origin with two fighters aboard and a raider
@@ -1342,8 +1347,8 @@ mod capital_tests {
 
   #[test]
   fn a_pinned_or_jumping_carrier_may_not_launch() {
-    let world = deck();
-    world.ships["Mother"].write().unwrap().pinned = true;
+    let mut world = deck();
+    world.ships.get_mut("Mother").unwrap().pinned = true;
     assert_eq!(encode(&world, &["Mother"]).flight("Mother"), [true, false, false]);
     let empty = {
       let mut world = Entities::default();
@@ -1369,11 +1374,11 @@ mod capital_tests {
       None,
     );
     {
-      let mut craft = world.ships["Chick 3"].write().unwrap();
+      let craft = world.ships.get_mut("Chick 3").unwrap();
       craft.team = Some(Team::Blue);
       craft.carrier = Some("Mother".to_string());
     }
-    world.ships["Mother"].write().unwrap().current_hull = 11_000;
+    world.ships.get_mut("Mother").unwrap().current_hull = 11_000;
     let encoded = encode(&world, &["Mother", "Chick 3"]);
     let row = &encoded.row("Chick 3")[OWN_CAPITAL_AT..];
     assert_eq!(row[6], 1.0, "a craft");
@@ -1392,7 +1397,7 @@ mod capital_tests {
 
     // Spent, and too fast to land.
     {
-      let mut craft = world.ships["Chick 3"].write().unwrap();
+      let craft = world.ships.get_mut("Chick 3").unwrap();
       craft.loaded[0] = Magazine::default();
       craft.magazine = Magazine::default();
       craft.set_velocity(Vec3::new(0.0, 1.0e5, 0.0));
@@ -1428,12 +1433,12 @@ mod capital_tests {
     assert_eq!(encoded.pair("Monitor", "Cruiser")[PAIR_CAPITAL_AT], 1.0);
     assert_eq!(encoded.flight("Monitor"), [true, false, false]);
 
-    world.ships["Fighter"].write().unwrap().held_still = true;
+    world.ships.get_mut("Fighter").unwrap().held_still = true;
     let encoded = encode(&world, &["Monitor"]);
     assert_eq!(encoded.pair("Monitor", "Fighter")[PAIR_CAPITAL_AT], 1.0, "held still");
 
     // With the cruiser nearest, the spinal is nearly all her punch on it.
-    world.ships["Fighter"].write().unwrap().set_position(Vec3::new(6.0e6, 0.0, 0.0));
+    world.ships.get_mut("Fighter").unwrap().set_position(Vec3::new(6.0e6, 0.0, 0.0));
     let share = encode(&world, &["Monitor"]).row("Monitor")[OWN_CAPITAL_AT + 1];
     assert!(share > 0.9 && share <= 1.0, "{share}");
   }
@@ -1475,7 +1480,7 @@ mod capital_tests {
     assert!((row[5] - 0.5).abs() < 1e-6, "it fills half her sky: {}", row[5]);
     assert_eq!(row[6], 0.0, "she is not closing on it");
     // A quarter of a G at two radii, against her drive.
-    let drive = f32::from(world.ships["Scout"].read().unwrap().max_acceleration());
+    let drive = f32::from(world.ships["Scout"].max_acceleration());
     assert!(drive > 0.0);
     assert!((row[7] - 0.25 / drive).abs() < 1e-3, "{} of a {drive} G drive", row[7]);
     // It hides Beyond, and the line to Aside passes two radii from it.
@@ -1485,7 +1490,7 @@ mod capital_tests {
     assert!((aside[1] - 0.5).abs() < 1e-6, "{}", aside[1]);
 
     // Falling toward it, she is told how fast.
-    world.ships["Scout"].write().unwrap().set_velocity(Vec3::new(1_000.0, 0.0, 0.0));
+    world.ships.get_mut("Scout").unwrap().set_velocity(Vec3::new(1_000.0, 0.0, 0.0));
     let closing = encode(&world, &["Scout"]).row("Scout")[OWN_WORLD_AT + 6];
     assert_eq!(closing, log_speed(1_000.0));
   }

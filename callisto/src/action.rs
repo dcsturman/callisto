@@ -1,14 +1,8 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(
-  clippy::unwrap_used,
-  clippy::expect_used,
-  clippy::wildcard_enum_match_arm,
-  clippy::redundant_clone
-)]
+#![expect(clippy::unwrap_used, clippy::wildcard_enum_match_arm, clippy::redundant_clone)]
 
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
-use std::sync::{Arc, RwLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -195,36 +189,23 @@ pub fn describe_boost(target: &BoostTarget) -> String {
 /// there is a matching queued action in `actions`; for pilot-state targets
 /// (Evade / `AssistGunner`), the underlying ship state is set. Used by Phase
 /// 0 to drop boosts whose target is no longer applicable.
-///
-/// # Panics
-/// Panics if a ship lock cannot be acquired for read.
 #[must_use]
 pub fn boost_target_alive<S: BuildHasher>(
-  target: &BoostTarget, actions: &ShipActionList, ships: &HashMap<String, Arc<RwLock<Ship>>, S>,
+  target: &BoostTarget, actions: &ShipActionList, ships: &HashMap<String, Ship, S>,
 ) -> bool {
   match target {
     BoostTarget::Evade { ship } => {
-      let Some(ship_lock) = ships.get(ship) else {
-        return false;
-      };
-      let ship_ref = ship_lock.read().expect("(boost_target_alive) Unable to read ship lock.");
-      return ship_ref.get_dodge_thrust() > 0;
+      return ships.get(ship).is_some_and(|ship| ship.get_dodge_thrust() > 0);
     }
     BoostTarget::AssistGunner { ship } => {
-      let Some(ship_lock) = ships.get(ship) else {
-        return false;
-      };
-      let ship_ref = ship_lock.read().expect("(boost_target_alive) Unable to read ship lock.");
-      return ship_ref.get_assist_gunners();
+      return ships.get(ship).is_some_and(Ship::get_assist_gunners);
     }
     // Backed by no action: live whenever there is still something to find.
     BoostTarget::Detection { ship, target } => {
       let (Some(observer), Some(quarry)) = (ships.get(ship), ships.get(target)) else {
         return false;
       };
-      let observer = observer.read().expect("(boost_target_alive) Unable to read ship lock.");
-      let quarry = quarry.read().expect("(boost_target_alive) Unable to read ship lock.");
-      return !observer.detects(&quarry);
+      return !observer.detects(quarry);
     }
     _ => {}
   }
@@ -512,7 +493,7 @@ pub type ShipActionList = Vec<(String, Vec<ShipAction>)>;
 /// * `new_actions` - The new actions to merge into the entities.
 ///
 /// # Panics
-/// Panics if the lock cannot be obtained to read a ship.
+/// Panics if a weapon being deleted, or one already ordered to fire, has a number the ship has no weapon for.
 #[allow(clippy::too_many_lines)]
 pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
   let ships = &entities.ships;
@@ -567,10 +548,9 @@ pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
           // We need a specific "anti-action" so we can differentiate between a client that is just missing some information and
           // one that actually wants to eliminate the action.
           ShipAction::DeleteFireAction { weapon_id } => {
-            let Some(ship_lock) = &ships.get(&next_ship) else {
+            let Some(ship) = ships.get(&next_ship) else {
               continue;
             };
-            let ship = ship_lock.read().expect("(Action.merge) Unable to read ship lock.");
             let current_weapons = ship.weapons();
             let weapon = &current_weapons[weapon_id];
             // Find a _similar_ weapon to the one being deleted and delete the highest number of that (to avoid race conditions)
@@ -693,8 +673,9 @@ mod tests {
   use super::*;
   use crate::entity::Vec3;
   use crate::ship::{Ship, ShipDesignTemplate};
+  use std::sync::Arc;
 
-  fn make_ship_map(name: &str, dodge: u8, assist: bool) -> HashMap<String, Arc<RwLock<Ship>>> {
+  fn make_ship_map(name: &str, dodge: u8, assist: bool) -> HashMap<String, Ship> {
     let mut ship = Ship::new(
       name.to_string(),
       Vec3::new(0.0, 0.0, 0.0),
@@ -712,8 +693,8 @@ mod tests {
         .set_pilot_actions(None, Some(assist))
         .expect("(test) set_pilot_actions failed");
     }
-    let mut map: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
-    map.insert(name.to_string(), Arc::new(RwLock::new(ship)));
+    let mut map: HashMap<String, Ship> = HashMap::new();
+    map.insert(name.to_string(), ship);
     map
   }
 
@@ -966,7 +947,7 @@ mod tests {
     assert!(boost_target_alive(&target, &actions, &ships));
 
     // Ship missing -> not alive.
-    let empty: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
+    let empty: HashMap<String, Ship> = HashMap::new();
     assert!(!boost_target_alive(&target, &actions, &empty));
   }
 
@@ -983,7 +964,7 @@ mod tests {
     assert!(boost_target_alive(&target, &actions, &ships));
 
     // Ship missing -> not alive.
-    let empty: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
+    let empty: HashMap<String, Ship> = HashMap::new();
     assert!(!boost_target_alive(&target, &actions, &empty));
   }
 }
