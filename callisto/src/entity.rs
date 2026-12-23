@@ -32,7 +32,7 @@ use crate::combat::{
 use crate::cover;
 use crate::crew::Crew;
 use crate::gravity::{
-  self, avoid, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
+  self, avoid_within, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
 use crate::missile::Missile;
 use crate::planet::{GravityWells, Planet, PlanetVisualEffect};
@@ -3338,6 +3338,7 @@ impl Entities {
   /// turns, by her name: when, and whether anything can save her. Worked out
   /// as the world is sent, for her crew to see, and never stored.
   fn collision_warnings(&self, bodies: &[Body]) -> std::collections::BTreeMap<String, CollisionWarning> {
+    let mut work = gravity::Work::for_every_ship_avoiding();
     self
       .ships
       .values()
@@ -3348,7 +3349,7 @@ impl Entities {
         let doomed = !ship.can_accelerate()
           || thrust <= 0.0
           || matches!(
-            avoid(bodies, body, ship.get_position(), ship.get_velocity(), thrust),
+            avoid_within(bodies, body, ship.get_position(), ship.get_velocity(), thrust, &mut work),
             Avoidance::Doomed(_)
           );
         Some((
@@ -3474,10 +3475,11 @@ impl Entities {
 
   /// Before the ships fly: any whose plan would carry her into a body within
   /// [`GUARD_LOOKAHEAD`] turns has her flight computer take the helm and
-  /// steer clear (see [`avoid`]), unless her pilot has turned the safeties
+  /// steer clear (see [`avoid_within`]), unless her pilot has turned the safeties
   /// off. A ship that cannot burn is only warned of.
   fn guard_ships(&mut self, bodies: &[Body]) -> Vec<EffectMsg> {
     let mut effects = Vec::new();
+    let mut work = gravity::Work::for_every_ship_avoiding();
     for ship in self.ships.values_mut() {
       if ship.safeties_off {
         continue;
@@ -3498,7 +3500,7 @@ impl Entities {
         continue;
       }
       let thrust = G * f64::from(ship.max_acceleration());
-      let avoidance = avoid(bodies, body, ship.get_position(), ship.get_velocity(), thrust);
+      let avoidance = avoid_within(bodies, body, ship.get_position(), ship.get_velocity(), thrust, &mut work);
       if let Err(error) = ship.set_flight_plan(avoidance.plan()) {
         warn!("(Entities.guard_ships) {name} could not take the avoiding plan: {error}");
         continue;
@@ -7943,7 +7945,14 @@ mod tests {
     let world = bodies.iter().find(|body| body.name == "World").unwrap();
     let diver = &entities.ships["Diver"];
     let thrust = G * f64::from(diver.max_acceleration());
-    let (mut course, _) = gravity::landing_course(&bodies, world, diver.get_position(), diver.get_velocity(), thrust);
+    let (mut course, _) = gravity::landing_course(
+      &bodies,
+      world,
+      diver.get_position(),
+      diver.get_velocity(),
+      thrust,
+      &mut gravity::Work::for_one_course(),
+    );
     course.plan.push(crate::ship::Operation::SetDown {
       body: "World".to_string(),
     });

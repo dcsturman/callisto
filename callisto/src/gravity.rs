@@ -31,6 +31,7 @@ use serde_with::serde_as;
 
 use crate::computer::{path_pieces, plot_course, FlightPathResult, PathMode};
 use crate::entity::{Entity, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
+use crate::limits::{MAX_ALL_AVOID_WORK, MAX_AVOID_WORK, MAX_COURSE_WORK, MAX_ORBIT_WORK};
 use crate::payloads::Vec3asVec;
 use crate::planet::Planet;
 use crate::ship::{AccelPair, FlightPlan, Operation};
@@ -135,11 +136,24 @@ impl Body {
 /// and an orbit round the world keeps its shape.
 #[must_use]
 pub fn field(bodies: &[Body], at: Vec3, time: f64) -> Vec3 {
-  let (reached, total) = bodies.iter().fold((false, Vec3::zero()), |(reached, total), body| {
+  pull_of(bodies.iter().map(|body| (body, body.reach())), at, time)
+}
+
+/// [`field`], for bodies whose reach is already worked out.
+///
+/// # Arguments
+/// * `bodies` - Each body with its [`Body::reach`], in metres.
+/// * `at` - Where the ship is.
+/// * `time` - Seconds into the flight.
+///
+/// # Returns
+/// The pull, in m/s^2.
+fn pull_of<'a>(bodies: impl Iterator<Item = (&'a Body, f64)>, at: Vec3, time: f64) -> Vec3 {
+  let (reached, total) = bodies.fold((false, Vec3::zero()), |(reached, total), (body, reach)| {
     let to_body = body.position_at(time) - at;
     let distance = to_body.magnitude().max(body.radius);
     (
-      reached || distance <= body.reach(),
+      reached || distance <= reach,
       total + to_body.normalize_to(body.mu / (distance * distance)),
     )
   });
@@ -380,27 +394,45 @@ struct Stepped {
   velocity: Vec3,
   shortfall: f64,
   strongest_pull: f64,
+  /// The pull where she ends the step, which is where the next one starts.
+  pull_after: Vec3,
 }
 
 /// Move a ship at `position` and `velocity`, `time` seconds into a flight
 /// among `bodies`, on by `step` seconds with a planned acceleration of
 /// `planned` and her drive doing what `drive` says about the pull.
+///
+/// # Arguments
+/// * `bodies` - Each body with its [`Body::reach`], in metres.
+/// * `position` - Where she starts the step.
+/// * `velocity` - How she moves as it starts, in m/s.
+/// * `pull` - The pull on her as it starts, in m/s^2: the last step's
+///   `pull_after`, or [`field`] for the first.
+/// * `time` - How far into the flight it starts, in seconds.
+/// * `planned` - The acceleration she plans, in m/s^2.
+/// * `drive` - What her drive does about the pull.
+/// * `step` - How long it lasts, in seconds.
+///
+/// # Returns
+/// Where the step leaves her.
+#[allow(clippy::too_many_arguments)]
 fn advance(
-  bodies: &[Body], position: Vec3, velocity: Vec3, time: f64, planned: Vec3, drive: Drive, step: f64,
+  bodies: &[(&Body, f64)], position: Vec3, velocity: Vec3, pull: Vec3, time: f64, planned: Vec3, drive: Drive,
+  step: f64,
 ) -> Stepped {
-  let pull = field(bodies, position, time);
   let (accel, short) = burn(planned, pull, drive);
   let next = position + velocity * step + accel * step * step / 2.0;
   // The pull changes as she moves, so average it over the step. A ship
   // holding her plan accelerates the same at both ends, and the step is
   // then exact.
-  let pull_after = field(bodies, next, time + step);
+  let pull_after = pull_of(bodies.iter().copied(), next, time + step);
   let (accel_after, short_after) = burn(planned, pull_after, drive);
   Stepped {
     position: next,
     velocity: velocity + (accel + accel_after) / 2.0 * step,
     shortfall: short.max(short_after),
     strongest_pull: pull.magnitude().max(pull_after.magnitude()),
+    pull_after,
   }
 }
 
@@ -461,13 +493,18 @@ fn fly_each(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64,
     strongest_pull: 0.0,
     closest: None,
   };
+  let mut closest: Option<(&Body, f64)> = None;
+  let named = |closest: Option<(&Body, f64)>| closest.map(|(body, height)| (body.name.clone(), height));
+  let reached: Vec<(&Body, f64)> = bodies.iter().map(|body| (body, body.reach())).collect();
+  let mut pull = field(bodies, position, 0.0);
   let mut time = 0.0;
   for &(planned, duration, drive) in legs {
     let mut left = duration;
     while left > 1e-6 {
       let step = left.min(STEP);
       let before = flown.position;
-      let stepped = advance(bodies, flown.position, flown.velocity, time, planned, drive, step);
+      let stepped = advance(&reached, flown.position, flown.velocity, pull, time, planned, drive, step);
+      pull = stepped.pull_after;
       let next = stepped.position;
       flown.position = stepped.position;
       flown.velocity = stepped.velocity;
@@ -476,13 +513,13 @@ fn fly_each(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64,
       time += step;
       left -= step;
 
-      for body in bodies {
+      for &(body, reach) in &reached {
         let height = (flown.position - body.position_at(time)).magnitude() - body.radius;
-        if height > body.reach() {
+        if height > reach {
           continue;
         }
-        if flown.closest.as_ref().is_none_or(|(_, closest)| height < *closest) {
-          flown.closest = Some((body.name.clone(), height));
+        if closest.is_none_or(|(_, least)| height < least) {
+          closest = Some((body, height));
         }
         if height <= 0.0 {
           // She went in during the step: put her where she met the surface.
@@ -492,11 +529,13 @@ fn fly_each(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64,
             body: body.name.clone(),
             after: time - step + step * fraction,
           });
+          flown.closest = named(closest);
           return flown;
         }
       }
     }
   }
+  flown.closest = named(closest);
   flown
 }
 
@@ -523,6 +562,110 @@ struct FlownCourse {
   impact: Option<String>,
 }
 
+/// What finding a course in empty space costs, in steps of flight, before
+/// anything for the length of its path.
+const PLOT_WORK: u64 = 4_000;
+
+/// How much more working out a course may take, counted in steps of flight of
+/// up to [`STEP`] seconds, each costing one for the ship and one for every
+/// body. Counting steps rather than timing them gives the same answer on every
+/// machine.
+#[derive(Debug)]
+pub(crate) struct Work {
+  left: u64,
+  spent: bool,
+}
+
+impl Work {
+  /// The work one course may take: [`MAX_COURSE_WORK`].
+  ///
+  /// # Returns
+  /// The whole allowance, with nothing used.
+  pub(crate) fn for_one_course() -> Self {
+    Work {
+      left: MAX_COURSE_WORK,
+      spent: false,
+    }
+  }
+
+  /// The work finding a way onto an orbit may take: [`MAX_ORBIT_WORK`].
+  ///
+  /// # Returns
+  /// The whole allowance, with nothing used.
+  fn for_an_orbit() -> Self {
+    Work {
+      left: MAX_ORBIT_WORK,
+      spent: false,
+    }
+  }
+
+  /// The work finding ways for every ship to avoid the bodies may take between
+  /// them: [`MAX_ALL_AVOID_WORK`].
+  ///
+  /// # Returns
+  /// The whole allowance, with nothing used.
+  pub(crate) fn for_every_ship_avoiding() -> Self {
+    Work {
+      left: MAX_ALL_AVOID_WORK,
+      spent: false,
+    }
+  }
+
+  /// Use up some of the work, if there is enough left.
+  ///
+  /// # Arguments
+  /// * `needed` - How much to use.
+  ///
+  /// # Returns
+  /// `false` if there isn't enough left. No more is allowed after that.
+  fn take(&mut self, needed: u64) -> bool {
+    if self.spent || needed > self.left {
+      self.spent = true;
+    } else {
+      self.left -= needed;
+    }
+    !self.spent
+  }
+
+  /// Use up what flying past `bodies` for a while takes, as [`Work::take`]
+  /// does.
+  ///
+  /// # Arguments
+  /// * `seconds` - How long the flight is.
+  /// * `bodies` - The bodies whose pull is worked out at every step.
+  ///
+  /// # Returns
+  /// `false` if there isn't enough left.
+  fn take_flight(&mut self, seconds: f64, bodies: &[Body]) -> bool {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let steps = (seconds / STEP).ceil() as u64;
+    let for_each = u64::try_from(bodies.len()).unwrap_or(u64::MAX).saturating_add(1);
+    self.take(steps.saturating_mul(for_each))
+  }
+
+  /// Use up what plotting `course` in empty space took, as [`Work::take`]
+  /// does.
+  ///
+  /// # Arguments
+  /// * `course` - The course, with the path drawn for it.
+  ///
+  /// # Returns
+  /// `false` if there isn't enough left.
+  fn take_plot(&mut self, course: &FlightPathResult) -> bool {
+    let points = u64::try_from(course.path.len()).unwrap_or(u64::MAX);
+    self.take(points.saturating_mul(2).saturating_add(PLOT_WORK))
+  }
+
+  /// Whether more was asked for than there was, so the course worked out is
+  /// not to be relied on.
+  ///
+  /// # Returns
+  /// `true` once [`Work::take`] has refused.
+  pub(crate) fn spent(&self) -> bool {
+    self.spent
+  }
+}
+
 /// The bodies as they will be `time` seconds on.
 #[must_use]
 pub fn later(bodies: &[Body], time: f64) -> Vec<Body> {
@@ -537,19 +680,23 @@ pub fn later(bodies: &[Body], time: f64) -> Vec<Body> {
 }
 
 /// Fly `course` among `bodies` on a drive of `thrust` m/s^2, in the same
-/// pieces its path is drawn in, stopping at a surface.
-fn fly_course(bodies: &[Body], start: Vec3, velocity: Vec3, course: &FlightPathResult, thrust: f64) -> FlownCourse {
+/// pieces its path is drawn in, stopping at a surface or when `work` runs out.
+fn fly_course(
+  bodies: &[Body], start: Vec3, velocity: Vec3, course: &FlightPathResult, thrust: f64, work: &mut Work,
+) -> FlownCourse {
   let AccelPair(a_1, t_1) = course.plan.first();
   let AccelPair(a_2, t_2) = course.plan.second().unwrap_or(AccelPair(Vec3::zero(), 0));
   #[allow(clippy::cast_precision_loss)]
   let pieces = path_pieces(&a_1, &a_2, t_1 as f64, t_2 as f64);
-  fly_pieces(bodies, start, velocity, &pieces, thrust)
+  fly_pieces(bodies, start, velocity, &pieces, thrust, work)
 }
 
 /// Fly `pieces`, each an acceleration and how long to hold it, among
 /// `bodies` on a drive of `thrust` m/s^2, with a point on the path at the end
-/// of each piece, stopping at a surface.
-fn fly_pieces(bodies: &[Body], start: Vec3, velocity: Vec3, pieces: &[(Vec3, f64)], thrust: f64) -> FlownCourse {
+/// of each piece, stopping at a surface or when `work` runs out.
+fn fly_pieces(
+  bodies: &[Body], start: Vec3, velocity: Vec3, pieces: &[(Vec3, f64)], thrust: f64, work: &mut Work,
+) -> FlownCourse {
   let mut flown = FlownCourse {
     path: vec![start],
     end_velocity: velocity,
@@ -558,6 +705,9 @@ fn fly_pieces(bodies: &[Body], start: Vec3, velocity: Vec3, pieces: &[(Vec3, f64
   };
   let (mut position, mut time) = (start, 0.0);
   for &(accel, step) in pieces {
+    if !work.take_flight(step, bodies) {
+      break;
+    }
     let piece = fly(
       &later(bodies, time),
       position,
@@ -764,8 +914,10 @@ fn fall_horizon(body: &Body, about: &About) -> f64 {
 /// Let a ship fall from `position` and `velocity` among `bodies`, drive
 /// idle, for up to `horizon` seconds, to the next `end` of her path round
 /// the body called `name`. `None` if she meets no such end in that time, or
-/// meets a surface first.
-fn fall_to(bodies: &[Body], name: &str, position: Vec3, velocity: Vec3, end: End, horizon: f64) -> Option<Apsis> {
+/// meets a surface first, or `work` runs out.
+fn fall_to(
+  bodies: &[Body], name: &str, position: Vec3, velocity: Vec3, end: End, horizon: f64, work: &mut Work,
+) -> Option<Apsis> {
   let body = bodies.iter().find(|body| body.name == name)?;
   let climb_at = |position: Vec3, velocity: Vec3, time: f64| {
     let out = position - body.position_at(time);
@@ -773,8 +925,23 @@ fn fall_to(bodies: &[Body], name: &str, position: Vec3, velocity: Vec3, end: End
   };
   let (mut position, mut velocity, mut time) = (position, velocity, 0.0);
   let mut climb = climb_at(position, velocity, time);
+  let reached: Vec<(&Body, f64)> = bodies.iter().map(|body| (body, body.reach())).collect();
+  let mut pull = field(bodies, position, time);
   while time < horizon {
-    let stepped = advance(bodies, position, velocity, time, Vec3::zero(), Drive::GravCompOff(0.0), STEP);
+    if !work.take_flight(STEP, bodies) {
+      return None;
+    }
+    let stepped = advance(
+      &reached,
+      position,
+      velocity,
+      pull,
+      time,
+      Vec3::zero(),
+      Drive::GravCompOff(0.0),
+      STEP,
+    );
+    pull = stepped.pull_after;
     let climb_after = climb_at(stepped.position, stepped.velocity, time + STEP);
     let hit = bodies
       .iter()
@@ -859,7 +1026,8 @@ impl OrbitOrder {
 
   /// What a ship at `position` and `velocity`, with `thrust` m/s^2 of drive,
   /// would do next to take up the orbit, among `bodies` as they are now.
-  /// `None` if the body is not among them.
+  /// `None` if the body is not among them. Once `work` has run out the answer
+  /// is not to be relied on.
   ///
   /// The computer works as a navigator would, in the body's own frame and
   /// with the pull as it really is:
@@ -875,7 +1043,7 @@ impl OrbitOrder {
   ///
   /// [`OrbitOrder::route`] asks this turn by turn to work out her whole plan.
   #[must_use]
-  pub fn step(&self, bodies: &[Body], position: Vec3, velocity: Vec3, thrust: f64) -> Option<OrbitStep> {
+  fn step(&self, bodies: &[Body], position: Vec3, velocity: Vec3, thrust: f64, work: &mut Work) -> Option<OrbitStep> {
     let body = bodies.iter().find(|body| body.name == self.body)?;
     let (radius, _) = self.circle(body);
     let fall = |phase, time_left, quiet_for| OrbitStep {
@@ -902,7 +1070,15 @@ impl OrbitOrder {
     let near_enough = radius * if in_shell { ORBIT_TOLERANCE } else { APSIS_TOLERANCE };
 
     // Already falling to the orbit: wait for the far end, and burn there.
-    let falling = fall_to(bodies, &self.body, position, velocity, far_end, fall_horizon(body, &about));
+    let falling = fall_to(
+      bodies,
+      &self.body,
+      position,
+      velocity,
+      far_end,
+      fall_horizon(body, &about),
+      work,
+    );
     if let Some(apsis) = falling.filter(|apsis| (apsis.distance - radius).abs() <= near_enough) {
       let change = apsis.velocity.normalize_to((body.mu / apsis.distance).sqrt()) - apsis.velocity;
       let burning = change.magnitude() / thrust;
@@ -934,16 +1110,16 @@ impl OrbitOrder {
     }
 
     // Anywhere else: the quickest way in.
-    let straight = self.fly_in(bodies, body, &about, position, velocity, thrust, radius);
+    let straight = self.fly_in(bodies, body, &about, position, velocity, thrust, radius, work);
     let gate = (body.mu / (GATE_PULL * thrust)).sqrt();
     let by_gate = (gate > radius * (1.0 + 2.0 * ORBIT_TOLERANCE))
-      .then(|| self.fly_in(bodies, body, &about, position, velocity, thrust, gate));
+      .then(|| self.fly_in(bodies, body, &about, position, velocity, thrust, gate, work));
     let under_power = match by_gate {
       Some(by_gate) if by_gate.time_left < straight.time_left => by_gate,
       _ => straight,
     };
     let falling = (!in_shell)
-      .then(|| self.fall_in(bodies, body, &about, position, velocity, thrust))
+      .then(|| self.fall_in(bodies, body, &about, position, velocity, thrust, work))
       .flatten();
     Some(match falling {
       Some(falling) if falling.time_left <= under_power.time_left.map(|time| time * FALL_PREFERENCE) => falling,
@@ -958,7 +1134,8 @@ impl OrbitOrder {
   /// `ahead` gives the bodies as each coming turn starts, the next turn
   /// first: where the planets will really be, so the plan that comes out is
   /// flown to the same place when the turns are played. `None` if the body
-  /// is not among them.
+  /// is not among them. A way in that takes more than [`MAX_ORBIT_WORK`] to
+  /// work out is given up, as one not found.
   #[must_use]
   pub fn route(
     &self, ahead: impl Iterator<Item = Vec<Body>>, position: Vec3, velocity: Vec3, thrust: f64,
@@ -980,13 +1157,17 @@ impl OrbitOrder {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let turn_seconds = DELTA_TIME_F64 as u64;
     let mut any = false;
+    let mut work = Work::for_an_orbit();
     for (turn, around) in ahead.take(ROUTE_TURNS).enumerate() {
       any = true;
       #[allow(clippy::cast_precision_loss)]
       let now = turn as f64 * DELTA_TIME_F64;
       let mut worked_afresh = false;
       if course.duration() == 0 && now >= quiet_until {
-        let step = self.step(&around, position, velocity, thrust)?;
+        let step = self.step(&around, position, velocity, thrust, &mut work)?;
+        if work.spent() {
+          break;
+        }
         if step.phase == OrbitPhase::OnOrbit {
           done.push(Operation::drive_idle(None));
           route.on_orbit_after = Some(now);
@@ -1024,9 +1205,10 @@ impl OrbitOrder {
   }
 
   /// One burn round the body, here and now, that puts the far end of her
-  /// fall on the orbit, if there is one.
+  /// fall on the orbit, if there is one that `work` is enough to find.
+  #[allow(clippy::too_many_arguments)]
   fn fall_in(
-    &self, bodies: &[Body], body: &Body, about: &About, position: Vec3, velocity: Vec3, thrust: f64,
+    &self, bodies: &[Body], body: &Body, about: &About, position: Vec3, velocity: Vec3, thrust: f64, work: &mut Work,
   ) -> Option<OrbitStep> {
     let (radius, _) = self.circle(body);
     let needed = speed_to_reach(body.mu, about.distance, about.climb, radius)?;
@@ -1042,9 +1224,9 @@ impl OrbitOrder {
     } else {
       End::Highest
     };
-    let time_left = |aimed: Vec3, from: Vec3, bodies: &[Body]| {
+    let mut time_left = |aimed: Vec3, from: Vec3, bodies: &[Body]| {
       let horizon = fall_horizon(body, &About::of(body, from, aimed));
-      let apsis = fall_to(bodies, &self.body, from, aimed, far_end, horizon)
+      let apsis = fall_to(bodies, &self.body, from, aimed, far_end, horizon, work)
         .filter(|apsis| (apsis.distance - radius).abs() <= ORBIT_TOLERANCE * radius)?;
       let circularising = ((body.mu / apsis.distance).sqrt() - apsis.velocity.magnitude()).abs() / thrust;
       Some(apsis.after + circularising)
@@ -1082,10 +1264,11 @@ impl OrbitOrder {
   #[allow(clippy::too_many_arguments)]
   fn fly_in(
     &self, bodies: &[Body], body: &Body, about: &About, position: Vec3, velocity: Vec3, thrust: f64, distance: f64,
+    work: &mut Work,
   ) -> OrbitStep {
     let (radius, speed) = self.circle(body);
     let arriving = speed_to_reach(body.mu, distance, 0.0, radius).unwrap_or(speed);
-    let (course, gravity) = plot_course_among(
+    let (course, gravity) = plot_course_within(
       bodies,
       position,
       velocity,
@@ -1094,6 +1277,7 @@ impl OrbitOrder {
       body.velocity + about.round * arriving,
       Some(body.velocity),
       body.bending(),
+      work,
     );
     #[allow(clippy::cast_precision_loss)]
     let flying = course.plan.duration() as f64;
@@ -1193,12 +1377,13 @@ pub fn touchdown(body: &Body, position: Vec3, velocity: Vec3) -> Option<Landed> 
 }
 
 /// The course that brings a ship with `thrust` m/s^2 of drive to a stop
-/// above `body`, ready to set down, planned among `bodies`.
+/// above `body`, ready to set down, planned among `bodies` with no more than
+/// `work`.
 #[must_use]
-pub fn landing_course(
-  bodies: &[Body], body: &Body, position: Vec3, velocity: Vec3, thrust: f64,
+pub(crate) fn landing_course(
+  bodies: &[Body], body: &Body, position: Vec3, velocity: Vec3, thrust: f64, work: &mut Work,
 ) -> (FlightPathResult, Option<CourseGravity>) {
-  plot_course_among(
+  plot_course_within(
     bodies,
     position,
     velocity,
@@ -1207,6 +1392,7 @@ pub fn landing_course(
     body.velocity,
     Some(body.velocity),
     body.bending(),
+    work,
   )
 }
 
@@ -1232,28 +1418,59 @@ impl Avoidance {
 
 /// How a ship at `position` and `velocity` with `thrust` m/s^2 of drive
 /// avoids hitting `body`, among `bodies` as the turn starts: a stop above it
-/// if that is safe, otherwise everything she has straight away from it.
+/// if that is safe, otherwise everything she has straight away from it. A stop
+/// that takes more than [`MAX_AVOID_WORK`] to work out doesn't count as safe.
 #[must_use]
 pub fn avoid(bodies: &[Body], body: &Body, position: Vec3, velocity: Vec3, thrust: f64) -> Avoidance {
+  avoid_within(bodies, body, position, velocity, thrust, &mut Work::for_every_ship_avoiding())
+}
+
+/// [`avoid`], for one of several ships that share `work` between them.
+///
+/// # Arguments
+/// * `bodies` - The planets and stars, as the turn starts.
+/// * `body` - The one she is to avoid.
+/// * `position` - Where she is.
+/// * `velocity` - How she is moving, in m/s.
+/// * `thrust` - What her drive can do, in m/s^2.
+/// * `work` - What is left for her and the ships after her. She takes no more
+///   than [`MAX_AVOID_WORK`] of it.
+///
+/// # Returns
+/// What she does. With no work left she doesn't look for a safe stop.
+#[must_use]
+pub(crate) fn avoid_within(
+  bodies: &[Body], body: &Body, position: Vec3, velocity: Vec3, thrust: f64, work: &mut Work,
+) -> Avoidance {
   let out = position - body.position;
   let away = if out.magnitude() > 0.0 {
     out.normalize()
   } else {
     Vec3::unit_x()
   };
-  let height = out.magnitude().max(body.radius * SAFE_HEIGHT);
-  let (stop, gravity) = plot_course_among(
-    bodies,
-    position,
-    velocity,
-    thrust,
-    body.position + away * height,
-    body.velocity,
-    Some(body.velocity),
-    body.bending(),
-  );
-  if gravity.as_ref().is_none_or(|gravity| gravity.impact.is_none()) {
-    return Avoidance::Stop(stop.plan);
+  let allowed = work.left.min(MAX_AVOID_WORK);
+  if allowed > 0 {
+    let height = out.magnitude().max(body.radius * SAFE_HEIGHT);
+    let mut own = Work {
+      left: allowed,
+      spent: false,
+    };
+    let (stop, gravity) = plot_course_within(
+      bodies,
+      position,
+      velocity,
+      thrust,
+      body.position + away * height,
+      body.velocity,
+      Some(body.velocity),
+      body.bending(),
+      &mut own,
+    );
+    // Work she ran out of counts as used, or the last of it would never go.
+    work.left -= if own.spent() { allowed } else { allowed - own.left };
+    if !own.spent() && gravity.as_ref().is_none_or(|gravity| gravity.impact.is_none()) {
+      return Avoidance::Stop(stop.plan);
+    }
   }
   let (flee, gravity) = held_burn(bodies, position, velocity, away * thrust, thrust);
   if gravity.is_some_and(|gravity| gravity.impact.is_some()) {
@@ -1314,7 +1531,8 @@ pub fn held_burn(
   bodies: &[Body], start_pos: Vec3, start_vel: Vec3, accel: Vec3, thrust: f64,
 ) -> (FlightPathResult, Option<CourseGravity>) {
   let pieces: Vec<(Vec3, f64)> = (0..HELD_BURN_TURNS).map(|_| (accel, DELTA_TIME_F64)).collect();
-  let flown = fly_pieces(bodies, start_pos, start_vel, &pieces, thrust);
+  let mut work = Work::for_one_course();
+  let flown = fly_pieces(bodies, start_pos, start_vel, &pieces, thrust, &mut work);
   let gravity = (flown.strongest_pull >= FIELD_FLOOR || flown.impact.is_some()).then(|| CourseGravity {
     strongest_pull: flown.strongest_pull / G,
     planned_thrust: accel.magnitude() / G,
@@ -1337,22 +1555,59 @@ pub fn held_burn(
 /// against the strongest pull on the way, then flown among the bodies as the
 /// turn will fly it: if that meets a stronger pull than was allowed for, it
 /// is planned again with less. The path is the course as flown, and stops at
-/// a surface if it meets one.
+/// a surface if it meets one, or where [`MAX_COURSE_WORK`] runs out.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
 pub fn plot_course_among(
   bodies: &[Body], start_pos: Vec3, start_vel: Vec3, thrust: f64, end_pos: Vec3, end_vel: Vec3,
   target_vel: Option<Vec3>, target_accel: Option<Vec3>,
 ) -> (FlightPathResult, Option<CourseGravity>) {
+  plot_course_within(
+    bodies,
+    start_pos,
+    start_vel,
+    thrust,
+    end_pos,
+    end_vel,
+    target_vel,
+    target_accel,
+    &mut Work::for_one_course(),
+  )
+}
+
+/// [`plot_course_among`], using no more than `work`.
+///
+/// # Arguments
+/// * `bodies` - The planets and stars, as the flight starts.
+/// * `start_pos` - Where the ship is.
+/// * `start_vel` - How she is moving, in m/s.
+/// * `thrust` - What her drive can do, in m/s^2.
+/// * `end_pos` - Where she is bound: where the target is now, if it moves.
+/// * `end_vel` - How she is to be moving when she arrives, in m/s.
+/// * `target_vel` - How the target moves, in m/s, if it does.
+/// * `target_accel` - What the target is burning, in m/s^2, if that is known.
+/// * `work` - What working the course out may take, less what it took.
+///
+/// # Returns
+/// The course, and what gravity did to it if any body reached her. If
+/// [`Work::spent`] is then `true`, the work ran out first and the course is
+/// not to be relied on.
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub(crate) fn plot_course_within(
+  bodies: &[Body], start_pos: Vec3, start_vel: Vec3, thrust: f64, end_pos: Vec3, end_vel: Vec3,
+  target_vel: Option<Vec3>, target_accel: Option<Vec3>, work: &mut Work,
+) -> (FlightPathResult, Option<CourseGravity>) {
   let plot = |budget| plot_course(start_pos, start_vel, budget, end_pos, end_vel, target_vel, target_accel);
   let mut budget = thrust;
   let mut course = plot(budget);
+  work.take_plot(&course);
   #[allow(clippy::cast_precision_loss)]
   let duration = course.plan.iter().map(|leg| leg.1 as f64).sum::<f64>();
   if !within_reach(bodies, start_pos, start_vel.magnitude(), thrust, duration.max(DELTA_TIME_F64)) {
     return (course, None);
   }
-  let mut flown = fly_course(bodies, start_pos, start_vel, &course, thrust);
+  let mut flown = fly_course(bodies, start_pos, start_vel, &course, thrust, work);
   // A drive that cannot hold her still plans something: the flown path then
   // shows her falling.
   let least = (thrust * 0.01).max(1e-3);
@@ -1373,17 +1628,18 @@ pub fn plot_course_among(
       best.get_or_insert((budget, course, flown));
       break;
     }
-    if settled {
+    if settled || work.spent() {
       break;
     }
     budget = left;
     course = plot(budget);
-    flown = fly_course(bodies, start_pos, start_vel, &course, thrust);
+    work.take_plot(&course);
+    flown = fly_course(bodies, start_pos, start_vel, &course, thrust, work);
   }
   // Nothing settled or held: the last course tried, falling as it may.
   let (budget, mut course, flown) = best.unwrap_or_else(|| {
     let course = plot(budget);
-    let flown = fly_course(bodies, start_pos, start_vel, &course, thrust);
+    let flown = fly_course(bodies, start_pos, start_vel, &course, thrust, work);
     (budget, course, flown)
   });
   if flown.strongest_pull < FIELD_FLOOR && flown.impact.is_none() {
@@ -1691,6 +1947,27 @@ mod tests {
   }
 
   #[test]
+  fn ships_avoiding_a_world_share_the_work_and_flee_when_it_is_gone() {
+    let world = world();
+    let bodies = [world.clone()];
+    let up = Vec3::new(world.radius + 2.0e6, 0.0, 0.0);
+    let falling = Vec3::new(-1000.0, 0.0, 0.0);
+    let mut work = Work::for_every_ship_avoiding();
+    let first = avoid_within(&bodies, &world, up, falling, 3.0 * G, &mut work);
+    assert!(matches!(first, Avoidance::Stop(_)));
+    let used = MAX_ALL_AVOID_WORK - work.left;
+    assert!(used > 0 && used <= MAX_AVOID_WORK, "{used}");
+
+    // Too little left to find the stop: she takes all of it and flees.
+    work.left = used / 2;
+    let next = avoid_within(&bodies, &world, up, falling, 3.0 * G, &mut work);
+    assert!(matches!(next, Avoidance::Flee(_)));
+    assert_eq!(work.left, 0);
+    let last = avoid_within(&bodies, &world, up, falling, 3.0 * G, &mut work);
+    assert!(matches!(last, Avoidance::Flee(_)));
+  }
+
+  #[test]
   fn a_ship_on_her_orbit_falls_round_it_and_one_off_it_is_flown_on() {
     let world = world();
     let bodies = [world.clone()];
@@ -1703,7 +1980,9 @@ mod tests {
     let on = Vec3::new(radius, 0.0, 0.0);
     let going_round = Vec3::new(0.0, 0.0, speed);
     assert!(order.holds(&world, on, going_round));
-    let step = order.step(&bodies, on, going_round, 3.0 * G).unwrap();
+    let step = order
+      .step(&bodies, on, going_round, 3.0 * G, &mut Work::for_one_course())
+      .unwrap();
     assert_eq!(step.phase, OrbitPhase::OnOrbit);
     assert_eq!(step.operations, Vec::<Operation>::new());
     // A turn with grav-comp off and her drive idle keeps her on it.
@@ -1835,5 +2114,53 @@ mod tests {
       let there = later(std::slice::from_ref(&world), turns * TURN);
       assert!(order.holds(&there[0], *route.path.last().unwrap(), route.end_velocity));
     }
+  }
+
+  #[test]
+  fn work_that_runs_out_stays_run_out() {
+    let bodies = [world(), world()];
+    let mut work = Work { left: 10, spent: false };
+    // A step costs one for the ship and one for each body.
+    assert!(work.take_flight(2.0 * STEP, &bodies));
+    assert!(!work.spent());
+    assert!(!work.take_flight(2.0 * STEP, &bodies));
+    assert!(work.spent());
+    assert!(!work.take(1));
+  }
+
+  /// A course among bodies stops being flown when the work runs out, and says
+  /// so, where one with work to spare gets to the end.
+  #[test]
+  fn a_course_is_flown_no_further_than_its_work_allows() {
+    let start = Vec3::new(3.0e7, 0.0, 0.0);
+    let end = Vec3::new(3.0e7, 1.0e9, 0.0);
+    let fly = |work: &mut Work| {
+      let still = Vec3::zero();
+      plot_course_within(&[world()], start, still, 2.0 * G, end, still, None, None, work).0
+    };
+    let mut plenty = Work::for_one_course();
+    let whole = fly(&mut plenty);
+    assert!(!plenty.spent());
+    let mut little = Work {
+      left: PLOT_WORK + 1_000,
+      spent: false,
+    };
+    let part = fly(&mut little);
+    assert!(little.spent());
+    assert!(part.path.len() < whole.path.len());
+  }
+
+  /// The computer looks for a safe stop no further than its work allows. One it
+  /// finds among a few worlds it gives up on among many, and burns away.
+  #[test]
+  fn a_stop_that_takes_too_much_work_is_not_taken_for_a_safe_one() {
+    let world = world();
+    let avoiding = |worlds| {
+      let bodies = vec![world.clone(); worlds];
+      let start = Vec3::new(1.0e10, 0.0, 0.0);
+      avoid(&bodies, &world, start, Vec3::new(-2.0e5, 0.0, 0.0), G)
+    };
+    assert!(matches!(avoiding(1), Avoidance::Stop(_)), "{:?}", avoiding(1));
+    assert!(matches!(avoiding(100), Avoidance::Flee(_)), "{:?}", avoiding(100));
   }
 }
