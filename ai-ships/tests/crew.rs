@@ -1,6 +1,19 @@
 //! A crew against a fake backend at the far end of its tunnel: scripted
 //! replies, as the backend's game would send them through the `/crew` relay.
 
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![allow(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic,
+  clippy::unreachable,
+  clippy::string_slice
+)]
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -33,7 +46,7 @@ fn world_with_orders(round: u32, orders: Option<&str>) -> ResponseMsg {
     None,
     None,
   );
-  world.ships["Invigilator"].write().unwrap().orders = orders.map(str::to_string);
+  world.ships.get_mut("Invigilator").unwrap().orders = orders.map(str::to_string);
   ResponseMsg::EntityResponse(Box::new(world))
 }
 

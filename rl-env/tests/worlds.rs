@@ -1,6 +1,19 @@
 //! Fights beside a world: the generator puts one in, and the scripted
 //! commanders fight round it without flying into it.
 
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![allow(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic,
+  clippy::unreachable,
+  clippy::string_slice
+)]
+
 use std::sync::Arc;
 
 use callisto::entity::Entity;
@@ -55,10 +68,9 @@ fn a_fight_beside_a_world_opens_with_one_and_every_ship_clear_of_it() {
       with += u32::from(world.planets.contains_key("World"));
       moons += u32::from(world.planets.contains_key("Moon"));
       for planet in world.planets.values() {
-        let planet = planet.read().unwrap();
         places.push(planet.get_position());
         for ship in world.ships.values() {
-          let out = (ship.read().unwrap().get_position() - planet.get_position()).magnitude();
+          let out = (ship.get_position() - planet.get_position()).magnitude();
           assert!(
             out >= planet.radius * WORLD_CLEARANCE * 0.999,
             "{entry} #{seed}: a ship opens {:.1} radii from {}",

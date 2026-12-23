@@ -1,3 +1,26 @@
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![cfg_attr(
+  test,
+  allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::iter_over_hash_type,
+    clippy::clone_on_ref_ptr,
+    clippy::redundant_clone,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::string_slice,
+  )
+)]
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone
+)]
+
 use std::collections::HashMap;
 use std::net::ToSocketAddrs;
 use std::panic;

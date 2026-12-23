@@ -13,10 +13,11 @@
 //! due, resolves every Land order, rearms the craft that have had a round
 //! aboard, and puts launched craft on the plot.
 
-use std::collections::{HashMap, HashSet};
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm)]
+
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::hash::BuildHasher;
-use std::sync::{Arc, RwLock};
 
 use cgmath::InnerSpace;
 use rand::RngCore;
@@ -65,10 +66,9 @@ pub fn landing_velocity_limit(thrust: u8) -> f64 {
 
 /// Set `pinned` on every ship from the berth operations under way: a
 /// carrier with one, and a craft being recovered through one.
-fn refresh_pinned(entities: &Entities) {
+fn refresh_pinned(entities: &mut Entities) {
   let mut pinned: HashSet<String> = HashSet::new();
   for (name, ship) in &entities.ships {
-    let ship = ship.read().unwrap();
     for op in ship.flight_ops.iter().filter(|op| op.kind.pins_carrier()) {
       pinned.insert(name.clone());
       if op.kind == FlightOpKind::BerthRecovery {
@@ -76,22 +76,19 @@ fn refresh_pinned(entities: &Entities) {
       }
     }
   }
-  for (name, ship) in &entities.ships {
-    ship.write().unwrap().pinned = pinned.contains(name);
+  for (name, ship) in &mut entities.ships {
+    ship.pinned = pinned.contains(name);
   }
 }
 
 /// The ships a flight operation holds still this round, as set by
 /// [`begin_round`]: no Thrust, no dodge, no attacks.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[must_use]
 pub fn pinned_ships(entities: &Entities) -> HashSet<String> {
   entities
     .ships
     .iter()
-    .filter(|(_, ship)| ship.read().unwrap().pinned)
+    .filter(|(_, ship)| ship.pinned)
     .map(|(name, _)| name.clone())
     .collect()
 }
@@ -105,9 +102,6 @@ pub fn pinned_ships(entities: &Entities) -> HashSet<String> {
 /// with no working tube releases through the berths: D3 rounds (1D for a
 /// large craft) with the carrier pinned until the last is out, each craft
 /// on her own count.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 pub fn begin_round(entities: &mut Entities, rng: &mut dyn RngCore) -> Vec<EffectMsg> {
   let mut effects = Vec::new();
   let mut launches: Vec<(String, Vec<String>)> = entities
@@ -123,11 +117,10 @@ pub fn begin_round(entities: &mut Entities, rng: &mut dyn RngCore) -> Vec<Effect
   launches.sort_by(|a, b| a.0.cmp(&b.0));
 
   for (carrier_name, craft_names) in launches {
-    let Some(carrier) = entities.ships.get(&carrier_name) else {
+    let Some(carrier) = entities.ships.get_mut(&carrier_name) else {
       warn!("(flight.begin_round) No carrier {carrier_name} for a launch order.");
       continue;
     };
-    let mut carrier = carrier.write().unwrap();
     let mut by_tube: Vec<String> = Vec::new();
     let mut tube_used = 0;
     for name in craft_names {
@@ -224,8 +217,8 @@ fn launch_position(carrier: &Ship, index: usize) -> Vec3 {
 /// Name the squadron a launched craft flies in: hers if the scenario gave
 /// her one, otherwise her carrier's air group, spilling into "air group 2"
 /// and so on at the squadron cap.
-fn join_air_group(entities: &Entities, craft: &str, carrier: &str) {
-  let named = entities.ships.get(craft).and_then(|ship| ship.read().unwrap().squadron.clone());
+fn join_air_group(entities: &mut Entities, craft: &str, carrier: &str) {
+  let named = entities.ships.get(craft).and_then(|ship| ship.squadron.clone());
   if let Some(squadron) = named {
     if entities.set_squadron(&[craft.to_string()], Some(&squadron)).is_ok() {
       return;
@@ -246,21 +239,13 @@ fn join_air_group(entities: &Entities, craft: &str, carrier: &str) {
 ///
 /// `snapshot` is the world as the round began: what each ship's plan was
 /// when it was flown, which is the Thrust the landing check counts.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[allow(clippy::too_many_lines)]
-pub fn end_round<S: BuildHasher>(
-  entities: &mut Entities, snapshot: &HashMap<String, Ship, S>, rng: &mut dyn RngCore,
-) -> Vec<EffectMsg> {
+pub fn end_round(entities: &mut Entities, snapshot: &BTreeMap<String, Ship>, rng: &mut dyn RngCore) -> Vec<EffectMsg> {
   let mut effects = Vec::new();
   let mut carriers: Vec<String> = entities
     .ships
     .iter()
-    .filter(|(_, ship)| {
-      let ship = ship.read().unwrap();
-      ship.is_carrier() || !ship.flight_ops.is_empty()
-    })
+    .filter(|(_, ship)| ship.is_carrier() || !ship.flight_ops.is_empty())
     .map(|(name, _)| name.clone())
     .collect();
   carriers.sort();
@@ -274,9 +259,11 @@ pub fn end_round<S: BuildHasher>(
 
   // Operations that are due.
   for carrier_name in &carriers {
-    let carrier = entities.ships[carrier_name].clone();
     let due: Vec<FlightOp> = {
-      let mut carrier = carrier.write().unwrap();
+      let Some(carrier) = entities.ships.get_mut(carrier_name) else {
+        // Taken aboard another carrier, or lost, since the round began.
+        continue;
+      };
       for op in &mut carrier.flight_ops {
         op.rounds_left = op.rounds_left.saturating_sub(1);
       }
@@ -289,8 +276,10 @@ pub fn end_round<S: BuildHasher>(
     for op in due {
       match op.kind {
         FlightOpKind::TubeLaunch | FlightOpKind::BerthLaunch => {
-          let mut carrier = carrier.write().unwrap();
-          let position = launch_position(&carrier, out.len() + launched.len());
+          let Some(carrier) = entities.ships.get_mut(carrier_name) else {
+            continue;
+          };
+          let position = launch_position(carrier, out.len() + launched.len());
           if let Some(craft) = carrier.release(&op.craft, position) {
             out.push(op.craft.clone());
             launched.push((carrier_name.clone(), craft));
@@ -301,11 +290,9 @@ pub fn end_round<S: BuildHasher>(
             // She was lost while coming in; nothing to take aboard.
             continue;
           };
-          let craft = Arc::try_unwrap(craft).map_or_else(
-            |arc| arc.read().unwrap().clone(),
-            |lock| lock.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner),
-          );
-          carrier.write().unwrap().embark(craft);
+          if let Some(carrier) = entities.ships.get_mut(carrier_name) {
+            carrier.embark(craft);
+          }
           landed.entry(carrier_name.clone()).or_default().push(op.craft.clone());
           effects
             .push(EffectMsg::about(&op.craft, MessageCategory::Info, "%s is aboard %t.".to_string()).at(carrier_name));
@@ -340,10 +327,10 @@ pub fn end_round<S: BuildHasher>(
   let mut deck_used: HashMap<String, u32> = HashMap::new();
 
   for landing in &landings {
-    let Some(craft_arc) = entities.ships.get(&landing.craft).cloned() else {
+    let Some(craft) = entities.ships.get(&landing.craft) else {
       continue;
     };
-    let Some(carrier_arc) = entities.ships.get(&landing.carrier).cloned() else {
+    let Some(carrier) = entities.ships.get(&landing.carrier) else {
       effects.push(EffectMsg::about(
         &landing.craft,
         MessageCategory::Info,
@@ -352,12 +339,10 @@ pub fn end_round<S: BuildHasher>(
       continue;
     };
     // Already on her way in through a berth: the operation sees to it.
-    if carrier_arc.read().unwrap().in_flight_op(&landing.craft) {
+    if carrier.in_flight_op(&landing.craft) {
       continue;
     }
     let refusal = {
-      let craft = craft_arc.read().unwrap();
-      let carrier = carrier_arc.read().unwrap();
       let tons = craft.design.displacement;
       let distance = (craft.get_position() - carrier.get_position()).magnitude();
       #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -395,8 +380,6 @@ pub fn end_round<S: BuildHasher>(
     }
 
     let (tons, rate) = {
-      let craft = craft_arc.read().unwrap();
-      let carrier = carrier_arc.read().unwrap();
       let tons = craft.design.displacement;
       (tons, carrier.recover_per_round(tons))
     };
@@ -405,13 +388,17 @@ pub fn end_round<S: BuildHasher>(
       // check. She matches the carrier's velocity now and is aboard as the
       // round in which the count runs out ends.
       let rounds = berth_rounds(tons, rng);
-      let velocity = carrier_arc.read().unwrap().get_velocity();
-      craft_arc.write().unwrap().set_velocity(velocity);
-      carrier_arc.write().unwrap().flight_ops.push(FlightOp {
-        craft: landing.craft.clone(),
-        kind: FlightOpKind::BerthRecovery,
-        rounds_left: rounds,
-      });
+      let velocity = carrier.get_velocity();
+      if let Some(craft) = entities.ships.get_mut(&landing.craft) {
+        craft.set_velocity(velocity);
+      }
+      if let Some(carrier) = entities.ships.get_mut(&landing.carrier) {
+        carrier.flight_ops.push(FlightOp {
+          craft: landing.craft.clone(),
+          kind: FlightOpKind::BerthRecovery,
+          rounds_left: rounds,
+        });
+      }
       effects.push(
         EffectMsg::about(
           &landing.craft,
@@ -445,22 +432,16 @@ pub fn end_round<S: BuildHasher>(
     // carrier this round that is not of her squadron.
     let thrust_of = |name: &str| snapshot.get(name).map_or(0, Ship::thrust_in_g);
     let (craft_g, carrier_g) = (thrust_of(&landing.craft), thrust_of(&landing.carrier));
-    let squadron = craft_arc.read().unwrap().squadron.clone();
+    let squadron = craft.squadron.clone();
     let others = landings
       .iter()
       .filter(|other| other.carrier == landing.carrier && other.craft != landing.craft)
       .filter(|other| {
-        let theirs = entities
-          .ships
-          .get(&other.craft)
-          .and_then(|ship| ship.read().unwrap().squadron.clone());
+        let theirs = entities.ships.get(&other.craft).and_then(|ship| ship.squadron.clone());
         squadron.is_none() || theirs != squadron
       })
       .count();
-    let (pilot, crew) = {
-      let craft = craft_arc.read().unwrap();
-      (i16::from(craft.get_crew().get_pilot()), craft.crew_dm())
-    };
+    let (pilot, crew) = (i16::from(craft.get_crew().get_pilot()), craft.crew_dm());
     let dice = roll_dice(2, rng);
     let terms: Vec<(&str, i16)> = vec![
       ("pilot", pilot),
@@ -479,11 +460,9 @@ pub fn end_round<S: BuildHasher>(
       let Some(craft) = entities.ships.remove(&landing.craft) else {
         continue;
       };
-      let craft = Arc::try_unwrap(craft).map_or_else(
-        |arc| arc.read().unwrap().clone(),
-        |lock| lock.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner),
-      );
-      carrier_arc.write().unwrap().embark(craft);
+      if let Some(carrier) = entities.ships.get_mut(&landing.carrier) {
+        carrier.embark(craft);
+      }
       landed.entry(landing.carrier.clone()).or_default().push(landing.craft.clone());
       effects.push(
         EffectMsg::outcome(
@@ -498,8 +477,10 @@ pub fn end_round<S: BuildHasher>(
     } else {
       // 1D x the Thrust both spent, to both, ignoring armour (HG p. 104).
       let damage = u32::from(roll(rng)) * u32::from(craft_g + carrier_g);
-      for ship in [&craft_arc, &carrier_arc] {
-        let mut ship = ship.write().unwrap();
+      for name in [&landing.craft, &landing.carrier] {
+        let Some(ship) = entities.ships.get_mut(name) else {
+          continue;
+        };
         ship.current_hull = ship.current_hull.saturating_sub(damage);
         if ship.current_hull == 0 {
           destroyed.push(ship.get_name().to_string());
@@ -525,7 +506,6 @@ pub fn end_round<S: BuildHasher>(
     let Some(ship) = entities.ships.remove(name) else {
       continue;
     };
-    let ship = ship.read().unwrap();
     effects.push(EffectMsg::ShipDestroyed {
       position: ship.get_position(),
     });
@@ -546,10 +526,9 @@ pub fn end_round<S: BuildHasher>(
 
   // A round aboard rearms a craft from the carrier's stores.
   for carrier_name in &carriers {
-    let Some(carrier) = entities.ships.get(carrier_name) else {
+    let Some(carrier) = entities.ships.get_mut(carrier_name) else {
       continue;
     };
-    let mut carrier = carrier.write().unwrap();
     let fresh = landed.get(carrier_name).cloned().unwrap_or_default();
     for index in 0..carrier.embarked.len() {
       let name = carrier.embarked[index].get_name().to_string();
@@ -588,7 +567,7 @@ pub fn end_round<S: BuildHasher>(
   for (carrier_name, craft) in launched {
     let name = craft.get_name().to_string();
     debug!("(flight.end_round) {name} launched from {carrier_name}.");
-    entities.ships.insert(name.clone(), Arc::new(RwLock::new(craft)));
+    entities.ships.insert(name.clone(), craft);
     join_air_group(entities, &name, &carrier_name);
     entities.take_up_fleet_orders(&name);
   }
@@ -671,7 +650,7 @@ mod tests {
     entities.add_ship("Carrier".to_string(), Vec3::zero(), Vec3::zero(), design, None, None);
     let fighter = get_ship_template("Heavy Fighter").unwrap();
     {
-      let mut carrier = entities.ships["Carrier"].write().unwrap();
+      let carrier = entities.ships.get_mut("Carrier").unwrap();
       carrier.team = Some(crate::ship::Team::Blue);
       for n in 1..=craft {
         let mut ship = Ship::new(format!("Fighter {n}"), Vec3::zero(), Vec3::zero(), &fighter, None, None);
@@ -702,8 +681,6 @@ mod tests {
 
   fn aboard(entities: &Entities, carrier: &str) -> Vec<String> {
     let mut names: Vec<String> = entities.ships[carrier]
-      .read()
-      .unwrap()
       .embarked
       .iter()
       .map(|c| c.get_name().to_string())
@@ -720,16 +697,16 @@ mod tests {
     order(&mut entities, "Carrier", ShipAction::Launch { craft: names(12) });
     let begun = begin_round(&mut entities, &mut rng);
     assert!(lines(&begun).iter().any(|l| l.contains("Fighter 11 waits")), "{begun:?}");
-    assert!(!entities.ships["Carrier"].read().unwrap().pinned, "a tube launch pins nothing");
+    assert!(!entities.ships["Carrier"].pinned, "a tube launch pins nothing");
     let snapshot = entities.ship_deep_copy();
     end_round(&mut entities, &snapshot, &mut rng);
     assert_eq!(entities.ships.len(), 11, "the carrier and ten craft");
     assert_eq!(aboard(&entities, "Carrier"), vec!["Fighter 11", "Fighter 12"]);
-    let out = entities.ships["Fighter 1"].read().unwrap();
+    let out = &entities.ships["Fighter 1"];
     assert_eq!(out.carrier.as_deref(), Some("Carrier"));
     assert_eq!(out.squadron.as_deref(), Some("Carrier air group"));
     assert_eq!(out.team, Some(crate::ship::Team::Blue));
-    let km = (out.get_position() - entities.ships["Carrier"].read().unwrap().get_position()).magnitude() / 1000.0;
+    let km = (out.get_position() - entities.ships["Carrier"].get_position()).magnitude() / 1000.0;
     assert!(km < 10.0 && km > 1.0, "launched {km:.1} km from the carrier");
   }
 
@@ -782,7 +759,7 @@ mod tests {
     assert_eq!(entities.ships.len(), 26, "the carrier and all 25");
     let mut squadrons: HashMap<String, usize> = HashMap::new();
     for ship in entities.ships.values() {
-      if let Some(squadron) = &ship.read().unwrap().squadron {
+      if let Some(squadron) = &ship.squadron {
         *squadrons.entry(squadron.clone()).or_default() += 1;
       }
     }
@@ -795,20 +772,14 @@ mod tests {
   async fn a_named_squadron_is_kept_on_launch() {
     let design = carrier_design("Tube Carrier", 30, 1, 1);
     let mut entities = carrier_world(&design, 2).await;
-    entities.ships["Carrier"].write().unwrap().embarked[0].squadron = Some("Red Wing".to_string());
+    entities.ships.get_mut("Carrier").unwrap().embarked[0].squadron = Some("Red Wing".to_string());
     let mut rng = SmallRng::seed_from_u64(0xD1CE);
     order(&mut entities, "Carrier", ShipAction::Launch { craft: names(2) });
     begin_round(&mut entities, &mut rng);
     let snapshot = entities.ship_deep_copy();
     end_round(&mut entities, &snapshot, &mut rng);
-    assert_eq!(
-      entities.ships["Fighter 1"].read().unwrap().squadron.as_deref(),
-      Some("Red Wing")
-    );
-    assert_eq!(
-      entities.ships["Fighter 2"].read().unwrap().squadron.as_deref(),
-      Some("Carrier air group")
-    );
+    assert_eq!(entities.ships["Fighter 1"].squadron.as_deref(), Some("Red Wing"));
+    assert_eq!(entities.ships["Fighter 2"].squadron.as_deref(), Some("Carrier air group"));
   }
 
   #[tokio::test]
@@ -819,17 +790,17 @@ mod tests {
     order(&mut entities, "Carrier", ShipAction::Launch { craft: names(1) });
     let begun = begin_round(&mut entities, &mut rng);
     assert!(lines(&begun)[0].contains("begins releasing Fighter 1"), "{begun:?}");
-    let rounds = entities.ships["Carrier"].read().unwrap().flight_ops[0].rounds_left;
+    let rounds = entities.ships["Carrier"].flight_ops[0].rounds_left;
     assert!((1..=3).contains(&rounds), "D3 rounds, got {rounds}");
-    assert!(entities.ships["Carrier"].read().unwrap().pinned);
-    assert_eq!(entities.ships["Carrier"].read().unwrap().get_dodge_thrust(), 0);
+    assert!(entities.ships["Carrier"].pinned);
+    assert_eq!(entities.ships["Carrier"].get_dodge_thrust(), 0);
     for round in 1..=rounds {
       let snapshot = entities.ship_deep_copy();
       end_round(&mut entities, &snapshot, &mut rng);
       let out = entities.ships.contains_key("Fighter 1");
       assert_eq!(out, round == rounds, "round {round} of {rounds}");
       // Pinned until the last round is done, free once she is out.
-      assert_eq!(entities.ships["Carrier"].read().unwrap().pinned, round < rounds);
+      assert_eq!(entities.ships["Carrier"].pinned, round < rounds);
       if round < rounds {
         begin_round(&mut entities, &mut rng);
       }
@@ -843,11 +814,11 @@ mod tests {
     let mut entities = carrier_world(&design, 1).await;
     let mut rng = SmallRng::seed_from_u64(0xD1CE);
     let burn = crate::ship::FlightPlan::new((Vec3::unit_x() * G * 2.0, 360).into(), None);
-    entities.ships["Carrier"].write().unwrap().plan = burn;
+    entities.ships.get_mut("Carrier").unwrap().plan = burn;
     order(&mut entities, "Carrier", ShipAction::Launch { craft: names(1) });
     begin_round(&mut entities, &mut rng);
-    entities.ships["Carrier"].write().unwrap().update();
-    let carrier = entities.ships["Carrier"].read().unwrap();
+    entities.ships.get_mut("Carrier").unwrap().update();
+    let carrier = &entities.ships["Carrier"];
     assert_eq!(carrier.get_velocity(), Vec3::zero(), "she did not burn");
     assert!(carrier.held_still);
   }
@@ -865,7 +836,7 @@ mod tests {
       None,
       None,
     );
-    entities.ships["Fighter 1"].write().unwrap().team = Some(crate::ship::Team::Blue);
+    entities.ships.get_mut("Fighter 1").unwrap().team = Some(crate::ship::Team::Blue);
     order(
       &mut entities,
       "Fighter 1",
@@ -918,7 +889,7 @@ mod tests {
       None,
       None,
     );
-    entities.ships["Other"].write().unwrap().team = Some(crate::ship::Team::Blue);
+    entities.ships.get_mut("Other").unwrap().team = Some(crate::ship::Team::Blue);
     order(
       &mut entities,
       "Other",
@@ -927,9 +898,9 @@ mod tests {
       },
     );
     // The carrier burned 2G this round and the fighter 3G.
-    entities.ships["Carrier"].write().unwrap().plan =
+    entities.ships.get_mut("Carrier").unwrap().plan =
       crate::ship::FlightPlan::new((Vec3::unit_x() * G * 2.0, 360).into(), None);
-    entities.ships["Fighter 1"].write().unwrap().plan =
+    entities.ships.get_mut("Fighter 1").unwrap().plan =
       crate::ship::FlightPlan::new((Vec3::unit_x() * G * 3.0, 360).into(), None);
     let snapshot = entities.ship_deep_copy();
     let mut rng = SmallRng::seed_from_u64(0xD1CE);
@@ -952,27 +923,24 @@ mod tests {
     let design = carrier_design("Deck Carrier", 30, 1, 1);
     let mut entities = landing_world(&design, 100_000.0, 0.0).await;
     // Pilot 0 and DM-8 from thrust: the check cannot pass.
-    entities.ships["Carrier"].write().unwrap().plan =
+    entities.ships.get_mut("Carrier").unwrap().plan =
       crate::ship::FlightPlan::new((Vec3::unit_x() * G * 4.0, 360).into(), None);
-    entities.ships["Fighter 1"].write().unwrap().plan =
+    entities.ships.get_mut("Fighter 1").unwrap().plan =
       crate::ship::FlightPlan::new((Vec3::unit_x() * G * 4.0, 360).into(), None);
     let snapshot = entities.ship_deep_copy();
     let mut rng = SmallRng::seed_from_u64(0xD1CE);
-    let hull_before = (
-      entities.ships["Carrier"].read().unwrap().current_hull,
-      entities.ships["Fighter 1"].read().unwrap().current_hull,
-    );
+    let hull_before = (entities.ships["Carrier"].current_hull, entities.ships["Fighter 1"].current_hull);
     let effects = end_round(&mut entities, &snapshot, &mut rng);
     assert!(lines(&effects)[0].contains("fails to land"), "{effects:?}");
-    let carrier_lost = hull_before.0 - entities.ships["Carrier"].read().unwrap().current_hull;
+    let carrier_lost = hull_before.0 - entities.ships["Carrier"].current_hull;
     assert!(
       (8..=48).contains(&carrier_lost) && carrier_lost % 8 == 0,
       "1D x 8: {carrier_lost}"
     );
-    let fighter = entities.ships.get("Fighter 1").map(|s| s.read().unwrap().current_hull);
+    let fighter = entities.ships.get("Fighter 1").map(|s| s.current_hull);
     // 22 hull: a roll of 3+ wrecks her, and then she is gone.
     assert!(fighter.is_none_or(|hull| hull == hull_before.1 - carrier_lost), "{fighter:?}");
-    assert_eq!(entities.ships["Carrier"].read().unwrap().embarked.len(), 0);
+    assert_eq!(entities.ships["Carrier"].embarked.len(), 0);
   }
 
   #[tokio::test]
@@ -991,7 +959,7 @@ mod tests {
         Some(crew.clone()),
         None,
       );
-      entities.ships[&format!("Fighter {n:02}")].write().unwrap().team = Some(crate::ship::Team::Blue);
+      entities.ships.get_mut(&format!("Fighter {n:02}")).unwrap().team = Some(crate::ship::Team::Blue);
       order(
         &mut entities,
         &format!("Fighter {n:02}"),
@@ -1005,7 +973,7 @@ mod tests {
     let effects = end_round(&mut entities, &snapshot, &mut rng);
     let waits = lines(&effects).iter().filter(|l| l.contains("taken their 10")).count();
     assert_eq!(waits, 2, "{effects:?}");
-    let landed = entities.ships["Carrier"].read().unwrap().embarked.len();
+    let landed = entities.ships["Carrier"].embarked.len();
     let failed = lines(&effects).iter().filter(|l| l.contains("fails to land")).count();
     assert_eq!(landed + failed, 10, "{effects:?}");
   }
@@ -1018,14 +986,14 @@ mod tests {
     let mut rng = SmallRng::seed_from_u64(0xD1CE);
     let effects = end_round(&mut entities, &snapshot, &mut rng);
     assert!(lines(&effects)[0].contains("begins docking"), "{effects:?}");
-    assert!(entities.ships["Carrier"].read().unwrap().pinned);
-    assert!(entities.ships["Fighter 1"].read().unwrap().pinned);
+    assert!(entities.ships["Carrier"].pinned);
+    assert!(entities.ships["Fighter 1"].pinned);
     assert_eq!(
-      entities.ships["Fighter 1"].read().unwrap().get_velocity(),
+      entities.ships["Fighter 1"].get_velocity(),
       Vec3::zero(),
       "she matched the carrier's velocity"
     );
-    let rounds = entities.ships["Carrier"].read().unwrap().flight_ops[0].rounds_left;
+    let rounds = entities.ships["Carrier"].flight_ops[0].rounds_left;
     for _ in 0..rounds {
       begin_round(&mut entities, &mut rng);
       let snapshot = entities.ship_deep_copy();
@@ -1033,7 +1001,7 @@ mod tests {
     }
     assert!(!entities.ships.contains_key("Fighter 1"));
     assert_eq!(aboard(&entities, "Carrier"), vec!["Fighter 1"]);
-    assert!(!entities.ships["Carrier"].read().unwrap().pinned);
+    assert!(!entities.ships["Carrier"].pinned);
   }
 
   #[tokio::test]
@@ -1041,7 +1009,7 @@ mod tests {
     let design = carrier_design("Deck Carrier", 30, 1, 1);
     let mut entities = carrier_world(&design, 1).await;
     {
-      let mut carrier = entities.ships["Carrier"].write().unwrap();
+      let carrier = entities.ships.get_mut("Carrier").unwrap();
       // The heavy fighter's rack holds 4 of its 60; fire them all off.
       let craft = &mut carrier.embarked[0];
       craft.loaded[1] = crate::ship::Magazine::default();
@@ -1057,7 +1025,7 @@ mod tests {
         .any(|l| l.contains("rearms Fighter 1: 4 missiles (96 left in stores)")),
       "{effects:?}"
     );
-    let carrier = entities.ships["Carrier"].read().unwrap();
+    let carrier = &entities.ships["Carrier"];
     assert_eq!(carrier.magazine.missiles, 96);
     assert_eq!(carrier.embarked[0].loaded(1).missiles, 4);
     assert_eq!(carrier.embarked[0].rounds_aboard, 1);
@@ -1068,16 +1036,14 @@ mod tests {
     let design = carrier_design("Deck Carrier", 30, 1, 1);
     let mut entities = landing_world(&design, 50_000.0, 0.0).await;
     {
-      let mut carrier = entities.ships["Carrier"].write().unwrap();
+      let carrier = entities.ships.get_mut("Carrier").unwrap();
       carrier.magazine.missiles = 3;
-      let mut craft = entities.ships["Fighter 1"].write().unwrap();
+      let craft = entities.ships.get_mut("Fighter 1").unwrap();
       craft.loaded[1] = crate::ship::Magazine::default();
       craft.magazine = crate::ship::Magazine::default();
       let mut crew = crate::crew::Crew::new();
       crew.set_skill(crate::crew::Skills::Pilot, 4);
       craft.set_crew(crew);
-      drop(craft);
-      drop(carrier);
     }
     let mut rng = SmallRng::seed_from_u64(0xD1CE);
     let snapshot = entities.ship_deep_copy();
@@ -1093,7 +1059,7 @@ mod tests {
         .any(|l| l.contains("rearms Fighter 1: 3 missiles (0 left in stores)")),
       "{effects:?}"
     );
-    let carrier = entities.ships["Carrier"].read().unwrap();
+    let carrier = &entities.ships["Carrier"];
     assert_eq!(carrier.embarked[0].loaded(1).missiles, 3);
     assert_eq!(carrier.magazine.missiles, 0);
   }
@@ -1102,7 +1068,7 @@ mod tests {
   async fn a_full_hangar_counts_as_a_berth_and_a_full_deck_refuses() {
     let design = carrier_design("Deck Carrier", 1, 1, 1);
     let mut entities = carrier_world(&design, 1).await;
-    assert!(!entities.ships["Carrier"].read().unwrap().has_berth_for(50));
+    assert!(!entities.ships["Carrier"].has_berth_for(50));
     let fighter = get_ship_template("Heavy Fighter").unwrap();
     entities.add_ship(
       "Late".to_string(),
@@ -1112,7 +1078,7 @@ mod tests {
       None,
       None,
     );
-    entities.ships["Late"].write().unwrap().team = Some(crate::ship::Team::Blue);
+    entities.ships.get_mut("Late").unwrap().team = Some(crate::ship::Team::Blue);
     order(
       &mut entities,
       "Late",

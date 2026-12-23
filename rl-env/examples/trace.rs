@@ -1,6 +1,9 @@
 //! Trace one game with random choices, round by round: `cargo run --release
 //! --example trace -- <scenario> <seed>`.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use std::sync::Arc;
 
 use callisto::entity::Entity;
@@ -50,7 +53,6 @@ fn main() {
       .ships
       .values()
       .map(|ship| {
-        let ship = ship.read().unwrap();
         format!(
           "{}:{} hull {} at {:.0}km v {:.0}",
           ship.team.map_or("-".to_string(), |team| format!("{team:?}")),

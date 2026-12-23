@@ -3,6 +3,14 @@
 //! (for reverting).
 //! `ServerMembersTable` holds membership indexed by the same unique id as used in `Server`, and stores
 //! the details for each current player in that server.
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr
+)]
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
@@ -161,8 +169,8 @@ impl Server {
         }
       };
       let to_people = |entities: &mut Entities| {
-        for ship in entities.ships.values() {
-          to_people_one(&mut ship.write().unwrap_or_else(std::sync::PoisonError::into_inner));
+        for ship in entities.ships.values_mut() {
+          to_people_one(ship);
         }
         entities.reserves.iter_mut().for_each(to_people_one);
       };
@@ -194,8 +202,8 @@ impl Server {
     // Reserves too: the corsair the referee releases later is crewed as the
     // new-game screen said.
     let assign = |entities: &mut Entities| {
-      for ship in entities.ships.values() {
-        assign_with_craft(&mut ship.write().unwrap_or_else(std::sync::PoisonError::into_inner));
+      for ship in entities.ships.values_mut() {
+        assign_with_craft(ship);
       }
       entities.reserves.iter_mut().for_each(assign_with_craft);
     };
@@ -277,6 +285,16 @@ impl Server {
   }
 }
 
+/// The current time, for working out how long a game has been empty.
+///
+/// # Returns
+/// Whole seconds since the Unix epoch, or 0 if the clock is set before it.
+fn seconds_since_epoch() -> u64 {
+  SystemTime::now()
+    .duration_since(SystemTime::UNIX_EPOCH)
+    .map_or(0, |elapsed| elapsed.as_secs())
+}
+
 impl ServerMembersTable {
   #[must_use]
   pub fn new() -> Self {
@@ -349,32 +367,35 @@ impl ServerMembersTable {
     })
   }
 
-  /// Remove a given user from a given server.
+  /// Remove a player from a game. Does nothing if the game has expired or the
+  /// player is not in it.
   ///
-  /// # Panics
-  /// Panics if the server does not exist.
-  /// Also panics if for some reason current system clock is before the unix epoch.
+  /// # Arguments
+  /// * `server_id` - The game to leave.
+  /// * `session_key` - The player's session key.
   pub fn remove(&mut self, server_id: &str, session_key: &str) {
-    let result = self.server_members.get_mut(server_id).unwrap().table.remove(session_key);
-    if result.is_some() {
-      // Set the last exit time to the current time.
-      self.server_members.get_mut(server_id).unwrap().last_exit =
-        SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
+    let Some(members) = self.server_members.get_mut(server_id) else {
+      return;
+    };
+    if members.table.remove(session_key).is_some() {
+      members.last_exit = seconds_since_epoch();
     }
   }
 
-  /// Builds the user context for a given server.
+  /// List the players in a game, as clients are shown them.
   ///
-  /// # Panics
-  /// Panics if the server does not exist.
+  /// # Arguments
+  /// * `server_id` - The game to list.
+  ///
+  /// # Returns
+  /// One entry for each player, or none if the game has expired.
   #[must_use]
   pub fn get_user_context(&self, server_id: &str) -> Vec<UserData> {
     self
       .server_members
       .get(server_id)
-      .unwrap()
-      .table
-      .values()
+      .into_iter()
+      .flat_map(|members| members.table.values())
       .map(|entry| UserData {
         display_name: email_to_display_name(&entry.email),
         roles: entry.roles.clone(),
@@ -463,15 +484,12 @@ impl ServerMembersTable {
   ///
   /// # Returns
   /// Returns true if any scenarios were removed.
-  ///
-  /// # Panics
-  /// Panics if the current system clock is before the unix epoch.
   pub fn clean_expired_scenarios(&mut self) -> bool {
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
+    let now = seconds_since_epoch();
     let initial_size = self.server_members.len();
     self.server_members.retain(|scenario_name, server_table| {
       // Need to log the event when deleting the scenario, thus the use of a somewhat empty if statement.
-      if server_table.table.is_empty() && now - server_table.last_exit > SCENARIO_EXPIRATION_TIME {
+      if server_table.table.is_empty() && now.saturating_sub(server_table.last_exit) > SCENARIO_EXPIRATION_TIME {
         event!(
           target: LOG_SCENARIO_ACTIVITY,
           Level::INFO,
@@ -513,7 +531,7 @@ mod ai_tests {
   fn with_an_ai_ship(entities: &mut Entities) {
     let design = get_ship_template("Buccaneer").unwrap();
     entities.add_ship("Pirate".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
-    entities.ships["Pirate"].write().unwrap().controller = Controller::Ai;
+    entities.ships.get_mut("Pirate").unwrap().controller = Controller::Ai;
   }
 
   /// A game started without AI crews hands any ship its scenario gave the AI
@@ -526,15 +544,9 @@ mod ai_tests {
     with_an_ai_ship(server.entities.get_mut().unwrap());
     let server = server.with_ai(false);
     assert!(!server.ai_enabled());
+    assert_eq!(server.initial_scenario.ships["Pirate"].controller, Controller::Human);
     assert_eq!(
-      server.initial_scenario.ships["Pirate"].read().unwrap().controller,
-      Controller::Human
-    );
-    assert_eq!(
-      server.get_unlocked_entities().unwrap().ships["Pirate"]
-        .read()
-        .unwrap()
-        .controller,
+      server.get_unlocked_entities().unwrap().ships["Pirate"].controller,
       Controller::Human
     );
   }
@@ -549,21 +561,20 @@ mod ai_tests {
       .with_ai_ships(&["Sirocco".to_string(), "Gale 01".to_string()]);
     {
       let mut entities = server.get_unlocked_entities().unwrap();
-      let craft = entities.ships["Sirocco"]
-        .write()
+      let craft = entities
+        .ships
+        .get_mut("Sirocco")
         .unwrap()
         .release("Gale 01", Vec3::zero())
         .unwrap();
       assert_eq!(craft.controller, Controller::Ai, "chosen for the AI in her berth");
-      entities
-        .ships
-        .insert("Gale 01".to_string(), std::sync::Arc::new(std::sync::RwLock::new(craft)));
-      assert_eq!(entities.ships["Sirocco"].read().unwrap().embarked.len(), 79);
+      entities.ships.insert("Gale 01".to_string(), craft);
+      assert_eq!(entities.ships["Sirocco"].embarked.len(), 79);
     }
     server.reset();
     let entities = server.get_unlocked_entities().unwrap();
     assert!(!entities.ships.contains_key("Gale 01"));
-    let sirocco = entities.ships["Sirocco"].read().unwrap();
+    let sirocco = &entities.ships["Sirocco"];
     assert_eq!(sirocco.embarked.len(), 80);
     let gale = sirocco.craft_aboard("Gale 01").unwrap();
     assert_eq!(gale.controller, Controller::Ai);
@@ -582,7 +593,7 @@ mod ai_tests {
       entities.add_ship("Merchant".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     }
     let server = server.with_ai(true).with_ai_ships(&["Merchant".to_string()]);
-    let controller = |entities: &Entities, ship: &str| entities.ships[ship].read().unwrap().controller;
+    let controller = |entities: &Entities, ship: &str| entities.ships[ship].controller;
     assert_eq!(controller(&server.initial_scenario, "Merchant"), Controller::Ai);
     assert_eq!(controller(&server.initial_scenario, "Pirate"), Controller::Human);
     let now = server.get_unlocked_entities().unwrap();
@@ -598,10 +609,7 @@ mod ai_tests {
     let server = server.with_ai(true);
     assert!(server.ai_enabled());
     assert_eq!(
-      server.get_unlocked_entities().unwrap().ships["Pirate"]
-        .read()
-        .unwrap()
-        .controller,
+      server.get_unlocked_entities().unwrap().ships["Pirate"].controller,
       Controller::Ai
     );
   }
@@ -793,5 +801,14 @@ mod membership_tests {
   fn setting_ready_for_a_stranger_says_so() {
     let mut members = table_with_two();
     assert!(!members.set_ready("scenario-1", "key-nobody", true));
+  }
+
+  /// A game that has expired has no players, and leaving it does nothing.
+  #[test]
+  fn an_expired_game_is_empty() {
+    let mut members = table_with_two();
+    members.remove("scenario-2", "key-gm");
+    assert!(members.get_user_context("scenario-2").is_empty());
+    assert_eq!(members.get_user_context("scenario-1").len(), 2);
   }
 }

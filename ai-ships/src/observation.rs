@@ -220,7 +220,7 @@ fn watchers_of(own: &[Ship], enemies: &[&Ship]) -> Vec<Watcher> {
 }
 
 fn snapshot(world: &Entities) -> Vec<Ship> {
-  let mut ships: Vec<Ship> = world.ships.values().map(|ship| ship.read().unwrap().clone()).collect();
+  let mut ships: Vec<Ship> = world.ships.values().cloned().collect();
   ships.sort_by(|a, b| a.get_name().cmp(b.get_name()));
   ships
 }
@@ -249,9 +249,6 @@ fn blips_of(ships: &[Ship], own: &[Ship], team: Option<Team>, contacts: &[Contac
 }
 
 /// What the side made of these ships may know of this world.
-///
-/// # Panics
-/// Panics if an entity's lock is poisoned.
 #[must_use]
 pub fn observe(world: &Entities, side: &[String]) -> Observation {
   let ships = snapshot(world);
@@ -322,11 +319,11 @@ pub fn observe(world: &Entities, side: &[String]) -> Observation {
   let mut missiles: Vec<Missile> = world
     .missiles
     .values()
-    .map(|missile| missile.read().unwrap().clone())
-    .filter(|missile| side_names.contains(missile.target.as_str()) || side_names.contains(missile.source.as_str()))
+    .filter(|&missile| side_names.contains(missile.target.as_str()) || side_names.contains(missile.source.as_str()))
+    .cloned()
     .collect();
   missiles.sort_by(|a, b| a.get_name().cmp(b.get_name()));
-  let mut planets: Vec<Planet> = world.planets.values().map(|planet| planet.read().unwrap().clone()).collect();
+  let mut planets: Vec<Planet> = world.planets.values().cloned().collect();
   planets.sort_by(|a, b| a.get_name().cmp(b.get_name()));
 
   Observation {

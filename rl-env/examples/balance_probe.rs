@@ -10,6 +10,9 @@
 //! another seed's fight of the same kind: sides bought to unrelated budgets,
 //! for data with a wide spread of mismatches.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::string_slice)]
+
 use std::sync::{Arc, Mutex};
 
 use ai_ships::harness::play;
@@ -20,12 +23,7 @@ use callisto_rl::generate::{generate, Kind};
 use serde_json::json;
 
 fn side(world: &Entities, team: Team) -> serde_json::Value {
-  let ships: Vec<_> = world
-    .ships
-    .values()
-    .map(|ship| ship.read().unwrap())
-    .filter(|ship| ship.team == Some(team))
-    .collect();
+  let ships: Vec<_> = world.ships.values().filter(|ship| ship.team == Some(team)).collect();
   let n = ships.len().max(1) as f64;
   let price: f64 = ships
     .iter()
@@ -109,9 +107,7 @@ fn main() {
           let mut world = generate(kind, seed, &designs);
           if cross {
             let other = generate(kind, seed + 1_000_000, &designs);
-            let red = |ship: &std::sync::Arc<std::sync::RwLock<callisto::ship::Ship>>| {
-              ship.read().unwrap().team == Some(Team::Red)
-            };
+            let red = |ship: &callisto::ship::Ship| ship.team == Some(Team::Red);
             world.ships.retain(|_, ship| !red(ship));
             world.ships.extend(other.ships.into_iter().filter(|(_, ship)| red(ship)));
           }

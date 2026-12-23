@@ -7,6 +7,9 @@
 //! different, how often each design flew, how big and how even the sides
 //! were, and how far apart they opened.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::collections::{BTreeMap, HashSet};
 
 use callisto::entity::Entity;
@@ -50,7 +53,7 @@ fn main() {
   for seed in 0..fights {
     let world = generate(kind, seed, &designs);
     // The ships on the plot and, after each carrier, the craft aboard her.
-    let on_plot: Vec<_> = world.ships.values().map(|ship| ship.read().unwrap().clone()).collect();
+    let on_plot: Vec<_> = world.ships.values().cloned().collect();
     aboard += on_plot.iter().map(|ship| ship.embarked.len()).sum::<usize>();
     let ships: Vec<Ship> = on_plot
       .iter()

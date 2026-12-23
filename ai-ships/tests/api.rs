@@ -1,5 +1,18 @@
 //! The endpoints: who may call them, and what a side's held connection does.
 
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![allow(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic,
+  clippy::unreachable,
+  clippy::string_slice
+)]
+
 use std::sync::Arc;
 use std::time::Duration;
 

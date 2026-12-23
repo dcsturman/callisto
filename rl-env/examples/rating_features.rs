@@ -5,6 +5,9 @@
 //! cargo run --release --example rating_features > features.jsonl
 //! ```
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use callisto::combat::small_craft_dm;
 use callisto::ship::{Salvo, WeaponMount, WeaponType};
 use callisto::software::SoftwareKind;

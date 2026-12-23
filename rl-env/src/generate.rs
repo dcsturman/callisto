@@ -22,6 +22,14 @@
 //! near the fleets for each game, and now and then a moon going round it
 //! (see [`add_worlds`]).
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::panic
+)]
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -202,7 +210,6 @@ fn ball(radius: f64, density: f64) -> f64 {
 fn clear_of(world: &Entities, at: Vec3, moving: Vec3, radius: f64) -> bool {
   use cgmath::InnerSpace;
   world.ships.values().all(|ship| {
-    let ship = ship.read().unwrap();
     let out = ship.get_position() - at;
     let drift = ship.get_velocity() - moving;
     // Nearest she comes over the warning, on a straight line.
@@ -227,7 +234,7 @@ fn clear_of(world: &Entities, at: Vec3, moving: Vec3, radius: f64) -> bool {
 /// one, the fight is left in empty space.
 ///
 /// # Panics
-/// Panics if the lock cannot be obtained to read a ship.
+/// Panics if the world drawn goes round a body that is not there, which would be a bug here.
 pub fn add_worlds(world: &mut Entities, sides: &[(String, Vec<String>); 2], seed: u64) {
   use cgmath::InnerSpace;
   let mut rng = SmallRng::seed_from_u64(seed ^ 0x0B0D_1E5F_7E57_0001);
@@ -235,7 +242,7 @@ pub fn add_worlds(world: &mut Entities, sides: &[(String, Vec<String>); 2], seed
     let at: Vec<Vec3> = names
       .iter()
       .filter_map(|name| world.ships.get(name))
-      .map(|ship| ship.read().unwrap().get_position())
+      .map(callisto::entity::Entity::get_position)
       .collect();
     #[allow(clippy::cast_precision_loss)]
     let count = at.len().max(1) as f64;
@@ -308,7 +315,7 @@ pub fn add_worlds(world: &mut Entities, sides: &[(String, Vec<String>); 2], seed
         }
       }
     }
-    world.fixup_pointers().expect("the worlds just added name each other rightly");
+    world.check_references().expect("the worlds just added name each other rightly");
     return;
   }
 }
@@ -909,7 +916,7 @@ fn skirmish<S: std::hash::BuildHasher>(
       }
       let squadron = flown.iter().position(|name| *name == base.name).map_or(1, |at| at + 1);
       world.add_ship(name.clone(), at, velocity, &design, Some(crew_at(&design, skill)), None);
-      let mut ship = world.ships[&name].write().unwrap();
+      let ship = world.ships.get_mut(&name).unwrap();
       ship.team = Some(team);
       ship.squadron = Some(format!("{team:?} Squadron {squadron}"));
       if hold {
@@ -1121,14 +1128,14 @@ fn battle<S: std::hash::BuildHasher>(
       let at = centre + scatter(&mut rng, SPREAD);
       let crew = crew_at(&posted.design, posted.skill);
       world.add_ship(name.clone(), at, velocity, &posted.design, Some(crew), None);
-      post(&mut world.ships[&name].write().unwrap(), posted.squadron.clone());
+      post(world.ships.get_mut(&name).unwrap(), posted.squadron.clone());
       let Some((craft, count)) = &posted.craft else { continue };
       let skill = rng.gen_range(1..=3);
       for k in 0..*count {
         let wing = format!("{name} Wing {}", k / WING + 1);
         let craft_name = format!("{wing}-{:02}", k % WING + 1);
         world.add_ship(craft_name.clone(), at, velocity, craft, Some(crew_at(craft, skill)), None);
-        post(&mut world.ships[&craft_name].write().unwrap(), wing);
+        post(world.ships.get_mut(&craft_name).unwrap(), wing);
         world
           .embark_ship(&craft_name, &name)
           .unwrap_or_else(|e| panic!("{craft_name} aboard {name}: {e}"));
@@ -1279,7 +1286,7 @@ fn fighter_fight<S: std::hash::BuildHasher>(
       let name = format!("{team:?} {}", n + 1);
       let at = centre + scatter(&mut rng, SKIRMISH_SPREAD);
       world.add_ship(name.clone(), at, velocity, &design, Some(crew_at(&design, skill)), None);
-      let mut ship = world.ships[&name].write().unwrap();
+      let ship = world.ships.get_mut(&name).unwrap();
       ship.team = Some(team);
       ship.squadron = Some(squadron.clone());
       if hold {
@@ -1358,14 +1365,13 @@ pub fn generate<S: std::hash::BuildHasher>(
       );
       let at = place(&mut rng, fleet);
       world.add_ship(name.clone(), at, fleet.velocity, &template, Some(trained_crew(&template)), None);
-      let mut ship = world.ships[&name].write().unwrap();
+      let ship = world.ships.get_mut(&name).unwrap();
       ship.team = Some(fleet.team);
       ship.squadron = Some(squadron.clone());
       if fleet.hold {
         ship.goal = Some(Goal::Hold);
         ship.post = Some(Post::At([fleet.centre.x, fleet.centre.y, fleet.centre.z]));
       }
-      drop(ship);
       names.push(name);
     }
     for (carrier, craft_design, count) in &drawn.aboard {
@@ -1373,10 +1379,10 @@ pub fn generate<S: std::hash::BuildHasher>(
       let carrier_name = &names[*carrier];
       for k in 0..*count {
         let name = format!("{carrier_name} Wing {}-{:02}", k / 20 + 1, k % 20 + 1);
-        let at = world.ships[carrier_name].read().unwrap().get_position();
+        let at = world.ships[carrier_name].get_position();
         world.add_ship(name.clone(), at, fleet.velocity, &template, Some(trained_crew(&template)), None);
         {
-          let mut craft = world.ships[&name].write().unwrap();
+          let craft = world.ships.get_mut(&name).unwrap();
           craft.team = Some(fleet.team);
           craft.squadron = Some(format!("{carrier_name} Wing {}", k / 20 + 1));
           if fleet.hold {
@@ -1450,7 +1456,6 @@ mod tests {
         let on_plot: Vec<_> = world
           .ships
           .values()
-          .map(|ship| ship.read().unwrap())
           .filter(|ship| format!("{:?}", ship.team.unwrap()) == team)
           .collect();
         assert!(on_plot.len() >= 3, "{seed}: {} on the plot", on_plot.len());
@@ -1472,16 +1477,14 @@ mod tests {
       let blue: Vec<Vec3> = world
         .ships
         .values()
-        .map(|ship| ship.read().unwrap())
         .filter(|ship| ship.team == Some(Team::Blue))
-        .map(|ship| ship.get_position())
+        .map(callisto::entity::Entity::get_position)
         .collect();
       let red: Vec<Vec3> = world
         .ships
         .values()
-        .map(|ship| ship.read().unwrap())
         .filter(|ship| ship.team == Some(Team::Red))
-        .map(|ship| ship.get_position())
+        .map(callisto::entity::Entity::get_position)
         .collect();
       let nearest = blue
         .iter()
@@ -1517,7 +1520,6 @@ mod tests {
         assert!((1..=SKIRMISH_SIDE).contains(&ships.len()), "{seed}: {} ships", ships.len());
       }
       for ship in world.ships.values() {
-        let ship = ship.read().unwrap();
         assert!(
           ship.design.displacement <= SKIRMISH_TONS,
           "{seed}: {} at {} tons",
@@ -1537,9 +1539,8 @@ mod tests {
         world
           .ships
           .values()
-          .map(|ship| ship.read().unwrap())
           .filter(|ship| ship.team == Some(team))
-          .map(|ship| ship.get_position())
+          .map(callisto::entity::Entity::get_position)
           .collect()
       };
       let (blue, red) = (at(Team::Blue), at(Team::Red));
@@ -1623,12 +1624,7 @@ mod tests {
   fn fighter_fights_are_mostly_craft_ships_with_craft_or_craft_against_ships() {
     let designs = designs();
     let side_of = |world: &Entities, team: Team| -> Vec<callisto::ship::Ship> {
-      world
-        .ships
-        .values()
-        .map(|ship| ship.read().unwrap().clone())
-        .filter(|ship| ship.team == Some(team))
-        .collect()
+      world.ships.values().filter(|&ship| ship.team == Some(team)).cloned().collect()
     };
     let craft = |ships: &[callisto::ship::Ship]| ships.iter().filter(|ship| ship.design.displacement < 100).count();
     let rating = Rating::new(&designs);
@@ -1680,12 +1676,7 @@ mod tests {
       let mut line_up = Vec::new();
       let mut prices = Vec::new();
       for team in [Team::Blue, Team::Red] {
-        let ships: Vec<_> = world
-          .ships
-          .values()
-          .map(|ship| ship.read().unwrap().clone())
-          .filter(|ship| ship.team == Some(team))
-          .collect();
+        let ships: Vec<_> = world.ships.values().filter(|&ship| ship.team == Some(team)).cloned().collect();
         let aboard: usize = ships.iter().map(|ship| ship.embarked.len()).sum();
         assert!(ships.len() + aboard <= MAX_SIDE, "{seed}: {} ships", ships.len() + aboard);
         let capitals = ships.iter().filter(|ship| ship.design.displacement >= CAPITAL_TONS).count();
@@ -1791,7 +1782,7 @@ mod tests {
     let mut held = 0;
     for seed in 0..20 {
       let world = generate(Kind::Capital, seed, &designs);
-      let ships: Vec<_> = world.ships.values().map(|ship| ship.read().unwrap()).collect();
+      let ships: Vec<_> = world.ships.values().collect();
       assert!(ships.iter().all(|ship| ship.embarked.is_empty()), "{seed}");
       assert!(
         ships
@@ -1830,7 +1821,6 @@ mod tests {
           let mut ships: Vec<(String, u32, usize)> = world
             .ships
             .values()
-            .map(|ship| ship.read().unwrap())
             .filter(|ship| ship.team == Some(team) && ship.design.displacement >= 100)
             .map(|ship| {
               let place = ship.get_name().split_once(' ').map_or("", |(_, place)| place).to_string();

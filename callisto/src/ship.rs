@@ -1,3 +1,13 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic
+)]
 #![allow(clippy::elidable_lifetime_names)]
 
 use std::cell::RefCell;
@@ -3819,7 +3829,7 @@ impl Ship {
     }
     let spare = self.processing().saturating_sub(self.bandwidth_used());
     if self.processing() >= COMPUTER_CORE_PROCESSING {
-      spare * 10
+      spare.saturating_mul(10)
     } else {
       spare
     }
@@ -4469,13 +4479,17 @@ impl Entity for Ship {
   fn set_velocity(&mut self, velocity: Vec3) {
     self.velocity = velocity;
   }
-
-  fn update(&mut self) -> Option<UpdateAction> {
-    self.update_among(&[])
-  }
 }
 
 impl Ship {
+  /// Flies the ship for one turn in empty space: see [`Ship::update_among`].
+  ///
+  /// # Returns
+  /// What became of her, if she did not simply fly on.
+  pub fn update(&mut self) -> Option<UpdateAction> {
+    self.update_among(&[])
+  }
+
   /// The body she will crash into if she flies her plan for the next `turns`
   /// turns among `bodies` (as they are as the first of them starts), or
   /// `None` if she will not. Flown on a copy of her with the turn's own code.

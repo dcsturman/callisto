@@ -1,5 +1,18 @@
 //! Reading each provider's answer, without a network.
 
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![allow(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic,
+  clippy::unreachable,
+  clippy::string_slice
+)]
+
 use ai_ships::provider::{parse_reply, Family, ModelSpec};
 use serde_json::json;
 

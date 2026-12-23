@@ -12,6 +12,9 @@
 //! [`band_between`], [`weapons_that_bear`] -- are public too, because a
 //! commander needs the same answers to decide.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm)]
+
 use cgmath::{InnerSpace, Zero};
 use serde::{Deserialize, Serialize};
 
@@ -815,9 +818,8 @@ fn anything_in_reach(world: &Entities, own: &Ship) -> bool {
     .contacts
     .iter()
     .filter_map(|name| world.ships.get(name))
-    .map(|ship| ship.read().unwrap())
     .filter(|ship| own.team.is_none() || ship.team != own.team)
-    .any(|ship| !weapons_that_bear(own, band_between(own, &ship)).is_empty())
+    .any(|ship| !weapons_that_bear(own, band_between(own, ship)).is_empty())
 }
 
 /// What is coming at a ship this round, as her pilot judges it: how many
@@ -834,9 +836,6 @@ pub struct Incoming {
 /// her where she is. A gunner she cannot see is assumed to have Gunnery 1,
 /// and a missile its smart DM of +1 and no lock; the small-craft DM and her
 /// Evade software count against both, since they are hers.
-///
-/// # Panics
-/// Panics if a ship's or missile's lock is poisoned.
 #[must_use]
 pub fn incoming(world: &Entities, own: &Ship) -> Incoming {
   let name = own.get_name();
@@ -848,7 +847,6 @@ pub fn incoming(world: &Entities, own: &Ship) -> Incoming {
   let missiles: u32 = world
     .missiles
     .values()
-    .map(|missile| missile.read().unwrap())
     .filter(|missile| missile.target == name)
     .filter(|missile| {
       let gap = (own.get_position() - missile.get_position()).magnitude();
@@ -868,12 +866,11 @@ pub fn incoming(world: &Entities, own: &Ship) -> Incoming {
   let (guns, gun_damage) = world
     .ships
     .values()
-    .map(|ship| ship.read().unwrap())
     .filter(|enemy| own.contacts.iter().any(|contact| contact == enemy.get_name()))
     .filter(|enemy| own.team.is_none() || enemy.team != own.team)
     .fold((0_u32, 0.0), |(guns, damage), enemy| {
-      let band = band_between(&enemy, own);
-      let direct: Vec<(usize, WeaponType)> = weapons_that_bear(&enemy, band)
+      let band = band_between(enemy, own);
+      let direct: Vec<(usize, WeaponType)> = weapons_that_bear(enemy, band)
         .into_iter()
         .filter(|(_, kind)| !matches!(kind, WeaponType::Missile | WeaponType::Torpedo))
         .collect();
@@ -885,7 +882,7 @@ pub fn incoming(world: &Entities, own: &Ship) -> Incoming {
           u32::try_from(count).unwrap_or(u32::MAX) * u32::from(weapon.mounts())
         })
         .sum();
-      let odds = engagement(&enemy, own, &|_| 1, armour);
+      let odds = engagement(enemy, own, &|_| 1, armour);
       let expected: f64 = odds.iter().find(|odds| odds.band == band).map_or(0.0, |odds| {
         odds
           .by_mount
@@ -930,7 +927,6 @@ fn running(world: &Entities, own: &Ship, helm: &Helm) -> bool {
   match helm {
     Helm::OpenRange { .. } => true,
     Helm::HoldRange { target, band } => world.ships.get(target).is_some_and(|target| {
-      let target = target.read().unwrap();
       let (near, _) = band_edges(*band);
       let line = own.get_position() - target.get_position();
       let drift = own.get_velocity() - target.get_velocity();
@@ -962,11 +958,7 @@ fn helm_course(
     return Ok(Some(FlightPlan::new((Vec3::zero(), DEFAULT_ACCEL_DURATION).into(), None)));
   }
   let ship = |name: &str| -> Result<Ship, String> {
-    world
-      .ships
-      .get(name)
-      .map(|ship| ship.read().unwrap().clone())
-      .ok_or_else(|| format!("no ship named {name}"))
+    world.ships.get(name).cloned().ok_or_else(|| format!("no ship named {name}"))
   };
   Ok(match helm {
     Helm::Hold => None,
@@ -1270,14 +1262,11 @@ fn helm_requests(world: &Entities, own: &Ship, ship_name: &str, intent: &Intent)
 /// # Errors
 /// Returns an error if the ship, or a ship its helm order names, does not
 /// exist.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<RequestMsg>, String> {
   let own = world
     .ships
     .get(ship_name)
-    .map(|ship| ship.read().unwrap().clone())
+    .cloned()
     .ok_or_else(|| format!("no ship named {ship_name}"))?;
   let mut requests = Vec::new();
 
@@ -1312,14 +1301,13 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
     let Some(target) = world.ships.get(&engage.target) else {
       continue;
     };
-    let target = target.read().unwrap();
-    let range = band_between(&own, &target);
+    let range = band_between(&own, target);
     // A called shot is only offered at Short range, as the gunner's console
     // offers it; further out the gun fires as an ordinary shot.
     let called = engage.called.filter(|_| range == Range::Short);
     for (weapon_id, kind) in weapons_that_bear(&own, range) {
-      let chosen = (engage.weapons.is_empty() || engage.weapons.contains(&weapon_id))
-        && can_engage(&own, weapon_id, kind, &target);
+      let chosen =
+        (engage.weapons.is_empty() || engage.weapons.contains(&weapon_id)) && can_engage(&own, weapon_id, kind, target);
       // A mount fires once a round, at whoever asked for it first.
       if chosen && committed.insert(weapon_id) {
         actions.push(ShipAction::FireAction {
@@ -1435,11 +1423,10 @@ fn engaged_mounts(world: &Entities, own: &Ship, intent: &Intent) -> Vec<(usize, 
     let Some(target) = world.ships.get(&engage.target) else {
       continue;
     };
-    let target = target.read().unwrap();
-    let range = band_between(own, &target);
+    let range = band_between(own, target);
     for (weapon_id, kind) in weapons_that_bear(own, range) {
       let chosen =
-        (engage.weapons.is_empty() || engage.weapons.contains(&weapon_id)) && can_engage(own, weapon_id, kind, &target);
+        (engage.weapons.is_empty() || engage.weapons.contains(&weapon_id)) && can_engage(own, weapon_id, kind, target);
       if chosen && engaged.iter().all(|(id, _)| *id != weapon_id) {
         engaged.push((weapon_id, kind));
       }
@@ -1499,16 +1486,12 @@ fn expected_stops(bonus: i32) -> f64 {
 /// A salvo launched this round from Medium or closer arrives this round
 /// unseen, so it is not counted; the crews defend against what is already
 /// coming.
-///
-/// # Panics
-/// Panics if a ship's or missile's lock is poisoned.
 #[must_use]
 pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<usize> {
   let name = own.get_name();
   let inbound: u32 = world
     .missiles
     .values()
-    .map(|missile| missile.read().unwrap())
     .filter(|missile| missile.target == name)
     .map(|missile| u32::from(missile.count))
     .sum();
@@ -1531,9 +1514,8 @@ pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<
     let Some(target) = world.ships.get(&engage.target) else {
       continue;
     };
-    let target = target.read().unwrap();
-    let band = band_between(own, &target);
-    let odds = engagement(own, &target, &gunnery, target.get_current_armor());
+    let band = band_between(own, target);
+    let odds = engagement(own, target, &gunnery, target.get_current_armor());
     let Some(here) = odds.iter().find(|odds| odds.band == band) else {
       continue;
     };
@@ -1636,8 +1618,7 @@ fn enemy_within(world: &Entities, own: &Ship, band: Range) -> bool {
     .contacts
     .iter()
     .filter_map(|name| world.ships.get(name))
-    .map(|ship| ship.read().unwrap())
-    .any(|ship| (own.team.is_none() || ship.team != own.team) && band_between(own, &ship) <= band)
+    .any(|ship| (own.team.is_none() || ship.team != own.team) && band_between(own, ship) <= band)
 }
 
 /// The guns a ship attacks with.
@@ -1708,9 +1689,6 @@ pub fn ready_craft(carrier: &Ship) -> Vec<String> {
 /// home when her launchers are spent and her carrier can refill them, when
 /// no enemy is in contact at all, or when her carrier is about to jump; a
 /// craft already being taken in (pinned) is left to it. Otherwise nothing.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[must_use]
 pub fn flight(world: &Entities, own: &Ship, intent: &Intent) -> Option<Flight> {
   if let Some(carrier) = own.carrier.as_ref().filter(|name| world.ships.contains_key(*name)) {
@@ -1718,8 +1696,8 @@ pub fn flight(world: &Entities, own: &Ship, intent: &Intent) -> Option<Flight> {
       return None;
     }
     let home = {
-      let home = world.ships[carrier].read().unwrap();
-      (loads_spent(own) && can_rearm(&home, own))
+      let home = &world.ships[carrier];
+      (loads_spent(own) && can_rearm(home, own))
         || !enemy_within(world, own, Range::Distant)
         || home.running_level(SoftwareKind::JumpControl).is_some()
     };
@@ -1756,9 +1734,8 @@ fn wing_landing_now(world: &Entities, carrier_name: &str, carrier: &Ship) -> Opt
   world
     .ships
     .values()
-    .map(|ship| ship.read().unwrap())
     .filter(|ship| ship.carrier.as_deref() == Some(carrier_name) && on_the_approach(ship, carrier))
-    .map(|ship| wing_key(&ship))
+    .map(wing_key)
     .min()
 }
 
@@ -1777,7 +1754,7 @@ fn homing_intent(world: &Entities, own: &Ship, intent: &Intent, flight: Option<&
         target: carrier.clone(),
         band: Range::Short,
       },
-      max_thrust: on_the_approach(own, &home.read().unwrap()).then_some(0.0),
+      max_thrust: on_the_approach(own, home).then_some(0.0),
       ..intent.clone()
     }),
     _ => None,
@@ -1793,7 +1770,7 @@ fn resolve_flight(world: &Entities, own: &Ship, intent: &Intent) -> Option<Fligh
       .carrier
       .as_ref()
       .and_then(|name| world.ships.get(name))
-      .filter(|home| can_rearm(&home.read().unwrap(), own))
+      .filter(|home| can_rearm(home, own))
       .and(own.carrier.clone())
       .map(|carrier| Flight::Land { carrier }),
     Some(flight) => Some(flight.clone()),
@@ -1822,10 +1799,9 @@ fn flight_actions(world: &Entities, own: &Ship, flight: Option<&Flight>) -> Vec<
       .ships
       .get(carrier)
       .filter(|home| {
-        let home = home.read().unwrap();
-        on_the_approach(own, &home)
+        on_the_approach(own, home)
           && home.plan.first().0.magnitude() <= LANDING_CARRIER_G * G
-          && wing_landing_now(world, carrier, &home).as_ref() == Some(&wing_key(own))
+          && wing_landing_now(world, carrier, home).as_ref() == Some(&wing_key(own))
       })
       .map(|_| ShipAction::Land {
         carrier: carrier.clone(),
@@ -1987,7 +1963,7 @@ mod tests {
       None,
       None,
     );
-    world.ships["Hunter"].write().unwrap().contacts = vec!["Quarry".to_string()];
+    world.ships.get_mut("Hunter").unwrap().contacts = vec!["Quarry".to_string()];
     world
   }
 
@@ -2003,7 +1979,7 @@ mod tests {
   }
 
   fn hunter(world: &Entities) -> Ship {
-    world.ships["Hunter"].read().unwrap().clone()
+    world.ships["Hunter"].clone()
   }
 
   fn fire_actions(requests: &[RequestMsg]) -> Vec<ShipAction> {
@@ -2034,12 +2010,12 @@ mod tests {
       None,
       None,
     );
-    world.ships["Hunter"].write().unwrap().contacts = vec!["Quarry".to_string()];
+    world.ships.get_mut("Hunter").unwrap().contacts = vec!["Quarry".to_string()];
     world
   }
 
-  fn set_racks(world: &Entities, loads: [u32; 2]) {
-    let mut hunter = world.ships["Hunter"].write().unwrap();
+  fn set_racks(world: &mut Entities, loads: [u32; 2]) {
+    let hunter = world.ships.get_mut("Hunter").unwrap();
     hunter.loaded[2].missiles = loads[0];
     hunter.loaded[3].missiles = loads[1];
   }
@@ -2079,8 +2055,8 @@ mod tests {
   /// keeps firing.
   #[tokio::test]
   async fn a_spare_gunner_reloads_the_emptiest_rack() {
-    let world = corvettes(50_000.0 * KM, 5).await;
-    set_racks(&world, [6, 3]);
+    let mut world = corvettes(50_000.0 * KM, 5).await;
+    set_racks(&mut world, [6, 3]);
     let actions = fire_actions(&orders(&world, "Hunter", &engage_quarry()).unwrap());
     assert_eq!(reloads_of(&actions), vec![3]);
     assert_eq!(fired(&actions), vec![2, 3], "both racks bear at Very Long; the lasers do not");
@@ -2090,8 +2066,8 @@ mod tests {
   /// fire; a part-full one with a target fires.
   #[tokio::test]
   async fn with_no_spare_only_an_empty_rack_with_a_target_is_reloaded() {
-    let world = corvettes(50_000.0 * KM, 4).await;
-    set_racks(&world, [0, 6]);
+    let mut world = corvettes(50_000.0 * KM, 4).await;
+    set_racks(&mut world, [0, 6]);
     let actions = fire_actions(&orders(&world, "Hunter", &engage_quarry()).unwrap());
     assert_eq!(reloads_of(&actions), vec![2]);
     assert_eq!(fired(&actions), vec![3]);
@@ -2105,9 +2081,9 @@ mod tests {
   /// lasers have a target, even with the rack empty; with no target it is.
   #[tokio::test]
   async fn a_mixed_turret_reloads_only_when_its_lasers_have_no_target() {
-    let world = corvettes(5.0 * KM, 1).await;
+    let mut world = corvettes(5.0 * KM, 1).await;
     {
-      let mut hunter = world.ships["Hunter"].write().unwrap();
+      let hunter = world.ships.get_mut("Hunter").unwrap();
       let mixed = Weapon {
         armoured: false,
         mount: WeaponMount::Turret,
@@ -2134,8 +2110,8 @@ mod tests {
   /// beyond the spares is left out of the fire it would otherwise join.
   #[tokio::test]
   async fn named_reloads_are_carried_out() {
-    let world = corvettes(50_000.0 * KM, 4).await;
-    set_racks(&world, [6, 6]);
+    let mut world = corvettes(50_000.0 * KM, 4).await;
+    set_racks(&mut world, [6, 6]);
     let intent = Intent {
       reload: Some(vec![3, 3, 0]),
       ..engage_quarry()
@@ -2220,9 +2196,10 @@ mod tests {
   /// engineer can shut a mount down.
   #[tokio::test]
   async fn captain_pilot_and_power_orders() {
-    let world = two_ships(5_000.0 * KM).await;
-    world.ships["Hunter"]
-      .write()
+    let mut world = two_ships(5_000.0 * KM).await;
+    world
+      .ships
+      .get_mut("Hunter")
       .unwrap()
       .get_crew_mut()
       .set_skill(crate::crew::Skills::Leadership, 2);
@@ -2339,7 +2316,7 @@ mod tests {
   #[tokio::test]
   async fn only_the_fire_that_lands_this_round_is_incoming() {
     let mut world = two_ships(5_000.0 * KM).await;
-    let hunter = |world: &Entities| world.ships["Hunter"].read().unwrap().clone();
+    let hunter = |world: &Entities| world.ships["Hunter"].clone();
     let guns = incoming(&world, &hunter(&world));
     assert!(
       guns.attacks > 0 && guns.damage > 0.0,
@@ -2420,7 +2397,7 @@ mod tests {
       ..Intent::default()
     };
     let hunter = hunter(&world);
-    let quarry = world.ships["Quarry"].read().unwrap().clone();
+    let quarry = world.ships["Quarry"].clone();
     let gunnery = |index: usize| i32::from(hunter.get_crew().get_gunnery(index));
     let odds = engagement(&hunter, &quarry, &gunnery, quarry.get_current_armor());
     let medium = odds.iter().find(|odds| odds.band == Range::Medium).unwrap();
@@ -2438,7 +2415,7 @@ mod tests {
 
     // Armour the target past anything a pulse laser can do: now the turret
     // is worth nothing on attack, and one defends.
-    world.ships["Quarry"].write().unwrap().current_armor = 40;
+    world.ships.get_mut("Quarry").unwrap().current_armor = 40;
     assert_eq!(defending(&orders(&world, "Hunter", &fire).unwrap()).len(), 1);
   }
 
@@ -2554,7 +2531,7 @@ mod tests {
 
   #[tokio::test]
   async fn repair_takes_the_worst_listed_system_and_nothing_if_whole() {
-    let world = two_ships(5_000.0 * KM).await;
+    let mut world = two_ships(5_000.0 * KM).await;
     let intent = Intent {
       engineering: vec![EngineerVerb::Repair {
         priority: vec![ShipSystem::Maneuver, ShipSystem::Powerplant, ShipSystem::Weapon],
@@ -2564,7 +2541,7 @@ mod tests {
     assert!(orders(&world, "Hunter", &intent).unwrap().is_empty(), "nothing to repair");
 
     {
-      let mut own = world.ships["Hunter"].write().unwrap();
+      let own = world.ships.get_mut("Hunter").unwrap();
       own.crit_level[ShipSystem::Maneuver as usize] = 1;
       own.crit_level[ShipSystem::Weapon as usize] = 2;
       // Worse, but not on the list.
@@ -2583,7 +2560,7 @@ mod tests {
   /// and on the list: a crew critical does not keep the drive waiting.
   #[tokio::test]
   async fn repair_passes_over_what_cannot_be_repaired() {
-    let world = two_ships(5_000.0 * KM).await;
+    let mut world = two_ships(5_000.0 * KM).await;
     let intent = Intent {
       engineering: vec![EngineerVerb::Repair {
         priority: vec![ShipSystem::Crew, ShipSystem::Fuel, ShipSystem::Maneuver],
@@ -2592,7 +2569,7 @@ mod tests {
       ..Intent::default()
     };
     {
-      let mut own = world.ships["Hunter"].write().unwrap();
+      let own = world.ships.get_mut("Hunter").unwrap();
       own.crit_level[ShipSystem::Crew as usize] = 2;
       own.crit_level[ShipSystem::Fuel as usize] = 2;
       own.crit_level[ShipSystem::Maneuver as usize] = 1;
@@ -2644,10 +2621,11 @@ mod tests {
   /// opens.
   #[tokio::test]
   async fn holding_a_band_against_a_ship_closing_burns_away() {
-    let world = two_ships(27_000.0 * KM).await;
+    let mut world = two_ships(27_000.0 * KM).await;
     // The quarry is coming straight at us at 20 km/s: 7,200 km a round.
-    world.ships["Quarry"]
-      .write()
+    world
+      .ships
+      .get_mut("Quarry")
       .unwrap()
       .set_velocity(Vec3::new(-20_000.0, 0.0, 0.0));
     let intent = Intent {
@@ -2670,9 +2648,10 @@ mod tests {
   /// assist are let go first, then the plan burns at full thrust.
   #[tokio::test]
   async fn running_releases_the_thrust_held_back() {
-    let world = two_ships(5_000.0 * KM).await;
-    world.ships["Hunter"]
-      .write()
+    let mut world = two_ships(5_000.0 * KM).await;
+    world
+      .ships
+      .get_mut("Hunter")
       .unwrap()
       .set_pilot_actions(Some(1), Some(true))
       .unwrap();
@@ -2700,9 +2679,10 @@ mod tests {
   /// drive counted is the whole of it, with what the pilot holds back now.
   #[tokio::test]
   async fn a_dodge_with_the_whole_drive_drops_the_assist() {
-    let world = two_ships(5_000.0 * KM).await;
-    world.ships["Hunter"]
-      .write()
+    let mut world = two_ships(5_000.0 * KM).await;
+    world
+      .ships
+      .get_mut("Hunter")
       .unwrap()
       .set_pilot_actions(Some(0), Some(true))
       .unwrap();
@@ -2722,7 +2702,7 @@ mod tests {
       .expect("a pilot order");
     assert_eq!((pilot.dodge_thrust, pilot.assist_gunners), (Some(drive), Some(false)));
     // And the game takes it.
-    let mut hunter = world.ships["Hunter"].write().unwrap();
+    let hunter = world.ships.get_mut("Hunter").unwrap();
     hunter.set_pilot_actions(pilot.dodge_thrust, pilot.assist_gunners).unwrap();
     assert_eq!(hunter.get_dodge_thrust(), drive);
   }
@@ -2760,9 +2740,10 @@ mod tests {
   #[tokio::test]
   async fn nothing_in_reach_puts_the_whole_drive_into_the_burn() {
     // Pulse lasers reach Long; 30,000 km is Very Long.
-    let world = two_ships(30_000.0 * KM).await;
-    world.ships["Hunter"]
-      .write()
+    let mut world = two_ships(30_000.0 * KM).await;
+    world
+      .ships
+      .get_mut("Hunter")
       .unwrap()
       .set_pilot_actions(Some(1), Some(true))
       .unwrap();
@@ -2791,7 +2772,7 @@ mod tests {
   /// the round's end. The game takes the pair in that order.
   #[tokio::test]
   async fn a_burn_is_sized_by_the_reserve_set_with_it() {
-    let world = two_ships(5_000.0 * KM).await;
+    let mut world = two_ships(5_000.0 * KM).await;
     let drive = hunter(&world).max_acceleration();
     assert!(drive >= 3, "the fixture's drive is {drive} G");
     let intent = Intent {
@@ -2810,7 +2791,7 @@ mod tests {
     assert_eq!((pilot.dodge_thrust, pilot.assist_gunners), (Some(drive - 2), Some(true)));
     let burn = plan.plan.first().0.magnitude() / G;
     assert!((burn - 1.0).abs() < 1e-6, "one G left for the burn, burns {burn}");
-    let mut hunter = world.ships["Hunter"].write().unwrap();
+    let hunter = world.ships.get_mut("Hunter").unwrap();
     hunter.set_pilot_actions(pilot.dodge_thrust, pilot.assist_gunners).unwrap();
     hunter.set_flight_plan(&plan.plan).unwrap();
     assert_eq!(hunter.max_acceleration(), 1);
@@ -2842,9 +2823,9 @@ mod tests {
   /// then turn and brake) rather than a pursuit that never slows down.
   #[tokio::test]
   async fn an_intercept_on_a_burning_ship_still_brakes() {
-    let world = two_ships(1_000_000.0 * KM).await;
+    let mut world = two_ships(1_000_000.0 * KM).await;
     {
-      let mut quarry = world.ships["Quarry"].write().unwrap();
+      let quarry = world.ships.get_mut("Quarry").unwrap();
       let away = Vec3::new(G * 3.0, 0.0, 0.0);
       quarry.plan = FlightPlan::new((away, DEFAULT_ACCEL_DURATION).into(), None);
     }
@@ -2863,9 +2844,9 @@ mod tests {
   /// is not known and the course assumes she holds her velocity.
   #[tokio::test]
   async fn only_a_contacts_burn_is_used() {
-    let world = two_ships(1_000_000.0 * KM).await;
+    let mut world = two_ships(1_000_000.0 * KM).await;
     {
-      let mut quarry = world.ships["Quarry"].write().unwrap();
+      let quarry = world.ships.get_mut("Quarry").unwrap();
       let sideways = Vec3::new(0.0, G, 0.0);
       quarry.plan = FlightPlan::new((sideways, DEFAULT_ACCEL_DURATION).into(), None);
     }
@@ -2877,7 +2858,7 @@ mod tests {
       ..Intent::default()
     };
     let in_contact = plan_of(&orders(&world, "Hunter", &intent).unwrap());
-    world.ships["Hunter"].write().unwrap().contacts.clear();
+    world.ships.get_mut("Hunter").unwrap().contacts.clear();
     let blip = plan_of(&orders(&world, "Hunter", &intent).unwrap());
     assert_ne!(in_contact, blip, "the contact's burn changes the course");
   }
@@ -3050,9 +3031,9 @@ mod tests {
         )
         .unwrap(),
       );
-      fly(&mut world.ships["Hunter"].write().unwrap(), &guide);
-      fly(&mut world.ships["Wing"].write().unwrap(), &wing);
-      let (hunter_ship, wing_ship) = (hunter(&world), world.ships["Wing"].read().unwrap().clone());
+      fly(world.ships.get_mut("Hunter").unwrap(), &guide);
+      fly(world.ships.get_mut("Wing").unwrap(), &wing);
+      let (hunter_ship, wing_ship) = (hunter(&world), world.ships["Wing"].clone());
       let apart = (hunter_ship.get_position() - wing_ship.get_position()).magnitude();
       let drift = (hunter_ship.get_velocity() - wing_ship.get_velocity()).magnitude() * DELTA_TIME_F64;
       let in_station = apart <= short && drift <= short;
@@ -3316,7 +3297,7 @@ mod tests {
       None,
       None,
     );
-    world.ships["Monitor"].write().unwrap().contacts = vec!["Fighter".to_string(), "Cruiser".to_string()];
+    world.ships.get_mut("Monitor").unwrap().contacts = vec!["Fighter".to_string(), "Cruiser".to_string()];
     let intent = Intent {
       fire: vec![
         Engage {
@@ -3361,9 +3342,9 @@ mod tests {
     world
       .add_planet("World".to_string(), at, "grey".to_string(), None, 1.7e6, 7.35e22, vec![])
       .unwrap();
-    world.fixup_pointers().unwrap();
-    world.ships["Quarry"].write().unwrap().set_velocity(Vec3::zero());
-    world.ships["Hunter"].write().unwrap().set_velocity(velocity);
+    world.check_references().unwrap();
+    world.ships.get_mut("Quarry").unwrap().set_velocity(Vec3::zero());
+    world.ships.get_mut("Hunter").unwrap().set_velocity(velocity);
     world
   }
 
@@ -3373,7 +3354,7 @@ mod tests {
     let requests = orders(world, "Hunter", intent).unwrap();
     for request in &requests {
       if let RequestMsg::SetPlan(plan) = request {
-        world.ships["Hunter"].write().unwrap().set_flight_plan(&plan.plan).unwrap();
+        world.ships.get_mut("Hunter").unwrap().set_flight_plan(&plan.plan).unwrap();
       }
     }
     let snapshot = world.ship_deep_copy();
@@ -3397,7 +3378,7 @@ mod tests {
     };
     // Plotted as if space were empty, the course runs her into the world.
     let own = hunter(&world);
-    let quarry = world.ships["Quarry"].read().unwrap().clone();
+    let quarry = world.ships["Quarry"].clone();
     let straight = rendezvous(&[], &own, &quarry, aim_point(Range::Short), 3.0 * G);
     let bodies = world.bodies_now();
     assert_eq!(
@@ -3531,7 +3512,7 @@ mod flight_tests {
     world.add_ship("Carrier".to_string(), Vec3::zero(), Vec3::zero(), &carrier_design(), None, None);
     let fighter = get_ship_template("Heavy Fighter").unwrap();
     {
-      let mut carrier = world.ships["Carrier"].write().unwrap();
+      let carrier = world.ships.get_mut("Carrier").unwrap();
       carrier.team = Some(Team::Blue);
       for n in 1..=craft {
         let mut ship = Ship::new(format!("Fighter {n:02}"), Vec3::zero(), Vec3::zero(), &fighter, None, None);
@@ -3552,7 +3533,7 @@ mod flight_tests {
       None,
       None,
     );
-    world.ships["Raider"].write().unwrap().team = Some(Team::Red);
+    world.ships.get_mut("Raider").unwrap().team = Some(Team::Red);
     world
   }
 
@@ -3568,8 +3549,8 @@ mod flight_tests {
       None,
       None,
     );
-    let contacts = world.ships["Carrier"].read().unwrap().contacts.clone();
-    let mut craft = world.ships[name].write().unwrap();
+    let contacts = world.ships["Carrier"].contacts.clone();
+    let craft = world.ships.get_mut(name).unwrap();
     craft.team = Some(Team::Blue);
     craft.carrier = Some("Carrier".to_string());
     craft.contacts = contacts;
@@ -3641,9 +3622,9 @@ mod flight_tests {
   /// aboard.
   #[tokio::test]
   async fn launches_come_wing_by_wing_and_rearming_craft_wait() {
-    let world = scene(12, 40_000.0 * KM, true).await;
+    let mut world = scene(12, 40_000.0 * KM, true).await;
     {
-      let mut carrier = world.ships["Carrier"].write().unwrap();
+      let carrier = world.ships.get_mut("Carrier").unwrap();
       // Fighter 07 (Wing A) has fired everything and will rearm next round.
       let index = carrier.embarked.iter().position(|c| c.get_name() == "Fighter 07").unwrap();
       spend(&mut carrier.embarked[index]);
@@ -3656,7 +3637,7 @@ mod flight_tests {
 
     // With the stores empty as well there is nothing to rearm her with, so
     // she is ready as she is: she still has her laser.
-    world.ships["Carrier"].write().unwrap().magazine = Magazine::default();
+    world.ships.get_mut("Carrier").unwrap().magazine = Magazine::default();
     let out = launched(&orders(&world, "Carrier", &Intent::default()).unwrap()).unwrap();
     assert!(out.contains(&"Fighter 07".to_string()), "{out:?}");
   }
@@ -3671,7 +3652,7 @@ mod flight_tests {
   async fn a_spent_craft_goes_home_and_lands_when_close() {
     let mut world = scene(0, 8_000.0 * KM, true).await;
     put_out(&mut world, "Fighter 1", 20_000.0 * KM);
-    spend(&mut world.ships["Fighter 1"].write().unwrap());
+    spend(world.ships.get_mut("Fighter 1").unwrap());
     let intent = Intent {
       helm: Helm::Hold,
       ..Intent::default()
@@ -3682,8 +3663,9 @@ mod flight_tests {
     assert!(plan_of(&requests).first().0.magnitude() > G, "she burns for home: {requests:?}");
 
     // Within Short and matched: coast and land.
-    world.ships["Fighter 1"]
-      .write()
+    world
+      .ships
+      .get_mut("Fighter 1")
       .unwrap()
       .set_position(Vec3::new(0.0, 800.0 * KM, 0.0));
     let requests = orders(&world, "Fighter 1", &intent).unwrap();
@@ -3692,25 +3674,26 @@ mod flight_tests {
     let home = Some(Flight::Land {
       carrier: "Carrier".to_string(),
     });
-    assert_eq!(flight(&world, &world.ships["Fighter 1"].read().unwrap(), &intent), home);
+    assert_eq!(flight(&world, &world.ships["Fighter 1"], &intent), home);
 
     // Passing too fast, or the carrier burning: close on her, no Land yet.
-    world.ships["Fighter 1"]
-      .write()
+    world
+      .ships
+      .get_mut("Fighter 1")
       .unwrap()
       .set_velocity(Vec3::new(10_000.0, 0.0, 0.0));
     let requests = orders(&world, "Fighter 1", &intent).unwrap();
     assert!(!lands(&requests) && has_plan(&requests), "{requests:?}");
-    world.ships["Fighter 1"].write().unwrap().set_velocity(Vec3::zero());
-    world.ships["Carrier"].write().unwrap().plan = FlightPlan::new((Vec3::new(0.0, 3.0 * G, 0.0), 1000).into(), None);
+    world.ships.get_mut("Fighter 1").unwrap().set_velocity(Vec3::zero());
+    world.ships.get_mut("Carrier").unwrap().plan = FlightPlan::new((Vec3::new(0.0, 3.0 * G, 0.0), 1000).into(), None);
     assert!(
       !lands(&orders(&world, "Fighter 1", &intent).unwrap()),
       "the carrier is burning 3 G"
     );
-    world.ships["Carrier"].write().unwrap().plan = FlightPlan::default();
+    world.ships.get_mut("Carrier").unwrap().plan = FlightPlan::default();
 
-    world.ships["Carrier"].write().unwrap().magazine = Magazine::default();
-    assert_eq!(flight(&world, &world.ships["Fighter 1"].read().unwrap(), &intent), None);
+    world.ships.get_mut("Carrier").unwrap().magazine = Magazine::default();
+    assert_eq!(flight(&world, &world.ships["Fighter 1"], &intent), None);
   }
 
   /// A craft with her loads full stays out while an enemy is in contact --
@@ -3720,12 +3703,12 @@ mod flight_tests {
   async fn a_craft_with_nothing_to_fight_goes_home() {
     let mut world = scene(0, 8_000.0 * KM, true).await;
     put_out(&mut world, "Fighter 1", 800.0 * KM);
-    let craft = world.ships["Fighter 1"].read().unwrap().clone();
+    let craft = world.ships["Fighter 1"].clone();
     assert_eq!(flight(&world, &craft, &Intent::default()), None);
     let requests = orders(&world, "Fighter 1", &Intent::default()).unwrap();
     assert!(actions_of(&requests).contains(&ShipAction::ClearLand), "{requests:?}");
-    world.ships["Fighter 1"].write().unwrap().contacts.clear();
-    let craft = world.ships["Fighter 1"].read().unwrap().clone();
+    world.ships.get_mut("Fighter 1").unwrap().contacts.clear();
+    let craft = world.ships["Fighter 1"].clone();
     assert_eq!(
       flight(&world, &craft, &Intent::default()),
       Some(Flight::Land {
@@ -3750,16 +3733,16 @@ mod flight_tests {
       None,
       "no launch on the way out"
     );
-    let craft = world.ships["Fighter 20"].read().unwrap().clone();
+    let craft = world.ships["Fighter 20"].clone();
     assert_eq!(
       flight(&world, &craft, &Intent::default()),
       None,
       "the carrier has not started Jump Control yet"
     );
 
-    world.ships["Carrier"].write().unwrap().software_running = vec![Software::new(SoftwareKind::JumpControl, 2)];
+    world.ships.get_mut("Carrier").unwrap().software_running = vec![Software::new(SoftwareKind::JumpControl, 2)];
     assert_eq!(launched(&orders(&world, "Carrier", &Intent::default()).unwrap()), None);
-    let craft = world.ships["Fighter 20"].read().unwrap().clone();
+    let craft = world.ships["Fighter 20"].clone();
     assert_eq!(
       flight(&world, &craft, &Intent::default()),
       Some(Flight::Land {
@@ -3776,7 +3759,7 @@ mod flight_tests {
   async fn a_commanders_flight_order_overrides_the_crews() {
     let mut world = scene(12, 40_000.0 * KM, true).await;
     put_out(&mut world, "Fighter 20", 800.0 * KM);
-    world.ships["Fighter 20"].write().unwrap().contacts.clear();
+    world.ships.get_mut("Fighter 20").unwrap().contacts.clear();
     let hold = Intent {
       flight: Some(Flight::Hold),
       ..Intent::default()
@@ -3784,7 +3767,7 @@ mod flight_tests {
     let requests = orders(&world, "Fighter 20", &hold).unwrap();
     assert!(!lands(&requests) && !has_plan(&requests), "{requests:?}");
     assert!(actions_of(&requests).contains(&ShipAction::ClearLand), "{requests:?}");
-    spend(&mut world.ships["Fighter 20"].write().unwrap());
+    spend(world.ships.get_mut("Fighter 20").unwrap());
     assert!(
       lands(&orders(&world, "Fighter 20", &hold).unwrap()),
       "spent, she goes home even when told to hold"
@@ -3841,7 +3824,7 @@ mod flight_tests {
       ("Fighter 3", "Wing B"),
     ] {
       put_out(&mut world, name, 600.0 * KM);
-      let mut craft = world.ships[name].write().unwrap();
+      let craft = world.ships.get_mut(name).unwrap();
       craft.squadron = Some(wing.to_string());
       craft.contacts.clear();
     }
@@ -3866,17 +3849,11 @@ mod flight_tests {
   async fn a_pinned_ship_leaves_flight_operations_alone() {
     let mut world = scene(12, 40_000.0 * KM, true).await;
     put_out(&mut world, "Fighter 20", 5_000.0 * KM);
-    spend(&mut world.ships["Fighter 20"].write().unwrap());
-    world.ships["Fighter 20"].write().unwrap().pinned = true;
-    world.ships["Carrier"].write().unwrap().pinned = true;
-    assert_eq!(
-      flight(&world, &world.ships["Fighter 20"].read().unwrap(), &Intent::default()),
-      None
-    );
-    assert_eq!(
-      flight(&world, &world.ships["Carrier"].read().unwrap(), &Intent::default()),
-      None
-    );
+    spend(world.ships.get_mut("Fighter 20").unwrap());
+    world.ships.get_mut("Fighter 20").unwrap().pinned = true;
+    world.ships.get_mut("Carrier").unwrap().pinned = true;
+    assert_eq!(flight(&world, &world.ships["Fighter 20"], &Intent::default()), None);
+    assert_eq!(flight(&world, &world.ships["Carrier"], &Intent::default()), None);
   }
 
   /// Spent means the launchers have nothing left, in the mounts or the

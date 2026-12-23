@@ -1,3 +1,7 @@
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::expect_used)]
+#![cfg_attr(feature = "solver_corpus", expect(clippy::unwrap_used))]
+
 use cgmath::{InnerSpace, Zero};
 use gomez::nalgebra as na;
 use gomez::{Domain, Problem, SolverDriver, System};
@@ -233,6 +237,10 @@ impl FlightParams {
 const SCAN_STEPS: u32 = 1_600;
 const SCAN_FIRST: f64 = 1.0;
 const SCAN_LAST: f64 = 1e8;
+/// The flight times, in seconds, a pass-through may take. A path has a point
+/// for every turn, so its length has to be limited; a target further off than
+/// this is shadowed instead.
+const FLIGHT_TIMES: std::ops::RangeInclusive<f64> = 0.0..=SCAN_LAST;
 /// Halvings when refining a root or an edge: far below a second.
 const BISECTIONS: u32 = 80;
 
@@ -796,8 +804,8 @@ impl TargetParams {
         );
         let t = result[3];
 
-        if t < 0.0 {
-          warn!("(compute_target_path) First attempt failed. Time is negative.");
+        if !FLIGHT_TIMES.contains(&t) {
+          warn!("(compute_target_path) First attempt failed. Time {t} is out of range.");
           return None;
         }
         #[allow(clippy::cast_possible_truncation)]
@@ -834,8 +842,8 @@ impl TargetParams {
             );
             let t = result[3];
 
-            if t < 0.0 {
-              warn!("(compute_target_path) Second attempt failed. Time is negative.");
+            if !FLIGHT_TIMES.contains(&t) {
+              warn!("(compute_target_path) Second attempt failed. Time {t} is out of range.");
               return None;
             }
 
@@ -1824,5 +1832,20 @@ mod tests {
     info!("Start Pos: {:?}\nEnd Pos: {:?}", params.start_pos, params.end_pos,);
     info!("Start Vel: {:?}\nEnd Vel: {:?}", params.start_vel, params.end_vel);
     info!("Path: {:?}\nVel{:?}", result.path, result.end_velocity);
+  }
+
+  /// A target too far off to reach in the longest flight plotted is shadowed.
+  #[test_log::test]
+  fn plot_course_shadows_a_target_beyond_the_longest_flight() {
+    let r = plot_course(
+      Vec3::zero(),
+      Vec3::zero(),
+      G,
+      Vec3::new(1.0e24, 0.0, 0.0),
+      Vec3::zero(),
+      None,
+      None,
+    );
+    assert_eq!(r.mode, PathMode::Shadow);
   }
 }

@@ -1,6 +1,9 @@
 //! How long the world takes to send and to play a round, by scenario:
 //! `cargo run --release --example gravity_timing -- <scenario files...>`.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use std::time::Instant;
 
 use callisto::entity::Entities;
@@ -62,11 +65,8 @@ fn main() {
     let send_lines = lines();
     let mut rng = <rand::rngs::SmallRng as rand::SeedableRng>::seed_from_u64(1);
     let clock = Instant::now();
-    let snapshot: std::collections::HashMap<String, callisto::ship::Ship> = world
-      .ships
-      .iter()
-      .map(|(name, ship)| (name.clone(), ship.read().unwrap().clone()))
-      .collect();
+    let snapshot: std::collections::BTreeMap<String, callisto::ship::Ship> =
+      world.ships.iter().map(|(name, ship)| (name.clone(), ship.clone())).collect();
     world.update_all(&snapshot, &callisto::action::BoostMap::default(), &mut rng);
     let round = clock.elapsed();
     let round_lines = lines();

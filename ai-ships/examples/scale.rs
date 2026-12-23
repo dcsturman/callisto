@@ -17,6 +17,9 @@
 //! 12 would; `SCALE_WRITE=<file.json>` also writes that world out as a
 //! scenario, to load in the browser.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::clone_on_ref_ptr)]
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -36,11 +39,8 @@ use ai_ships::observation::observe;
 /// enemy fleet.
 fn launch_salvos(server: &Server, count: usize, salvo: usize) -> Result<(), String> {
   let mut world = server.get_unlocked_entities().map_err(|e| e.to_string())?;
-  let mut ships: Vec<(String, Option<Team>)> = world
-    .ships
-    .iter()
-    .map(|(name, ship)| (name.clone(), ship.read().unwrap().team))
-    .collect();
+  let mut ships: Vec<(String, Option<Team>)> =
+    world.ships.iter().map(|(name, ship)| (name.clone(), ship.team)).collect();
   ships.sort_by(|a, b| a.0.cmp(&b.0));
   let weapon = Weapon::single(WeaponType::Missile, WeaponMount::Turret);
   let timer = Instant::now();
@@ -107,7 +107,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let world = player.get_entities().map_err(|e| format!("{e:?}"))?;
     let ship_count = world.ships.len();
     let salvo_count = world.missiles.len();
-    let missile_count: usize = world.missiles.values().map(|m| usize::from(m.read().unwrap().count)).sum();
+    let missile_count: usize = world.missiles.values().map(|m| usize::from(m.count)).sum();
     let round = world.round;
 
     let timer = Instant::now();

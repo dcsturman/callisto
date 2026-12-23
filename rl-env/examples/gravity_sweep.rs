@@ -3,6 +3,9 @@
 //! hard it pulls against her drive, and whether her plan as written flies her
 //! into it within five turns.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used)]
+
 use callisto::entity::{Entities, Entity, G};
 use callisto::gravity::GravityReport;
 
@@ -30,7 +33,6 @@ fn main() {
     };
     let bodies = world.bodies_now();
     for ship in world.ships.values() {
-      let ship = ship.read().unwrap();
       let thrust = f64::from(ship.max_acceleration()) * G;
       let report = GravityReport::at(&bodies, ship.get_position(), (thrust > 0.0).then_some(thrust));
       let crash = ship.crash_turn(&bodies, 5);

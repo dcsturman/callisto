@@ -1,5 +1,18 @@
 //! Fog of war, and what the simple commanders make of it.
 
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![allow(
+  clippy::unwrap_used,
+  clippy::expect_used,
+  clippy::wildcard_enum_match_arm,
+  clippy::iter_over_hash_type,
+  clippy::clone_on_ref_ptr,
+  clippy::redundant_clone,
+  clippy::panic,
+  clippy::unreachable,
+  clippy::string_slice
+)]
+
 use std::sync::Arc;
 
 use ai_ships::commander::{Close, Commander, Hold};
@@ -25,9 +38,9 @@ async fn ambush() -> Entities {
     ("Escort", 8_000.0 * KM, Team::Blue),
   ] {
     world.add_ship(name.to_string(), Vec3::new(x, 0.0, 0.0), Vec3::zero(), &design, None, None);
-    world.ships[name].write().unwrap().team = Some(team);
+    world.ships.get_mut(name).unwrap().team = Some(team);
   }
-  world.ships["Pirate"].write().unwrap().contacts = vec!["Yacht".to_string()];
+  world.ships.get_mut("Pirate").unwrap().contacts = vec!["Yacht".to_string()];
   world
 }
 
@@ -106,8 +119,8 @@ async fn hold_fights_where_it_is_and_close_goes_to_its_guns_range() {
 
 #[tokio::test]
 async fn with_no_enemy_in_contact_a_commander_holds() {
-  let world = ambush().await;
-  world.ships["Pirate"].write().unwrap().contacts.clear();
+  let mut world = ambush().await;
+  world.ships.get_mut("Pirate").unwrap().contacts.clear();
   let view = observe(&world, &["Pirate".to_string()]);
   let decided = Close.decide(&view).await;
   assert_eq!(decided[0].1.helm, Helm::Hold);
@@ -137,7 +150,7 @@ async fn a_ship_that_out_reaches_its_enemy_stands_off() {
     None,
   );
   {
-    let mut ship = world.ships["Executor"].write().unwrap();
+    let ship = world.ships.get_mut("Executor").unwrap();
     ship.team = Some(Team::Gold);
     ship.contacts = vec!["Pirate".to_string()];
   }
@@ -180,13 +193,13 @@ async fn a_ship_that_out_reaches_its_enemy_stands_off() {
 /// sensor station's panel shows -- even an enemy it has not found itself.
 #[tokio::test]
 async fn a_side_knows_who_has_found_it() {
-  let world = ambush().await;
+  let mut world = ambush().await;
   {
-    let mut escort = world.ships["Escort"].write().unwrap();
+    let escort = world.ships.get_mut("Escort").unwrap();
     escort.contacts = vec!["Pirate".to_string()];
     escort.sensor_locks = vec!["Pirate".to_string()];
   }
-  world.ships["Yacht"].write().unwrap().contacts = vec!["Pirate".to_string()];
+  world.ships.get_mut("Yacht").unwrap().contacts = vec!["Pirate".to_string()];
   let view = observe(&world, &["Pirate".to_string()]);
   let mut watching: Vec<(&str, bool)> = view.watchers.iter().map(|w| (w.by.as_str(), w.lock)).collect();
   watching.sort_unstable();

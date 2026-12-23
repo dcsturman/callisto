@@ -6,6 +6,9 @@
 //! pull, how often a world hid one ship from an enemy, and how many ships
 //! flew into the ground.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::expect_used)]
+
 use std::sync::Arc;
 
 use callisto::cover::blocking;
@@ -48,7 +51,7 @@ fn main() {
       loop {
         let world = game.world();
         let bodies = world.bodies_now();
-        let ships: Vec<_> = world.ships.values().map(|ship| ship.read().unwrap().clone()).collect();
+        let ships: Vec<_> = world.ships.values().cloned().collect();
         for ship in &ships {
           let pull = field(&bodies, ship.get_position(), 0.0).magnitude();
           ship_rounds += 1;

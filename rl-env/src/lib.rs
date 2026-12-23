@@ -8,6 +8,22 @@
 //!
 //! See `docs/rl_plan.md` for the why.
 
+// Tests are exempt from these rules: see docs/code_review_guide.md.
+#![cfg_attr(
+  test,
+  allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::iter_over_hash_type,
+    clippy::clone_on_ref_ptr,
+    clippy::redundant_clone,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::string_slice,
+  )
+)]
+
 pub mod batch;
 pub mod calibrate;
 pub mod game;

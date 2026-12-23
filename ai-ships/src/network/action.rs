@@ -14,6 +14,9 @@
 //! (`callisto::tactics::set_crews_defend`), so there the network decides
 //! alone.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm)]
+
 use std::collections::{BTreeMap, HashMap};
 
 use crate::decision::{straggler_margin, STRAGGLER_STEP};
@@ -362,7 +365,7 @@ fn defend_of(choice: usize, ship: &Ship, fire: Option<&str>, view: &Observation)
 }
 
 /// The ship at the head of a chain of follows, or `None` for a loop.
-fn root_of<'a>(ship: &'a str, guides: &'a HashMap<String, String>) -> Option<&'a str> {
+fn root_of<'a>(ship: &'a str, guides: &'a BTreeMap<String, String>) -> Option<&'a str> {
   let mut at = ship;
   for _ in 0..=guides.len() {
     match guides.get(at) {
@@ -395,7 +398,7 @@ pub fn side_intents_with(
   own: &[(&Ship, &Choice, &Picture)], view: &Observation, missile_sharing: bool,
 ) -> Vec<(String, Intent)> {
   let mut helms: BTreeMap<String, Helm> = BTreeMap::new();
-  let mut guides: HashMap<String, String> = HashMap::new();
+  let mut guides: BTreeMap<String, String> = BTreeMap::new();
   for (ship, choice, picture) in own {
     let (helm, guide) = helm_of(choice, picture);
     let name = ship.get_name().to_string();
@@ -744,12 +747,12 @@ mod spinal_tests {
       None,
       None,
     );
-    world.ships["Monitor"].write().unwrap().team = Some(Team::Blue);
-    world.ships["Fighter"].write().unwrap().team = Some(Team::Red);
-    world.ships["Cruiser"].write().unwrap().team = Some(Team::Red);
+    world.ships.get_mut("Monitor").unwrap().team = Some(Team::Blue);
+    world.ships.get_mut("Fighter").unwrap().team = Some(Team::Red);
+    world.ships.get_mut("Cruiser").unwrap().team = Some(Team::Red);
     world.establish_initial_contacts();
     let view = observe(&world, &["Monitor".to_string()]);
-    let ship = world.ships["Monitor"].read().unwrap().clone();
+    let ship = world.ships["Monitor"].clone();
     let choice: Choice = [0; HEADS];
     let picture = Picture::default();
     let mut intents = vec![(
@@ -900,7 +903,7 @@ mod defend_tests {
       None,
     );
     for (name, team) in [("Gunboat", Team::Blue), ("Raider", Team::Red)] {
-      let mut ship = world.ships[name].write().unwrap();
+      let ship = world.ships.get_mut(name).unwrap();
       ship.team = Some(team);
       ship.active_weapons = vec![true; 5];
       let gunners = if short_handed && name == "Gunboat" { 3 } else { 5 };
@@ -915,15 +918,15 @@ mod defend_tests {
   }
 
   fn gunboat(world: &Entities) -> Ship {
-    world.ships["Gunboat"].read().unwrap().clone()
+    world.ships["Gunboat"].clone()
   }
 
   #[test]
   fn the_defenders_are_the_crewed_laser_turrets() {
     assert_eq!(defenders(&gunboat(&world(false))), vec![0, 2, 3]);
     assert_eq!(defenders(&gunboat(&world(true))), vec![0, 2], "no gunner at 3");
-    let world = world(false);
-    world.ships["Gunboat"].write().unwrap().active_weapons[2] = false;
+    let mut world = world(false);
+    world.ships.get_mut("Gunboat").unwrap().active_weapons[2] = false;
     assert_eq!(defenders(&gunboat(&world)), vec![0, 3], "2 is switched off");
   }
 

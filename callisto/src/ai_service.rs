@@ -29,6 +29,9 @@
 //! service is down the failure is logged, the connection is retried, and the
 //! ships sit there meanwhile, as a ship with no crew does.
 
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::unwrap_used, clippy::expect_used, clippy::clone_on_ref_ptr)]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -60,14 +63,10 @@ pub struct AiSide {
 pub type Sides = BTreeMap<String, AiSide>;
 
 /// Which ships in this world the AI should be crewing, and on which sides.
-///
-/// # Panics
-/// Panics if a ship's lock is poisoned.
 #[must_use]
 pub fn sides_of(entities: &Entities) -> Sides {
   let mut sides = Sides::new();
   for ship in entities.ships.values() {
-    let ship = ship.read().unwrap();
     if ship.controller != Controller::Ai {
       continue;
     }
@@ -533,7 +532,7 @@ mod tests {
         None,
         None,
       );
-      let mut ship = entities.ships.get(name).unwrap().write().unwrap();
+      let ship = entities.ships.get_mut(name).unwrap();
       ship.team = team;
       if ai {
         ship.controller = Controller::Ai;

@@ -1,6 +1,7 @@
-use std::collections::{HashMap, HashSet};
-use std::hash::BuildHasher;
-use std::sync::{Arc, RwLock};
+// Existing code, not yet checked against docs/code_review_guide.md.
+#![expect(clippy::wildcard_enum_match_arm, clippy::redundant_clone)]
+
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -187,36 +188,21 @@ pub fn describe_boost(target: &BoostTarget) -> String {
 /// there is a matching queued action in `actions`; for pilot-state targets
 /// (Evade / `AssistGunner`), the underlying ship state is set. Used by Phase
 /// 0 to drop boosts whose target is no longer applicable.
-///
-/// # Panics
-/// Panics if a ship lock cannot be acquired for read.
 #[must_use]
-pub fn boost_target_alive<S: BuildHasher>(
-  target: &BoostTarget, actions: &ShipActionList, ships: &HashMap<String, Arc<RwLock<Ship>>, S>,
-) -> bool {
+pub fn boost_target_alive(target: &BoostTarget, actions: &ShipActionList, ships: &BTreeMap<String, Ship>) -> bool {
   match target {
     BoostTarget::Evade { ship } => {
-      let Some(ship_lock) = ships.get(ship) else {
-        return false;
-      };
-      let ship_ref = ship_lock.read().expect("(boost_target_alive) Unable to read ship lock.");
-      return ship_ref.get_dodge_thrust() > 0;
+      return ships.get(ship).is_some_and(|ship| ship.get_dodge_thrust() > 0);
     }
     BoostTarget::AssistGunner { ship } => {
-      let Some(ship_lock) = ships.get(ship) else {
-        return false;
-      };
-      let ship_ref = ship_lock.read().expect("(boost_target_alive) Unable to read ship lock.");
-      return ship_ref.get_assist_gunners();
+      return ships.get(ship).is_some_and(Ship::get_assist_gunners);
     }
     // Backed by no action: live whenever there is still something to find.
     BoostTarget::Detection { ship, target } => {
       let (Some(observer), Some(quarry)) = (ships.get(ship), ships.get(target)) else {
         return false;
       };
-      let observer = observer.read().expect("(boost_target_alive) Unable to read ship lock.");
-      let quarry = quarry.read().expect("(boost_target_alive) Unable to read ship lock.");
-      return !observer.detects(&quarry);
+      return !observer.detects(quarry);
     }
     _ => {}
   }
@@ -502,9 +488,6 @@ pub type ShipActionList = Vec<(String, Vec<ShipAction>)>;
 /// # Arguments
 /// * `entities` - The entities to merge the actions into.  We pass this as we need both ship data and the existing actions.
 /// * `new_actions` - The new actions to merge into the entities.
-///
-/// # Panics
-/// Panics if the lock cannot be obtained to read a ship.
 #[allow(clippy::too_many_lines)]
 pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
   let ships = &entities.ships;
@@ -559,37 +542,33 @@ pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
           // We need a specific "anti-action" so we can differentiate between a client that is just missing some information and
           // one that actually wants to eliminate the action.
           ShipAction::DeleteFireAction { weapon_id } => {
-            let Some(ship_lock) = &ships.get(&next_ship) else {
+            let Some(ship) = ships.get(&next_ship) else {
               continue;
             };
-            let ship = ship_lock.read().expect("(Action.merge) Unable to read ship lock.");
-            let current_weapons = ship.weapons();
-            let weapon = &current_weapons[weapon_id];
+            let weapons = ship.weapons();
+            // Orders name mounts by index, and the client may name one the ship doesn't have.
+            let Some(weapon) = weapons.get(weapon_id) else {
+              continue;
+            };
             // Find a _similar_ weapon to the one being deleted and delete the highest number of that (to avoid race conditions)
-            let mut sorted_similar_weapon_id = current_actions
+            let highest_similar = current_actions
               .iter()
               .filter_map(|action| match action {
                 ShipAction::PointDefenseAction { weapon_id, .. } | ShipAction::FireAction { weapon_id, .. } => {
-                  if current_weapons[*weapon_id] == *weapon {
-                    Some(*weapon_id)
-                  } else {
-                    None
-                  }
+                  Some(*weapon_id)
                 }
                 _ => None,
               })
-              .collect::<Vec<_>>();
-            sorted_similar_weapon_id.sort_unstable();
-            // Be defensive... if there are no similar weapons, then just continue in the loop.
-            if sorted_similar_weapon_id.is_empty() {
+              .filter(|id| weapons.get(*id) == Some(weapon))
+              .max();
+            let Some(highest_similar) = highest_similar else {
               continue;
-            }
-            let max_similar_weapon_id = sorted_similar_weapon_id.last().unwrap();
+            };
 
             // Retain everything except the FireAction with the highest number of the similar weapon
             current_actions.retain(|action| {
-              !matches!(action, ShipAction::FireAction{weapon_id, ..} if max_similar_weapon_id == weapon_id)
-                && !matches!(action, ShipAction::PointDefenseAction{weapon_id, ..} if max_similar_weapon_id == weapon_id)
+              !matches!(action, ShipAction::FireAction{weapon_id, ..} if *weapon_id == highest_similar)
+                && !matches!(action, ShipAction::PointDefenseAction{weapon_id, ..} if *weapon_id == highest_similar)
             });
           }
           // One job per engineer, and a new one replaces whatever that
@@ -685,8 +664,9 @@ mod tests {
   use super::*;
   use crate::entity::Vec3;
   use crate::ship::{Ship, ShipDesignTemplate};
+  use std::sync::Arc;
 
-  fn make_ship_map(name: &str, dodge: u8, assist: bool) -> HashMap<String, Arc<RwLock<Ship>>> {
+  fn make_ship_map(name: &str, dodge: u8, assist: bool) -> BTreeMap<String, Ship> {
     let mut ship = Ship::new(
       name.to_string(),
       Vec3::new(0.0, 0.0, 0.0),
@@ -704,8 +684,8 @@ mod tests {
         .set_pilot_actions(None, Some(assist))
         .expect("(test) set_pilot_actions failed");
     }
-    let mut map: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
-    map.insert(name.to_string(), Arc::new(RwLock::new(ship)));
+    let mut map: BTreeMap<String, Ship> = BTreeMap::new();
+    map.insert(name.to_string(), ship);
     map
   }
 
@@ -958,7 +938,7 @@ mod tests {
     assert!(boost_target_alive(&target, &actions, &ships));
 
     // Ship missing -> not alive.
-    let empty: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
+    let empty: BTreeMap<String, Ship> = BTreeMap::new();
     assert!(!boost_target_alive(&target, &actions, &empty));
   }
 
@@ -975,7 +955,39 @@ mod tests {
     assert!(boost_target_alive(&target, &actions, &ships));
 
     // Ship missing -> not alive.
-    let empty: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
+    let empty: BTreeMap<String, Ship> = BTreeMap::new();
     assert!(!boost_target_alive(&target, &actions, &empty));
+  }
+
+  /// Withdrawing fire for a mount the ship doesn't have leaves its orders as
+  /// they were.
+  #[test]
+  fn deleting_fire_for_a_missing_mount_changes_nothing() {
+    let mut entities = Entities::default();
+    let design = Arc::new(ShipDesignTemplate::default());
+    entities.add_ship(
+      "Exec".to_string(),
+      Vec3::new(0.0, 0.0, 0.0),
+      Vec3::new(0.0, 0.0, 0.0),
+      &design,
+      None,
+      None,
+    );
+    let queued = vec![
+      ShipAction::PointDefenseAction {
+        weapon_id: 0,
+        protecting: None,
+      },
+      ShipAction::PointDefenseAction {
+        weapon_id: 500,
+        protecting: None,
+      },
+    ];
+    merge(&mut entities, vec![("Exec".to_string(), queued.clone())]);
+    merge(
+      &mut entities,
+      vec![("Exec".to_string(), vec![ShipAction::DeleteFireAction { weapon_id: 500 }])],
+    );
+    assert_eq!(entities.actions, vec![("Exec".to_string(), queued)]);
   }
 }

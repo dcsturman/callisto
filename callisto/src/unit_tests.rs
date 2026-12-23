@@ -416,7 +416,7 @@ async fn test_update_ship() {
 
   let response = server.get_entities_json();
   let entities = serde_json::from_str::<Entities>(response.as_str()).unwrap();
-  let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+  let ship = entities.ships.get("ship1").unwrap();
   assert_eq!(ship.get_position(), Vec3::new(1000.0 * DELTA_TIME_F64, 0.0, 0.0));
   assert_eq!(ship.get_velocity(), Vec3::new(1000.0, 0.0, 0.0));
 }
@@ -562,7 +562,7 @@ async fn test_set_acceleration() {
   let response = server.get_entities_json();
   let entities = serde_json::from_str::<Entities>(response.as_str()).unwrap();
 
-  let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+  let ship = entities.ships.get("ship1").unwrap();
   let flight_plan = &ship.plan;
   assert_eq!(flight_plan.first().0, [0.0, 0.0, 0.0].into());
   assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
@@ -573,7 +573,7 @@ async fn test_set_acceleration() {
 
   let response = server.get_entities_json();
   let entities = serde_json::from_str::<Entities>(response.as_str()).unwrap();
-  let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+  let ship = entities.ships.get("ship1").unwrap();
   let flight_plan = &ship.plan;
   assert_eq!(flight_plan.first().0, [1.0, 2.0, 2.0].into());
   assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
@@ -778,7 +778,7 @@ async fn test_exhausted_missile() {
     .unwrap()
     .missiles
     .values()
-    .map(|missile| missile.read().unwrap().count)
+    .map(|missile| missile.count)
     .collect();
   assert_eq!(salvoes, vec![3], "one salvo of three in flight");
 
@@ -960,8 +960,6 @@ async fn test_point_defense_battery_intercepts_missiles() {
       .unwrap()
       .ships
       .get("attacker")
-      .unwrap()
-      .read()
       .unwrap()
       .contacts
       .iter()
@@ -1412,14 +1410,14 @@ async fn test_get_entities() {
 
   // Check the ship
   assert_eq!(entities.ships.len(), 1);
-  let ship = entities.ships.get(&ship_name).unwrap().read().unwrap();
+  let ship = entities.ships.get(&ship_name).unwrap();
   assert_eq!(ship.get_name(), ship_name);
   assert_eq!(ship.get_position(), ship_position);
   assert_eq!(ship.get_velocity(), ship_velocity);
 
   // Check the planet
   assert_eq!(entities.planets.len(), 1);
-  let planet = entities.planets.get(&planet_name).unwrap().read().unwrap();
+  let planet = entities.planets.get(&planet_name).unwrap();
   assert_eq!(planet.get_name(), planet_name);
   assert_eq!(planet.get_position(), planet_position);
   assert_eq!(planet.color, planet_color);
@@ -1482,7 +1480,7 @@ async fn test_missile_impact_close() {
   // Check that the target ship took damage
   let entities = server.get_entities_json();
   let entities = serde_json::from_str::<Entities>(&entities).unwrap();
-  let target_ship = entities.ships.get("ship2").unwrap().read().unwrap();
+  let target_ship = entities.ships.get("ship2").unwrap();
   assert!(
     target_ship.get_current_hull_points() < target_ship.get_max_hull_points(),
     "Target ship should have taken damage"
@@ -1513,7 +1511,7 @@ async fn test_missile_impact_close() {
   // Check that the target ship took damage
   let entities = server.get_entities_json();
   let entities = serde_json::from_str::<Entities>(&entities).unwrap();
-  let target_ship = entities.ships.get("ship2").unwrap().read().unwrap();
+  let target_ship = entities.ships.get("ship2").unwrap();
   assert!(
     target_ship.get_current_hull_points() < target_ship.get_max_hull_points(),
     "Target ship should have taken damage"
@@ -1541,7 +1539,7 @@ async fn test_set_agility() {
 
   // Verify the ship's agility has been updated
   let entities = server.get_entities().unwrap();
-  let ship = entities.ships.get("agile_ship").unwrap().read().unwrap();
+  let ship = entities.ships.get("agile_ship").unwrap();
   assert_eq!(ship.get_dodge_thrust(), 1);
 
   // Test setting agility with an invalid (too high) value
@@ -1581,7 +1579,7 @@ async fn test_set_pilot_actions_aid_gunner() {
 
   // Verify the ship's crew actions have been updated
   let entities = server.get_entities().unwrap();
-  let ship = entities.ships.get("test_ship").unwrap().read().unwrap();
+  let ship = entities.ships.get("test_ship").unwrap();
   assert!(ship.get_assist_gunners());
 
   // Now disable aid_gunner
@@ -1594,7 +1592,7 @@ async fn test_set_pilot_actions_aid_gunner() {
 
   // Verify the ship's crew actions have been updated
   let entities = server.get_entities().unwrap();
-  let ship = entities.ships.get("test_ship").unwrap().read().unwrap();
+  let ship = entities.ships.get("test_ship").unwrap();
   assert!(!ship.get_assist_gunners());
 
   // Verify you cannot assist_gunner if there isn't enough thrust
@@ -2031,7 +2029,7 @@ async fn test_add_ship_with_weapons() {
   assert_eq!(response, "Add ship action executed");
 
   let entities = server.get_entities().unwrap();
-  let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+  let ship = entities.ships.get("ship1").unwrap();
   assert_eq!(ship.weapons(), custom_armament());
   assert_eq!(
     ship.active_weapons.len(),
@@ -2043,7 +2041,6 @@ async fn test_add_ship_with_weapons() {
     4,
     "the design itself must be untouched by a per-ship armament"
   );
-  drop(ship);
 
   // And it survives serialization out to a client.
   let wire: serde_json::Value = serde_json::from_str(&server.get_entities_json()).unwrap();
@@ -2070,7 +2067,7 @@ async fn test_add_ship_accepts_every_mount_shape() {
   server.add_ship(serde_json::from_str(request).unwrap()).unwrap();
 
   let entities = server.get_entities().unwrap();
-  let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+  let ship = entities.ships.get("ship1").unwrap();
   assert_eq!(
     ship.weapons(),
     vec![
@@ -2082,7 +2079,6 @@ async fn test_add_ship_accepts_every_mount_shape() {
     ]
   );
   assert_eq!(ship.active_weapons.len(), 5);
-  drop(ship);
 
   // And it comes back out on the wire exactly as sent.
   let wire: serde_json::Value = serde_json::from_str(&server.get_entities_json()).unwrap();
@@ -2107,10 +2103,9 @@ async fn test_add_ship_without_weapons_inherits_design() {
   server.add_ship(serde_json::from_str(request).unwrap()).unwrap();
 
   let entities = server.get_entities().unwrap();
-  let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+  let ship = entities.ships.get("ship1").unwrap();
   assert_eq!(ship.weapons(), ship.design.weapons.as_slice());
   assert_eq!(ship.active_weapons.len(), 4);
-  drop(ship);
 
   let wire: serde_json::Value = serde_json::from_str(&server.get_entities_json()).unwrap();
   assert!(
@@ -2270,10 +2265,10 @@ async fn test_scenario_round_trip_with_and_without_weapons() {
 
   let entities = Entities::load_from_bytes(WEAPONS_SCENARIO.as_bytes(), "weapons_test.json").unwrap();
   {
-    let stock = entities.ships.get("Stock").unwrap().read().unwrap();
+    let stock = entities.ships.get("Stock").unwrap();
     assert_eq!(stock.weapons(), stock.design.weapons.as_slice());
     assert_eq!(stock.active_weapons.len(), 4);
-    let custom = entities.ships.get("Custom").unwrap().read().unwrap();
+    let custom = entities.ships.get("Custom").unwrap();
     assert_eq!(custom.weapons(), custom_armament());
     assert_eq!(custom.active_weapons.len(), 2);
   }
@@ -2293,10 +2288,7 @@ async fn test_scenario_round_trip_with_and_without_weapons() {
 
   // And what we saved loads back to the same armament.
   let reloaded = Entities::load_from_bytes(saved.to_string().as_bytes(), "weapons_test.json").unwrap();
-  assert_eq!(
-    reloaded.ships.get("Custom").unwrap().read().unwrap().weapons(),
-    custom_armament()
-  );
+  assert_eq!(reloaded.ships.get("Custom").unwrap().weapons(), custom_armament());
 }
 
 /// `Reset` restores each ship's own armament, not just its design's.
@@ -2310,15 +2302,7 @@ async fn test_reset_preserves_ship_weapons() {
   let player = PlayerManager::new(Some(Arc::new(server)), setup_authenticator(), true);
 
   assert_eq!(
-    player
-      .get_entities()
-      .unwrap()
-      .ships
-      .get("Custom")
-      .unwrap()
-      .read()
-      .unwrap()
-      .weapons(),
+    player.get_entities().unwrap().ships.get("Custom").unwrap().weapons(),
     custom_armament()
   );
 
@@ -2327,7 +2311,7 @@ async fn test_reset_preserves_ship_weapons() {
   player.add_ship(serde_json::from_str(strip).unwrap()).unwrap();
   {
     let entities = player.get_entities().unwrap();
-    let ship = entities.ships.get("Custom").unwrap().read().unwrap();
+    let ship = entities.ships.get("Custom").unwrap();
     assert_eq!(ship.weapons(), ship.design.weapons.as_slice());
     assert_eq!(ship.active_weapons.len(), 4);
   }
@@ -2335,11 +2319,11 @@ async fn test_reset_preserves_ship_weapons() {
   player.reset().unwrap();
 
   let entities = player.get_entities().unwrap();
-  let ship = entities.ships.get("Custom").unwrap().read().unwrap();
+  let ship = entities.ships.get("Custom").unwrap();
   assert_eq!(ship.weapons(), custom_armament());
   assert_eq!(ship.active_weapons.len(), 2);
   assert_eq!(
-    entities.ships.get("Stock").unwrap().read().unwrap().weapons().len(),
+    entities.ships.get("Stock").unwrap().weapons().len(),
     4,
     "a stock ship still inherits its design after a reset"
   );
@@ -2385,13 +2369,13 @@ async fn test_scenario_round_trip_with_controller_and_orders() {
 
   let entities = Entities::load_from_bytes(AI_SCENARIO.as_bytes(), "ai_test.json").unwrap();
   {
-    let pirate = entities.ships.get("Pirate").unwrap().read().unwrap();
+    let pirate = entities.ships.get("Pirate").unwrap();
     assert_eq!(pirate.controller, Controller::Ai);
     assert_eq!(
       pirate.orders.as_deref(),
       Some("Stay dark until the yacht passes the moon, then close.")
     );
-    let crewed = entities.ships.get("Crewed").unwrap().read().unwrap();
+    let crewed = entities.ships.get("Crewed").unwrap();
     assert_eq!(crewed.controller, Controller::Human);
     assert!(crewed.orders.is_none());
   }
@@ -2437,7 +2421,7 @@ async fn test_set_controller_and_orders() {
     .unwrap();
   let read = |server: &PlayerManager| {
     let entities = server.get_entities().unwrap();
-    let ship = entities.ships.get("Pirate").unwrap().read().unwrap();
+    let ship = entities.ships.get("Pirate").unwrap();
     (ship.controller, ship.orders.clone())
   };
   assert_eq!(read(&server), (Controller::Ai, Some("Close and board.".to_string())));
@@ -2515,7 +2499,7 @@ async fn test_ai_report_follows_the_controller() {
     .unwrap();
   let read = |server: &PlayerManager| {
     let entities = server.get_entities().unwrap();
-    let ship = entities.ships.get("Pirate").unwrap().read().unwrap();
+    let ship = entities.ships.get("Pirate").unwrap();
     ship.ai_report.clone()
   };
   assert_eq!(read(&server), Some(report.clone()));
@@ -2597,7 +2581,7 @@ async fn test_spare_and_own_gunner_reloads() {
 
   let racks = |server: &PlayerManager| {
     let entities = server.get_entities().unwrap();
-    let ship = entities.ships.get("ship1").unwrap().read().unwrap();
+    let ship = entities.ships.get("ship1").unwrap();
     (ship.loaded(2).missiles, ship.loaded(3).missiles, ship.magazine.missiles)
   };
   assert_eq!(racks(&server), (12, 12, 48));
