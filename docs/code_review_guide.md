@@ -1,6 +1,6 @@
 # Code review guide
 
-These rules apply to all Rust code in `callisto/`, `ai-ships/` and `rl-env/`, both when writing it and when reviewing it. The review process applies to every change.
+These rules apply to all Rust code in `callisto/`, `ai-ships/` and `rl-env/`, both when writing it and when reviewing it. The review process applies to every pull request that changes code.
 
 ## Comments
 
@@ -87,7 +87,7 @@ There should be almost no way to get an unexpected panic. One task runs every ga
 
 ## Review process
 
-1. **Give each review its own thread**, separate from the one that wrote the change.
+1. **Review every pull request that changes code as soon as it opens, and before it is merged.** Give each review its own thread, separate from the one that wrote the change.
 2. **Run the tools first**, so that the review covers only what they can't check:
 
    ```bash

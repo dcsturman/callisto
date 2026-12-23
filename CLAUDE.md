@@ -80,6 +80,7 @@ Logging uses `tracing` with `tracing-stackdriver` so structured fields land in G
 - Outside tests, handle errors with `Result` and `?`. Use `unwrap()` or `expect()` only in the rare case where we know it is safe, with a comment above it explaining why and an `#[allow(clippy::unwrap_used)]` (or `expect_used`) on that statement.
 - There should be almost no way to get an unexpected panic. Never let input cause one, including through `panic!`, indexing, slicing or dividing by zero.
 - Match the project's own enums without `_`. Never hold a lock across an `.await`. Never let `HashMap` order affect a game.
+- Every pull request that changes code is reviewed in its own thread as soon as it opens, before it is merged.
 - Older code doesn't all follow these rules. Follow them in new and changed code, and clean up older code in separate PRs.
 
 Formatting and linting:
