@@ -1,8 +1,9 @@
 import * as React from "react";
 import { ShipNameTag, ShipRef } from "components/controls/ShipNameTag";
-import {useCallback, useMemo, useState} from "react";
+import {useCallback, useMemo, useRef, useState} from "react";
 import * as THREE from "three";
-import { animated, useSpring } from "@react-spring/three";
+import { useFrame } from "@react-three/fiber";
+import { BURST_MS, burstProgress, Look, lookAlong, Step } from "lib/effectTiming";
 import { scaleVector } from "lib/Util";
 import { SCALE } from "lib/universal";
 import { findShip } from "lib/entities";
@@ -63,6 +64,23 @@ const BEAM_FADE_MS = 700;
 // whatever `linewidth` says, which is why this is a solid body rather than one.
 const BEAM_RADIUS_FRACTION = 0.004;
 
+// The three layers of a ship coming apart. Each starts at its FROM look and
+// moves through its steps.
+const FLASH_FROM: Look = { scale: 0.4, opacity: 1.0 };
+const FLASH_STEPS: Step[] = [
+  { scale: 3.0, opacity: 0.9, ms: 170 },
+  { scale: 4.0, opacity: 0.0, ms: 170 },
+];
+const FIREBALL_FROM: Look = { scale: 0.3, opacity: 0.95 };
+const FIREBALL_STEPS: Step[] = [
+  { scale: 5.0, opacity: 0.7, ms: 650 },
+  { scale: 8.0, opacity: 0.0, ms: 650 },
+];
+const SHELL_FROM: Look = { scale: 1.0, opacity: 0.45 };
+const SHELL_DELAY_MS = 120;
+const SHELL_MS = 2600;
+const SHELL_STEPS: Step[] = [{ scale: 14.0, opacity: 0.0, ms: SHELL_MS }];
+
 /**
  * A ship named in a result: who it was, and the side it was on when the line
  * was written.
@@ -120,6 +138,45 @@ export const defaultEvent = () => {
   return createEvent("", null, null, null, null);
 };
 
+type EffectMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+
+/** Give a mesh the look its effect has reached. */
+function show(mesh: EffectMesh | null, look: Look) {
+  if (mesh != null) {
+    mesh.scale.setScalar(look.scale);
+    mesh.material.opacity = look.opacity;
+  }
+}
+
+/**
+ * Run an effect by the real clock, from the first frame it is drawn in.
+ *
+ * The time comes from the clock, not from counting frames, so an effect ends
+ * on time however slowly a big battle draws.
+ *
+ * `draw` gets the milliseconds since the effect began, once a frame. The first
+ * frame at or past `lasts` milliseconds draws the end of the effect and calls
+ * `cleanupFn`, once.
+ */
+function useTimedEffect(lasts: number, draw: (elapsed: number) => void, cleanupFn: () => void) {
+  const began = useRef<number | null>(null);
+  const done = useRef(false);
+
+  useFrame(() => {
+    if (done.current) {
+      return;
+    }
+    const now = performance.now();
+    began.current ??= now;
+    const elapsed = now - began.current;
+    draw(Math.min(elapsed, lasts));
+    if (elapsed >= lasts) {
+      done.current = true;
+      cleanupFn();
+    }
+  });
+}
+
 /**
  * A hit, as an expanding bubble that fades.
  *
@@ -136,26 +193,22 @@ export function Explosion(args: {
   cleanupFn: () => void;
   radius?: number;
 }) {
-  const { scale, opacity } = useSpring({
-    from: { scale: 0.0, opacity: 1.0 },
-    to: [{ scale: args.radius ?? HIT_BURST, opacity: 0.0 }],
-    onResolve: (result) => {
-      if (result.finished) {
-        args.cleanupFn();
-      }
+  const mesh = useRef<EffectMesh>(null);
+  const radius = args.radius ?? HIT_BURST;
+  useTimedEffect(
+    BURST_MS,
+    (elapsed) => {
+      const progress = burstProgress(elapsed);
+      show(mesh.current, { scale: radius * progress, opacity: 1 - progress });
     },
-    config: {
-      mass: 50,
-      tension: 280,
-      friction: 180,
-    },
-  });
+    args.cleanupFn
+  );
 
   return (
-    <animated.mesh scale={scale} position={scaleVector(args.center, SCALE)}>
+    <mesh ref={mesh} scale={0} position={scaleVector(args.center, SCALE)}>
       <sphereGeometry args={[SHIP_MARKER]} />
-      <animated.meshStandardMaterial transparent={true} color={args.color} opacity={opacity} />
-    </animated.mesh>
+      <meshStandardMaterial transparent={true} color={args.color} />
+    </mesh>
   );
 }
 
@@ -174,68 +227,49 @@ export function ShipExplosion(args: {
 }) {
   const at = scaleVector(args.center, SCALE);
 
-  const flash = useSpring({
-    from: { scale: 0.4, opacity: 1.0 },
-    to: [
-      { scale: 3.0, opacity: 0.9 },
-      { scale: 4.0, opacity: 0.0 },
-    ],
-    config: { duration: 170 },
-  });
+  const flash = useRef<EffectMesh>(null);
+  const fireball = useRef<EffectMesh>(null);
+  const shell = useRef<EffectMesh>(null);
 
-  const fireball = useSpring({
-    from: { scale: 0.3, opacity: 0.95 },
-    to: [
-      { scale: 5.0, opacity: 0.7 },
-      { scale: 8.0, opacity: 0.0 },
-    ],
-    config: { duration: 650 },
-  });
-
-  // The last to go, and what clears the event.
-  const shell = useSpring({
-    from: { scale: 1.0, opacity: 0.45 },
-    to: [{ scale: 14.0, opacity: 0.0 }],
-    delay: 120,
-    config: { duration: 2600 },
-    onResolve: (result) => {
-      if (result.finished) {
-        args.cleanupFn();
-      }
+  // The shell is the last to go, so it sets how long the whole effect lasts.
+  useTimedEffect(
+    SHELL_DELAY_MS + SHELL_MS,
+    (elapsed) => {
+      show(flash.current, lookAlong(FLASH_FROM, FLASH_STEPS, elapsed));
+      show(fireball.current, lookAlong(FIREBALL_FROM, FIREBALL_STEPS, elapsed));
+      show(shell.current, lookAlong(SHELL_FROM, SHELL_STEPS, elapsed - SHELL_DELAY_MS));
     },
-  });
+    args.cleanupFn
+  );
 
   return (
     <>
-      <animated.mesh scale={shell.scale} position={at}>
+      <mesh ref={shell} scale={0} position={at}>
         <sphereGeometry args={[SHIP_MARKER, 24, 16]} />
-        <animated.meshBasicMaterial
+        <meshBasicMaterial
           transparent={true}
           color={SHIP_DESTROYED_SHELL}
-          opacity={shell.opacity}
           depthWrite={false}
         />
-      </animated.mesh>
-      <animated.mesh scale={fireball.scale} position={at}>
+      </mesh>
+      <mesh ref={fireball} scale={0} position={at}>
         <sphereGeometry args={[SHIP_MARKER, 24, 16]} />
-        <animated.meshBasicMaterial
+        <meshBasicMaterial
           transparent={true}
           color={SHIP_DESTROYED_FIRE}
-          opacity={fireball.opacity}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
-      </animated.mesh>
-      <animated.mesh scale={flash.scale} position={at}>
+      </mesh>
+      <mesh ref={flash} scale={0} position={at}>
         <sphereGeometry args={[SHIP_MARKER, 24, 16]} />
-        <animated.meshBasicMaterial
+        <meshBasicMaterial
           transparent={true}
           color={SHIP_DESTROYED_FLASH}
-          opacity={flash.opacity}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
-      </animated.mesh>
+      </mesh>
     </>
   );
 }
@@ -262,31 +296,28 @@ export function Beam(args: {
     };
   }, [args.origin, args.end]);
 
-  const { opacity } = useSpring({
-    from: { opacity: 1.0 },
-    to: { opacity: 0.0 },
-    delay: BEAM_HOLD_MS,
-    config: { duration: BEAM_FADE_MS },
-    onResolve: (result) => {
-      if (result.finished) {
-        args.cleanupFn();
-      }
+  const mesh = useRef<EffectMesh>(null);
+  useTimedEffect(
+    BEAM_HOLD_MS + BEAM_FADE_MS,
+    (elapsed) => {
+      const faded = Math.max(0, elapsed - BEAM_HOLD_MS) / BEAM_FADE_MS;
+      show(mesh.current, { scale: 1, opacity: 1 - faded });
     },
-  });
+    args.cleanupFn
+  );
 
   const radius = length * BEAM_RADIUS_FRACTION;
 
   return (
-    <animated.mesh position={center} quaternion={quaternion}>
+    <mesh ref={mesh} position={center} quaternion={quaternion}>
       <cylinderGeometry args={[radius, radius, length, 8, 1, true]} />
-      <animated.meshBasicMaterial
+      <meshBasicMaterial
         color={args.color}
         transparent={true}
-        opacity={opacity}
         side={THREE.DoubleSide}
         depthWrite={false}
       />
-    </animated.mesh>
+    </mesh>
   );
 }
 
