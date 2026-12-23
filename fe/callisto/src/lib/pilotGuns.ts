@@ -68,6 +68,20 @@ export const mergeGunnersIntoPilot = (crew: Crew): Crew => ({
 });
 
 /**
+ * The gunnery skills aboard, for the crew line: one number for each gunner at
+ * a mount, in mount order. The pilot's own is given when they have any, or
+ * when a mount has no gunner and may be theirs to fire.
+ */
+export const gunnerySkills = (crew: Crew, mounts: number): string[] => {
+  const gunners = crew.gunnery.slice(0, mounts);
+  const pilot = crew.pilot_gunnery ?? 0;
+  return [
+    ...(pilot > 0 || gunners.length < mounts ? [`Pilot's gunnery - ${pilot}`] : []),
+    `Gunners - ${gunners.join(", ") || "none"}`,
+  ];
+};
+
+/**
  * How the pilot would fire mount `index`, given the fire orders already
  * queued, or null if it has a gunner or the pilot cannot get to it. The first
  * queued order that needs the pilot decides what else they can fire.

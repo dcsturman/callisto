@@ -1149,6 +1149,7 @@ bay and a spinal are not the pilot's to fire.
 - **Assumption — the pilot must be at the helm.** With the pilot's station out,
   the pilot fires nothing.
 - **Assumption — it is attacks only.** Point defence stays a gunner's reaction.
+  Sand thrown from a mount with no gunner gets no skill, the pilot's included.
 - **There is no limit of one job a round.** A pilot who fires can still fly,
   dodge and assist gunners, for that DM-2.
 

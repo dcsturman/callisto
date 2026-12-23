@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {Ship} from "lib/entities";
 import {Weapon} from "lib/weapon";
-import {mergeGunnersIntoPilot, pilotFires, pilotFiringDm, pilotGuns, pilotIsGunner, shooterOf} from "lib/pilotGuns";
+import {gunnerySkills, mergeGunnersIntoPilot, pilotFires, pilotFiringDm, pilotGuns, pilotIsGunner, shooterOf} from "lib/pilotGuns";
 import type {ShipDesignTemplate} from "lib/shipDesignTemplates";
 
 const turret: Weapon = {kind: "Beam", mount: {Turret: 1}};
@@ -37,6 +37,15 @@ describe("the pilot's guns", () => {
     expect(merged([1, 2])).toEqual([2, []]);
     expect(merged([1], 3)).toEqual([3, []]);
     expect(merged([])).toEqual([0, []]);
+  });
+
+  it("are listed with the pilot's gunnery when a mount has no gunner", () => {
+    const line = (gunnery: number[], mounts: number, pilot_gunnery?: number) =>
+      gunnerySkills({...ship(gunnery).crew, pilot_gunnery}, mounts);
+    expect(line([], 1, 2)).toEqual(["Pilot's gunnery - 2", "Gunners - none"]);
+    expect(line([2, 1], 2)).toEqual(["Gunners - 2, 1"]);
+    expect(line([2], 2)).toEqual(["Pilot's gunnery - 0", "Gunners - 2"]);
+    expect(line([], 0)).toEqual(["Gunners - none"]);
   });
 
   it("take DM-2 only when the pilot also flies", () => {

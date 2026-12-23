@@ -508,8 +508,25 @@ export const AddShip: React.FC<AddShipProps> = () => {
   );
 
   const handleWeaponsChange = useCallback(
-    (armament: WeaponGroup[]) => setAddShipData({ ...addShipData, armament }),
-    [addShipData, setAddShipData],
+    (armament: WeaponGroup[]) => {
+      const design = shipDesignTemplates[addShipData.design];
+      const alone = (groups: WeaponGroup[]) =>
+        pilotIsGunner(design, expandGroups(groups, design?.displacement ?? 0).weapons);
+      const [was, is] = [alone(addShipData.armament), alone(armament)];
+      // A refit that gives a one-seat craft a gunner, or takes them away,
+      // carries the skill across rather than starting again at 0.
+      const pilotSkill = addShipData.crew.pilot_gunnery ?? 0;
+      if (was && !is) {
+        setAddShipData({ ...addShipData, armament: setAllGunnery(armament, pilotSkill) });
+      } else if (is && !was) {
+        const gunnery = expandGroups(addShipData.armament, design?.displacement ?? 0).gunnery;
+        const crew = mergeGunnersIntoPilot({ ...addShipData.crew, gunnery });
+        setAddShipData({ ...addShipData, armament, crew });
+      } else {
+        setAddShipData({ ...addShipData, armament });
+      }
+    },
+    [addShipData, setAddShipData, shipDesignTemplates],
   );
 
   const handleCrewChange = useCallback(
