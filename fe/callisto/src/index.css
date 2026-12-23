@@ -679,13 +679,19 @@ select.control-input,
     font-variation-settings: "MONO" 1;
 }
 .ship-info-window {
+    /* Beside the right-hand column, not over it, and solid, so neither the
+       column nor this is read through the other. It ignores the pointer: it
+       appears under a moving mouse. */
     position: fixed;
     bottom: 0px;
-    background-color: rgba(0, 0, 0, 0.85);
-    right: 0;
+    background-color: #0a0d10;
+    right: max(0px, min(calc(var(--right-column) + 8px), calc(100vw - 400px)));
+    box-sizing: border-box;
     width: 400px;
+    max-width: 100vw;
     border: 3px solid #b6bcae;
-    z-index: 10;
+    z-index: 30;
+    pointer-events: none;
     color: whitesmoke;
 }
 
@@ -971,6 +977,8 @@ select.control-input,
 
 .ship-summary-window {
     padding: 2px 6px;
+    /* Dark enough to read over a planet or a label behind it. */
+    background-color: rgba(10, 13, 16, 0.85);
     border: 1px solid #b6bcae;
 }
 
@@ -987,7 +995,7 @@ select.control-input,
     padding: 0;
     margin: 0;
     display: grid;
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     column-gap: 10px;
     align-items: baseline;
 }
@@ -996,21 +1004,91 @@ select.control-input,
    track is added rather than always reserved -- the referee's view keeps the
    narrow three-column box. */
 .ship-summary-rows-with-range {
-    grid-template-columns: 1fr auto auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
 }
 
 /* The band the round ends in. Sits right of the kilometres and reads as the
    conclusion drawn from them, so it is not bolder than the name. */
 .ship-summary-band {
-    padding-left: 6px;
     white-space: nowrap;
 }
 
-/* The cells belong to the list's grid. `display: contents` drops the row box
-   without dropping inheritance, so the undetected styling -- which is only
-   colour and font-style -- still reaches them. */
+/* Every row shares the list's columns, and is a box of its own so that
+   pointing anywhere along it counts. A ship is one line, always. */
 .ship-summary-row {
-    display: contents;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    white-space: nowrap;
+}
+
+/* Double-clicking a row goes to the ship, and should not select her name. */
+.ship-summary-row:not(.ship-summary-header) {
+    cursor: pointer;
+    user-select: none;
+}
+
+.ship-summary-row:not(.ship-summary-header):hover {
+    background: rgba(182, 188, 174, 0.15);
+}
+
+/* The name gives way first; the marks after it always show. */
+.ship-summary-name {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+}
+
+.ship-summary-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* A fixed slot, so the digits stay in line whichever way the range moves. */
+.ship-summary-trend {
+    display: inline-block;
+    width: 1em;
+    text-align: center;
+}
+
+.ship-summary-none {
+    margin: 2px 0;
+    font-size: var(--font-sm);
+    font-style: italic;
+}
+
+.ship-summary-filter {
+    display: flex;
+    gap: 10px;
+    margin-left: auto;
+    font-size: var(--font-xs);
+    font-weight: 400;
+    letter-spacing: 0.04em;
+}
+
+.ship-summary-filter label {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+}
+
+.ship-summary-filter input {
+    width: 11px;
+    height: 11px;
+    margin: 0;
+}
+
+.ship-summary-filter input:disabled,
+.ship-summary-filter label:has(input:disabled) {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.corner-panel-shut .ship-summary-filter {
+    display: none;
 }
 
 /* Units live here instead of on every value, which is what pays for the extra
