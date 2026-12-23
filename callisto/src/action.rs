@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::debug;
 use crate::entity::Entities;
+use crate::limits::{MAX_SHIPS_ORDERED, MAX_SHIP_ACTIONS};
 use crate::ship::{PowerSystem, Ship, ShipSystem, WeaponType};
 
 /// Identifies a specific queued action that a captain can boost. Mirrors the
@@ -499,6 +500,30 @@ pub fn sensor_operator_of(action: &ShipAction) -> Option<usize> {
 }
 
 pub type ShipActionList = Vec<(String, Vec<ShipAction>)>;
+
+/// Check that no ship would have too many orders, nor too many ships have any,
+/// if new orders were merged with those already queued.
+///
+/// # Arguments
+/// * `queued` - The orders queued for the round.
+/// * `new_actions` - The orders to be merged with them.
+///
+/// # Errors
+/// Returns a message naming the limit that would be passed.
+pub fn check_action_count(queued: &ShipActionList, new_actions: &ShipActionList) -> Result<(), String> {
+  if queued.len().saturating_add(new_actions.len()) > MAX_SHIPS_ORDERED {
+    return Err(format!("No more than {MAX_SHIPS_ORDERED} ships can be given orders."));
+  }
+  let mut counts: HashMap<&str, usize> = HashMap::new();
+  for (ship, actions) in queued.iter().chain(new_actions) {
+    let count = counts.entry(ship).or_default();
+    *count = count.saturating_add(actions.len());
+    if *count > MAX_SHIP_ACTIONS {
+      return Err(format!("{ship} can't be given more than {MAX_SHIP_ACTIONS} orders."));
+    }
+  }
+  Ok(())
+}
 
 /// Merge the new actions into the existing actions in the entities.
 ///
@@ -1009,5 +1034,29 @@ mod tests {
       vec![("Exec".to_string(), vec![ShipAction::DeleteFireAction { weapon_id: 500 }])],
     );
     assert_eq!(entities.actions, vec![("Exec".to_string(), queued)]);
+  }
+
+  #[test]
+  fn a_ship_can_have_only_so_many_orders_queued() {
+    let orders = |ship: &str, count| vec![(ship.to_string(), vec![ShipAction::ClearLand; count])];
+    let queued = orders("Exec", MAX_SHIP_ACTIONS / 2);
+    assert!(check_action_count(&queued, &orders("Exec", MAX_SHIP_ACTIONS / 2)).is_ok());
+    assert!(check_action_count(&queued, &orders("Exec", MAX_SHIP_ACTIONS / 2 + 1)).is_err());
+    // Another ship's orders are her own.
+    assert!(check_action_count(&queued, &orders("Other", MAX_SHIP_ACTIONS)).is_ok());
+    // One ship named twice in a message has the orders of both.
+    let twice = [orders("Other", MAX_SHIP_ACTIONS), orders("Other", 1)].concat();
+    assert!(check_action_count(&queued, &twice).is_err());
+  }
+
+  #[test]
+  fn only_so_many_ships_can_have_orders_queued() {
+    let ships = |count| {
+      (0..count)
+        .map(|number| (format!("Ship {number}"), Vec::new()))
+        .collect::<ShipActionList>()
+    };
+    assert!(check_action_count(&ships(1), &ships(MAX_SHIPS_ORDERED - 1)).is_ok());
+    assert!(check_action_count(&ships(1), &ships(MAX_SHIPS_ORDERED)).is_err());
   }
 }

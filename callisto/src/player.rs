@@ -15,7 +15,7 @@ use itertools::multiunzip;
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 
-use crate::action::{boost_target_alive, describe_boost, merge, BoostMap, BoostTarget, ShipAction};
+use crate::action::{boost_target_alive, check_action_count, describe_boost, merge, BoostMap, BoostTarget, ShipAction};
 use crate::authentication::Authenticator;
 use crate::entity::{Entities, Entity};
 use crate::flight;
@@ -1053,18 +1053,26 @@ impl PlayerManager {
   /// Merge in new actions (orders) for ships in the next round.  These may come for the same ship from
   /// different clients depending on how the clients are being used.  We save these till the next update action.
   ///
+  /// # Arguments
+  /// * `actions` - The orders, by ship.
+  ///
   /// # Returns
+  /// A message saying they were added.
+  ///
+  /// # Errors
+  /// Returns an error, having added none of them, if there are more than
+  /// [`crate::limits`] allows.
   ///
   /// # Panics
   /// Panics if the lock cannot be obtained to read the entities or if the server
   /// has not yet been initialized.
-  #[allow(clippy::must_use_candidate)]
-  pub fn merge_actions(&self, actions: ShipActionMsg) -> String {
+  pub fn merge_actions(&self, actions: ShipActionMsg) -> Result<String, String> {
     let mut entities = self.server.as_ref().unwrap().get_unlocked_entities().unwrap();
     debug!("(/merge_actions) Merging actions: {:?}", actions);
+    check_action_count(&entities.actions, &actions)?;
     merge(&mut entities, actions);
     debug!("(/merge_actions) Resulting actions after merge: {:?}", entities.actions);
-    "Actions added.".to_string()
+    Ok("Actions added.".to_string())
   }
 
   /// Roll the captain's leadership check immediately. Stores the resulting
@@ -1768,5 +1776,16 @@ mod tests {
     assert!(player.add_planet(planet_with("name", json!("One more"))).is_err());
     assert!(player.add_planet(planet_with("name", json!("World 0"))).is_ok());
     assert_eq!(player.clone_entities().unwrap().planets.len(), MAX_PLANETS);
+  }
+
+  #[tokio::test]
+  async fn too_many_orders_are_refused_and_none_added() {
+    let player = in_an_empty_game().await;
+    let orders = |count| vec![("Ship".to_string(), vec![ShipAction::JamMissiles { operator: 0 }; count])];
+    let limit = crate::limits::MAX_SHIP_ACTIONS;
+    assert!(player.merge_actions(orders(limit + 1)).is_err());
+    assert_eq!(player.clone_entities().unwrap().actions, vec![]);
+    assert!(player.merge_actions(orders(limit)).is_ok());
+    assert_ne!(player.clone_entities().unwrap().actions, vec![]);
   }
 }

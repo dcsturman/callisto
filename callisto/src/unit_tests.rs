@@ -410,7 +410,7 @@ async fn test_update_ship() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts();
 
-  server.merge_actions(EMPTY_FIRE_ACTIONS_MSG);
+  server.merge_actions(EMPTY_FIRE_ACTIONS_MSG).unwrap();
   let response = server.update();
   assert_eq!(response, Vec::new());
 
@@ -443,7 +443,7 @@ async fn test_update_missile() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts();
 
-  server.merge_actions(serde_json::from_str(&fire_missile).unwrap());
+  server.merge_actions(serde_json::from_str(&fire_missile).unwrap()).unwrap();
   let response = server.update();
 
   let compare = json!([
@@ -722,7 +722,7 @@ async fn test_exhausted_missile() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts();
 
-  server.merge_actions(serde_json::from_str(&fire_actions).unwrap());
+  server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
   let response = server.update();
 
   // First round 3 missiles are launched due to triple turret
@@ -734,7 +734,7 @@ async fn test_exhausted_missile() {
 
   // Then undo those fire actions as we only want to do that in the first round.
   let fire_actions = json!([["ship1", [{"DeleteFireAction" : {"weapon_id": 1}}]]]).to_string();
-  server.merge_actions(serde_json::from_str(&fire_actions).unwrap());
+  server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
 
   // Now put ship2 out of reach so the salvo can never catch it and has to burn
   // out. Re-adding under the same name moves the existing ship.
@@ -763,13 +763,13 @@ async fn test_exhausted_missile() {
       .all(|e| matches!(e, EffectMsg::Message { .. } if e.rendered().contains("lost sensor contact"))),
     "nothing else should happen this round: {response:#?}"
   );
-  server.merge_actions(EMPTY_FIRE_ACTIONS_MSG);
+  server.merge_actions(EMPTY_FIRE_ACTIONS_MSG).unwrap();
 
   // Rounds 3 to 9: the missiles are still chasing a target they cannot reach.
   for round in 0..8 {
     let response = server.update();
     assert_eq!(response, Vec::new(), "Round {round}");
-    server.merge_actions(EMPTY_FIRE_ACTIONS_MSG);
+    server.merge_actions(EMPTY_FIRE_ACTIONS_MSG).unwrap();
   }
 
   // The triple turret's three missiles fly as one salvo.
@@ -823,7 +823,7 @@ async fn test_destroy_ship() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts();
 
-  server.merge_actions(serde_json::from_str(&fire_actions).unwrap());
+  server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
   let effects = server.update();
 
   // For this test we don't worry about all the specific damage effects, but just check for messages related to
@@ -888,7 +888,7 @@ async fn test_called_shot() {
     // acquisition, so give every ship the contacts it needs to act.
     server.establish_initial_contacts();
 
-    server.merge_actions(serde_json::from_str(&fire_actions).unwrap());
+    server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
     let effects = server.update();
     destroyed = effects
       .iter()
@@ -975,7 +975,7 @@ async fn test_point_defense_battery_intercepts_missiles() {
   // Note the defender queues no actions at all.  A battery is automatic, so it
   // must still defend in a round where its crew does nothing.
   let fire_actions = json!([["attacker", [{"FireAction" : {"weapon_id": 1, "target": "defender"}}]]]).to_string();
-  server.merge_actions(serde_json::from_str(&fire_actions).unwrap());
+  server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
   let effects = server.update();
 
   // One line for everything the defender's point defence stopped, with the
@@ -1035,7 +1035,9 @@ async fn test_big_fight() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts();
 
-  server.merge_actions(serde_json::from_str(&fire_actions.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&fire_actions.to_string()).unwrap())
+    .unwrap();
   let mut effects = server.update();
 
   let compare = json!([
@@ -1168,7 +1170,9 @@ async fn test_fight_with_crew() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts();
 
-  server.merge_actions(serde_json::from_str(&fire_actions.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&fire_actions.to_string()).unwrap())
+    .unwrap();
   let mut effects = server.update();
 
   let compare = json!([
@@ -1336,7 +1340,9 @@ async fn test_slugfest() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts();
 
-  server.merge_actions(serde_json::from_str(&fire_actions.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&fire_actions.to_string()).unwrap())
+    .unwrap();
   let _response = server.update();
 
   let response = server.get_entities_json();
@@ -1464,7 +1470,7 @@ async fn test_missile_impact_close() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts();
 
-  server.merge_actions(serde_json::from_str(&fire_missile).unwrap());
+  server.merge_actions(serde_json::from_str(&fire_missile).unwrap()).unwrap();
   let effects = server.update();
 
   // Check for impact effect
@@ -1495,7 +1501,7 @@ async fn test_missile_impact_close() {
 
   // Fire a missile that should get there in one round.
   let fire_missile = json!([["ship1", [{"FireAction" : {"weapon_id": 1, "target": "ship2"}}]]]).to_string();
-  server.merge_actions(serde_json::from_str(&fire_missile).unwrap());
+  server.merge_actions(serde_json::from_str(&fire_missile).unwrap()).unwrap();
   let effects = server.update();
 
   // Check for impact effect
@@ -1741,7 +1747,9 @@ async fn test_leadership_check_success_path() {
       ]}}
   ]]]);
 
-  server.merge_actions(serde_json::from_str(&actions.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
+    .unwrap();
   let effects = server.update();
 
   // Verify the captain's line rode out and matches the rolled value.
@@ -1819,7 +1827,9 @@ async fn test_leadership_check_truncates_when_n_below_count() {
       ]}}
   ]]]);
 
-  server.merge_actions(serde_json::from_str(&actions.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
+    .unwrap();
   let effects = server.update();
 
   let line = leadership_line(&effects, "ship1");
@@ -1883,7 +1893,9 @@ async fn test_leadership_drops_dead_target_boost() {
       ]}}
   ]]]);
 
-  server.merge_actions(serde_json::from_str(&actions.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
+    .unwrap();
   let effects = server.update();
 
   let line = leadership_line(&effects, "ship1");
@@ -1908,7 +1920,7 @@ async fn test_merge_replaces_prior_leadership_check() {
           {"Fire": {"ship": "ship1", "weapon_id": 0}}
       ]}}
   ]]]);
-  server.merge_actions(serde_json::from_str(&first.to_string()).unwrap());
+  server.merge_actions(serde_json::from_str(&first.to_string()).unwrap()).unwrap();
 
   // Second LeadershipCheck with boost B (weapon 1).
   let second = json!([["ship1", [
@@ -1916,7 +1928,9 @@ async fn test_merge_replaces_prior_leadership_check() {
           {"Fire": {"ship": "ship1", "weapon_id": 1}}
       ]}}
   ]]]);
-  server.merge_actions(serde_json::from_str(&second.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&second.to_string()).unwrap())
+    .unwrap();
 
   let entities = server.get_entities().unwrap();
   assert_eq!(
@@ -1959,12 +1973,12 @@ async fn test_clear_leadership_check_strips() {
           {"Fire": {"ship": "ship1", "weapon_id": 0}}
       ]}}
   ]]]);
-  server.merge_actions(serde_json::from_str(&queue.to_string()).unwrap());
+  server.merge_actions(serde_json::from_str(&queue.to_string()).unwrap()).unwrap();
   assert_eq!(count_leadership_checks(&server.get_entities().unwrap(), "ship1"), 1);
 
   // Anti-action wipes it.
   let clear = json!([["ship1", ["ClearLeadershipCheck"]]]);
-  server.merge_actions(serde_json::from_str(&clear.to_string()).unwrap());
+  server.merge_actions(serde_json::from_str(&clear.to_string()).unwrap()).unwrap();
   assert_eq!(
     count_leadership_checks(&server.get_entities().unwrap(), "ship1"),
     0,
@@ -1986,7 +2000,7 @@ async fn test_reset_actions_strips_leadership_check() {
   let queue = json!([["ship1", [
       {"LeadershipCheck": {"boosts": []}}
   ]]]);
-  server.merge_actions(serde_json::from_str(&queue.to_string()).unwrap());
+  server.merge_actions(serde_json::from_str(&queue.to_string()).unwrap()).unwrap();
   assert_eq!(count_leadership_checks(&server.get_entities().unwrap(), "ship1"), 1);
 
   let _ = server.update();
@@ -2166,7 +2180,9 @@ async fn test_rearming_a_ship_clears_its_weapon_actions() {
       {"PointDefenseAction": {"weapon_id": 2}},
       {"SensorLock": {"target": "ship2"}}
   ]]]);
-  server.merge_actions(serde_json::from_str(&actions.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
+    .unwrap();
 
   // Re-arm ship1 down to two weapons: weapon_id 3 and 2 no longer exist.
   let rearmed = r#"{"name":"ship1","position":[0,0,0],"velocity":[0,0,0],"design":"Buccaneer",
@@ -2209,7 +2225,9 @@ async fn test_rearming_a_ship_clears_boosts_aimed_at_its_weapons() {
           {"Fire": {"ship": "ship2", "weapon_id": 0}}
       ]}}
   ]]]);
-  server.merge_actions(serde_json::from_str(&actions.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
+    .unwrap();
 
   let rearmed = r#"{"name":"ship1","position":[0,0,0],"velocity":[0,0,0],"design":"Buccaneer",
         "weapons":[{"kind":"Beam","mount":{"Turret":3}}]}"#;
@@ -2246,7 +2264,9 @@ async fn test_updating_a_ship_without_rearming_keeps_fire_actions() {
   server.add_ship(serde_json::from_str(target).unwrap()).unwrap();
 
   let actions = json!([["ship1", [{"FireAction": {"weapon_id": 1, "target": "ship2"}}]]]);
-  server.merge_actions(serde_json::from_str(&actions.to_string()).unwrap());
+  server
+    .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
+    .unwrap();
 
   // Same design, no explicit weapons: the armament is unchanged, only position.
   let moved = r#"{"name":"ship1","position":[100,0,0],"velocity":[0,0,0],"design":"Buccaneer"}"#;
@@ -2606,7 +2626,7 @@ async fn test_spare_and_own_gunner_reloads() {
       {"FireAction": {"weapon_id": 2, "target": "ship2"}},
       {"FireAction": {"weapon_id": 3, "target": "ship2"}},
   ]]]);
-  server.merge_actions(serde_json::from_value(fire).unwrap());
+  server.merge_actions(serde_json::from_value(fire).unwrap()).unwrap();
   let first: Vec<String> = server.update().iter().map(EffectMsg::rendered).collect();
   assert_eq!(
     racks(&server),
@@ -2619,7 +2639,7 @@ async fn test_spare_and_own_gunner_reloads() {
       {"ReloadAction": {"weapon_id": 3}},
       {"ReloadAction": {"weapon_id": 2}},
   ]]]);
-  server.merge_actions(serde_json::from_value(reload).unwrap());
+  server.merge_actions(serde_json::from_value(reload).unwrap()).unwrap();
   let effects = server.update();
   let lines: Vec<String> = effects.iter().map(EffectMsg::rendered).collect();
   let launches = lines.iter().filter(|line| line.contains("launches")).count();
