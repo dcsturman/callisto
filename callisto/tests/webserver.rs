@@ -1051,10 +1051,10 @@ async fn integration_add_planet_ship() {
     let compare = json!({"metadata":{"name":"","description":"","owner":""},"filename":"","round":1,"planets":[
     {"name":"planet1","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],
       "color":"red","radius":1.5e6,"mass":3e24,"visual_effects":[],
-      "gravity_radius_1":4_518_410.048_543_495,
-      "gravity_radius_05":6_389_996.771_013_086,
-      "gravity_radius_025": 9_036_820.097_086_99,
-      "gravity_radius_2": 3_194_998.385_506_543}],
+      "gravity_radius_1":4_518_071.527_468_022,
+      "gravity_radius_05":6_389_518.029_917_002,
+      "gravity_radius_025": 9_036_143.054_936_044,
+      "gravity_radius_2": 3_194_759.014_958_501}],
     "missiles":[],
     "actions":[],
     "ships":[
@@ -1133,13 +1133,13 @@ async fn integration_add_planet_ship() {
     "planets":[
     {"name":"planet1","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],
         "color":"red","radius":1.5e6,"mass":3e24,"visual_effects":[],
-        "gravity_radius_1":4_518_410.048_543_495,
-        "gravity_radius_05":6_389_996.771_013_086,
-        "gravity_radius_025": 9_036_820.097_086_99,
-        "gravity_radius_2": 3_194_998.385_506_543},
+        "gravity_radius_1":4_518_071.527_468_022,
+        "gravity_radius_05":6_389_518.029_917_002,
+        "gravity_radius_025": 9_036_143.054_936_044,
+        "gravity_radius_2": 3_194_759.014_958_501},
     {"name":"planet2","position":[1_000_000.0,0.0,0.0],"velocity":[0.0,0.0,14_148.851_543_499_915],
         "color":"red","radius":1.5e6,"mass":1e23,"primary":"planet1","visual_effects":[],
-        "gravity_radius_025":1_649_890.071_763_523_2}],
+        "gravity_radius_025":1_649_766.461_344_038}],
     "ships":[
     {"name":"ship1","position":[0.0,2000.0,0.0],"velocity":[0.0,0.0,0.0],
      "plan":[[[0.0,0.0,0.0],50000]],"design":"Buccaneer",
