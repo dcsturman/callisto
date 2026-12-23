@@ -2167,8 +2167,9 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
   // attacker's weapons), so a ship-level flag would be redundant.
   let mut first_assist_consumed = false;
 
-  // The mount the pilot is firing from the helm this round. A turret is the
-  // pilot's only one; a fixed mount can be followed by more fixed mounts.
+  // The first mount the pilot fired from the helm this round. A turret is the
+  // pilot's only one; a fixed mount can be followed by more fixed mounts. Set
+  // only once a shot is made, so that one that cannot be made costs nothing.
   let mut pilot_firing: Option<(usize, PilotGuns)> = None;
 
   // The Fire Control pool for this round. The program's score is spent on
@@ -2316,13 +2317,8 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
         && attacker.running_level(SoftwareKind::VirtualGunner).is_none()
       {
         let refusal = match (attacker.pilot_guns(*weapon_id), pilot_firing) {
-          (Some(guns), None) => {
-            pilot_firing = Some((*weapon_id, guns));
+          (Some(guns), None) | (Some(guns @ PilotGuns::Fixed), Some((_, PilotGuns::Fixed))) => {
             pilot_guns = Some(guns);
-            None
-          }
-          (Some(PilotGuns::Fixed), Some((_, PilotGuns::Fixed))) => {
-            pilot_guns = Some(PilotGuns::Fixed);
             None
           }
           (Some(_), Some((busy_with, _))) => Some(format!(
@@ -2486,6 +2482,7 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
           )];
         }
         *aboard -= u32::from(count);
+        pilot_firing = pilot_firing.or(pilot_guns.map(|guns| (*weapon_id, guns)));
 
         // One salvo: the mount's launch flies as one object and is resolved
         // missile by missile when it arrives.
@@ -2513,6 +2510,7 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
         .at(target.get_name())];
       }
 
+      pilot_firing = pilot_firing.or(pilot_guns.map(|guns| (*weapon_id, guns)));
       match firing.kind {
         // Lasers, particle beams, and fusion and plasma guns draw the
         // defender's sand (High Guard pp. 29, 119; see FAQ.md).
@@ -3697,6 +3695,11 @@ mod battery_tests {
       ship.disable_station(BridgeStation::Computer);
     };
     assert_eq!(with(&no_computer), 0, "nor does one that cannot fly her plan");
+    let no_drive = |ship: &mut Ship| {
+      ship.plan = burn.clone();
+      ship.current_maneuver = 0;
+    };
+    assert_eq!(with(&no_drive), 0, "nor one whose drive is dead");
 
     let said = pilot_shoots(&coasting, &fire_at_target(&[0]));
     assert!(said.contains("gunner +1") && !said.contains("pilot firing"), "{said}");
@@ -3719,6 +3722,24 @@ mod battery_tests {
     assert_eq!(refused(vec![fixed(), fixed(), fixed()], &[]), 0);
     assert_eq!(refused(vec![turret(), fixed()], &[]), 1);
     assert_eq!(refused(vec![fixed(), turret()], &[]), 1);
+  }
+
+  /// A shot that cannot be made leaves the pilot free: a turret out of range
+  /// of its target, or a launcher with nothing in it.
+  #[test]
+  fn a_shot_not_made_leaves_the_pilot_free() {
+    let turret = |kind| Weapon::uniform(kind, WeaponMount::Turret, 1);
+    let mut ship = pilot_ship(vec![turret(WeaponType::Missile), turret(WeaponType::Beam)], &[]);
+    let orders = fire_at_target(&[0, 1]);
+    assert!(pilot_shoots(&ship, &orders).contains("already firing"));
+    ship.loaded[0].missiles = 0;
+    let said = pilot_shoots(&ship, &orders);
+    assert!(said.contains("is out of missiles") && said.contains("gunner +1"), "{said}");
+
+    let mut ship = pilot_ship(vec![turret(WeaponType::Beam), turret(WeaponType::Missile)], &[]);
+    ship.set_position(Vec3::new(4.0e7, 0.0, 0.0));
+    let said = pilot_shoots(&ship, &orders);
+    assert!(said.contains("out of range") && said.contains("launches"), "{said}");
   }
 
   /// A mount the computer fires leaves the pilot free for another.

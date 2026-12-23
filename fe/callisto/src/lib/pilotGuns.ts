@@ -6,6 +6,8 @@
 import {Ship} from "lib/entities";
 import {COMPUTER_STATION, PILOT_STATION} from "lib/carriers";
 import {burnsWithin} from "lib/plan";
+import {driveThrust} from "lib/power";
+import type {ShipDesignTemplate} from "lib/shipDesignTemplates";
 import {TURN_IN_SECONDS} from "lib/universal";
 import {Weapon, weaponMounts} from "lib/weapon";
 import type {FireAction} from "components/controls/Actions";
@@ -16,19 +18,20 @@ export type PilotGuns = "Turret" | "Fixed";
  * Whether the pilot does more than fire this round (`Ship::pilot_is_flying`):
  * burns, holds back Thrust to dodge, or assists the gunners.
  */
-export const pilotIsFlying = (ship: Ship): boolean => {
+export const pilotIsFlying = (ship: Ship, design: ShipDesignTemplate | undefined, weapons: Weapon[]): boolean => {
   const working = (station: number) => (ship.bridge_stations?.[station] ?? "Working") === "Working";
   if (!working(PILOT_STATION)) {
     return false;
   }
-  const moving =
-    !ship.pinned &&
-    (ship.dodge_thrust > 0 || (working(COMPUTER_STATION) && burnsWithin(ship.plan ?? [], TURN_IN_SECONDS)));
+  const thrust = design == null ? ship.current_maneuver : driveThrust(ship, design, weapons);
+  const burning = working(COMPUTER_STATION) && thrust > 0 && burnsWithin(ship.plan ?? [], TURN_IN_SECONDS);
+  const moving = !ship.pinned && (ship.dodge_thrust > 0 || burning);
   return moving || ship.assist_gunners;
 };
 
 /** The DM on the pilot's attack rolls: -2 while also flying. */
-export const pilotFiringDm = (ship: Ship): number => (pilotIsFlying(ship) ? -2 : 0);
+export const pilotFiringDm = (ship: Ship, design: ShipDesignTemplate | undefined, weapons: Weapon[]): number =>
+  pilotIsFlying(ship, design, weapons) ? -2 : 0;
 
 /** Whether anyone is assigned to mount `index`. */
 export const hasGunner = (ship: Ship, index: number): boolean => index < (ship.crew?.gunnery?.length ?? 0);
@@ -72,4 +75,44 @@ export const pilotFires = (
     return guns;
   }
   return guns === "Fixed" && pilotGuns(ship, weapons[first.weapon_id]) === "Fixed" ? guns : null;
+};
+
+/** Who fires a mount, as the results log has it: their skill, and the DM a pilot takes. */
+export interface Shooter {
+  name: string;
+  skill: number;
+  dm: number;
+}
+
+/**
+ * Who would fire mount `index`, in the server's order: the computer if the
+ * queued order says so, then the mount's gunner, a Virtual Gunner, and the
+ * pilot. Null when nobody would.
+ */
+export const shooterOf = (
+  ship: Ship,
+  design: ShipDesignTemplate | undefined,
+  weapons: Weapon[],
+  index: number,
+  queued: Pick<FireAction, "weapon_id" | "computer_fired">[],
+): Shooter | null => {
+  const running = (kind: string) => ship.software_running?.find((software) => software.kind === kind)?.level;
+  const byComputer = queued.some((action) => action.weapon_id === index && action.computer_fired);
+  if (byComputer && (running("FireControl") ?? 0) > 0) {
+    return {name: "Fire Control", skill: 0, dm: 0};
+  }
+  if (hasGunner(ship, index)) {
+    return {name: "gunner", skill: ship.crew.gunnery[index], dm: 0};
+  }
+  const virtual = running("VirtualGunner");
+  if (virtual != null) {
+    return {name: "Virtual Gunner", skill: virtual, dm: 0};
+  }
+  return pilotFires(ship, weapons, index, queued) == null
+    ? null
+    : {
+        name: "pilot's gunnery",
+        skill: ship.crew?.pilot_gunnery ?? 0,
+        dm: pilotFiringDm(ship, design, weapons),
+      };
 };

@@ -1130,8 +1130,8 @@ bay and a spinal are not the pilot's to fire.
   The book puts DM-2 on a pilot's attacks, and we read that as covering the
   fixed mounts as well as the turret. Here a pilot who burns, holds back Thrust
   to dodge or assists the gunners that round fires at DM-2, and one who only
-  fires takes no DM. Coasting, falling and sitting landed or pinned are not
-  flying.
+  fires takes no DM. Coasting, falling, sitting landed or pinned, and a
+  burn that a dead drive cannot make are not flying.
 - **A pilot can assist their own shots** (user, 2026-12-23). Assisting the
   gunners costs them the DM-2 like any other flying, and a good roll on Pilot
   earns it back.
@@ -1140,6 +1140,8 @@ bay and a spinal are not the pilot's to fire.
 - A gunner at the mount, a Fire Control point or a Virtual Gunner comes first
   and leaves the pilot free.
 - Launching a missile makes no attack roll, so the DM-2 does not touch it.
+- **Every crew has a pilot.** A crew cannot say its helm is empty, so a ship
+  whose crew lists nobody at all still has a pilot who can fire, at skill 0.
 - **Assumption — the pilot must be at the helm.** With the pilot's station out,
   the pilot fires nothing.
 - **Assumption — it is attacks only.** Point defence stays a gunner's reaction.

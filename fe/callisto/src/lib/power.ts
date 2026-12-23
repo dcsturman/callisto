@@ -406,6 +406,18 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
   return lines;
 };
 
+/** The Thrust the drive can give now, limited by damage and by the Power left for it. */
+export const driveThrust = (
+  ship: PowerBudgetShip & {current_maneuver: number},
+  design: PowerBudgetDesign,
+  weapons: Weapon[],
+): number => {
+  const received = powerLines(ship, design, weapons).find((line) => line.system === "Maneuver")?.received ?? 0;
+  const perG = (design.displacement * efficientPercent(design.drive_energy_efficient)) / 1000;
+  const powered = perG > 0 ? Math.floor(received / perG) : design.maneuver;
+  return Math.min(powered, ship.current_maneuver);
+};
+
 /**
  * Power left over once everything running has taken its share: what the jump
  * drive would have to come out of.

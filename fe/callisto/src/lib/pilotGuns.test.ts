@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {Ship} from "lib/entities";
 import {Weapon} from "lib/weapon";
-import {pilotFires, pilotFiringDm, pilotGuns} from "lib/pilotGuns";
+import {pilotFires, pilotFiringDm, pilotGuns, shooterOf} from "lib/pilotGuns";
 
 const turret: Weapon = {kind: "Beam", mount: {Turret: 1}};
 const fixed: Weapon = {kind: "Pulse", mount: "FixedMount"};
@@ -22,13 +22,29 @@ describe("the pilot's guns", () => {
 
   it("take DM-2 only when the pilot also flies", () => {
     const dm = (changes: Partial<Ship>) =>
-      pilotFiringDm({...ship([]), dodge_thrust: 0, assist_gunners: false, plan: [[[0, 0, 0], 0]], ...changes} as Ship);
+      pilotFiringDm({...ship([]), current_maneuver: 4, dodge_thrust: 0, assist_gunners: false, plan: [[[0, 0, 0], 0]], ...changes} as Ship, undefined, [turret]);
     expect(dm({})).toBe(0);
     expect(dm({dodge_thrust: 1})).toBe(-2);
     expect(dm({assist_gunners: true})).toBe(-2);
     expect(dm({plan: [[[2, 0, 0], 100]]})).toBe(-2);
     expect(dm({plan: [[[0, 0, 0], 360], [[2, 0, 0], 100]]})).toBe(0);
     expect(dm({plan: [[[2, 0, 0], 100]], pinned: true})).toBe(0);
+    expect(dm({plan: [[[2, 0, 0], 100]], current_maneuver: 0})).toBe(0);
+  });
+
+  it("come after the computer, a gunner and a Virtual Gunner", () => {
+    const who = (gunnery: number[], kinds: [string, number][], computer_fired?: boolean) => {
+      const armed = {
+        ...ship(gunnery),
+        dodge_thrust: 1,
+        software_running: kinds.map(([kind, level]) => ({kind, level})),
+      } as Ship;
+      return shooterOf(armed, undefined, [turret], 0, [{weapon_id: 0, computer_fired}]);
+    };
+    expect(who([], [])).toEqual({name: "pilot's gunnery", skill: 0, dm: -2});
+    expect(who([3], [])).toEqual({name: "gunner", skill: 3, dm: 0});
+    expect(who([], [["VirtualGunner", 2]])).toEqual({name: "Virtual Gunner", skill: 2, dm: 0});
+    expect(who([3], [["FireControl", 1]], true)).toEqual({name: "Fire Control", skill: 0, dm: 0});
   });
 
   it("are left to a gunner who is at the mount", () => {

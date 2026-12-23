@@ -2717,8 +2717,8 @@ impl Ship {
   ///
   /// "A pilot may fire any weapons in a single turret at DM-2 to the attack
   /// roll or weapons noted as being in fixed mounts" (Core Rulebook, Attack
-  /// Step). [`Ship::pilot_firing_dm`] gives the DM. A battery of turrets is several turrets, so it is not a pilot's
-  /// to fire.
+  /// Step). [`Ship::pilot_firing_dm`] gives the DM. A battery of turrets is
+  /// several turrets, so it is not a pilot's to fire.
   ///
   /// # Arguments
   /// * `weapon_id` - The mount, as an index into the ship's weapons.
@@ -2748,12 +2748,14 @@ impl Ship {
   /// # Returns
   /// True if the ship burns this round, or the pilot holds back Thrust to
   /// dodge or is assisting the gunners. A ship that only coasts, falls or
-  /// stays landed leaves the pilot free.
+  /// stays landed leaves the pilot free, and so does one whose drive can
+  /// give no thrust.
   #[must_use]
   pub fn pilot_is_flying(&self) -> bool {
     let moving = !self.pinned
       && self.station_working(BridgeStation::Pilot)
-      && (self.dodge_thrust > 0 || (self.can_accelerate() && self.plan.burns_within(DELTA_TIME)));
+      && (self.dodge_thrust > 0
+        || (self.can_accelerate() && self.max_acceleration() > 0 && self.plan.burns_within(DELTA_TIME)));
     moving || self.get_assist_gunners()
   }
 

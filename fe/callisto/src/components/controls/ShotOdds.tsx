@@ -3,7 +3,7 @@ import {useMemo, useState} from "react";
 
 import {Ship} from "lib/entities";
 import {isUndetected} from "lib/contacts";
-import {hasGunner, pilotFires, pilotFiringDm} from "lib/pilotGuns";
+import {shooterOf} from "lib/pilotGuns";
 import type {FireState} from "components/controls/Actions";
 import {Band, RANGE_MOD, WEAPON_HIT_MOD, reaches} from "lib/gunnery";
 import {bandName, rangeBetween} from "lib/range";
@@ -72,11 +72,8 @@ export function ShotOdds(args: {ship: Ship}) {
       const kinds = weaponGuns(weapon).map((gun) => gun.kind);
       const kind = kinds[0] ?? "";
       const salvo = kind === "Missile" || kind === "Torpedo";
-      // With no gunner at it, a single turret or fixed mount is the pilot's.
-      const byPilot = pilotFires(args.ship, weapons, index, queued);
-      const manned = hasGunner(args.ship, index) || byPilot != null;
-      const gunner =
-        (byPilot != null ? args.ship.crew?.pilot_gunnery : args.ship.crew?.gunnery?.[index]) ?? 0;
+      const shooter = shooterOf(args.ship, templates[args.ship.design], weapons, index, queued);
+      const manned = shooter != null;
       const inReach = reaches(weapon, band);
       // A spinal's size and close-range DMs, and the ships it cannot attack
       // at all (High Guard pp. 34-35); a bay's small-target DM (p. 31).
@@ -105,8 +102,8 @@ export function ShotOdds(args: {ship: Ship}) {
             ["Launch Solution", launchSolution],
           ]
         : [
-            [byPilot != null ? "pilot's gunnery" : "gunner", gunner],
-            ["pilot firing", byPilot != null ? pilotFiringDm(args.ship) : 0],
+            [shooter?.name ?? "gunner", shooter?.skill ?? 0],
+            ["pilot firing", shooter?.dm ?? 0],
             ["weapon", WEAPON_HIT_MOD[kind] ?? 0],
             [`range (${band})`, RANGE_MOD[band]],
             ["target size", smallTarget],

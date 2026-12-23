@@ -23,6 +23,7 @@ use crate::combat::{
   attack_terms, find_range_band, point_defense_score, AttackSituation, HitMods, STANDARD_ROLL_THRESHOLD,
 };
 use crate::computer::{plot_course, FlightPathResult, PathMode};
+use crate::debug;
 use crate::entity::{detection_terms, emissions_of, Entities, Entity, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
 use crate::gravity::{self, Body};
 use crate::payloads::{
@@ -1280,6 +1281,8 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
   requests.extend(helm_requests(world, &own, ship_name, intent)?);
 
   let mut actions = flight_actions(world, &own, flight.as_ref());
+  // Who fires best depends on what the pilot does this round, not last.
+  let own = with_helm_orders(own, &requests);
   let mut committed = std::collections::HashSet::new();
   // Reloads first. Spare gunners take them in order, and a mount whose own
   // gunner reloads it is spoken for: it neither fires nor defends.
@@ -1360,6 +1363,37 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
     requests.push(RequestMsg::ModifyActions(vec![(ship_name.to_string(), actions)]));
   }
   Ok(requests)
+}
+
+/// Gives a ship as she will be once her helm orders are carried out.
+///
+/// # Arguments
+/// * `ship` - The ship before the orders.
+/// * `requests` - Her requests for the round, in order. Only the pilot's
+///   actions and the plan are used.
+///
+/// # Returns
+/// The ship with those orders on her. One the game would refuse is left out,
+/// as the game leaves it out.
+fn with_helm_orders(mut ship: Ship, requests: &[RequestMsg]) -> Ship {
+  for request in requests {
+    let refused = if let RequestMsg::SetPilotActions(pilot) = request {
+      ship
+        .set_pilot_actions(pilot.dodge_thrust, pilot.assist_gunners)
+        .map_err(|error| error.get_msg())
+    } else if let RequestMsg::SetPlan(plan) = request {
+      ship.set_flight_plan(&plan.plan)
+    } else {
+      Ok(())
+    };
+    if let Err(why) = refused {
+      debug!(
+        "(Tactics.with_helm_orders) An order for {} would be refused: {why}",
+        ship.get_name()
+      );
+    }
+  }
+  ship
 }
 
 /// The point-defence orders for a round: the mounts `intent` names, or the
@@ -2740,6 +2774,49 @@ mod tests {
     assert_eq!(pilots, vec![Some(drive)], "one pilot order, keeping the dodge");
     let burn = plan_of(&requests).first().0.magnitude();
     assert!(burn < 1e-9, "no thrust left to burn, burns {burn}");
+  }
+
+  /// Fire Control takes the fixed mounts from a pilot who will be flying this
+  /// round, and leaves them to one who will only fire, whatever the pilot did
+  /// last round.
+  #[tokio::test]
+  async fn fire_control_is_spent_on_this_rounds_flying() {
+    let mut world = two_ships(500.0 * KM).await;
+    {
+      let mut design = (*hunter(&world).design).clone();
+      design.weapons = vec![Weapon::single(WeaponType::Beam, WeaponMount::FixedMount)];
+      let (still, crew) = (Vec3::zero(), Some(crate::crew::Crew::new()));
+      world.add_ship("Hunter".to_string(), still, still, &std::sync::Arc::new(design), crew, None);
+      let ship = world.ships.get_mut("Hunter").unwrap();
+      ship.contacts = vec!["Quarry".to_string()];
+      ship.plan = FlightPlan::default();
+      ship.software_running = vec![crate::software::Software::new(SoftwareKind::FireControl, 1)];
+    }
+    let computer_fires = |world: &Entities, evade: u8| {
+      let intent = Intent {
+        evade: Some(evade),
+        keep_dodge: true,
+        fire: vec![Engage {
+          target: "Quarry".to_string(),
+          ..Engage::default()
+        }],
+        ..Intent::default()
+      };
+      let requests = orders(world, "Hunter", &intent).unwrap();
+      let fired: Vec<bool> = fire_actions(&requests)
+        .iter()
+        .filter_map(|action| match action {
+          ShipAction::FireAction { computer_fired, .. } => Some(*computer_fired),
+          _ => None,
+        })
+        .collect();
+      assert_eq!(fired.len(), 1, "{requests:?}");
+      fired[0]
+    };
+    assert!(computer_fires(&world, 1), "coasting before, dodging now");
+    let ship = world.ships.get_mut("Hunter").unwrap();
+    ship.set_pilot_actions(Some(1), None).unwrap();
+    assert!(!computer_fires(&world, 0), "dodging before, only firing now");
   }
 
   /// A ship under way with nothing in reach of her guns puts the whole drive

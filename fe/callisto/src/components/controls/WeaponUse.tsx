@@ -683,7 +683,8 @@ export const FireControl: React.FC<FireControlProps> = () => {
   const POINT_DEFENSE_NAME = useMemo(() => "<Point Defense>", []);
 
   /**
-   * How many mounts of each group have someone at them.
+   * Whether anyone is at the mount each group's button would order next, and
+   * the DM on it when that is the pilot.
    *
    * A gun fires because a gunner fires it, so a mount with nobody at it is
    * dead weight -- unless the computer is covering it, which Virtual Gunner
@@ -692,35 +693,41 @@ export const FireControl: React.FC<FireControlProps> = () => {
    * point defence, which is a gunner's reaction.
    * The buttons go grey rather than silently failing when the order is given.
    */
-  const {mannedCounts, pilotGroups} = useMemo(() => {
+  const {mannedGroups, pilotGroups} = useMemo(() => {
+    const manned = {} as {[key: string]: boolean};
+    const pilot = {} as {[key: string]: number};
     const ship = computerShipName ? findShip(entities, computerShipName) : null;
-    const queued = computerShipName ? (actions[computerShipName]?.fire ?? []) : [];
+    if (computerShipName == null || ship == null) {
+      return {mannedGroups: manned, pilotGroups: pilot};
+    }
+    const queued = actions[computerShipName]?.fire ?? [];
     const defending = fireTarget?.name === POINT_DEFENSE_NAME;
     const covered =
-      (ship?.software_running?.some((software) => software.kind === "VirtualGunner") ?? false) ||
-      (ship?.software_running?.find((software) => software.kind === "FireControl")?.level ?? 0) > 0;
-    const manned = {} as {[key: string]: number};
-    const pilot = {} as {[key: string]: number};
-    const crewedByOthers = {} as {[key: string]: boolean};
-    computerShipWeapons.forEach((weapon, index) => {
-      const name = getWeaponName(computerShipWeapons, index);
-      const byPilot =
-        ship != null && !covered && !defending ? pilotFires(ship, computerShipWeapons, index, queued) : null;
-      const crewed = covered || (ship != null && hasGunner(ship, index));
-      manned[name] = (manned[name] ?? 0) + (crewed || byPilot != null ? 1 : 0);
-      crewedByOthers[name] = crewedByOthers[name] || crewed;
-      if (ship != null && byPilot != null) {
-        pilot[name] = pilotFiringDm(ship);
-      }
-    });
-    // A group with a gunner in it is the gunner's button, not the pilot's.
-    for (const name in crewedByOthers) {
-      if (crewedByOthers[name]) {
-        delete pilot[name];
+      (ship.software_running?.some((software) => software.kind === "VirtualGunner") ?? false) ||
+      (ship.software_running?.find((software) => software.kind === "FireControl")?.level ?? 0) > 0;
+    for (const name in weaponDetails) {
+      const {total} = weaponDetails[name];
+      // The next one of the group, or its last once all are ordered.
+      const next = findNthWeapon(computerShipWeapons, name, Math.min(total, total - availableCounts[name] + 1));
+      const crewed = covered || hasGunner(ship, next);
+      const byPilot = !crewed && !defending && pilotFires(ship, computerShipWeapons, next, queued) != null;
+      manned[name] = crewed || byPilot;
+      if (byPilot) {
+        pilot[name] = pilotFiringDm(ship, shipTemplates[ship.design], computerShipWeapons);
       }
     }
-    return {mannedCounts: manned, pilotGroups: pilot};
-  }, [actions, computerShipName, computerShipWeapons, entities, fireTarget, POINT_DEFENSE_NAME]);
+    return {mannedGroups: manned, pilotGroups: pilot};
+  }, [
+    actions,
+    availableCounts,
+    computerShipName,
+    computerShipWeapons,
+    entities,
+    fireTarget,
+    shipTemplates,
+    weaponDetails,
+    POINT_DEFENSE_NAME,
+  ]);
 
   useEffect(() => {
     if (computerShipName === fireTarget?.name) {
@@ -904,12 +911,12 @@ export const FireControl: React.FC<FireControlProps> = () => {
               }
               disabled={
                 isWeaponDisabled({ kind, mount: weapon.mount }) ||
-                (mannedCounts[weapon_name] ?? 0) === 0
+                !mannedGroups[weapon_name]
               }
               // Grey rather than the weapon's own colour when nobody is at
               // the mount: it cannot fire, and the reason should be visible
               // before the order is given rather than after it fails.
-              unmanned={(mannedCounts[weapon_name] ?? 0) === 0}
+              unmanned={!mannedGroups[weapon_name]}
               pilot={pilotGroups[weapon_name]}
               // Everything else in the mount, including the guns that cannot be
               // fired: sand is exactly what distinguishes a mixed turret from a
@@ -928,7 +935,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
       computerShipWeapons,
       availableCounts,
       downCounts,
-      mannedCounts,
+      mannedGroups,
       pilotGroups,
       handleWeaponClick,
       isWeaponDisabled,
