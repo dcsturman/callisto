@@ -354,7 +354,7 @@ fn fly_turns(
       break;
     }
   }
-  let gravity = (strongest >= FIELD_FLOOR || impact.is_some()).then(|| CourseGravity {
+  let gravity = (strongest >= FIELD_FLOOR || impact.is_some()).then_some(CourseGravity {
     strongest_pull: strongest / G,
     planned_thrust: thrust / G,
     thrust: thrust / G,

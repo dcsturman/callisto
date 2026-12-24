@@ -84,3 +84,28 @@ def test_a_result_is_put_down_to_the_fight_the_engine_played():
     names = [entry if entry.startswith("gen:") else Path(entry).stem for entry in recorded]
     assert names == [result["scenario"] for result in results]
     assert len(set(names)) > 4, "the slots moved from fight to fight"
+
+
+def test_no_stand_in_plays_the_learners_side():
+    """However the learner's side changes from game to game, the engine never
+    has a baseline left over on it, and always has one where the opponent is."""
+    torch.manual_seed(0)
+    settings = Settings(games=8, max_rounds=2, threads=2, device="cpu", baselines_start=0.5, seed=3)
+    pool, shares = expand(default_pool(["gen:skirmish:0", "gen:dogfight:0"]), 5)
+    player = Player(settings, SideNet(), queue.Queue())
+    curriculum = player.curriculum = Curriculum(pool, shares, seed=5)
+    group = player._group([curriculum.draw() for _ in range(settings.games)], 0)
+    group.store = {k: [] for k in ("views", "actions", "log_probs", "values", "rewards", "dones")}
+    results = []
+    moved = 0
+    while len(results) < 10 * settings.games:
+        group.stepping = group.eng.step(player._choose(group))
+        before = group.learner_side.copy()
+        for ended in group.stepping[3]:
+            game = ended["game"]
+            side, opponent = int(before[game]), group.opponents[game]
+            assert ended["stand_ins"][side] is None, "the network plays the learner's side"
+            assert ended["stand_ins"][1 - side] == (opponent.which if opponent.kind == "baseline" else None)
+        player._finish(group, results)
+        moved += int((group.learner_side != before).sum())
+    assert moved > 0, "the learner changed sides"
