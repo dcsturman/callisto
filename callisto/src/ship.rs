@@ -2600,6 +2600,11 @@ impl Ship {
   ) -> Self {
     let weapons = weapons.map(|weapons| form_batteries(&weapons, design.displacement));
     let num_weapons = weapons.as_ref().map_or(design.weapons.len(), Vec::len);
+    let crew = seat_lone_pilot(
+      crewed_or_default(crew, design, num_weapons),
+      design,
+      weapons.as_deref().unwrap_or(&design.weapons),
+    );
     let mut ship = Ship {
       name,
       position,
@@ -2650,7 +2655,7 @@ impl Ship {
       overload_drive_attempts: 0,
       overload_plant_attempts: 0,
       attack_dm: 0,
-      crew: Some(crewed_or_default(crew, design, num_weapons)),
+      crew: Some(crew),
       dodge_thrust: 0,
       dodge_spent: 0,
       held_still: false,
@@ -2800,16 +2805,7 @@ impl Ship {
     if !self.station_working(BridgeStation::Pilot) {
       return None;
     }
-    let weapon = self.weapons().get(weapon_id)?;
-    match weapon.mount {
-      WeaponMount::FixedMount => Some(PilotGuns::Fixed),
-      WeaponMount::Turret if weapon.count == 1 => Some(PilotGuns::Turret),
-      WeaponMount::Turret
-      | WeaponMount::Barbette
-      | WeaponMount::Bay(_)
-      | WeaponMount::Battery(_)
-      | WeaponMount::Spinal { .. } => None,
-    }
+    PilotGuns::of(self.weapons().get(weapon_id)?)
   }
 
   /// Says whether the pilot is doing more than firing this round.
@@ -3119,7 +3115,7 @@ impl Ship {
 
   /// Fill in the crew from the design when the scenario did not name one.
   ///
-  /// Idempotent, and never overwrites: a scenario that states its own crew
+  /// Idempotent, and never replaces a crew: a scenario that states its own
   /// keeps it. Falls back to untrained so `crew` is `Some` from here on.
   ///
   /// A crew arrived at this way mans every mount, at skill 0 where nothing
@@ -3127,11 +3123,12 @@ impl Ship {
   /// whose names we do not know, not a derelict with empty gun positions.
   /// Leaving a seat deliberately empty is something a scenario says by
   /// giving a crew with a shorter gunnery list than the ship has mounts.
+  ///
+  /// On a one-seat craft the pilot is the gunner, whichever way the crew was
+  /// arrived at: see [`seat_lone_pilot`].
   fn resolve_crew(&mut self) {
-    if self.crew.is_none() {
-      let mounts = self.weapons().len();
-      self.crew = Some(crewed_or_default(None, &self.design, mounts));
-    }
+    let crew = crewed_or_default(self.crew.take(), &self.design, self.weapons().len());
+    self.crew = Some(seat_lone_pilot(crew, &self.design, self.weapons()));
   }
 
   pub fn enable_jump(&mut self) {
@@ -5109,6 +5106,27 @@ pub enum PilotGuns {
   Fixed,
 }
 
+impl PilotGuns {
+  /// Says how a pilot could fire a mount, going by the kind of mount alone.
+  ///
+  /// # Arguments
+  /// * `weapon` - The mount, with the guns in it.
+  ///
+  /// # Returns
+  /// The kind of mount it is to the pilot, or `None` if it needs a gunner.
+  fn of(weapon: &Weapon) -> Option<Self> {
+    match weapon.mount {
+      WeaponMount::FixedMount => Some(PilotGuns::Fixed),
+      WeaponMount::Turret if weapon.count == 1 => Some(PilotGuns::Turret),
+      WeaponMount::Turret
+      | WeaponMount::Barbette
+      | WeaponMount::Bay(_)
+      | WeaponMount::Battery(_)
+      | WeaponMount::Spinal { .. } => None,
+    }
+  }
+}
+
 /// The crew a ship sails with: the one it was given, else the design's, else
 /// a nameless one.
 ///
@@ -5124,6 +5142,29 @@ fn crewed_or_default(crew: Option<Crew>, design: &ShipDesignTemplate, mounts: us
   let mut crew = design.crew_skills.clone().unwrap_or_default();
   while crew.gunners() < mounts {
     crew.add_gunnery(0);
+  }
+  crew
+}
+
+/// Makes the pilot of a one-seat craft her gunner too.
+///
+/// A design with a crew of one has nobody aboard but the pilot, so a gunner
+/// listed for her is the pilot under another heading. A craft with any mount
+/// that a pilot cannot fire keeps her crew as written, since moving the
+/// gunner would leave that mount with nobody to fire it.
+///
+/// # Arguments
+/// * `crew` - The crew as written, or as the design or the default gives it.
+/// * `design` - The craft's design, whose `crew` is the number of people aboard.
+/// * `weapons` - The mounts the craft carries, which may differ from the design's.
+///
+/// # Returns
+/// The crew, with the best gunner's skill as the pilot's own Gunner skill
+/// (unless the pilot's is already higher) and no separate gunners, on a
+/// one-seat craft. Any other crew comes back unchanged.
+fn seat_lone_pilot(mut crew: Crew, design: &ShipDesignTemplate, weapons: &[Weapon]) -> Crew {
+  if design.crew == 1 && weapons.iter().all(|weapon| PilotGuns::of(weapon).is_some()) {
+    crew.merge_gunners_into_pilot();
   }
   crew
 }
@@ -6323,6 +6364,46 @@ mod tests {
     ship.apply_ion_damage(60, 2);
     assert_eq!(ship.ion_power_loss, 60, "the plant still suffers");
     assert_eq!(ship.processing(), 20, "the computer does not");
+  }
+
+  /// A crew of one is the pilot, so the gunner listed for it is the pilot too,
+  /// however the crew reaches the ship. A second seat, or a mount only a gunner
+  /// can fire, leaves the crew as written.
+  #[test]
+  fn a_one_seat_crafts_pilot_is_her_gunner() {
+    let crewed = |seats: u32, mounts: &[WeaponMount], crew: Option<&str>| {
+      let design = Arc::new(ShipDesignTemplate {
+        crew: seats,
+        weapons: mounts
+          .iter()
+          .map(|mount| Weapon::single(WeaponType::Pulse, mount.clone()))
+          .collect(),
+        ..ShipDesignTemplate::default()
+      });
+      let crew: Option<Crew> = crew.map(|json| serde_json::from_str(json).unwrap());
+      let built = Ship::new("Spear".to_string(), Vec3::zero(), Vec3::zero(), &design, crew.clone(), None);
+      // As a scenario file gives it: the crew as written until the fixup.
+      let mut loaded = Ship::new("Spear".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+      loaded.crew = crew;
+      loaded.fixup_current_values();
+      loaded.fixup_current_values();
+      assert_eq!(built.get_crew(), loaded.get_crew(), "added and loaded alike");
+      (built.get_crew().get_pilot_gunnery(), built.get_crew().gunners())
+    };
+    let (fixed, barbette) = (WeaponMount::FixedMount, WeaponMount::Barbette);
+    let gunner = Some(r#"{"pilot":4,"gunnery":[2]}"#);
+
+    assert_eq!(crewed(1, std::slice::from_ref(&fixed), gunner), (2, 0));
+    assert_eq!(crewed(1, &[WeaponMount::Turret], gunner), (2, 0));
+    let ace = Some(r#"{"pilot":4,"pilot_gunnery":3,"gunnery":[2]}"#);
+    assert_eq!(crewed(1, std::slice::from_ref(&fixed), ace), (3, 0));
+    assert_eq!(
+      crewed(1, std::slice::from_ref(&fixed), None),
+      (0, 0),
+      "nor does an unwritten crew have a gunner"
+    );
+    assert_eq!(crewed(2, std::slice::from_ref(&fixed), gunner), (0, 1));
+    assert_eq!(crewed(1, &[fixed, barbette], gunner), (0, 1));
   }
 
   /// Software has the same hole as the magazine did: a scenario states none,
