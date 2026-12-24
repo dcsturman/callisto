@@ -602,6 +602,10 @@
           "craft_tons": 500
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "magazine": {

@@ -589,18 +589,23 @@ pub struct RoundSummary {
   /// Ships destroyed this round, and craft lost in their carriers' berths.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub losses: Vec<Loss>,
-  /// Ships that lost hull or took criticals this round and are still in it.
+  /// Ships that lost hull or took criticals this round and were not destroyed,
+  /// including any that then jumped out or landed.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub damaged: Vec<Damaged>,
   /// Each side's fire this round.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub fire: Vec<SideFire>,
+  /// Missiles and torpedoes launched, jammed or landed this round, by who
+  /// launched them, at whom, and when.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub missiles: Vec<MissileFire>,
 }
 
 impl RoundSummary {
   #[must_use]
   pub fn is_empty(&self) -> bool {
-    self.losses.is_empty() && self.damaged.is_empty() && self.fire.is_empty()
+    self.losses.is_empty() && self.damaged.is_empty() && self.fire.is_empty() && self.missiles.is_empty()
   }
 }
 
@@ -619,7 +624,7 @@ pub struct Loss {
   pub tons: u32,
 }
 
-/// A ship that lost hull or took criticals this round and is still in it.
+/// A ship that lost hull or took criticals this round and was not destroyed.
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Damaged {
@@ -634,6 +639,21 @@ pub struct Damaged {
   pub by: Vec<ShipRef>,
   pub squadron: Option<String>,
   pub tons: u32,
+}
+
+/// One ship's missiles or torpedoes at another, all launched in one round, and
+/// what became of them in the round just played.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct MissileFire {
+  pub by: ShipRef,
+  pub at: ShipRef,
+  /// Missiles or torpedoes.
+  pub kind: WeaponType,
+  /// Rounds since they were launched: 0 for this round's.
+  pub rounds_ago: u32,
+  pub launched: u32,
+  pub jammed: u32,
+  pub hits: u32,
 }
 
 /// One side's fire in a round.

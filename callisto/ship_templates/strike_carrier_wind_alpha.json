@@ -764,6 +764,10 @@
           "craft_tons": 100
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "drive_energy_efficient": 3,
