@@ -229,7 +229,7 @@ impl FallPath {
     let width = swing / body.mu;
     FallPath {
       low: width / (1.0 + stretch) - body.radius,
-      high: (stretch < 1.0).then(|| width / (1.0 - stretch) - body.radius),
+      high: (stretch < 1.0).then_some(width / (1.0 - stretch) - body.radius),
     }
   }
 }
