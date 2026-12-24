@@ -2278,6 +2278,23 @@ impl Magazine {
     }
   }
 
+  /// Each count the larger of the two.
+  ///
+  /// # Arguments
+  /// * `other` - the counts to compare with, kind by kind.
+  ///
+  /// # Returns
+  /// A magazine holding at least what either one does.
+  #[must_use]
+  pub fn max(self, other: Magazine) -> Magazine {
+    Magazine {
+      missiles: self.missiles.max(other.missiles),
+      torpedoes: self.torpedoes.max(other.torpedoes),
+      sand: self.sand.max(other.sand),
+      rounds: self.rounds.max(other.rounds),
+    }
+  }
+
   #[must_use]
   pub fn saturating_sub(self, other: Magazine) -> Magazine {
     Magazine {
@@ -2583,6 +2600,11 @@ impl Ship {
   ) -> Self {
     let weapons = weapons.map(|weapons| form_batteries(&weapons, design.displacement));
     let num_weapons = weapons.as_ref().map_or(design.weapons.len(), Vec::len);
+    let crew = seat_lone_pilot(
+      crewed_or_default(crew, design, num_weapons),
+      design,
+      weapons.as_deref().unwrap_or(&design.weapons),
+    );
     let mut ship = Ship {
       name,
       position,
@@ -2633,7 +2655,7 @@ impl Ship {
       overload_drive_attempts: 0,
       overload_plant_attempts: 0,
       attack_dm: 0,
-      crew: Some(crewed_or_default(crew, design, num_weapons)),
+      crew: Some(crew),
       dodge_thrust: 0,
       dodge_spent: 0,
       held_still: false,
@@ -2686,9 +2708,25 @@ impl Ship {
 
   /// Everything this ship carries fresh from the yard: the design's stated
   /// magazine, or what its armament carries when the design says nothing.
+  ///
+  /// A ship with an armament of her own carries at least what her mounts hold:
+  /// the design's magazine was stated for other weapons, and may leave out
+  /// what hers fire.
+  ///
+  /// # Returns
+  /// The whole stock, for the mounts and stores together.
   #[must_use]
   pub fn full_stock(&self) -> Magazine {
-    Magazine::stated_or_usual(self.design.magazine, self.weapons(), self.design.displacement)
+    let displacement = self.design.displacement;
+    let stock = Magazine::stated_or_usual(self.design.magazine, self.weapons(), displacement);
+    self
+      .weapons
+      .iter()
+      .flatten()
+      .fold(Magazine::default(), |loads, weapon| {
+        loads.plus(mount_capacity(weapon, displacement))
+      })
+      .max(stock)
   }
 
   /// Put `total` aboard: each mount filled in order, as far as it goes, and
@@ -2767,16 +2805,7 @@ impl Ship {
     if !self.station_working(BridgeStation::Pilot) {
       return None;
     }
-    let weapon = self.weapons().get(weapon_id)?;
-    match weapon.mount {
-      WeaponMount::FixedMount => Some(PilotGuns::Fixed),
-      WeaponMount::Turret if weapon.count == 1 => Some(PilotGuns::Turret),
-      WeaponMount::Turret
-      | WeaponMount::Barbette
-      | WeaponMount::Bay(_)
-      | WeaponMount::Battery(_)
-      | WeaponMount::Spinal { .. } => None,
-    }
+    PilotGuns::of(self.weapons().get(weapon_id)?)
   }
 
   /// Says whether the pilot is doing more than firing this round.
@@ -3086,7 +3115,7 @@ impl Ship {
 
   /// Fill in the crew from the design when the scenario did not name one.
   ///
-  /// Idempotent, and never overwrites: a scenario that states its own crew
+  /// Idempotent, and never replaces a crew: a scenario that states its own
   /// keeps it. Falls back to untrained so `crew` is `Some` from here on.
   ///
   /// A crew arrived at this way mans every mount, at skill 0 where nothing
@@ -3094,11 +3123,12 @@ impl Ship {
   /// whose names we do not know, not a derelict with empty gun positions.
   /// Leaving a seat deliberately empty is something a scenario says by
   /// giving a crew with a shorter gunnery list than the ship has mounts.
+  ///
+  /// On a one-seat craft the pilot is the gunner, whichever way the crew was
+  /// arrived at: see [`seat_lone_pilot`].
   fn resolve_crew(&mut self) {
-    if self.crew.is_none() {
-      let mounts = self.weapons().len();
-      self.crew = Some(crewed_or_default(None, &self.design, mounts));
-    }
+    let crew = crewed_or_default(self.crew.take(), &self.design, self.weapons().len());
+    self.crew = Some(seat_lone_pilot(crew, &self.design, self.weapons()));
   }
 
   pub fn enable_jump(&mut self) {
@@ -5076,6 +5106,27 @@ pub enum PilotGuns {
   Fixed,
 }
 
+impl PilotGuns {
+  /// Says how a pilot could fire a mount, going by the kind of mount alone.
+  ///
+  /// # Arguments
+  /// * `weapon` - The mount, with the guns in it.
+  ///
+  /// # Returns
+  /// The kind of mount it is to the pilot, or `None` if it needs a gunner.
+  fn of(weapon: &Weapon) -> Option<Self> {
+    match weapon.mount {
+      WeaponMount::FixedMount => Some(PilotGuns::Fixed),
+      WeaponMount::Turret if weapon.count == 1 => Some(PilotGuns::Turret),
+      WeaponMount::Turret
+      | WeaponMount::Barbette
+      | WeaponMount::Bay(_)
+      | WeaponMount::Battery(_)
+      | WeaponMount::Spinal { .. } => None,
+    }
+  }
+}
+
 /// The crew a ship sails with: the one it was given, else the design's, else
 /// a nameless one.
 ///
@@ -5091,6 +5142,29 @@ fn crewed_or_default(crew: Option<Crew>, design: &ShipDesignTemplate, mounts: us
   let mut crew = design.crew_skills.clone().unwrap_or_default();
   while crew.gunners() < mounts {
     crew.add_gunnery(0);
+  }
+  crew
+}
+
+/// Makes the pilot of a one-seat craft her gunner too.
+///
+/// A design with a crew of one has nobody aboard but the pilot, so a gunner
+/// listed for her is the pilot under another heading. A craft with any mount
+/// that a pilot cannot fire keeps her crew as written, since moving the
+/// gunner would leave that mount with nobody to fire it.
+///
+/// # Arguments
+/// * `crew` - The crew as written, or as the design or the default gives it.
+/// * `design` - The craft's design, whose `crew` is the number of people aboard.
+/// * `weapons` - The mounts the craft carries, which may differ from the design's.
+///
+/// # Returns
+/// The crew, with the best gunner's skill as the pilot's own Gunner skill
+/// (unless the pilot's is already higher) and no separate gunners, on a
+/// one-seat craft. Any other crew comes back unchanged.
+fn seat_lone_pilot(mut crew: Crew, design: &ShipDesignTemplate, weapons: &[Weapon]) -> Crew {
+  if design.crew == 1 && weapons.iter().all(|weapon| PilotGuns::of(weapon).is_some()) {
+    crew.merge_gunners_into_pilot();
   }
   crew
 }
@@ -6292,6 +6366,46 @@ mod tests {
     assert_eq!(ship.processing(), 20, "the computer does not");
   }
 
+  /// A crew of one is the pilot, so the gunner listed for it is the pilot too,
+  /// however the crew reaches the ship. A second seat, or a mount only a gunner
+  /// can fire, leaves the crew as written.
+  #[test]
+  fn a_one_seat_crafts_pilot_is_her_gunner() {
+    let crewed = |seats: u32, mounts: &[WeaponMount], crew: Option<&str>| {
+      let design = Arc::new(ShipDesignTemplate {
+        crew: seats,
+        weapons: mounts
+          .iter()
+          .map(|mount| Weapon::single(WeaponType::Pulse, mount.clone()))
+          .collect(),
+        ..ShipDesignTemplate::default()
+      });
+      let crew: Option<Crew> = crew.map(|json| serde_json::from_str(json).unwrap());
+      let built = Ship::new("Spear".to_string(), Vec3::zero(), Vec3::zero(), &design, crew.clone(), None);
+      // As a scenario file gives it: the crew as written until the fixup.
+      let mut loaded = Ship::new("Spear".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+      loaded.crew = crew;
+      loaded.fixup_current_values();
+      loaded.fixup_current_values();
+      assert_eq!(built.get_crew(), loaded.get_crew(), "added and loaded alike");
+      (built.get_crew().get_pilot_gunnery(), built.get_crew().gunners())
+    };
+    let (fixed, barbette) = (WeaponMount::FixedMount, WeaponMount::Barbette);
+    let gunner = Some(r#"{"pilot":4,"gunnery":[2]}"#);
+
+    assert_eq!(crewed(1, std::slice::from_ref(&fixed), gunner), (2, 0));
+    assert_eq!(crewed(1, &[WeaponMount::Turret], gunner), (2, 0));
+    let ace = Some(r#"{"pilot":4,"pilot_gunnery":3,"gunnery":[2]}"#);
+    assert_eq!(crewed(1, std::slice::from_ref(&fixed), ace), (3, 0));
+    assert_eq!(
+      crewed(1, std::slice::from_ref(&fixed), None),
+      (0, 0),
+      "nor does an unwritten crew have a gunner"
+    );
+    assert_eq!(crewed(2, std::slice::from_ref(&fixed), gunner), (0, 1));
+    assert_eq!(crewed(1, &[fixed, barbette], gunner), (0, 1));
+  }
+
   /// Software has the same hole as the magazine did: a scenario states none,
   /// so the ship had nothing installed while the console showed the design's
   /// list -- a computer full of programs that refused to be switched on.
@@ -6536,6 +6650,33 @@ mod tests {
       ..ShipDesignTemplate::default()
     };
     assert_eq!(Magazine::for_design(&battery).missiles, 144);
+  }
+
+  /// A ship armed with launchers her design's magazine says nothing about
+  /// still starts with every mount full, and keeps the design's stores.
+  #[test]
+  fn a_rearmed_ship_starts_with_every_mount_loaded() {
+    let design = Arc::new(ShipDesignTemplate {
+      name: "Stated".to_string(),
+      displacement: 400,
+      weapons: vec![Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 3)],
+      magazine: Magazine {
+        missiles: 240,
+        ..Magazine::default()
+      },
+      ..ShipDesignTemplate::default()
+    });
+    let refit = vec![
+      Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 3),
+      Weapon::single(WeaponType::Torpedo, WeaponMount::Barbette),
+      Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 3),
+    ];
+    let ship = Ship::new("Refit".to_string(), Vec3::zero(), Vec3::zero(), &design, None, Some(refit));
+    for mount in 0..ship.weapons().len() {
+      assert_eq!(ship.loaded(mount), ship.capacity(mount), "mount {mount}");
+    }
+    assert_eq!(ship.aboard().missiles, 240, "the stated missiles are not added to");
+    assert_eq!(ship.magazine.missiles, 228);
   }
 
   /// Jump Control is what plots a jump: no software, no jump, whatever the
@@ -7651,6 +7792,29 @@ mod tests {
     assert!(Sensors::Civilian < Sensors::Military);
     assert!(Sensors::Military < Sensors::Improved);
     assert!(Sensors::Improved < Sensors::Advanced);
+  }
+
+  /// Every shipped design's file states enough for its launchers and
+  /// sandcasters, so each starts full and the stores are what is beyond them.
+  #[tokio::test]
+  async fn shipped_designs_start_with_every_mount_loaded() {
+    config_test_ship_templates().await;
+    for design in get_ship_templates_snapshot().values() {
+      let ship = Ship::new("probe".to_string(), Vec3::zero(), Vec3::zero(), design, None, None);
+      let mut loads = Magazine::default();
+      for mount in 0..ship.weapons().len() {
+        assert_eq!(ship.loaded(mount), ship.capacity(mount), "{} mount {mount}", design.name);
+        loads = loads.plus(ship.capacity(mount));
+      }
+      if !design.magazine.is_empty() {
+        assert_eq!(
+          loads.saturating_sub(design.magazine),
+          Magazine::default(),
+          "{} states less than her mounts hold",
+          design.name
+        );
+      }
+    }
   }
 
   /// Every shipped design carries what it did before mounts held loads --

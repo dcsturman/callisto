@@ -6,8 +6,10 @@
 //! ignored. Buffers are flat, entry after entry, each laid out as
 //! [`crate::side`] describes. A game that ends starts again at once.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
@@ -40,6 +42,9 @@ struct Running {
   /// The fight this game plays when it next ends, if one is queued (see
   /// [`SideBatch::queue`]); otherwise it plays its own again.
   next: Option<Arc<Scenario>>,
+  /// How long this game's last round took to play and view, which decides
+  /// only how early its next one starts (see [`SideBatch::step`]).
+  last_took: Duration,
 }
 
 pub struct SideBatch {
@@ -125,6 +130,7 @@ impl SideBatch {
         .with_shaping(config.shaping),
         returns: [0.0; 2],
         next: None,
+        last_took: Duration::ZERO,
       })
       .collect();
     let pool = rayon::ThreadPoolBuilder::new()
@@ -201,6 +207,20 @@ impl SideBatch {
   /// restart those that end, and write the new views, each entry's reward,
   /// and whether its game ended.
   ///
+  /// A step lasts until its slowest game is done, so the games are started in
+  /// order of how long their last round took, the longest first: a long one
+  /// started late would keep every other thread waiting. The order changes
+  /// nothing else, because each game has its own dice, seed and buffers.
+  ///
+  /// # Arguments
+  /// * `choices` - Every entry's choices, entry after entry.
+  /// * `views` - Where to write what every entry sees next.
+  /// * `rewards` - Where to write each entry's reward for the round.
+  /// * `dones` - Where to write whether each entry's game ended.
+  ///
+  /// # Returns
+  /// The games that ended, in the batch's order.
+  ///
   /// # Panics
   /// Panics if a buffer is not the batch's size.
   pub fn step(&mut self, choices: &[i64], views: &mut Views, rewards: &mut [f32], dones: &mut [bool]) -> Vec<Finished> {
@@ -218,17 +238,23 @@ impl SideBatch {
       .collect();
     let games = &mut self.games;
     let parts = parts(views, games.len());
-    let work: Vec<_> = per_game
-      .into_iter()
+    let mut work: Vec<_> = games
+      .iter_mut()
+      .zip(per_game)
       .zip(parts)
       .zip(rewards.chunks_mut(2).zip(dones.chunks_mut(2)))
+      .enumerate()
+      .map(|(index, (((running, choices), part), (rewards, dones)))| (index, running, choices, part, rewards, dones))
       .collect();
-    self.pool.install(|| {
-      games
-        .par_iter_mut()
-        .zip(work)
-        .enumerate()
-        .filter_map(|(index, (running, ((choices, mut part), (rewards, dones))))| {
+    work.sort_by_key(|(_, running, ..)| Reverse(running.last_took));
+    let mut finished: Vec<Finished> = self.pool.install(|| {
+      // Threads take games from the front of the list one at a time.
+      // Splitting the list between them would lose the order.
+      work
+        .into_iter()
+        .par_bridge()
+        .filter_map(|(index, running, choices, mut part, rewards, dones)| {
+          let started = Instant::now();
           let step = running.game.step_sides([Some(&choices[0]), Some(&choices[1])]);
           for side in 0..2 {
             running.returns[side] += step.rewards[side];
@@ -261,9 +287,13 @@ impl SideBatch {
             finished
           });
           observe_game(&mut running.game, &mut part);
+          running.last_took = started.elapsed();
           finished
         })
         .collect()
-    })
+    });
+    // They come back in the order they were done, which differs from run to run.
+    finished.sort_unstable_by_key(|game| game.game);
+    finished
   }
 }

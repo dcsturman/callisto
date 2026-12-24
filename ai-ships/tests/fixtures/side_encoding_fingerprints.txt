@@ -28,20 +28,20 @@ battle_rider_hadrian sloan vs 2e7 eaf06b0556aac4f7
 battle_rider_hadrian itself 4e7 f89bdd014f1dd5bb
 battle_rider_hadrian vs sloan 4e7 eddba95bab0e580c
 battle_rider_hadrian sloan vs 4e7 37a92a693dd30b8f
-battle_rider_hadrian_alpha itself 5e3 2de266d72a3008e1
-battle_rider_hadrian_alpha vs sloan 5e3 888a4c6e7bda29d8
+battle_rider_hadrian_alpha itself 5e3 ab286ba6844668a4
+battle_rider_hadrian_alpha vs sloan 5e3 7ec9b24b357767cd
 battle_rider_hadrian_alpha sloan vs 5e3 f74635fdcbb249fb
-battle_rider_hadrian_alpha itself 5e5 15dac9cd10ccf2e0
-battle_rider_hadrian_alpha vs sloan 5e5 f0cabf09a38899cc
+battle_rider_hadrian_alpha itself 5e5 ec56067cd785ae1d
+battle_rider_hadrian_alpha vs sloan 5e5 9f5138fb02a5fe31
 battle_rider_hadrian_alpha sloan vs 5e5 ee17ef71da28435b
-battle_rider_hadrian_alpha itself 5e6 522a88b69213dda8
-battle_rider_hadrian_alpha vs sloan 5e6 20199ed40d60e46e
+battle_rider_hadrian_alpha itself 5e6 b7f6f35f4d26df7d
+battle_rider_hadrian_alpha vs sloan 5e6 be29188c494c4cff
 battle_rider_hadrian_alpha sloan vs 5e6 6c47f54d748c254d
-battle_rider_hadrian_alpha itself 2e7 e1eec1800495b1dc
-battle_rider_hadrian_alpha vs sloan 2e7 ee5f76dd647c846d
+battle_rider_hadrian_alpha itself 2e7 aa687993a7274dc1
+battle_rider_hadrian_alpha vs sloan 2e7 adf2ccd1df80f8d0
 battle_rider_hadrian_alpha sloan vs 2e7 97b5c258ff56114e
-battle_rider_hadrian_alpha itself 4e7 66dcfdc51f96bbd7
-battle_rider_hadrian_alpha vs sloan 4e7 caccf9c7fef4627d
+battle_rider_hadrian_alpha itself 4e7 e8cd86986a73a4f6
+battle_rider_hadrian_alpha vs sloan 4e7 4723f96e6f586fb8
 battle_rider_hadrian_alpha sloan vs 4e7 a1536f98c98e3136
 battleship_nechtliaz_alpha itself 5e3 0cba43132a205b44
 battleship_nechtliaz_alpha vs sloan 5e3 5215a7c518841f9b
@@ -1363,20 +1363,20 @@ strike_carrier_wind sloan vs 2e7 408dbad6ad86862a
 strike_carrier_wind itself 4e7 fe60ba99a053d02d
 strike_carrier_wind vs sloan 4e7 d11bd52f05fed9c6
 strike_carrier_wind sloan vs 4e7 af339cba3c60d102
-strike_carrier_wind_alpha itself 5e3 94dcec4d70fe85a9
-strike_carrier_wind_alpha vs sloan 5e3 befcafbcd17daadf
+strike_carrier_wind_alpha itself 5e3 3e3cf337756b0a7f
+strike_carrier_wind_alpha vs sloan 5e3 e324edba19a22a39
 strike_carrier_wind_alpha sloan vs 5e3 9e26bf648269a096
-strike_carrier_wind_alpha itself 5e5 69ed0971c0171b2d
-strike_carrier_wind_alpha vs sloan 5e5 4e748aa54af9a6b3
+strike_carrier_wind_alpha itself 5e5 78c571e3466542af
+strike_carrier_wind_alpha vs sloan 5e5 5b27395e9801aebd
 strike_carrier_wind_alpha sloan vs 5e5 77a0ad871996d862
-strike_carrier_wind_alpha itself 5e6 7f10d6d0f57fd295
-strike_carrier_wind_alpha vs sloan 5e6 5616fdb37c20ba9d
+strike_carrier_wind_alpha itself 5e6 2a8a26c639881cbf
+strike_carrier_wind_alpha vs sloan 5e6 a4ae4b65c52dc123
 strike_carrier_wind_alpha sloan vs 5e6 7e3ca1f38a1f9edc
-strike_carrier_wind_alpha itself 2e7 0f4d8510d00e4049
-strike_carrier_wind_alpha vs sloan 2e7 2b5ae21d65cc6636
+strike_carrier_wind_alpha itself 2e7 ddc7095fab03bdcf
+strike_carrier_wind_alpha vs sloan 2e7 70f07d60fbd40ebc
 strike_carrier_wind_alpha sloan vs 2e7 db780171d88c604b
-strike_carrier_wind_alpha itself 4e7 1ebe5f25f019a117
-strike_carrier_wind_alpha vs sloan 4e7 34c4f55fb4ddcfa6
+strike_carrier_wind_alpha itself 4e7 4a42235f771f2eb9
+strike_carrier_wind_alpha vs sloan 4e7 ef40e4ccc31a4b1c
 strike_carrier_wind_alpha sloan vs 4e7 5d09cc3ed302aad3
 subsidised_liner_type_m itself 5e3 1925c9bf10ad852e
 subsidised_liner_type_m vs sloan 5e3 4706a7a212f95be4

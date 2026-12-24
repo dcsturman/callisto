@@ -1151,6 +1151,10 @@ bay and a spinal are not the pilot's to fire.
   earns it back.
 - The attack uses the pilot's own Gunner skill, `pilot_gunnery` in the crew,
   which is 0 when nobody states it. The Pilot skill is not used.
+- **On a one-seat craft the pilot is the gunner.** A design with a crew of one
+  has nobody else aboard, so a gunner listed for it is read as the pilot's own
+  Gunner skill, and the pilot fires by the rules above. A craft refitted with
+  a mount no pilot can fire, such as a barbette, keeps the gunner it lists.
 - A gunner at the mount, a Fire Control point or a Virtual Gunner comes first
   and leaves the pilot free.
 - Launching a missile makes no attack roll, so the DM-2 does not touch it.
@@ -1159,6 +1163,7 @@ bay and a spinal are not the pilot's to fire.
 - **Assumption — the pilot must be at the helm.** With the pilot's station out,
   the pilot fires nothing.
 - **Assumption — it is attacks only.** Point defence stays a gunner's reaction.
+  Sand thrown from a mount with no gunner gets no skill, the pilot's included.
 - **There is no limit of one job a round.** A pilot who fires can still fly,
   dodge and assist gunners, for that DM-2.
 
@@ -1244,7 +1249,12 @@ Storage" is extra stores, not the bays' own load. The Dragon states 480 and
 the Sloan 240 (High Guard), so their design files state their whole stock:
 the Dragon 624 (one bay of 144 plus 480), the Sloan 528 (two bays plus 240).
 The capitals the same way: the Hadrian's 23,040 missiles are her 50 medium
-bays' 14,400 and 8,640 in storage.
+bays' 14,400 and 8,640 in storage.  The Alpha refits of the Hadrian, Wind and
+Jaellemo count their turrets' loads too: the Hadrian Alpha's 23,300 are her
+bays' 14,400, her missile turrets' 900 and 8,000 in storage.
+
+**Every launcher starts loaded.** A ship armed differently from her design
+carries at least what her mounts hold, whatever her design's magazine says.
 
 **Rule enforced — the load is per turret, not per rack** (confirmed by the user, 2026-10-29). Both books say "each
 turret with one or more missile racks holds 12 missiles" and "each turret

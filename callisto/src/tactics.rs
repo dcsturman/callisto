@@ -15,6 +15,8 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
 #![expect(clippy::wildcard_enum_match_arm)]
 
+use std::sync::OnceLock;
+
 use cgmath::{InnerSpace, Zero};
 use serde::{Deserialize, Serialize};
 
@@ -432,16 +434,27 @@ pub struct BandOdds {
   pub by_mount: Vec<(usize, f64)>,
 }
 
-/// The chance distribution of the sum of `dice` six-sided dice.
-fn dice_distribution(dice: u8) -> Vec<f64> {
-  (0..dice).fold(vec![1.0], |sums, _| {
-    let mut next = vec![0.0; sums.len() + 6];
-    for (sum, chance) in sums.iter().enumerate() {
-      for face in 1..=6 {
-        next[sum + face] += chance / 6.0;
+/// Gives the odds of each total of `dice` six-sided dice. They are worked out
+/// once for each number of dice and kept, because weighing a ship's guns asks
+/// for the same few many times.
+///
+/// # Arguments
+/// * `dice` - How many dice are rolled.
+///
+/// # Returns
+/// The chance of each total, from 0 to 1, with the total as the index.
+fn dice_distribution(dice: u8) -> &'static [f64] {
+  static ODDS: [OnceLock<Vec<f64>>; 256] = [const { OnceLock::new() }; 256];
+  ODDS[usize::from(dice)].get_or_init(|| {
+    (0..dice).fold(vec![1.0], |sums, _| {
+      let mut next = vec![0.0; sums.len() + 6];
+      for (sum, chance) in sums.iter().enumerate() {
+        for face in 1..=6 {
+          next[sum + face] += chance / 6.0;
+        }
       }
-    }
-    next
+      next
+    })
   })
 }
 
@@ -566,7 +579,7 @@ pub fn engagement(attacker: &Ship, defender: &Ship, gunnery: &dyn Fn(usize) -> i
             if percent == 0 {
               0.0
             } else {
-              expected_hit_damage(&dice, effect, armour, turret_bonus, multiple, percent)
+              expected_hit_damage(dice, effect, armour, turret_bonus, multiple, percent)
             }
           };
           (chance + p, damage + p * hit)
@@ -861,7 +874,7 @@ pub fn incoming(world: &Entities, own: &Ship) -> Incoming {
     .sum();
   let missile_hit = chance_of_success(1 + crate::combat::small_craft_dm(own.design.displacement) - evade);
   let missile_damage = profile_for(WeaponType::Missile, &WeaponMount::Turret).map_or(0.0, |profile| {
-    missile_hit * expected_hit_damage(&dice_distribution(profile.damage_dice), 0, armour, 0, 1, 100)
+    missile_hit * expected_hit_damage(dice_distribution(profile.damage_dice), 0, armour, 0, 1, 100)
   });
 
   let (guns, gun_damage) = world
@@ -1534,7 +1547,7 @@ pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<
   }
   let missile_damage = profile_for(WeaponType::Missile, &WeaponMount::Turret).map_or(0.0, |profile| {
     MISSILE_HIT_GUESS
-      * expected_hit_damage(&dice_distribution(profile.damage_dice), 0, own.get_current_armor(), 0, 1, 100)
+      * expected_hit_damage(dice_distribution(profile.damage_dice), 0, own.get_current_armor(), 0, 1, 100)
   });
 
   // What each mount would do on attack this round, against the target the
@@ -2446,7 +2459,7 @@ mod tests {
     let bonus = i32::from(point_defense_score(&hunter.weapons()[0])) - 1 + gunnery(0);
     let saved = expected_stops(bonus).min(1.0)
       * MISSILE_HIT_GUESS
-      * expected_hit_damage(&dice_distribution(4), 0, hunter.get_current_armor(), 0, 1, 100);
+      * expected_hit_damage(dice_distribution(4), 0, hunter.get_current_armor(), 0, 1, 100);
     let defended = defending(&orders(&world, "Hunter", &fire).unwrap());
     assert_eq!(
       defended.is_empty(),

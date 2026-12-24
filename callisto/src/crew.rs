@@ -261,6 +261,13 @@ impl Crew {
     self.pilot_gunnery = skill;
   }
 
+  /// Gives the guns to the pilot: the best gunner's skill becomes the pilot's
+  /// own Gunner skill, unless the pilot's is already higher, and no gunners
+  /// are left. Screen gunners stay as they are.
+  pub fn merge_gunners_into_pilot(&mut self) {
+    self.pilot_gunnery = self.gunnery.drain(..).fold(self.pilot_gunnery, u8::max);
+  }
+
   /// How many sensor operators are on duty. Zero is a real answer: a ship with
   /// nobody sitting at the sensors.
   #[must_use]

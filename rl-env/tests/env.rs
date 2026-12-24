@@ -369,6 +369,82 @@ fn random_whole_side_play_is_legal() {
   assert!(finished > 0, "games finish");
 }
 
+/// Plays a batch of unlike fights on `threads` threads with random legal
+/// choices, and returns everything each step gave back.
+fn random_batch(threads: usize) -> Vec<String> {
+  use callisto_rl::side::{HEAD_SIZES, MASK_LEN as SIDE_MASK, OWN};
+  use callisto_rl::side_batch::{SideBatch, Views, WIDTHS};
+  let config = Config {
+    scenarios: [
+      "gen:battle@2",
+      "gen:skirmish@3",
+      "gen:carrier@4",
+      "gen:strike@1",
+      POOL[0],
+    ]
+    .map(ToString::to_string)
+    .to_vec(),
+    designs: DESIGNS.to_string(),
+    games: 10,
+    max_rounds: 6,
+    opponent: None,
+    seed: 11,
+    threads,
+    random_goals: 0.3,
+    destroy_goals: 0.4,
+    shaping: callisto_rl::game::Shaping::default(),
+    variation: 0.3,
+  };
+  let mut batch = SideBatch::new(&config).expect("the pool loads");
+  let entries = 2 * batch.games();
+  let mut buffers: Vec<Vec<f32>> = WIDTHS[..4].iter().map(|width| vec![0.0; entries * width]).collect();
+  let mut masks = vec![false; entries * WIDTHS[4]];
+  let [own, foes, side, pairs] = &mut buffers[..] else {
+    unreachable!()
+  };
+  let mut views = Views {
+    own,
+    foes,
+    side,
+    pairs,
+    masks: &mut masks,
+  };
+  batch.observe(&mut views);
+  let mut rng = rand::rngs::SmallRng::seed_from_u64(13);
+  let mut steps = Vec::new();
+  for _ in 0..15 {
+    let mut choices = Vec::with_capacity(entries * OWN * HEADS);
+    for mask in views.masks.chunks(SIDE_MASK) {
+      let mut at = 0;
+      for size in HEAD_SIZES {
+        let open: Vec<usize> = (0..size).filter(|c| mask[at + c]).collect();
+        choices.push(i64::try_from(open[rng.gen_range(0..open.len())]).unwrap());
+        at += size;
+      }
+    }
+    let (mut rewards, mut dones) = (vec![0.0; entries], vec![false; entries]);
+    let finished = batch.step(&choices, &mut views, &mut rewards, &mut dones);
+    assert!(finished.is_sorted_by_key(|game| game.game), "in the batch's order");
+    steps.push(format!(
+      "{rewards:?} {dones:?} {finished:?} {:?} {:?} {:?} {:?} {:?}",
+      views.own, views.foes, views.side, views.pairs, views.masks
+    ));
+  }
+  steps
+}
+
+/// The order games are started in, and the threads they run on, change
+/// nothing a step gives back.
+#[test]
+fn a_batch_is_the_same_on_any_number_of_threads() {
+  let alone = random_batch(1);
+  for threads in [2, 4] {
+    let shared = random_batch(threads);
+    let differs = alone.iter().zip(&shared).position(|(one, other)| one != other);
+    assert_eq!(differs, None, "{threads} threads differ from this step on");
+  }
+}
+
 /// A game queued another fight plays it when it next ends, and goes on
 /// playing it; an entry that is neither loaded nor generated is refused.
 #[test]
