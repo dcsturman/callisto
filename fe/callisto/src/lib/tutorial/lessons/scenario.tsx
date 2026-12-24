@@ -101,7 +101,8 @@ export const scenario: Lesson = {
         <>
           <p>
             Not every side is out to destroy the other. Killer&apos;s side is to <b>hold</b> a post: the purple ring
-            on the screen, around the Outpost moonlet. The Ships panel says how far she is from it.
+            on the screen, around the Outpost moonlet. A purple diamond beside her name in the Ships panel is
+            hollow while she is away from it. Point at her line to see how far.
           </p>
           <p>
             The other goal is <b>escape</b>: get the side&apos;s ships out of the system by jumping (lesson 8)
@@ -119,7 +120,7 @@ export const scenario: Lesson = {
       body: (
         <p>
           Plot a course to the Outpost with a <b>Standoff</b> of 2,000 km (you cannot park on a moon), assign it,
-          and fly. The Ships panel says &ldquo;at post&rdquo; when you are there.
+          and fly. The diamond in the Ships panel fills in when you are there.
         </p>
       ),
       task: "Get Killer inside the purple ring, pressing Ready to play each round.",

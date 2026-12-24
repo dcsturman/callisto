@@ -321,6 +321,17 @@ order to influence. *Tactics (Ship)* therefore has no effect in Callisto, and
 neither does the initiative-related use of *Leadership*. Leadership is still
 used for its other purpose, granting boosts.
 
+#### House rule — holographic controls let you change role freely
+High Guard gives a bridge with holographic controls DM+2 to initiative (HG pp. 51-52), which is worth
+nothing here because Callisto has no initiative. Instead, a player aboard such a ship changes role without
+losing a round to it: they just switch, and act in the new role that round. On any other ship, moving to
+another station takes the round (CRB p. 172). Either way a player acts in only one role a round.
+
+The table keeps count, as it does of everything else a person does in a round: the game lets anybody change
+role at any time. It shows a note under the role menu aboard a ship that has the controls. They are a
+*feature* of the design, on every design whose published sheet lists them. HMS Executor is taken to have
+them because she is a Harrier. The holographic hull is a separate fitting and gives none of this.
+
 #### Assumption — Effect floors at 1 where it multiplies, and is used as rolled where it adds
 Mongoose uses *Effect* both as a multiplier and as an addend, and a negative or
 zero multiplier is nonsense. Callisto floors Effect at 1 wherever it multiplies
