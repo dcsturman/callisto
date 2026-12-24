@@ -260,6 +260,10 @@ class Player(threading.Thread):
             group.opponent_rows[game] = 2 * game + 1 - side
         opponent = group.opponents[game] = self.draw()
         by_engine = opponent.kind in ("baseline", "teacher") and opponent.which not in self.played_here
+        # The engine keeps a stand-in from game to game, and ignores the
+        # network's orders for a side that has one. The learner's side may be
+        # where the last game's opponent sat, so hand it back to the network.
+        group.eng.stand_in(game, int(group.learner_side[game]), None)
         group.eng.stand_in(game, int(1 - group.learner_side[game]), opponent.which if by_engine else None)
 
     def _choose(self, group: "Group") -> np.ndarray:
