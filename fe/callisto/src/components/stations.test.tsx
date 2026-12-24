@@ -127,7 +127,7 @@ describe("the Ships roster", () => {
     });
 
     const text = container.textContent ?? "";
-    expect(text).toContain("range from HMS Executor");
+    expect(text).toContain("km from HMS Executor");
     // And the other ship's distance is shown rather than a dash.
     expect(text).toMatch(/5,000|5000/);
   });
@@ -144,7 +144,7 @@ describe("the Ships roster", () => {
       );
     });
 
-    expect(container.textContent ?? "").not.toContain("range");
+    expect(container.textContent ?? "").not.toContain("km from");
   });
 });
 

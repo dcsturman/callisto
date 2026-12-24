@@ -16,9 +16,10 @@ use cgmath::{InnerSpace, Zero};
 use crate::computer::{plot_course, FlightPathResult, PathMode};
 use crate::entity::{Entities, Entity, Vec3, DELTA_TIME, DELTA_TIME_F64, G};
 use crate::gravity::{
-  cannot_land, field, fly_legs, fly_with, held_burn, landing_course, later, plot_course_among, Body, CourseGravity,
-  Drive, Leg, OrbitOrder, FIELD_FLOOR, HELD_BURN_TURNS, ROUTE_TURNS, SAFE_HEIGHT,
+  cannot_land, field, fly_legs, fly_with, held_burn, landing_course, later, plot_course_within, Body, CourseGravity,
+  Drive, Leg, OrbitOrder, Work, FIELD_FLOOR, HELD_BURN_TURNS, ROUTE_TURNS, SAFE_HEIGHT,
 };
+use crate::limits::{check_value, check_vector, MAX_ACCELERATION, MAX_COURSE_SECONDS, MAX_DISTANCE, MAX_SPEED};
 use crate::payloads::{CourseMsg, CourseOrder, CourseTarget, CourseTargetState, PlotCourseMsg, TargetOverrides};
 use crate::ship::{FlightPlan, Operation, Ship};
 
@@ -92,12 +93,42 @@ fn know(entities: &Entities, ship: &Ship, target: &CourseTarget) -> Result<Known
   }
 }
 
+/// Check that every distance, speed and burn the pilot gave with an order is
+/// one the computer can work with.
+///
+/// # Arguments
+/// * `msg` - The order, with the target and any values set by hand.
+///
+/// # Errors
+/// Returns a message naming the value that is past its limit.
+fn check_order(msg: &PlotCourseMsg) -> Result<(), String> {
+  if let Some(CourseTarget::Point(position)) = &msg.target {
+    check_vector("The target's distance from the origin", *position, MAX_DISTANCE)?;
+  }
+  match &msg.order {
+    CourseOrder::Navigate { standoff, overrides } => {
+      check_value("The standoff", standoff.unwrap_or(0.0), MAX_DISTANCE)?;
+      let given = |value: Option<Vec3>| value.unwrap_or_else(Vec3::zero);
+      check_vector("The target's distance from the origin", given(overrides.position), MAX_DISTANCE)?;
+      check_vector("The target's speed", given(overrides.velocity), MAX_SPEED)?;
+      check_vector("The target's burn", given(overrides.acceleration), MAX_ACCELERATION)
+    }
+    CourseOrder::Toward { thrust } | CourseOrder::Away { thrust } => {
+      check_value("The thrust", thrust.unwrap_or(0.0) * G, MAX_ACCELERATION)
+    }
+    CourseOrder::Manual { acceleration } => check_vector("The burn", *acceleration, MAX_ACCELERATION),
+    CourseOrder::Orbit { altitude } => check_value("The altitude", altitude.unwrap_or(0.0), MAX_DISTANCE),
+    CourseOrder::Stop | CourseOrder::Land => Ok(()),
+  }
+}
+
 /// Plot the course `msg` asks for.
 ///
 /// # Errors
-/// If the ship or the target does not exist, or the order needs a target and
-/// has none.
+/// If the ship or the target does not exist, the order needs a target and has
+/// none, or the order or its course is past the limits in [`crate::limits`].
 pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, String> {
+  check_order(msg)?;
   let ship = entities
     .ships
     .get(&msg.ship)
@@ -118,6 +149,7 @@ pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, Strin
   };
 
   let mut on_orbit_after = None;
+  let mut work = Work::for_one_course();
   let ((course, gravity), state) = match &msg.order {
     CourseOrder::Navigate { standoff, overrides } => {
       let (plotted, state) = navigate(
@@ -128,6 +160,7 @@ pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, Strin
         (start, velocity),
         thrust,
         msg.grav_comp_off,
+        &mut work,
       );
       (plotted, Some(state))
     }
@@ -152,13 +185,24 @@ pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, Strin
       }
       // The course brings her to a stop just above the ground, and the plan
       // ends by setting her down there.
-      let (mut course, gravity) = landing_course(&bodies, body, start, velocity, thrust);
+      let (mut course, gravity) = landing_course(&bodies, body, start, velocity, thrust, &mut work);
       course.plan.push(Operation::SetDown {
         body: body.name.clone(),
       });
       ((course, gravity), None)
     }
   };
+
+  if work.spent() {
+    return Err(format!("{}'s computer can't work out so long a course.", msg.ship));
+  }
+  if course.plan.duration() > MAX_COURSE_SECONDS {
+    return Err(format!(
+      "{}'s computer finds no course there that takes less than {} days.",
+      msg.ship,
+      MAX_COURSE_SECONDS / 86_400
+    ));
+  }
 
   // Orbit and Land work out grav-comp for themselves, burn by burn, and a
   // stop must hold against the pull or she never stops.
@@ -180,9 +224,10 @@ pub fn plot(entities: &Entities, msg: &PlotCourseMsg) -> Result<CourseMsg, Strin
 
 /// A Navigate course: to the target as known, or as the pilot overrode it,
 /// stopping `standoff` short of it; and the target as the computer took it.
+#[allow(clippy::too_many_arguments)]
 fn navigate(
   bodies: &[Body], known: &Known, overrides: &TargetOverrides, standoff: Option<f64>, (start, velocity): (Vec3, Vec3),
-  thrust: f64, grav_comp_off: bool,
+  thrust: f64, grav_comp_off: bool, work: &mut Work,
 ) -> (Plotted, CourseTargetState) {
   let position = overrides.position.unwrap_or(known.position);
   let target_velocity = overrides.velocity.unwrap_or(known.velocity);
@@ -208,7 +253,7 @@ fn navigate(
     );
     (course, None)
   } else {
-    plot_course_among(
+    plot_course_within(
       bodies,
       start,
       velocity,
@@ -217,6 +262,7 @@ fn navigate(
       target_velocity,
       moving.then_some(target_velocity),
       acceleration,
+      work,
     )
   };
   let state = CourseTargetState {
@@ -469,7 +515,7 @@ mod tests {
         "blue".to_string(),
         None,
         radius,
-        G * radius * radius / 6.673e-11,
+        G * radius * radius / crate::gravity::G_CONST,
         vec![],
       )
       .unwrap();
@@ -815,6 +861,57 @@ mod tests {
         "turn {turn}: {:.0} m off",
         (at - drawn).magnitude()
       );
+    }
+  }
+
+  #[test]
+  fn an_order_past_the_limits_is_refused() {
+    let entities = world();
+    let far = Vec3::new(1.1e13, 0.0, 0.0);
+    let world = || Some(CourseTarget::Entity("World".to_string()));
+    let navigate = |standoff, overrides| CourseOrder::Navigate { standoff, overrides };
+    let given = TargetOverrides::default;
+    for (target, order) in [
+      (Some(CourseTarget::Point(far)), navigate(None, given())),
+      (world(), navigate(Some(f64::INFINITY), given())),
+      (
+        world(),
+        navigate(
+          None,
+          TargetOverrides {
+            position: Some(far),
+            ..given()
+          },
+        ),
+      ),
+      (
+        world(),
+        navigate(
+          None,
+          TargetOverrides {
+            velocity: Some(far),
+            ..given()
+          },
+        ),
+      ),
+      (
+        world(),
+        navigate(
+          None,
+          TargetOverrides {
+            acceleration: Some(far),
+            ..given()
+          },
+        ),
+      ),
+      (world(), CourseOrder::Toward { thrust: Some(1e6) }),
+      (world(), CourseOrder::Away { thrust: Some(1e6) }),
+      (world(), CourseOrder::Orbit { altitude: Some(1e14) }),
+      (None, CourseOrder::Manual { acceleration: far }),
+    ] {
+      let asked = format!("{target:?} {order:?}");
+      let refused = ask(&entities, target, order).unwrap_err();
+      assert!(refused.contains("limit"), "{asked}: {refused}");
     }
   }
 }

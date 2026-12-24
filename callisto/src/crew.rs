@@ -223,6 +223,7 @@ impl Crew {
   ///
   /// # Panics
   /// Panics if the skill is gunnery.
+  #[cfg(test)]
   #[must_use]
   pub fn get_skill(&self, skill: Skills) -> u8 {
     match skill {
@@ -258,6 +259,13 @@ impl Crew {
   /// * `skill` - The skill level. It does not change the pilot's Pilot skill.
   pub fn set_pilot_gunnery(&mut self, skill: u8) {
     self.pilot_gunnery = skill;
+  }
+
+  /// Gives the guns to the pilot: the best gunner's skill becomes the pilot's
+  /// own Gunner skill, unless the pilot's is already higher, and no gunners
+  /// are left. Screen gunners stay as they are.
+  pub fn merge_gunners_into_pilot(&mut self) {
+    self.pilot_gunnery = self.gunnery.drain(..).fold(self.pilot_gunnery, u8::max);
   }
 
   /// How many sensor operators are on duty. Zero is a real answer: a ship with
@@ -378,6 +386,7 @@ impl Crew {
   }
 
   /// Append a Gunner (screen) skill, mirroring `add_gunnery`.
+  #[cfg(test)]
   pub fn add_screen_gunnery(&mut self, skill: u8) {
     self.screen_gunnery.push(skill);
   }
@@ -426,8 +435,8 @@ impl Crew {
     self.sensors.push(skill);
   }
 
-  /// Add an engineer to the watch.
   /// Replace one engineer's skills, extending the engine room if need be.
+  #[cfg(test)]
   pub fn set_engineer(&mut self, index: usize, engineer: Engineer) {
     while self.engineers.len() <= index {
       self.engineers.push(Engineer::default());
@@ -435,6 +444,7 @@ impl Crew {
     self.engineers[index] = engineer;
   }
 
+  /// Add an engineer to the watch.
   pub fn add_engineer(&mut self, engineer: Engineer) {
     self.engineers.push(engineer);
   }

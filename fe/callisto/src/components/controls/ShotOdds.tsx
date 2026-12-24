@@ -5,11 +5,12 @@ import {Ship} from "lib/entities";
 import {isUndetected} from "lib/contacts";
 import {shooterOf} from "lib/pilotGuns";
 import type {FireState} from "components/controls/Actions";
-import {Band, RANGE_MOD, WEAPON_HIT_MOD, reaches} from "lib/gunnery";
+import {crewDm} from "lib/crewStrength";
+import {attackingGuns, gunReaches} from "lib/gunnery";
 import {bandName, rangeBetween} from "lib/range";
 import {shipWeapons} from "lib/shipDesignTemplates";
-import {spinalOf, weaponToString, weaponGuns} from "lib/weapon";
-import {shortBandOf, spinalRangeDm, spinalSizeDm} from "lib/spinal";
+import {Term, describeTerms, shotTerms, totalDm} from "lib/shotTerms";
+import {isUniformWeapon, weaponKindLabel, weaponToString} from "lib/weapon";
 import {chanceOf} from "lib/dice";
 import {useAppSelector} from "state/hooks";
 import {entitiesSelector, templatesSelector} from "state/serverSlice";
@@ -51,91 +52,66 @@ export function ShotOdds(args: {ship: Ship}) {
       return [];
     }
     const distance = rangeBetween(args.ship, target).now;
-    const band = bandName(distance) as Band;
-    const ourTons = templates[args.ship.design]?.displacement ?? 0;
-    const theirTons = templates[target.design]?.displacement ?? 0;
-    const locked = args.ship.sensor_locks?.includes(target.name) ?? false;
+    const band = bandName(distance);
+    const us = {ship: args.ship, design: templates[args.ship.design]};
+    const them = {ship: target, design: templates[target.design]};
+    const running = (ship: Ship, kind: string) =>
+      ship.software_running?.find((software) => software.kind === kind)?.level ?? 0;
     // The defender's evasion: the pilot's dodge order, and Evade software,
     // which both subtract from every attack.
-    const dodge = target.dodge_thrust > 0 ? -(target.crew?.pilot ?? 0) : 0;
-    const evadeSoftware = -(target.software_running?.find((s) => s.kind === "Evade")?.level ?? 0);
-    const advanced = args.ship.software_running?.find((s) => s.kind === "AdvancedFireControl")?.level ?? 0;
-    // "For now assume all missiles are smart missiles": the guidance bonus is
-    // our TL over theirs, and never less than 1 nor more than 6.
-    const ourTl = templates[args.ship.design]?.tl ?? 0;
-    const theirTl = templates[target.design]?.tl ?? 0;
-    const smartMissile = Math.min(6, Math.max(1, ourTl - theirTl));
-    const launchSolution = args.ship.software_running?.find((s) => s.kind === "LaunchSolution")?.level ?? 0;
+    const evasion: Term[] = [
+      ["their pilot evading", target.dodge_thrust > 0 ? -(target.crew?.pilot ?? 0) : 0],
+      ["their Evade software", -running(target, "Evade")],
+    ];
+    const crew = crewDm(args.ship, us.design);
 
     const weapons = shipWeapons(args.ship, templates);
-    return weapons.map((weapon, index) => {
-      const kinds = weaponGuns(weapon).map((gun) => gun.kind);
-      const kind = kinds[0] ?? "";
-      const salvo = kind === "Missile" || kind === "Torpedo";
-      const shooter = shooterOf(args.ship, templates[args.ship.design], weapons, index, queued);
-      const manned = shooter != null;
-      const inReach = reaches(weapon, band);
-      // A spinal's size and close-range DMs, and the ships it cannot attack
-      // at all (High Guard pp. 34-35); a bay's small-target DM (p. 31).
-      const spinal = spinalOf(weapon.mount);
-      const sizeDm = spinalSizeDm(theirTons);
-      const tooSmall = spinal != null && sizeDm == null && !target.held_still;
-      const bay = typeof weapon.mount === "object" && "Bay" in weapon.mount;
-      const smallTarget =
-        spinal != null ? (sizeDm ?? -8) : bay ? (theirTons <= 100 ? -4 : theirTons <= 2_000 ? -2 : 0) : 0;
-      const closeRange =
-        spinal != null && band === "Short" ? spinalRangeDm(ourTons, shortBandOf(distance)) : 0;
-      const bombardment = kind === "MassDriver" && (target.current_maneuver ?? 0) > 0 ? -12 : 0;
-      // Itemised the way the results log itemises an attack: a bare -1 is a
-      // riddle, and the gunner's next question is always "why".
-      // A salvo is not the gunner's shot. Launching makes no attack roll at
-      // all: the missile rolls when it arrives, with its own guidance and
-      // none of the gunner's skill, the mount's own accuracy or the range it
-      // was thrown from. Showing the gunner's skill on that row said a rack
-      // would hit like a gun, which it does not.
-      const terms: [string, number][] = salvo
-        ? [
-            ["smart missile (our TL over theirs)", smartMissile],
-            ["sensor lock", locked ? 2 : 0],
-            ["their pilot evading", dodge],
-            ["their Evade software", evadeSoftware],
-            ["Launch Solution", launchSolution],
-          ]
-        : [
-            [shooter?.name ?? "gunner", shooter?.skill ?? 0],
-            ["pilot firing", shooter?.dm ?? 0],
-            ["weapon", WEAPON_HIT_MOD[kind] ?? 0],
-            [`range (${band})`, RANGE_MOD[band]],
-            ["target size", smallTarget],
-            [`spinal at ${band === "Short" ? shortBandOf(distance) : band}`, closeRange],
-            ["orbital bombardment", bombardment],
-            ["sensor lock", locked ? 2 : 0],
-            ["their pilot evading", dodge],
-            ["their Evade software", evadeSoftware],
-            ["Advanced Fire Control", advanced],
-          ];
-      const dm = terms.reduce((total, [, value]) => total + value, 0);
-      const named = terms.filter(([, value]) => value !== 0);
-      const why =
-        named.length === 0
-          ? "No modifiers: a plain 2D against 8."
-          : named.map(([name, value]) => `${name} ${value >= 0 ? "+" : ""}${value}`).join(", ");
-
-      return {
-        label: weaponToString(weapon),
-        manned,
-        inReach: inReach && !tooSmall,
-        tooSmall,
-        dm,
-        why,
-        chance: chanceOf(dm),
-      };
+    return weapons.flatMap((weapon, index) => {
+      const shooter = shooterOf(args.ship, us.design, weapons, index, queued);
+      // A row for each type a mixed turret could fire: they differ in reach and
+      // in DM, and the gunner picks one.
+      return attackingGuns(weapon, us.design?.displacement).map((gun) => {
+        const shot = shotTerms(gun, weapon.mount, us, them, distance);
+        // Itemised the way the results log itemises an attack: a bare -1 is a
+        // riddle, and the gunner's next question is always "why".
+        // A salvo is not the gunner's shot. Launching makes no attack roll at
+        // all: the missile rolls when it arrives, with its own guidance and an
+        // Accurate or Inaccurate launcher's DM, but none of the gunner's skill
+        // or the range it was thrown from. Showing the gunner's skill on that
+        // row would say a rack hits like a gun, which it does not.
+        const terms: Term[] = [
+          ...(gun.salvo
+            ? []
+            : ([
+                [shooter?.name ?? "gunner", shooter?.skill ?? 0],
+                ["pilot firing", shooter?.dm ?? 0],
+              ] satisfies Term[])),
+          ["crew losses", crew.losses],
+          ["radiation", crew.radiation],
+          ...(shot ?? []),
+          ...evasion,
+          gun.salvo
+            ? ["Launch Solution", running(args.ship, "LaunchSolution")]
+            : ["Advanced Fire Control", running(args.ship, "AdvancedFireControl")],
+        ];
+        const dm = totalDm(terms);
+        const name = weaponToString(weapon);
+        return {
+          label: isUniformWeapon(weapon) ? name : `${name}: ${weaponKindLabel(gun.kind)}`,
+          manned: shooter != null,
+          inReach: gunReaches(gun, band) && shot != null,
+          tooSmall: shot == null,
+          dm,
+          why: describeTerms(terms, "No modifiers: a plain 2D against 8."),
+          chance: chanceOf(dm),
+        };
+      });
     });
   }, [args.ship, queued, target, templates]);
 
-  // Nothing to weigh with nothing to shoot at, and an offer to work out the
-  // odds against no one reads as a fault.
-  if (target == null) {
+  // Nothing to weigh with nothing to shoot at or with, and an offer to work
+  // out the odds of no shot reads as a fault.
+  if (target == null || rows.length === 0) {
     return null;
   }
 

@@ -602,10 +602,14 @@
           "craft_tons": 500
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "magazine": {
-    "missiles": 8250,
+    "missiles": 9450,
     "torpedoes": 0,
     "sand": 0
   },

@@ -6,7 +6,7 @@ Helper scripts live in `scripts/` and wrap the long command lines.
 
 ## One-time setup
 
-1. Install Rust (stable), Node 23+, Docker, and the `gcloud` CLI.
+1. Install Rust (stable), Node 24+, Docker, and the `gcloud` CLI.
 2. Authenticate with Google for GCS access:
    ```bash
    gcloud auth application-default login
@@ -119,7 +119,7 @@ nothing has to be exported by hand:
 - Frontend: `fe/callisto/.env` provides `VITE_SENTRY_DSN` and
   `VITE_SENTRY_ENVIRONMENT`. The FE deploy workflows override the environment
   to `canary`/`production` at build time.
-- Source-map upload runs only when `SENTRY_AUTH_TOKEN` is set (vite.config.ts
+- Source-map upload runs only when `SENTRY_AUTH_TOKEN` is set (vite.config.mts
   conditionally includes the plugin). For canary/prod source maps to de-minify
   in the Sentry UI, add `SENTRY_AUTH_TOKEN` (org-level token, scope
   `project:releases`) to the GitHub Actions repo secrets.

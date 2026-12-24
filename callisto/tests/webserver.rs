@@ -1051,10 +1051,10 @@ async fn integration_add_planet_ship() {
     let compare = json!({"metadata":{"name":"","description":"","owner":""},"filename":"","round":1,"planets":[
     {"name":"planet1","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],
       "color":"red","radius":1.5e6,"mass":3e24,"visual_effects":[],
-      "gravity_radius_1":4_518_410.048_543_495,
-      "gravity_radius_05":6_389_996.771_013_086,
-      "gravity_radius_025": 9_036_820.097_086_99,
-      "gravity_radius_2": 3_194_998.385_506_543}],
+      "gravity_radius_1":4_518_071.527_468_022,
+      "gravity_radius_05":6_389_518.029_917_002,
+      "gravity_radius_025": 9_036_143.054_936_044,
+      "gravity_radius_2": 3_194_759.014_958_501}],
     "missiles":[],
     "actions":[],
     "ships":[
@@ -1133,13 +1133,13 @@ async fn integration_add_planet_ship() {
     "planets":[
     {"name":"planet1","position":[0.0,0.0,0.0],"velocity":[0.0,0.0,0.0],
         "color":"red","radius":1.5e6,"mass":3e24,"visual_effects":[],
-        "gravity_radius_1":4_518_410.048_543_495,
-        "gravity_radius_05":6_389_996.771_013_086,
-        "gravity_radius_025": 9_036_820.097_086_99,
-        "gravity_radius_2": 3_194_998.385_506_543},
+        "gravity_radius_1":4_518_071.527_468_022,
+        "gravity_radius_05":6_389_518.029_917_002,
+        "gravity_radius_025": 9_036_143.054_936_044,
+        "gravity_radius_2": 3_194_759.014_958_501},
     {"name":"planet2","position":[1_000_000.0,0.0,0.0],"velocity":[0.0,0.0,14_148.851_543_499_915],
         "color":"red","radius":1.5e6,"mass":1e23,"primary":"planet1","visual_effects":[],
-        "gravity_radius_025":1_649_890.071_763_523_2}],
+        "gravity_radius_025":1_649_766.461_344_038}],
     "ships":[
     {"name":"ship1","position":[0.0,2000.0,0.0],"velocity":[0.0,0.0,0.0],
      "plan":[[[0.0,0.0,0.0],50000]],"design":"Buccaneer",
@@ -3168,4 +3168,32 @@ async fn integration_a_plain_http_request_is_answered() {
     .expect("no reply")
     .unwrap();
   assert!(reply.starts_with("HTTP/1.1 426"), "{reply}");
+}
+
+/// A message longer than the server takes ends the connection that sent it,
+/// and nobody else's.
+#[test_log::test(tokio::test)]
+async fn integration_too_long_a_message_ends_only_its_own_connection() {
+  let port = get_next_port();
+  let _server = spawn_server(port, true, None, None, true).await;
+  let mut sender = open_socket(port).await.unwrap();
+  let mut other = open_socket(port).await.unwrap();
+  let _ = test_authenticate(&mut other).await.unwrap();
+
+  let long = "x".repeat(callisto::limits::MAX_MESSAGE_BYTES + 1);
+  // The server may hang up before it has all been sent.
+  let _ = sender.send(tokio_tungstenite::tungstenite::Message::Text(long.into())).await;
+  let ended = async {
+    while let Some(Ok(message)) = sender.next().await {
+      if message.is_close() {
+        break;
+      }
+    }
+  };
+  timeout(Duration::from_secs(10), ended)
+    .await
+    .expect("still connected after too long a message");
+
+  let answer = timeout(Duration::from_secs(10), rpc(&mut other, RequestMsg::DesignTemplateRequest)).await;
+  assert!(matches!(answer, Ok(ResponseMsg::DesignTemplateResponse(_))));
 }

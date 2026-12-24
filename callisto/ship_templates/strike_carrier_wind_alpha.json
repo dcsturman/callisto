@@ -729,7 +729,7 @@
     }
   ],
   "magazine": {
-    "missiles": 7500,
+    "missiles": 16140,
     "torpedoes": 0,
     "sand": 0
   },
@@ -764,6 +764,10 @@
           "craft_tons": 100
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "drive_energy_efficient": 3,

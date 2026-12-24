@@ -1,33 +1,12 @@
 use cgmath::{ElementWise, InnerSpace, Zero};
 use derivative::Derivative;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
 
 use crate::debug;
 use crate::entity::{Entity, Vec3, DELTA_TIME, G};
-use crate::payloads::Vec3asVec;
-
-// This is the Gravitational Constant, not the acceleration due to gravity which is defined as G and used
-// more widely in this codebase.  So intentionally not "pub"
-const G_CONST: f64 = 6.673e-11;
-
-/// Deserialize f64 from either a number or a string (including scientific notation)
-fn deserialize_f64_flexible<'de, D>(deserializer: D) -> Result<f64, D::Error>
-where
-  D: Deserializer<'de>,
-{
-  #[derive(Deserialize)]
-  #[serde(untagged)]
-  enum F64OrString {
-    Number(f64),
-    String(String),
-  }
-
-  match F64OrString::deserialize(deserializer)? {
-    F64OrString::Number(n) => Ok(n),
-    F64OrString::String(s) => s.parse::<f64>().map_err(serde::de::Error::custom),
-  }
-}
+use crate::gravity::G_CONST;
+use crate::payloads::{deserialize_f64_flexible, Vec3asVec};
 
 // Visual effects enum for planet rendering
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -40,29 +19,6 @@ pub enum PlanetVisualEffect {
   PlanetaryRing,
   LatitudeColor,
   AnimatedClouds,
-}
-
-impl PlanetVisualEffect {
-  /// Convert effect to its bit flag value
-  #[must_use]
-  pub fn to_bit(&self) -> u32 {
-    match self {
-      PlanetVisualEffect::PhongLighting => 1 << 0,
-      PlanetVisualEffect::NoiseTexture => 1 << 1,
-      PlanetVisualEffect::Continents => 1 << 2,
-      PlanetVisualEffect::StripedBands => 1 << 3,
-      PlanetVisualEffect::AtmosphereRing => 1 << 4,
-      PlanetVisualEffect::PlanetaryRing => 1 << 5,
-      PlanetVisualEffect::LatitudeColor => 1 << 6,
-      PlanetVisualEffect::AnimatedClouds => 1 << 7,
-    }
-  }
-}
-
-/// Convert a set of effects to a bitmask
-#[must_use]
-pub fn effects_to_bitmask(effects: &[PlanetVisualEffect]) -> u32 {
-  effects.iter().map(PlanetVisualEffect::to_bit).fold(0, |acc, bit| acc | bit)
 }
 
 #[derive(Derivative)]
@@ -101,9 +57,16 @@ pub struct GravityWells {
   pub gravity_radius_025: Option<f64>,
 }
 
+/// Works out how far from a body's centre its pull has a given strength.
+///
+/// # Arguments
+/// * `power` - The strength of the pull, in G. Must be above zero.
+/// * `mass` - The body's mass, in kilograms.
+///
+/// # Returns
+/// The distance, in metres.
 fn gravity_radius(power: f64, mass: f64) -> f64 {
-  const GRAVITY_CONST: f64 = 6.674e-11;
-  (GRAVITY_CONST * mass / (G * power)).sqrt()
+  (G_CONST * mass / (G * power)).sqrt()
 }
 
 fn above_surface_or_none(surface: f64, distance: f64) -> Option<f64> {
@@ -152,12 +115,6 @@ impl Planet {
       gravity_radius_05: ring(0.5),
       gravity_radius_025: ring(0.25),
     }
-  }
-
-  /// Get the visual effects as a bitmask for efficient checking
-  #[must_use]
-  pub fn get_visual_effects_bitmask(&self) -> u32 {
-    effects_to_bitmask(&self.visual_effects)
   }
 
   /// How the planet's velocity changes, in m/s^2: zero for a planet that

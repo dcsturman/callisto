@@ -33,12 +33,12 @@ fn lines() -> usize {
 fn main() {
   if std::env::var("PRINT_LOGS").is_ok() {
     tracing_subscriber::fmt()
-      .with_env_filter(tracing_subscriber::EnvFilter::new("debug,gomez=warn"))
+      .with_env_filter(tracing_subscriber::EnvFilter::new("debug"))
       .with_writer(std::io::stderr)
       .init();
   } else if std::env::var("COUNT_LOGS").is_ok() {
     tracing_subscriber::fmt()
-      .with_env_filter(tracing_subscriber::EnvFilter::new("debug,gomez=warn"))
+      .with_env_filter(tracing_subscriber::EnvFilter::new("debug"))
       .with_writer(|| Count)
       .init();
   }

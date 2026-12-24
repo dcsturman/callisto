@@ -8,7 +8,7 @@ The `ai-ships` directory holds the AI that crews ships: the trained network, scr
 
 ## Building
 
-You need Rust (stable), Node 23+ and Docker. [LOCAL_DEV.md](LOCAL_DEV.md) has the one-time setup: Google credentials, the frontend's `.env`, and optional TLS keys.
+You need Rust (stable), Node 24+ and Docker. [LOCAL_DEV.md](LOCAL_DEV.md) has the one-time setup: Google credentials, the frontend's `.env`, and optional TLS keys.
 
 ```bash
 # Backend, without TLS (as local dev and CI run it)
@@ -27,7 +27,7 @@ Lint and test before pushing. CI runs clippy pedantic with warnings as errors.
 ```bash
 cd callisto && cargo fmt -- --check && cargo clippy --all-targets --all-features -- -D warnings
 cd callisto && cargo nextest r --all --features ci,no_tls_upgrade
-cd fe/callisto && npm test && npx eslint .
+cd fe/callisto && npm test && npx eslint . --max-warnings 0
 ```
 
 ## Running locally with Docker Compose

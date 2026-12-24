@@ -24,7 +24,10 @@ beforeEach(async () => {
   // Reset module registry so the module-level `socket` re-binds to our mock.
   vi.resetModules();
   mockSocket = new MockSocket();
-  const ctor = vi.fn().mockImplementation(() => mockSocket);
+  // A function, not an arrow: `new WebSocket()` calls it as a constructor.
+  const ctor = vi.fn().mockImplementation(function () {
+    return mockSocket;
+  });
   // Mirror the static enum members the real WebSocket exposes — production
   // code reads `WebSocket.OPEN` and `WebSocket.CLOSED`.
   Object.assign(ctor, {

@@ -10,6 +10,7 @@ import {driveThrust} from "lib/power";
 import type {ShipDesignTemplate} from "lib/shipDesignTemplates";
 import {TURN_IN_SECONDS} from "lib/universal";
 import {Weapon, weaponMounts} from "lib/weapon";
+import type {Crew} from "components/controls/CrewBuilder";
 import type {FireAction} from "components/controls/Actions";
 
 export type PilotGuns = "Turret" | "Fixed";
@@ -39,14 +40,45 @@ export const hasGunner = (ship: Ship, index: number): boolean => index < (ship.c
 /** How the pilot could fire `weapon`, or null if they cannot. */
 export const pilotGuns = (ship: Ship, weapon: Weapon): PilotGuns | null => {
   const station = ship.bridge_stations?.[PILOT_STATION];
-  if (station != null && station !== "Working") {
-    return null;
-  }
+  return station != null && station !== "Working" ? null : pilotMount(weapon);
+};
+
+/** How a pilot could fire `weapon`, by its mount alone, or null if it needs a gunner. */
+const pilotMount = (weapon: Weapon): PilotGuns | null => {
   if (weapon.mount === "FixedMount") {
     return "Fixed";
   }
   const turret = typeof weapon.mount === "object" && "Turret" in weapon.mount;
   return turret && weaponMounts(weapon) === 1 ? "Turret" : null;
+};
+
+/**
+ * Whether the pilot is the only gunner a craft has (the server's
+ * `seat_lone_pilot`): a design with a crew of one, carrying nothing but mounts
+ * a pilot can fire.
+ */
+export const pilotIsGunner = (design: ShipDesignTemplate | undefined, weapons: Weapon[]): boolean =>
+  design?.crew === 1 && weapons.every((weapon) => pilotMount(weapon) != null);
+
+/** `crew` with the best gunner's skill as the pilot's own, and no separate gunners. */
+export const mergeGunnersIntoPilot = (crew: Crew): Crew => ({
+  ...crew,
+  pilot_gunnery: Math.max(crew.pilot_gunnery ?? 0, ...crew.gunnery),
+  gunnery: [],
+});
+
+/**
+ * The gunnery skills aboard, for the crew line: one number for each gunner at
+ * a mount, in mount order. The pilot's own is given when they have any, or
+ * when a mount has no gunner and may be theirs to fire.
+ */
+export const gunnerySkills = (crew: Crew, mounts: number): string[] => {
+  const gunners = crew.gunnery.slice(0, mounts);
+  const pilot = crew.pilot_gunnery ?? 0;
+  return [
+    ...(pilot > 0 || gunners.length < mounts ? [`Pilot's gunnery - ${pilot}`] : []),
+    `Gunners - ${gunners.join(", ") || "none"}`,
+  ];
 };
 
 /**

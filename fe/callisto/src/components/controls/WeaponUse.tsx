@@ -1,8 +1,7 @@
 import * as React from "react";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { findRangeBand } from "lib/Util";
-import { SHIP_SYSTEMS } from "lib/universal";
-import { Ship, Entity, findShip, stringToShipSystem } from "lib/entities";
+import { Ship, Entity, findShip, SHIP_SYSTEMS, ShipSystem, stringToShipSystem, SYSTEM_NAMES } from "lib/entities";
 import {
   compressedWeapons,
   describeScreens,
@@ -14,6 +13,7 @@ import {
   Weapon,
   WeaponMount,
   actionWeaponKind,
+  attackKinds,
   isActionableWeapon,
   isLaserKind,
   isLauncherKind,
@@ -45,7 +45,6 @@ import {
 } from "components/controls/Actions";
 import { ViewMode, hasRole } from "lib/view";
 import { PowerSystem, screensName } from "lib/power";
-import { SYSTEM_NAMES } from "components/controls/EngineerTasks";
 import { setCrewActions } from "lib/serverManager";
 import {
   EMPTY_MAGAZINE,
@@ -97,8 +96,6 @@ import { entitiesSelector, templatesSelector } from "state/serverSlice";
 import { isUndetected, sameSide } from "lib/contacts";
 
 // Consistent set of colors for both type of weapons and fire states.
-/** Kinds the crew never orders, so they never get a fire button of their own. */
-const PASSIVE_KINDS = new Set(["Sand", "PointDefense", "Repulsor"]);
 
 /// Searching gets a colour of its own: it is the only row here that is not an
 /// order, so it should not be mistaken for one of the sensop's actions.
@@ -505,9 +502,9 @@ function CalledShotMenu(args: {
       <option key="none" value="No called shot">
         No called shot
       </option>
-      {SHIP_SYSTEMS.map((system) => (
+      {SHIP_SYSTEMS.map((system, index) => (
         <option key={system} value={system}>
-          {system}
+          {SYSTEM_NAMES[index as ShipSystem]}
         </option>
       ))}
     </select>
@@ -891,11 +888,11 @@ export const FireControl: React.FC<FireControlProps> = () => {
           // A mixed turret may only use one type per round, so it gets a button
           // per orderable type rather than one for the mount.  A uniform mount
           // has a single kind and so still renders exactly one button.
-          const kinds = weaponKinds(
+          const kinds = attackKinds(
             weapon.guns != null
               ? { mount: weapon.mount, guns: weapon.guns }
               : { kind: weapon.kind, mount: weapon.mount },
-          ).filter((kind) => !PASSIVE_KINDS.has(kind));
+          );
           const choices = kinds.length > 0 ? kinds : [weapon.kind];
           const mixed = choices.length > 1;
           return choices.map((kind) => (
@@ -1625,9 +1622,7 @@ export function Actions(args: {
             )}
             {renderBoostCheckbox(pdBoostTarget)}
           </div>
-        ) : (
-          <></>
-        );
+        ) : null;
       })}
 
       {/* Detection is free and happens every round, so there is no order to
