@@ -156,6 +156,10 @@ pub struct Entities {
   /// them. Never on the wire.
   pub wrecks: Vec<Ship>,
 
+  /// The ships that have launched missiles, by name, as of the last round
+  /// they were in play for with one in flight. Never on the wire.
+  pub launchers: BTreeMap<String, Launcher>,
+
   /// The ships that jumped out in the round just played, as they were when
   /// they went, kept for the round summary as `wrecks` is. Never on the wire.
   pub jumped: Vec<Ship>,
@@ -166,6 +170,44 @@ pub struct Entities {
   /// referee (the processor strips them for everyone else). A scenario file marks
   /// them `"reserve": true` among its ships.
   pub reserves: Vec<Ship>,
+}
+
+/// What is kept of a ship that has launched missiles, for when they arrive
+/// after she has left play.
+#[derive(Debug, Clone)]
+pub struct Launcher {
+  /// Her design, whose tech level is her missiles' own.
+  design: Arc<ShipDesignTemplate>,
+  /// Her side, which her missiles' hits are credited to.
+  pub team: Option<Team>,
+}
+
+impl Launcher {
+  /// The ship to resolve an attack by, for a missile whose launcher has left
+  /// play. The missile guides itself, so it gets nothing from her: no sensor
+  /// lock and no software, but none of her damage either.
+  ///
+  /// # Arguments
+  /// * `launcher` - What is known of the ship, or `None` for a missile a
+  ///   scenario started without her.
+  /// * `missile` - The missile arriving.
+  ///
+  /// # Returns
+  /// An undamaged ship of her name, design and side, where the missile is.
+  fn stand_in(launcher: Option<&Launcher>, missile: &Missile) -> Ship {
+    let design = launcher.map_or_else(Arc::default, |launcher| Arc::clone(&launcher.design));
+    let mut ship = Ship::new(
+      missile.source.clone(),
+      missile.get_position(),
+      missile.get_velocity(),
+      &design,
+      None,
+      None,
+    );
+    ship.software_running.clear();
+    ship.team = launcher.and_then(|launcher| launcher.team);
+    ship
+  }
 }
 
 /// A ship that jumped out of the scenario.
@@ -517,6 +559,7 @@ impl Entities {
       round: 1,
       departed: Vec::new(),
       wrecks: Vec::new(),
+      launchers: BTreeMap::new(),
       jumped: Vec::new(),
       reserves: Vec::new(),
     }
@@ -569,6 +612,7 @@ impl Entities {
     dest.metadata.clone_from(&self.metadata);
     dest.filename.clone_from(&self.filename);
     dest.departed.clone_from(&self.departed);
+    dest.launchers.clone_from(&self.launchers);
 
     // Drop anything whose target has left play before checking references. The
     // live state should never contain an orphan, but if it does, failing here
@@ -1475,6 +1519,18 @@ impl Entities {
       .map(|planet| Body::at_turn_start(planet, &|name| self.planets.get(name), DELTA_TIME_F64))
       .collect();
 
+    for missile in self.missiles.values() {
+      if let Some(source) = ship_snapshot.get(&missile.source) {
+        self.launchers.insert(
+          missile.source.clone(),
+          Launcher {
+            design: Arc::clone(&source.design),
+            team: source.team,
+          },
+        );
+      }
+    }
+
     let mut cleanup_missile_list = Vec::<String>::new();
     // Missiles each ship's point defence stops, by the ship, the kind of
     // weapon and the rounds since launch: reported as one line apiece after
@@ -1534,13 +1590,7 @@ impl Entities {
         // Captured before the match, whose arm shadows `missile` with its name.
         let launcher = missile.weapon.clone();
         let count = missile.count;
-        let Some(missile_source) = ship_snapshot.get(&missile.source) else {
-          warn!(
-            "(Entity.update_all) Cannot find source {} for missile. It may have been destroyed.",
-            &missile.source
-          );
-          return None;
-        };
+        let in_flight = &*missile;
 
         // We use UpdateAction vs just returning the effect so that the call to attack() stays at this level rather
         // than being embedded in the missile update code.  Also enables elimination of missiles.
@@ -1550,6 +1600,13 @@ impl Entities {
             // object, so a torpedo does a torpedo's 6D rather than a missile's 4D.
             debug!("(Entity.update_all) Missile impact on {} by missile {}.", target_name, missile);
             if let Some(target) = self.ships.get_mut(&target_name) {
+              let stand_in;
+              let missile_source = if let Some(source) = ship_snapshot.get(&in_flight.source) {
+                source
+              } else {
+                stand_in = Launcher::stand_in(self.launchers.get(&in_flight.source), in_flight);
+                &stand_in
+              };
               // For now assume all missiles are smart missiles.
               let smart_missile_bonus =
                 i32::from(missile_source.design.tl.saturating_sub(target.design.tl)).clamp(1, 6);
@@ -3321,11 +3378,18 @@ impl Entities {
   fn rename_ship_references(&mut self, from: &str, to: &str) {
     // A missile holds its target by name and resolves it on every deep copy,
     // so a rename that does not follow leaves the missile pointing at a ship
-    // that no longer exists under that name.
+    // that no longer exists under that name. It holds its launcher by name
+    // too, for her sensor lock and the credit when it hits.
     for missile in self.missiles.values_mut() {
       if missile.target == from {
         missile.target = to.to_string();
       }
+      if missile.source == from {
+        missile.source = to.to_string();
+      }
+    }
+    if let Some(launcher) = self.launchers.remove(from) {
+      self.launchers.insert(to.to_string(), launcher);
     }
 
     for ship in self.ships.values_mut() {
@@ -4698,6 +4762,7 @@ impl<'de> Deserialize<'de> for Entities {
       round: guts.round,
       departed: guts.departed,
       wrecks: Vec::new(),
+      launchers: BTreeMap::new(),
       jumped: Vec::new(),
       reserves,
     })
@@ -7721,8 +7786,11 @@ mod tests {
 
     entities.rename("Quarry", "Zulu").expect("(test) rename");
 
-    let target = entities.missiles.values().next().unwrap().target.clone();
-    assert_eq!(target, "Zulu", "the missile should follow the rename");
+    entities.rename("Shooter", "Yankee").expect("(test) rename");
+
+    let missile = entities.missiles.values().next().unwrap();
+    assert_eq!(missile.target, "Zulu", "the missile should follow the rename");
+    assert_eq!(missile.source, "Yankee", "and so should the credit for it");
     entities.deep_copy().expect("and the scenario stays readable");
   }
 
@@ -9932,6 +10000,84 @@ mod salvo_tests {
   fn resolve(entities: &mut Entities, seed: u64) -> Vec<EffectMsg> {
     let snapshot = entities.ship_deep_copy();
     entities.update_all(&snapshot, &BoostMap::default(), &mut SmallRng::seed_from_u64(seed))
+  }
+
+  /// The duel at 20,000 km, with a salvo from the Shooter a round into its
+  /// flight and the Shooter then gone from play.
+  fn duel_without_the_launcher(target_vel: Vec3, count: u16) -> Entities {
+    let mut entities = duel();
+    entities.ships.get_mut("Shooter").unwrap().team = Some(Team::Blue);
+    let target = entities.ships.get_mut("Target").unwrap();
+    target.set_position(Vec3::new(2.0e7, 0.0, 0.0));
+    target.set_velocity(target_vel);
+    entities.launch_missile("Shooter", "Target", missile_rack(), count).unwrap();
+    resolve(&mut entities, 0);
+    assert_eq!(entities.missiles.len(), 1, "still in flight");
+    entities.ships.remove("Shooter");
+    entities
+  }
+
+  #[test]
+  fn a_missile_hits_after_its_launcher_is_gone() {
+    let mut entities = duel_without_the_launcher(Vec3::zero(), 12);
+    let before = hull(&entities);
+    let mut said = Vec::new();
+    let mut summary = crate::payloads::RoundSummary::default();
+    for seed in 1..10 {
+      if entities.missiles.is_empty() {
+        break;
+      }
+      // A game copies its state as it goes, so the copy has to know her too.
+      entities = entities.deep_copy().unwrap();
+      let snapshot = entities.ship_deep_copy();
+      said = lines(&entities.update_all(&snapshot, &BoostMap::default(), &mut SmallRng::seed_from_u64(seed)));
+      summary = crate::summary::round_summary(&snapshot, &entities);
+    }
+    assert!(entities.missiles.is_empty(), "it arrived");
+    assert!(hull(&entities) < before, "and hit");
+    assert!(said[0].starts_with("Shooter missile salvo (12) -> Target"), "{said:?}");
+    assert!(entities.ships["Target"].taken["Shooter"].hits > 0);
+
+    assert_eq!(summary.damaged[0].by[0].name, "Shooter");
+    assert_eq!(summary.damaged[0].by[0].team, Some(Team::Blue));
+    assert_eq!(summary.fire.len(), 1);
+    assert_eq!(summary.fire[0].team, Some(Team::Blue));
+  }
+
+  #[test]
+  fn a_missile_burns_out_after_its_launcher_is_gone() {
+    // Too fast to be caught before the propellant is spent.
+    let mut entities = duel_without_the_launcher(Vec3::new(1.0e6, 0.0, 0.0), 1);
+    let before = hull(&entities);
+    let rounds = (1..20)
+      .take_while(|seed| {
+        resolve(&mut entities, *seed);
+        !entities.missiles.is_empty()
+      })
+      .count();
+    assert_eq!(rounds, 9, "gone in the round after its tenth burn");
+    assert_eq!(hull(&entities), before);
+  }
+
+  #[test]
+  fn a_missile_gets_no_help_from_a_launcher_that_is_gone() {
+    let mut entities = duel();
+    let shooter = entities.ships.get_mut("Shooter").unwrap();
+    shooter.sensor_locks.push("Target".to_string());
+    shooter.attack_dm = -3;
+    entities.launch_missile("Shooter", "Target", missile_rack(), 1).unwrap();
+    let mut without = entities.clone();
+    without.ships.remove("Shooter");
+
+    let dms = |entities: &mut Entities| {
+      let effects = resolve(entities, 1);
+      format!("{effects:?}")
+    };
+    let with = dms(&mut entities);
+    assert!(with.contains("sensor lock") && with.contains("damage -3"), "{with}");
+    let without = dms(&mut without);
+    assert!(without.contains("smart"), "{without}");
+    assert!(!without.contains("sensor lock") && !without.contains("damage -3"), "{without}");
   }
 
   #[test]

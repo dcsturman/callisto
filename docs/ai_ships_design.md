@@ -49,7 +49,7 @@ the AI can speak the same protocol:
 |---|---|
 | See the world | `EntityResponse(Entities)` after every change and every round |
 | Sit at a station | `SetRole{roles, ship}` -- several roles, one ship per connection |
-| Fly | `SetPlan`, `ComputePath` (the gomez solver, server side), `SetPilotActions` (dodge, assist gunners) |
+| Fly | `SetPlan`, `ComputePath` (the course solver, server side), `SetPilotActions` (dodge, assist gunners) |
 | Fight | `ModifyActions(ShipActionList)` -- fire, called shot, point defence, salvo size, fire-control DM |
 | Sensors | `SensorLock`, `BreakSensorLock`, `JamMissiles`, `JamComms`, emissions on/off, hand-off |
 | Engineering | `Repair`, `OverloadDrive`, `OverloadPlant`, `SetPower`, software on/off |

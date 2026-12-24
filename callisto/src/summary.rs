@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::entity::{Entities, Entity};
+use crate::entity::{Entities, Entity, Launcher};
 use crate::payloads::{Damaged, Loss, MissileFire, RoundSummary, ShipRef, SideFire};
 use crate::ship::{Ship, Taken, Team};
 
@@ -30,29 +30,57 @@ pub fn round_summary(snapshot: &BTreeMap<String, Ship>, entities: &Entities) -> 
     .flat_map(|wreck| std::iter::once(wreck).chain(&wreck.embarked))
     .collect::<Vec<_>>();
 
-  let losses = losses(snapshot, &entities.wrecks, &survivors, &wrecked);
-  let (fire, missiles) = fire(snapshot, survivors.iter().chain(&wrecked).copied(), &losses);
+  let roster = Roster {
+    snapshot,
+    launchers: &entities.launchers,
+  };
+  let losses = losses(roster, &entities.wrecks, &survivors, &wrecked);
+  let (fire, missiles) = fire(roster, survivors.iter().chain(&wrecked).copied(), &losses);
   RoundSummary {
-    damaged: damaged(snapshot, &survivors),
+    damaged: damaged(roster, &survivors),
     losses,
     fire,
     missiles,
   }
 }
 
-/// A ship as the summary names her, on the side she was on as the round began.
-///
-/// # Arguments
-/// * `snapshot` - The ships as the round began.
-/// * `name` - The ship's name.
-///
-/// # Returns
-/// Her name and side. The side is `None` for a ship on no side, and for one
-/// that was gone before the round began, whose missiles may still be flying.
-fn named(snapshot: &BTreeMap<String, Ship>, name: &str) -> ShipRef {
-  ShipRef {
-    name: name.to_string(),
-    team: snapshot.get(name).and_then(|ship| ship.team),
+/// The ships a round's notes can name.
+#[derive(Clone, Copy)]
+struct Roster<'a> {
+  /// The ships as the round began.
+  snapshot: &'a BTreeMap<String, Ship>,
+  /// The ships that have launched missiles, some of which may have been gone
+  /// before the round began with their missiles still flying.
+  launchers: &'a BTreeMap<String, Launcher>,
+}
+
+impl Roster<'_> {
+  /// The side a ship was on as the round began, or when she left play.
+  ///
+  /// # Arguments
+  /// * `name` - The ship's name.
+  ///
+  /// # Returns
+  /// Her side, or `None` for a ship on no side or not known.
+  fn team(self, name: &str) -> Option<Team> {
+    match self.snapshot.get(name) {
+      Some(ship) => ship.team,
+      None => self.launchers.get(name).and_then(|launcher| launcher.team),
+    }
+  }
+
+  /// A ship as the summary names her, with her side.
+  ///
+  /// # Arguments
+  /// * `name` - The ship's name.
+  ///
+  /// # Returns
+  /// Her name and side.
+  fn named(self, name: &str) -> ShipRef {
+    ShipRef {
+      name: name.to_string(),
+      team: self.team(name),
+    }
   }
 }
 
@@ -60,38 +88,38 @@ fn named(snapshot: &BTreeMap<String, Ship>, name: &str) -> ShipRef {
 /// and then the name, so the same round always reads the same.
 ///
 /// # Arguments
-/// * `snapshot` - The ships as the round began, for the attackers' sides.
+/// * `roster` - The ships it can name, for the attackers' sides.
 /// * `ship` - The ship that was hit.
 ///
 /// # Returns
 /// The attackers that hit her, or nothing if none did.
-fn ranked(snapshot: &BTreeMap<String, Ship>, ship: &Ship) -> Vec<ShipRef> {
+fn ranked(roster: Roster<'_>, ship: &Ship) -> Vec<ShipRef> {
   let mut by = ship.taken.iter().filter(|(_, taken)| taken.hits > 0).collect::<Vec<_>>();
   by.sort_by(|(a_name, a), (b_name, b)| {
     (b.hull, b.criticals)
       .cmp(&(a.hull, a.criticals))
       .then_with(|| a_name.cmp(b_name))
   });
-  by.into_iter().map(|(name, _)| named(snapshot, name)).collect()
+  by.into_iter().map(|(name, _)| roster.named(name)).collect()
 }
 
 /// The ships and craft lost this round.
 ///
 /// # Arguments
-/// * `snapshot` - The ships as the round began.
+/// * `roster` - The ships it can name.
 /// * `wrecks` - The ships destroyed.
 /// * `survivors` - The ships that came through it, and the craft aboard them.
 /// * `wrecked` - The ships destroyed, and the craft aboard them.
 ///
 /// # Returns
 /// The losses, by name.
-fn losses(snapshot: &BTreeMap<String, Ship>, wrecks: &[Ship], survivors: &[&Ship], wrecked: &[&Ship]) -> Vec<Loss> {
+fn losses(roster: Roster<'_>, wrecks: &[Ship], survivors: &[&Ship], wrecked: &[&Ship]) -> Vec<Loss> {
   let mut losses = Vec::new();
   for wreck in wrecks {
-    let by = ranked(snapshot, wreck).into_iter().next();
+    let by = ranked(roster, wreck).into_iter().next();
     losses.extend(wreck.embarked.iter().map(|craft| lost_aboard(craft, wreck, by.clone())));
     losses.push(Loss {
-      ship: named(snapshot, wreck.get_name()),
+      ship: roster.named(wreck.get_name()),
       by,
       aboard: None,
       squadron: wreck.squadron.clone(),
@@ -106,10 +134,10 @@ fn losses(snapshot: &BTreeMap<String, Ship>, wrecks: &[Ship], survivors: &[&Ship
     .map(|ship| ship.get_name())
     .collect::<HashSet<_>>();
   for carrier in survivors.iter().chain(wrecked) {
-    let Some(before) = snapshot.get(carrier.get_name()) else {
+    let Some(before) = roster.snapshot.get(carrier.get_name()) else {
       continue;
     };
-    let by = ranked(snapshot, carrier).into_iter().next();
+    let by = ranked(roster, carrier).into_iter().next();
     losses.extend(
       before
         .embarked
@@ -125,26 +153,26 @@ fn losses(snapshot: &BTreeMap<String, Ship>, wrecks: &[Ship], survivors: &[&Ship
 /// The ships that lost hull or took criticals this round and came through it.
 ///
 /// # Arguments
-/// * `snapshot` - The ships as the round began.
+/// * `roster` - The ships it can name.
 /// * `survivors` - The ships that came through it, and the craft aboard them.
 ///
 /// # Returns
 /// The ships hurt, the worst first: by the share of her hull each lost.
-fn damaged(snapshot: &BTreeMap<String, Ship>, survivors: &[&Ship]) -> Vec<Damaged> {
+fn damaged(roster: Roster<'_>, survivors: &[&Ship]) -> Vec<Damaged> {
   let mut damaged = survivors
     .iter()
     .filter_map(|ship| {
-      let before = snapshot.get(ship.get_name())?;
+      let before = roster.snapshot.get(ship.get_name())?;
       let hull = ship.get_current_hull_points();
       let hull_lost = before.get_current_hull_points().saturating_sub(hull);
       let criticals = ship.taken.values().map(|taken| taken.criticals).sum();
       (hull_lost > 0 || criticals > 0).then(|| Damaged {
-        ship: named(snapshot, ship.get_name()),
+        ship: roster.named(ship.get_name()),
         hull_lost,
         hull,
         max_hull: ship.get_max_hull_points(),
         criticals,
-        by: ranked(snapshot, ship),
+        by: ranked(roster, ship),
         squadron: ship.squadron.clone(),
         tons: ship.design.displacement,
       })
@@ -164,7 +192,7 @@ fn damaged(snapshot: &BTreeMap<String, Ship>, survivors: &[&Ship]) -> Vec<Damage
 /// Every note on every ship, live or lost, is one attacker's fire at her.
 ///
 /// # Arguments
-/// * `snapshot` - The ships as the round began.
+/// * `roster` - The ships it can name.
 /// * `ships` - Every ship that may have been fired on, live or lost.
 /// * `losses` - The round's losses, for the kills.
 ///
@@ -172,7 +200,7 @@ fn damaged(snapshot: &BTreeMap<String, Ship>, survivors: &[&Ship]) -> Vec<Damage
 /// The fire of each side that attacked, and the missiles launched, jammed or
 /// landed.
 fn fire<'a>(
-  snapshot: &BTreeMap<String, Ship>, ships: impl Iterator<Item = &'a Ship>, losses: &[Loss],
+  roster: Roster<'_>, ships: impl Iterator<Item = &'a Ship>, losses: &[Loss],
 ) -> (Vec<SideFire>, Vec<MissileFire>) {
   let mut fire: Vec<SideFire> = Vec::new();
   let mut missiles = Vec::new();
@@ -187,8 +215,8 @@ fn fire<'a>(
       missiles: tallies,
     } = taken;
     missiles.extend(tallies.iter().map(|tally| MissileFire {
-      by: named(snapshot, attacker),
-      at: named(snapshot, target.get_name()),
+      by: roster.named(attacker),
+      at: roster.named(target.get_name()),
       kind: tally.kind,
       rounds_ago: tally.rounds_ago,
       launched: tally.launched,
@@ -199,7 +227,7 @@ fn fire<'a>(
     if *attacks == 0 && *intercepted == 0 {
       continue;
     }
-    let side = side_of(&mut fire, snapshot.get(attacker).and_then(|ship| ship.team));
+    let side = side_of(&mut fire, roster.team(attacker));
     side.attacks += attacks;
     side.hits += hits;
     side.hull += hull;
