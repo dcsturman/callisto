@@ -465,7 +465,7 @@ Nothing here was seen in a browser. Start the backend and frontend as usual, and
 Nothing here grows faster than the number of missiles.
 
 **Where the server's time goes.** Sampled with `sample` at 50,000 missiles, resolving is mostly each missile's guidance solve:
-- `gomez`'s trust-region solver on `computer::TargetParams`, with nalgebra's QR decomposition inside it;
+- the course solver on `computer::TargetParams`;
 - then sorting the missiles by name on every update;
 - then hashing and serialising.
 

@@ -213,19 +213,17 @@ fn guide(position: Vec3, velocity: Vec3, target: &Ship) -> FlightPlan {
     MAX_MISSILE_ACCELERATION,
   );
   debug!("(guide) Computing a missile's course with params: {params:0.0?}");
-  params
-    .compute_target_path()
-    .unwrap_or_else(|| {
-      lead_burn(
-        position,
-        velocity,
-        MAX_MISSILE_ACCELERATION,
-        target.get_position(),
-        Some(target.get_velocity()),
-        Some(target.get_acceleration()),
-      )
-    })
+  params.target_plan().unwrap_or_else(|| {
+    lead_burn(
+      position,
+      velocity,
+      MAX_MISSILE_ACCELERATION,
+      target.get_position(),
+      Some(target.get_velocity()),
+      Some(target.get_acceleration()),
+    )
     .plan
+  })
 }
 
 /// A sentence for the results saying that missiles were launched in an earlier

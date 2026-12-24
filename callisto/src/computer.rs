@@ -707,11 +707,58 @@ impl TargetParams {
     (gap, gap.magnitude() - self.max_acceleration * t * t / 2.0)
   }
 
+  /// The flight times at which the target stops coming into reach, or stops
+  /// going out of it.
+  ///
+  /// The target is in reach while the square of the displacement to make is no
+  /// more than the square of what full thrust covers. The difference of the two
+  /// is a quartic in the flight time, so its slope is a cubic, and the slope's
+  /// own slope a quadratic.
+  ///
+  /// # Arguments
+  /// * `limit` - The longest flight to consider, in seconds.
+  ///
+  /// # Returns
+  /// Up to three times between nought and `limit`, earliest first. Between
+  /// two neighbours the target comes into reach or goes out of it at most once.
+  fn turning_points(&self, limit: f64) -> Vec<f64> {
+    let gap = self.end_pos - self.start_pos;
+    let vel = self.target_vel - self.start_vel;
+    let accel = self.target_accel;
+    let c_0 = 2.0 * gap.dot(vel);
+    let c_1 = 2.0 * (vel.dot(vel) + gap.dot(accel));
+    let c_2 = 3.0 * vel.dot(accel);
+    let c_3 = accel.dot(accel) - self.max_acceleration.powi(2);
+    let slope = |t: f64| c_0 + t * (c_1 + t * (c_2 + t * c_3));
+
+    let mut edges = vec![0.0];
+    edges.extend(
+      quadratic_roots(3.0 * c_3, 2.0 * c_2, c_1)
+        .into_iter()
+        .flatten()
+        .filter(|t| *t > 0.0 && *t < limit),
+    );
+    edges.push(limit);
+    edges.sort_by(f64::total_cmp);
+    edges
+      .iter()
+      .zip(edges.iter().skip(1))
+      .filter(|(from, to)| (slope(**from) > 0.0) != (slope(**to) > 0.0))
+      .map(|(from, to)| {
+        let rising = slope(*to) > 0.0;
+        halve(*from, *to, |t| (slope(t) > 0.0) == rising)
+      })
+      .collect()
+  }
+
   /// Finds the earliest single burn at full thrust that crosses the target.
   ///
   /// For any one flight time the burn that gets there is known outright, so
   /// this only has to find the first time at which it needs no more than full
-  /// thrust: it steps outward until that is so, then halves the last step.
+  /// thrust. A missile flying past fast may have its target in reach for only
+  /// a moment, so the times tried are the ones where the target is nearest to
+  /// being in reach, and none can be stepped over.
+  ///
   /// It works in the difference between the two courses, so a speed both
   /// ships share, however high, makes no difference to the answer.
   ///
@@ -725,25 +772,17 @@ impl TargetParams {
     if self.max_acceleration <= 0.0 {
       return None;
     }
-    let ratio = (SCAN_LAST / SCAN_FIRST).powf(1.0 / f64::from(SCAN_STEPS));
-    let (mut short, mut reached) = (0.0, SCAN_FIRST.min(limit));
-    while self.shortfall(reached).1 > 0.0 {
-      if reached >= limit {
-        return None;
+    let in_reach = |t: f64| self.shortfall(t).1 <= 0.0;
+    let mut short = 0.0;
+    for t in self.turning_points(limit).into_iter().chain([limit]) {
+      if in_reach(t) {
+        let reached = halve(short, t, in_reach);
+        let (gap, _) = self.shortfall(reached);
+        return (gap.magnitude2() > 0.0).then(|| (gap.normalize() * self.max_acceleration, reached));
       }
-      short = reached;
-      reached = (reached * ratio).min(limit);
+      short = t;
     }
-    for _ in 0..BISECTIONS {
-      let mid = f64::midpoint(short, reached);
-      if self.shortfall(mid).1 > 0.0 {
-        short = mid;
-      } else {
-        reached = mid;
-      }
-    }
-    let (gap, _) = self.shortfall(reached);
-    (gap.magnitude2() > 0.0).then(|| (gap.normalize() * self.max_acceleration, reached))
+    None
   }
 
   /// Builds the path of one burn, turn by turn.
@@ -769,7 +808,7 @@ impl TargetParams {
     path
   }
 
-  /// Plots the course that crosses the target soonest, at whatever speed that
+  /// Finds the burn that crosses the target soonest, at whatever speed that
   /// takes.
   ///
   /// A target that can be reached this turn where she is now is taken there:
@@ -777,39 +816,113 @@ impl TargetParams {
   /// her velocity and acceleration.
   ///
   /// # Returns
-  /// The course, one burn at full thrust, or none at all if the target is
-  /// already within [`IMPACT_DISTANCE`]. `None` if she cannot be reached.
-  #[must_use]
-  pub fn compute_target_path(&self) -> Option<FlightPathResult> {
+  /// The acceleration, in m/s², and how long it is held, in seconds: both
+  /// nought if the target is already within [`IMPACT_DISTANCE`]. `None` if
+  /// she cannot be reached.
+  fn burn(&self) -> Option<(Vec3, f64)> {
     if (self.start_pos - self.end_pos).magnitude() < IMPACT_DISTANCE {
-      debug!("(compute_target_path) Already within impact distance.");
-      return Some(FlightPathResult {
-        path: vec![self.start_pos, self.end_pos],
-        end_velocity: self.start_vel,
-        plan: FlightPlan::new((Vec3::zero(), 0).into(), None),
-        mode: PathMode::Pursuit,
-      });
+      return Some((Vec3::zero(), 0.0));
     }
-
     let where_she_is = TargetParams {
       target_vel: Vec3::zero(),
       target_accel: Vec3::zero(),
       ..self.clone()
     };
-    let (accel, duration) = where_she_is
+    where_she_is
       .earliest_burn(DELTA_TIME_F64)
-      .or_else(|| self.earliest_burn(SCAN_LAST))?;
+      .or_else(|| self.earliest_burn(SCAN_LAST))
+  }
 
-    // Between nought and SCAN_LAST, so it fits.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let whole_seconds = duration.round() as u64;
+  /// Plans the burn that crosses the target soonest, without the path it
+  /// follows.
+  ///
+  /// # Returns
+  /// The plan, one burn held for a whole number of seconds: for none at all if
+  /// the target is already within [`IMPACT_DISTANCE`]. `None` if she cannot be
+  /// reached.
+  #[must_use]
+  pub fn target_plan(&self) -> Option<FlightPlan> {
+    self.burn().map(|(accel, duration)| one_burn(accel, duration))
+  }
+
+  /// Plots the course that crosses the target soonest, at whatever speed that
+  /// takes.
+  ///
+  /// # Returns
+  /// The course, with the plan [`target_plan`](Self::target_plan) gives.
+  /// `None` if the target cannot be reached.
+  #[must_use]
+  pub fn compute_target_path(&self) -> Option<FlightPathResult> {
+    let (accel, duration) = self.burn()?;
+    let path = if duration > 0.0 {
+      self.build_path(accel, duration)
+    } else {
+      vec![self.start_pos, self.end_pos]
+    };
     Some(FlightPathResult {
-      path: self.build_path(accel, duration),
+      path,
       end_velocity: self.start_vel + accel * duration,
-      plan: FlightPlan::new((accel, whole_seconds).into(), None),
+      plan: one_burn(accel, duration),
       mode: PathMode::Pursuit,
     })
   }
+}
+
+/// A plan of one burn, held to the nearest second.
+///
+/// # Arguments
+/// * `accel` - The acceleration, in m/s².
+/// * `duration` - How long it is held, in seconds, from nought to [`SCAN_LAST`].
+///
+/// # Returns
+/// The plan.
+fn one_burn(accel: Vec3, duration: f64) -> FlightPlan {
+  #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+  let whole_seconds = duration.round() as u64;
+  FlightPlan::new((accel, whole_seconds).into(), None)
+}
+
+/// Finds where a condition starts to hold, by halving.
+///
+/// # Arguments
+/// * `before` - A time at which it does not hold.
+/// * `after` - A later time at which it does.
+/// * `holds` - The condition, which changes once between the two.
+///
+/// # Returns
+/// The earliest time at which it holds, to the limit of the arithmetic.
+fn halve(mut before: f64, mut after: f64, holds: impl Fn(f64) -> bool) -> f64 {
+  for _ in 0..BISECTIONS {
+    let mid = f64::midpoint(before, after);
+    if holds(mid) {
+      after = mid;
+    } else {
+      before = mid;
+    }
+  }
+  after
+}
+
+/// Solves `a t² + b t + c = 0`.
+///
+/// # Arguments
+/// * `a`, `b`, `c` - The coefficients. `a` may be nought.
+///
+/// # Returns
+/// The real roots, in no particular order. A root that does not exist is
+/// `None`, or not finite.
+fn quadratic_roots(a: f64, b: f64, c: f64) -> [Option<f64>; 2] {
+  let discriminant = b * b - 4.0 * a * c;
+  if discriminant < 0.0 {
+    return [None, None];
+  }
+  // Adding two numbers of the same sign keeps the smaller root accurate, and
+  // the only one there is when `a` is nought.
+  let q = -0.5 * (b + discriminant.sqrt().copysign(b));
+  if q == 0.0 {
+    return [Some(0.0), None];
+  }
+  [Some(c / q), Some(q / a)]
 }
 
 #[cfg(test)]
@@ -852,6 +965,49 @@ mod tests {
         }
       }
     }
+  }
+
+  /// A missile flying past at 60 km/s has its target in reach for a moment
+  /// only, whether she stands still or burns.
+  #[test]
+  fn a_missile_does_not_miss_its_chance_as_it_flies_past() {
+    let burning = Vec3::new(0.0, -2.0 * G, 0.0);
+    for target_accel in [Vec3::zero(), burning] {
+      let params = TargetParams::new(
+        Vec3::zero(),
+        Vec3::new(1.0e6, 13_000.0, 0.0),
+        Vec3::new(6.0e4, 0.0, 0.0),
+        Vec3::zero(),
+        target_accel,
+        10.0 * G,
+      );
+      let (_, t) = params.earliest_burn(SCAN_LAST).expect("she is in reach");
+      assert!((16.0..18.0).contains(&t), "{t} s");
+      let plan = params.target_plan().expect("she is in reach");
+      assert!(plan.first().1 < 18, "{plan:?}");
+    }
+  }
+
+  /// No flight time earlier than the answer reaches the target, on courses
+  /// aimed close enough to fly past her.
+  #[test]
+  fn a_missile_course_is_the_earliest() {
+    let mut rng = SmallRng::seed_from_u64(1);
+    let mut found = 0;
+    for _ in 0..500 {
+      let mut any = |size: f64| Vec3::new(rng.gen_range(-size..size), rng.gen_range(-size..size), 0.0);
+      let (gap, aside, target_accel) = (any(5.0e6), any(3.0e5), any(3.0 * G));
+      let closing = (gap + aside).normalize() * 8.0e4;
+      let params = TargetParams::new(Vec3::zero(), gap, closing, Vec3::zero(), target_accel, 10.0 * G);
+      let (_, t) = params.earliest_burn(SCAN_LAST).expect("a missile out-thrusts her");
+      found += u32::from(t < DELTA_TIME_F64);
+      let steps = 2_000;
+      let earlier = (1..steps)
+        .map(|step| t * 0.999 * f64::from(step) / f64::from(steps))
+        .find(|t| params.shortfall(*t).1 <= 0.0);
+      assert!(earlier.is_none(), "{earlier:?} s is earlier than {t} s");
+    }
+    assert!(found > 50, "only {found} were in reach this turn");
   }
 
   /// Two ships flying side by side at 80 km/s, 500 km apart: a missile between
