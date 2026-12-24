@@ -1,4 +1,5 @@
 import * as React from "react";
+import {gunnerySkills} from "lib/pilotGuns";
 import {accelerationOf} from "lib/plan";
 import { useEffect, useMemo, useCallback, useState } from "react";
 import {
@@ -561,8 +562,8 @@ export function Controls() {
                 </div>
               )}
             {/* Bottom of the box, one heading in the section-title style and
-                one line in the body font. Gunners are one number per mount,
-                in mount order. */}
+                one line in the body font. Gunners are one number each, in the
+                order of the mounts they are at. */}
             <SectionTag icon={<FaUsers />}>Crew</SectionTag>
             {/* Sensor operators and engineers are listed one per person, in
                 the order they sit in the crew, since the dropdowns that put
@@ -578,9 +579,7 @@ export function Controls() {
                     )}`,
                 ),
                 `Leadership - ${computerShip.crew.leadership ?? 0}`,
-                `Gunners - ${shipWeapons(computerShip, shipTemplates)
-                  .map((_w, i) => computerShip.crew.gunnery[i] ?? 0)
-                  .join(", ") || "none"}`,
+                ...gunnerySkills(computerShip.crew, shipWeapons(computerShip, shipTemplates).length),
               ].join(",  ")}
             </p>
           </>

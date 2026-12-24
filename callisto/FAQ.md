@@ -1148,6 +1148,10 @@ bay and a spinal are not the pilot's to fire.
   earns it back.
 - The attack uses the pilot's own Gunner skill, `pilot_gunnery` in the crew,
   which is 0 when nobody states it. The Pilot skill is not used.
+- **On a one-seat craft the pilot is the gunner.** A design with a crew of one
+  has nobody else aboard, so a gunner listed for it is read as the pilot's own
+  Gunner skill, and the pilot fires by the rules above. A craft refitted with
+  a mount no pilot can fire, such as a barbette, keeps the gunner it lists.
 - A gunner at the mount, a Fire Control point or a Virtual Gunner comes first
   and leaves the pilot free.
 - Launching a missile makes no attack roll, so the DM-2 does not touch it.
@@ -1156,6 +1160,7 @@ bay and a spinal are not the pilot's to fire.
 - **Assumption — the pilot must be at the helm.** With the pilot's station out,
   the pilot fires nothing.
 - **Assumption — it is attacks only.** Point defence stays a gunner's reaction.
+  Sand thrown from a mount with no gunner gets no skill, the pilot's included.
 - **There is no limit of one job a round.** A pilot who fires can still fly,
   dodge and assist gunners, for that DM-2.
 
