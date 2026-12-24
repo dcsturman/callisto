@@ -2278,6 +2278,23 @@ impl Magazine {
     }
   }
 
+  /// Each count the larger of the two.
+  ///
+  /// # Arguments
+  /// * `other` - the counts to compare with, kind by kind.
+  ///
+  /// # Returns
+  /// A magazine holding at least what either one does.
+  #[must_use]
+  pub fn max(self, other: Magazine) -> Magazine {
+    Magazine {
+      missiles: self.missiles.max(other.missiles),
+      torpedoes: self.torpedoes.max(other.torpedoes),
+      sand: self.sand.max(other.sand),
+      rounds: self.rounds.max(other.rounds),
+    }
+  }
+
   #[must_use]
   pub fn saturating_sub(self, other: Magazine) -> Magazine {
     Magazine {
@@ -2691,9 +2708,25 @@ impl Ship {
 
   /// Everything this ship carries fresh from the yard: the design's stated
   /// magazine, or what its armament carries when the design says nothing.
+  ///
+  /// A ship with an armament of her own carries at least what her mounts hold:
+  /// the design's magazine was stated for other weapons, and may leave out
+  /// what hers fire.
+  ///
+  /// # Returns
+  /// The whole stock, for the mounts and stores together.
   #[must_use]
   pub fn full_stock(&self) -> Magazine {
-    Magazine::stated_or_usual(self.design.magazine, self.weapons(), self.design.displacement)
+    let displacement = self.design.displacement;
+    let stock = Magazine::stated_or_usual(self.design.magazine, self.weapons(), displacement);
+    self
+      .weapons
+      .iter()
+      .flatten()
+      .fold(Magazine::default(), |loads, weapon| {
+        loads.plus(mount_capacity(weapon, displacement))
+      })
+      .max(stock)
   }
 
   /// Put `total` aboard: each mount filled in order, as far as it goes, and
@@ -6619,6 +6652,33 @@ mod tests {
     assert_eq!(Magazine::for_design(&battery).missiles, 144);
   }
 
+  /// A ship armed with launchers her design's magazine says nothing about
+  /// still starts with every mount full, and keeps the design's stores.
+  #[test]
+  fn a_rearmed_ship_starts_with_every_mount_loaded() {
+    let design = Arc::new(ShipDesignTemplate {
+      name: "Stated".to_string(),
+      displacement: 400,
+      weapons: vec![Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 3)],
+      magazine: Magazine {
+        missiles: 240,
+        ..Magazine::default()
+      },
+      ..ShipDesignTemplate::default()
+    });
+    let refit = vec![
+      Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 3),
+      Weapon::single(WeaponType::Torpedo, WeaponMount::Barbette),
+      Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 3),
+    ];
+    let ship = Ship::new("Refit".to_string(), Vec3::zero(), Vec3::zero(), &design, None, Some(refit));
+    for mount in 0..ship.weapons().len() {
+      assert_eq!(ship.loaded(mount), ship.capacity(mount), "mount {mount}");
+    }
+    assert_eq!(ship.aboard().missiles, 240, "the stated missiles are not added to");
+    assert_eq!(ship.magazine.missiles, 228);
+  }
+
   /// Jump Control is what plots a jump: no software, no jump, whatever the
   /// drive is rated for.
   #[test]
@@ -7732,6 +7792,29 @@ mod tests {
     assert!(Sensors::Civilian < Sensors::Military);
     assert!(Sensors::Military < Sensors::Improved);
     assert!(Sensors::Improved < Sensors::Advanced);
+  }
+
+  /// Every shipped design's file states enough for its launchers and
+  /// sandcasters, so each starts full and the stores are what is beyond them.
+  #[tokio::test]
+  async fn shipped_designs_start_with_every_mount_loaded() {
+    config_test_ship_templates().await;
+    for design in get_ship_templates_snapshot().values() {
+      let ship = Ship::new("probe".to_string(), Vec3::zero(), Vec3::zero(), design, None, None);
+      let mut loads = Magazine::default();
+      for mount in 0..ship.weapons().len() {
+        assert_eq!(ship.loaded(mount), ship.capacity(mount), "{} mount {mount}", design.name);
+        loads = loads.plus(ship.capacity(mount));
+      }
+      if !design.magazine.is_empty() {
+        assert_eq!(
+          loads.saturating_sub(design.magazine),
+          Magazine::default(),
+          "{} states less than her mounts hold",
+          design.name
+        );
+      }
+    }
   }
 
   /// Every shipped design carries what it did before mounts held loads --

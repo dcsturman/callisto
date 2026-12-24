@@ -772,7 +772,13 @@ impl Entities {
       } else {
         ship.fixup_current_values();
       }
-      ship.weapons() != before
+      let changed = ship.weapons() != before;
+      // The loads belong to the mounts that were there before, so a launcher
+      // fitted where a laser was would otherwise start empty.
+      if changed {
+        ship.stock(ship.full_stock());
+      }
+      changed
     };
 
     // Queued actions address weapons by index, so re-arming a ship leaves any
@@ -10392,5 +10398,27 @@ mod salvo_tests {
     ])
     .is_err());
     assert!(load(&[("Star", None), ("World", Some("Star")), ("Moon", Some("World"))]).is_ok());
+  }
+
+  /// Editing a ship to swap a laser for a launcher keeps the number of mounts
+  /// the same, and the new launcher still starts loaded.
+  #[test]
+  fn a_launcher_fitted_in_place_of_a_laser_starts_loaded() {
+    let laser = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 2);
+    let design = Arc::new(ShipDesignTemplate {
+      name: "Laser boat".to_string(),
+      displacement: 200,
+      weapons: vec![laser.clone(), laser.clone()],
+      ..ShipDesignTemplate::default()
+    });
+    let mut entities = Entities::default();
+    let mut edit = |weapons| {
+      let name = "Refit".to_string();
+      entities.add_ship(name.clone(), Vec3::zero(), Vec3::zero(), &design, None, weapons);
+      entities.ships[&name].loaded(1).missiles
+    };
+    assert_eq!(edit(None), 0);
+    let rack = Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 2);
+    assert_eq!(edit(Some(vec![laser, rack])), 12);
   }
 }
