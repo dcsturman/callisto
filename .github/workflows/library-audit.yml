@@ -34,7 +34,7 @@ jobs:
         with:
           tool: cargo-audit
 
-      # Fails on a security problem. A library that is only unmaintained is
+      # Fails on a security problem. A library that is only unmaintained or unsound is
       # listed without failing.
       - name: Audit
         working-directory: ./${{ matrix.crate }}
