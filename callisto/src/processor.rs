@@ -955,7 +955,9 @@ impl Processor {
   ///
   /// # Arguments
   /// * `message` - The request as it arrived.
-  /// * `player` - Whoever sent it. A login, or joining or leaving a game, changes it.
+  /// * `player` - Whoever sent it. A login or logout, joining or leaving a game, and
+  ///   taking a role all change it. Until they have logged in, the only answer
+  ///   to anything but a login is `PleaseLogin`.
   ///
   /// # Returns
   /// The messages to send in answer, in order. Some go to this player alone
