@@ -255,12 +255,6 @@ const handleMessage = (event: MessageEvent) => {
     return;
   }
 
-  if ("LaunchMissile" in json) {
-    console.error(
-      "LaunchMissile currently deprecated. Should never receive this message.",
-    );
-  }
-
   if ("SimpleMsg" in json) {
     // Mostly ignore these except for debugging.  It tells us we didn't get an error.
     return;

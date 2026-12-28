@@ -5,8 +5,7 @@
   clippy::wildcard_enum_match_arm,
   clippy::iter_over_hash_type,
   clippy::clone_on_ref_ptr,
-  clippy::redundant_clone,
-  clippy::panic
+  clippy::redundant_clone
 )]
 #![allow(clippy::elidable_lifetime_names)]
 
@@ -6138,58 +6137,6 @@ impl Default for ShipDesignTemplate {
   }
 }
 
-#[allow(dead_code)]
-fn digit_to_int(code: char) -> u8 {
-  match code {
-    '0' => 0,
-    '1' => 1,
-    '2' => 2,
-    '3' => 3,
-    '4' => 4,
-    '5' => 5,
-    '6' => 6,
-    '7' => 7,
-    '8' => 8,
-    '9' => 9,
-    'A' => 10,
-    'B' => 11,
-    'C' => 12,
-    'D' => 13,
-    'E' => 14,
-    'F' => 15,
-    'G' => 16,
-    'H' => 17,
-    'J' => 18,
-    'K' => 19,
-    'L' => 20,
-    'M' => 21,
-    'N' => 22,
-    'P' => 23,
-    'Q' => 24,
-    'R' => 25,
-    'S' => 26,
-    'T' => 27,
-    'U' => 28,
-    'V' => 29,
-    'W' => 30,
-    'X' => 31,
-    'Y' => 32,
-    'Z' => 33,
-    _ => panic!("(ship.digitToInt) Unknown code: {code}"),
-  }
-}
-
-#[allow(dead_code)]
-fn int_to_digit(code: u8) -> char {
-  match code {
-    x if x <= 9 => (x + b'0') as char,
-    x if x <= 17 => (x - 10 + b'A') as char,
-    x if x <= 22 => (x - 18 + b'J') as char,
-    x if x <= 33 => (x - 23 + b'P') as char,
-    _ => panic!("(ship.intToDigit) Unknown code: {code}"),
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -6998,88 +6945,6 @@ mod tests {
     std::fs::remove_dir_all(&dir).ok();
   }
 
-  #[test_log::test]
-  fn test_digit_to_int() {
-    // Test digits 0-9
-    assert_eq!(digit_to_int('0'), 0);
-    assert_eq!(digit_to_int('1'), 1);
-    assert_eq!(digit_to_int('2'), 2);
-    assert_eq!(digit_to_int('3'), 3);
-    assert_eq!(digit_to_int('4'), 4);
-    assert_eq!(digit_to_int('5'), 5);
-    assert_eq!(digit_to_int('6'), 6);
-    assert_eq!(digit_to_int('7'), 7);
-    assert_eq!(digit_to_int('8'), 8);
-    assert_eq!(digit_to_int('9'), 9);
-
-    // Test all valid letters A-Z (excluding I, O)
-    assert_eq!(digit_to_int('A'), 10);
-    assert_eq!(digit_to_int('B'), 11);
-    assert_eq!(digit_to_int('C'), 12);
-    assert_eq!(digit_to_int('D'), 13);
-    assert_eq!(digit_to_int('E'), 14);
-    assert_eq!(digit_to_int('F'), 15);
-    assert_eq!(digit_to_int('G'), 16);
-    assert_eq!(digit_to_int('H'), 17);
-    assert_eq!(digit_to_int('J'), 18);
-    assert_eq!(digit_to_int('K'), 19);
-    assert_eq!(digit_to_int('L'), 20);
-    assert_eq!(digit_to_int('M'), 21);
-    assert_eq!(digit_to_int('N'), 22);
-    assert_eq!(digit_to_int('P'), 23);
-    assert_eq!(digit_to_int('Q'), 24);
-    assert_eq!(digit_to_int('R'), 25);
-    assert_eq!(digit_to_int('S'), 26);
-    assert_eq!(digit_to_int('T'), 27);
-    assert_eq!(digit_to_int('U'), 28);
-    assert_eq!(digit_to_int('V'), 29);
-    assert_eq!(digit_to_int('W'), 30);
-    assert_eq!(digit_to_int('X'), 31);
-    assert_eq!(digit_to_int('Y'), 32);
-    assert_eq!(digit_to_int('Z'), 33);
-  }
-
-  #[test_log::test]
-  fn test_int_to_digit() {
-    // Test integers 0-9
-    assert_eq!(int_to_digit(0), '0');
-    assert_eq!(int_to_digit(1), '1');
-    assert_eq!(int_to_digit(2), '2');
-    assert_eq!(int_to_digit(3), '3');
-    assert_eq!(int_to_digit(4), '4');
-    assert_eq!(int_to_digit(5), '5');
-    assert_eq!(int_to_digit(6), '6');
-    assert_eq!(int_to_digit(7), '7');
-    assert_eq!(int_to_digit(8), '8');
-    assert_eq!(int_to_digit(9), '9');
-
-    // Test all valid integers 10-33 (corresponding to A-Z, excluding I, O)
-    assert_eq!(int_to_digit(10), 'A');
-    assert_eq!(int_to_digit(11), 'B');
-    assert_eq!(int_to_digit(12), 'C');
-    assert_eq!(int_to_digit(13), 'D');
-    assert_eq!(int_to_digit(14), 'E');
-    assert_eq!(int_to_digit(15), 'F');
-    assert_eq!(int_to_digit(16), 'G');
-    assert_eq!(int_to_digit(17), 'H');
-    assert_eq!(int_to_digit(18), 'J');
-    assert_eq!(int_to_digit(19), 'K');
-    assert_eq!(int_to_digit(20), 'L');
-    assert_eq!(int_to_digit(21), 'M');
-    assert_eq!(int_to_digit(22), 'N');
-    assert_eq!(int_to_digit(23), 'P');
-    assert_eq!(int_to_digit(24), 'Q');
-    assert_eq!(int_to_digit(25), 'R');
-    assert_eq!(int_to_digit(26), 'S');
-    assert_eq!(int_to_digit(27), 'T');
-    assert_eq!(int_to_digit(28), 'U');
-    assert_eq!(int_to_digit(29), 'V');
-    assert_eq!(int_to_digit(30), 'W');
-    assert_eq!(int_to_digit(31), 'X');
-    assert_eq!(int_to_digit(32), 'Y');
-    assert_eq!(int_to_digit(33), 'Z');
-  }
-
   #[test_log::test(tokio::test)]
   async fn test_replacing_global_templates_does_not_mutate_existing_ship_designs() {
     // Held for the whole test: it installs its own global registry and asserts
@@ -7146,34 +7011,6 @@ mod tests {
 
     assert_eq!(ship.design.power, 25);
     assert_eq!(get_ship_template("Test Design").unwrap().power, 99);
-  }
-
-  #[test_log::test]
-  fn test_digit_to_int_invalid_cases() {
-    let invalid_chars = ['I', 'O', 'a', 'i', 'o', 'z', '#', ' ', '-'];
-    for &c in &invalid_chars {
-      let result = std::panic::catch_unwind(|| digit_to_int(c));
-      assert!(result.is_err(), "Expected panic for character: {c}");
-    }
-  }
-
-  #[test_log::test]
-  fn test_int_to_digit_invalid_cases() {
-    let invalid_ints = [34, 35, 99, 255];
-    for &i in &invalid_ints {
-      let result = std::panic::catch_unwind(|| int_to_digit(i));
-      assert!(result.is_err(), "Expected panic for integer: {i}");
-    }
-  }
-
-  #[test_log::test]
-  fn test_digit_conversion_roundtrip() {
-    // Test roundtrip conversion for all valid values
-    for i in 0..34 {
-      let digit = int_to_digit(i);
-      let num = digit_to_int(digit);
-      assert_eq!(i, num, "Roundtrip failed for number {i}");
-    }
   }
 
   #[test_log::test]

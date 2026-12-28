@@ -10,7 +10,7 @@ use super::crew::Crew;
 use super::entity::{Entities, MetaData, OpeningView};
 use super::gravity::CourseGravity;
 use super::planet::PlanetVisualEffect;
-use super::ship::{AiReport, Controller, ShipDesignTemplate, Team, Weapon, WeaponMount, WeaponType};
+use super::ship::{AiReport, Controller, ShipDesignTemplate, Team, Weapon, WeaponType};
 use super::software::Software;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
@@ -279,34 +279,20 @@ pub struct SetShipEmissions {
   pub handoff_sensors: Option<bool>,
 }
 
-#[serde_as]
-#[derive(Serialize, Deserialize, Debug)]
+/// One launch from one mount, as combat reports it to the round. It is not
+/// sent to clients: they see the missile itself once it is in the game.
+#[derive(Debug)]
 pub struct LaunchMissileMsg {
   pub source: String,
   pub target: String,
   /// The launching mount with only the guns that fired, all of one type: see
-  /// [`Missile::weapon`](crate::missile::Missile::weapon). Defaulted so
-  /// scenarios saved before torpedoes existed still load.
-  #[serde(default = "default_launcher")]
+  /// [`Missile::weapon`](crate::missile::Missile::weapon).
   pub weapon: Weapon,
   /// Missiles in the salvo: one launch from one mount flies as one object.
-  #[serde(default = "one_missile")]
   pub count: u16,
   /// Which of the source's mounts threw it, so the launch is taken out of
-  /// that mount's load. Not on the wire: it matters only the round it is
-  /// fired.
-  #[serde(skip)]
+  /// that mount's load.
   pub mount: usize,
-}
-
-fn one_missile() -> u16 {
-  1
-}
-
-/// A single missile rack, matching how every launch behaved before the
-/// launching weapon was recorded.
-fn default_launcher() -> Weapon {
-  Weapon::single(WeaponType::Missile, WeaponMount::Turret)
 }
 
 #[serde_as]
@@ -1173,7 +1159,6 @@ pub enum ResponseMsg {
   Course(Box<CourseMsg>),
   Effects(EffectsMsg),
   Users(Vec<UserData>),
-  LaunchMissile(LaunchMissileMsg),
   Scenarios(ScenariosMsg),
   // Sent only to the owner of one or more scenario files that failed to
   // load on the server side. Surfaced post-login so the user knows their
