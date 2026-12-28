@@ -22,12 +22,13 @@ use dyn_clone::clone_box;
 use crate::authentication::{Authenticator, UserDirectory};
 
 use crate::ai_service::{plan_calls, sides_of, AiServiceClient, Sides};
-use crate::entity::MetaData;
+use crate::entity::{Entities, MetaData};
+use crate::helm;
 use crate::payloads::{
   AuthResponse, EffectsMsg, RequestMsg, ResponseMsg, SaveScenarioMsg, ScenarioLoadErrorMsg, ScenariosMsg,
 };
 use crate::player::PlayerManager;
-use crate::server::{GameTable, Server};
+use crate::server::{Dice, GameTable, Server};
 use crate::service_auth::ServiceAuth;
 use crate::ship::Controller;
 use crate::{
@@ -905,7 +906,7 @@ impl Processor {
 
     let stream = Link::new(stream);
     let mut connection = Connection {
-      player: PlayerManager::new(None, authenticator, self.test_mode),
+      player: PlayerManager::new(None, authenticator),
       stream,
       last_active: Instant::now(),
     };
@@ -1007,7 +1008,7 @@ impl Processor {
   /// The messages for the table: the round's results and the new world, or one
   /// error.
   fn advance_round(&mut self, player: &PlayerManager, server_id: Option<&str>) -> Vec<ResponseMsg> {
-    let (effects, summary) = match player.play_round() {
+    let (effects, summary) = match player.server().and_then(Server::play_round) {
       Ok(results) => results,
       Err(e) => return error_msg(e),
     };
@@ -1043,7 +1044,8 @@ impl Processor {
   ///
   /// It knows nothing about sockets: [`Self::processor`] reads the request and
   /// sends the answers. The work is done by [`Self::dispatch_request`], and
-  /// mostly by [`PlayerManager`], so that it can be tested without a connection.
+  /// mostly by [`PlayerManager`], [`Server`] and [`Entities`], so that it can be
+  /// tested without a connection.
   ///
   /// # Arguments
   /// * `message` - The request as it arrived.
@@ -1156,9 +1158,9 @@ impl Processor {
         }
         response_with_update(player, player.add_ship(ship))
       }
-      RequestMsg::SetPilotActions(request) => response_with_update(player, player.set_pilot_actions(&request)),
-      RequestMsg::SetShipEmissions(request) => response_with_update(player, player.set_ship_emissions(&request)),
-      RequestMsg::SetSoftwareRunning(request) => response_with_update(player, player.set_software_running(&request)),
+      RequestMsg::SetPilotActions(request) => change_world(player, |world| world.set_pilot_actions(&request)),
+      RequestMsg::SetShipEmissions(request) => change_world(player, |world| world.set_ship_emissions(&request)),
+      RequestMsg::SetSoftwareRunning(request) => change_world(player, |world| world.set_software_running(&request)),
       RequestMsg::SetShipTeam(request) => response_with_update(player, player.set_ship_team(&request)),
       RequestMsg::SetSquadron(request) => response_with_update(player, player.set_squadron(&request)),
       RequestMsg::RenameSquadron(request) => response_with_update(player, player.rename_squadron(&request)),
@@ -1175,7 +1177,7 @@ impl Processor {
       RequestMsg::AddPlanet(planet) => response_with_update(player, player.add_planet(planet)),
       RequestMsg::Remove(name) => response_with_update(player, player.remove(&name)),
       RequestMsg::RenameEntity(msg) => response_with_update(player, player.rename(&msg)),
-      RequestMsg::SetPlan(plan) => response_with_update(player, player.set_plan(&plan)),
+      RequestMsg::SetPlan(plan) => change_world(player, |world| world.set_plan(&plan)),
       RequestMsg::SetRole(role) => {
         if player.get_email().is_none() {
           error!("(handle_request) Attempt to set role without being logged in.  Ignoring.");
@@ -1205,7 +1207,7 @@ impl Processor {
           msgs
         }
       }
-      RequestMsg::ModifyActions(ship_actions) => response_with_update(player, player.merge_actions(ship_actions)),
+      RequestMsg::ModifyActions(ship_actions) => change_world(player, |world| world.merge_actions(ship_actions)),
       RequestMsg::ReleaseReserve(name) => match self.refereeing_check(player, "release a ship from reserve") {
         Some(refused) => refused,
         None => response_with_update(player, player.release_reserve(&name)),
@@ -1215,7 +1217,7 @@ impl Processor {
         None => response_with_update(player, player.set_opening_view(view)),
       },
       RequestMsg::CaptainAction(msg) => {
-        let result = match player.captain_action(&msg) {
+        let result = match player.server().and_then(|server| server.captain_action(&msg)) {
           Ok(result) => result,
           Err(e) => return error_msg(e),
         };
@@ -1281,7 +1283,8 @@ impl Processor {
         self.advance_round(player, server_id.as_deref())
       }
       RequestMsg::PlotCourse(order) => player
-        .plot_course(&order)
+        .entities()
+        .and_then(|world| helm::plot(&world, &order))
         .map_or_else(error_msg, |course| vec![ResponseMsg::Course(Box::new(course))]),
       RequestMsg::Exit => {
         info!("Received and processing Exit request.");
@@ -1412,7 +1415,11 @@ impl Processor {
         // the file being edited, which saving must not strip.
         let builder = is_scenario_builder(&create_scenario.name);
         let ai = self.ai_service.is_some() || builder;
-        let mut server = Server::new(&create_scenario.name, &scenario_full_name).await.with_ai(ai);
+        let dice = if self.test_mode { Dice::Fixed } else { Dice::Random };
+        let mut server = Server::new(&create_scenario.name, &scenario_full_name)
+          .await
+          .with_ai(ai)
+          .with_dice(dice);
         if let (true, Some(ai_ships)) = (ai, &create_scenario.ai_ships) {
           server = server.with_ai_ships(ai_ships);
         }
@@ -1463,7 +1470,7 @@ impl Processor {
       }
       RequestMsg::SaveScenario(save_msg) => self.handle_save_scenario(player, save_msg).await,
       RequestMsg::Quit => {
-        if !player.in_test_mode() {
+        if !self.test_mode {
           warn!("Receiving a quit request in non-test mode.  Ignoring.");
           return vec![];
         }
@@ -1723,6 +1730,20 @@ fn error_msg(err_msg: String) -> Vec<ResponseMsg> {
   vec![ResponseMsg::Error(err_msg)]
 }
 
+/// Makes a change that a player asks for to the world of their game.
+///
+/// # Arguments
+/// * `player` - Whoever asked.
+/// * `change` - Makes the change, and gives a message for the player.
+///
+/// # Returns
+/// The message and the changed world, or one error.
+fn change_world(
+  player: &PlayerManager, change: impl FnOnce(&mut Entities) -> Result<String, String>,
+) -> Vec<ResponseMsg> {
+  response_with_update(player, player.entities().and_then(|mut world| change(&mut world)))
+}
+
 fn response_with_update(server: &PlayerManager, result: Result<String, String>) -> Vec<ResponseMsg> {
   result.map_or_else(error_msg, |msg| match server.clone_entities() {
     Ok(entities) => vec![
@@ -1926,7 +1947,7 @@ mod request_tests {
     let mut processor = processor(test_mode);
     let mut authenticator = MockAuthenticator::new("http://localhost");
     authenticator.set_email(email.map(str::to_string).as_ref());
-    let mut player = PlayerManager::new(None, Box::new(authenticator), test_mode);
+    let mut player = PlayerManager::new(None, Box::new(authenticator));
     processor.handle_request(request, &mut player).await
   }
 
@@ -1990,7 +2011,7 @@ mod request_tests {
       authenticator.set_email(Some(&"player@example.com".to_string()));
       authenticator.set_session_key("key");
       let server = Arc::new(Server::new("game", "").await);
-      let mut player = PlayerManager::new(Some(server), Box::new(authenticator), false);
+      let mut player = PlayerManager::new(Some(server), Box::new(authenticator));
       let request: RequestMsg = serde_json::from_str(json).unwrap();
       let responses = processor.handle_request(request, &mut player).await;
       let users = responses.iter().find_map(|response| match response {
@@ -2020,7 +2041,7 @@ mod request_tests {
     let mut authenticator = MockAuthenticator::new("http://localhost");
     authenticator.set_email(Some(&"player@example.com".to_string()));
     authenticator.set_session_key("key");
-    let mut player = PlayerManager::new(None, Box::new(authenticator), false);
+    let mut player = PlayerManager::new(None, Box::new(authenticator));
     let request: RequestMsg = serde_json::from_str(r#"{"JoinScenario": {"scenario_name": "game"}}"#).unwrap();
     let responses = processor.handle_request(request, &mut player).await;
     assert!(

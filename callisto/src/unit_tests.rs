@@ -1,5 +1,5 @@
 /*!
- * Tests that drive a `PlayerManager` directly, without a socket: one request in, one reply and the
+ * Tests that drive a player's game directly, without a socket: one request in, one reply and the
  * resulting game state out. The tests that start a real server and talk to it over a WebSocket are
  * in `tests/webserver.rs`, and tests of a single module live in that module.
  */
@@ -83,7 +83,7 @@ fn software_running_of(design: &str) -> serde_json::Value {
   serde_json::to_value(&ship.software_running).unwrap()
 }
 
-use crate::server::Server;
+use crate::server::{Dice, Server};
 use crate::ship::{BaySize, ShipDesignTemplate, ShipSystem, Weapon, WeaponMount, WeaponType};
 
 fn setup_authenticator() -> Box<dyn Authenticator> {
@@ -94,8 +94,8 @@ async fn setup_test_with_server(authenticator: Box<dyn Authenticator>) -> Player
   let _ = pretty_env_logger::try_init();
   crate::ship::config_test_ship_templates().await;
 
-  let basic_server = Server::new("test", "").await;
-  PlayerManager::new(Some(Arc::new(basic_server)), authenticator, true)
+  let basic_server = Server::new("test", "").await.with_dice(Dice::Fixed);
+  PlayerManager::new(Some(Arc::new(basic_server)), authenticator)
 }
 
 /**
@@ -408,8 +408,8 @@ async fn test_update_ship() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts().unwrap();
 
-  server.merge_actions(EMPTY_FIRE_ACTIONS_MSG).unwrap();
-  let response = server.update().unwrap();
+  server.entities().unwrap().merge_actions(EMPTY_FIRE_ACTIONS_MSG).unwrap();
+  let response = server.server().unwrap().update().unwrap();
   assert_eq!(response, Vec::new());
 
   let response = server.get_entities_json();
@@ -441,8 +441,12 @@ async fn test_update_missile() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts().unwrap();
 
-  server.merge_actions(serde_json::from_str(&fire_missile).unwrap()).unwrap();
-  let response = server.update().unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&fire_missile).unwrap())
+    .unwrap();
+  let response = server.server().unwrap().update().unwrap();
 
   let compare = json!([
       {"kind": "ShipImpact","target": "ship2","position": [5000.0, 0.0, 5000.0]}
@@ -566,7 +570,10 @@ async fn test_set_acceleration() {
   assert_eq!(flight_plan.first().1, DEFAULT_ACCEL_DURATION);
   assert!(!flight_plan.has_second());
 
-  let response = server.set_plan(&serde_json::from_str(r#"{"name":"ship1","plan":[[[1,2,2],50000]]}"#).unwrap());
+  let response = server
+    .entities()
+    .unwrap()
+    .set_plan(&serde_json::from_str(r#"{"name":"ship1","plan":[[[1,2,2],50000]]}"#).unwrap());
   assert!(response.is_ok());
 
   let response = server.get_entities_json();
@@ -591,7 +598,7 @@ async fn test_plot_course_basic() {
   assert_eq!(response, "Add ship action executed");
 
   let path_request = r#"{"ship":"ship1","target":{"Point":[29430000,0,0]},"order":{"Navigate":{"standoff":0}}}"#;
-  let plan = server.plot_course(&serde_json::from_str(path_request).unwrap()).unwrap();
+  let plan = crate::helm::plot(&server.entities().unwrap(), &serde_json::from_str(path_request).unwrap()).unwrap();
 
   assert_eq!(plan.path.len(), 8);
   assert_eq!(plan.path[0], Vec3::zero());
@@ -644,14 +651,8 @@ async fn test_plot_course_with_standoff() {
   let response = server.add_ship(serde_json::from_str(ship).unwrap()).unwrap();
   assert_eq!(response, "Add ship action executed");
 
-  let plan = server
-    .plot_course(
-      &serde_json::from_str(
-        r#"{"ship":"ship1","target":{"Point":[58842000,0,0]},"order":{"Navigate":{"standoff":60000}}}"#,
-      )
-      .unwrap(),
-    )
-    .unwrap();
+  let request = r#"{"ship":"ship1","target":{"Point":[58842000,0,0]},"order":{"Navigate":{"standoff":60000}}}"#;
+  let plan = crate::helm::plot(&server.entities().unwrap(), &serde_json::from_str(request).unwrap()).unwrap();
 
   assert_eq!(plan.path.len(), 10);
   assert_eq!(plan.path[0], Vec3::zero());
@@ -720,8 +721,12 @@ async fn test_exhausted_missile() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts().unwrap();
 
-  server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
-  let response = server.update().unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&fire_actions).unwrap())
+    .unwrap();
+  let response = server.server().unwrap().update().unwrap();
 
   // First round 3 missiles are launched due to triple turret
   assert_eq!(response.len(), 1);
@@ -732,7 +737,11 @@ async fn test_exhausted_missile() {
 
   // Then undo those fire actions as we only want to do that in the first round.
   let fire_actions = json!([["ship1", [{"DeleteFireAction" : {"weapon_id": 1}}]]]).to_string();
-  server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&fire_actions).unwrap())
+    .unwrap();
 
   // Now put ship2 out of reach so the salvo can never catch it and has to burn
   // out. Re-adding under the same name moves the existing ship.
@@ -748,7 +757,7 @@ async fn test_exhausted_missile() {
   // The end of the next round is when the detection pass notices the range,
   // so that round reports the lost contact and nothing else. The missiles are
   // untouched by it.
-  let response = server.update().unwrap();
+  let response = server.server().unwrap().update().unwrap();
   assert!(
     response
       .iter()
@@ -761,13 +770,13 @@ async fn test_exhausted_missile() {
       .all(|e| matches!(e, EffectMsg::Message { .. } if e.rendered().contains("lost sensor contact"))),
     "nothing else should happen this round: {response:#?}"
   );
-  server.merge_actions(EMPTY_FIRE_ACTIONS_MSG).unwrap();
+  server.entities().unwrap().merge_actions(EMPTY_FIRE_ACTIONS_MSG).unwrap();
 
   // Rounds 3 to 9: the missiles are still chasing a target they cannot reach.
   for round in 0..8 {
-    let response = server.update().unwrap();
+    let response = server.server().unwrap().update().unwrap();
     assert_eq!(response, Vec::new(), "Round {round}");
-    server.merge_actions(EMPTY_FIRE_ACTIONS_MSG).unwrap();
+    server.entities().unwrap().merge_actions(EMPTY_FIRE_ACTIONS_MSG).unwrap();
   }
 
   // The triple turret's three missiles fly as one salvo.
@@ -781,7 +790,7 @@ async fn test_exhausted_missile() {
   assert_eq!(salvoes, vec![3], "one salvo of three in flight");
 
   // 9th round the salvo should exhaust itself, as one object.
-  let response = server.update().unwrap();
+  let response = server.server().unwrap().update().unwrap();
   assert_eq!(
     response
       .iter()
@@ -821,8 +830,12 @@ async fn test_destroy_ship() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts().unwrap();
 
-  server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
-  let effects = server.update().unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&fire_actions).unwrap())
+    .unwrap();
+  let effects = server.server().unwrap().update().unwrap();
 
   // For this test we don't worry about all the specific damage effects, but just check for messages related to
   // ship destruction.
@@ -886,8 +899,12 @@ async fn test_called_shot() {
     // acquisition, so give every ship the contacts it needs to act.
     server.establish_initial_contacts().unwrap();
 
-    server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
-    let effects = server.update().unwrap();
+    server
+      .entities()
+      .unwrap()
+      .merge_actions(serde_json::from_str(&fire_actions).unwrap())
+      .unwrap();
+    let effects = server.server().unwrap().update().unwrap();
     destroyed = effects
       .iter()
       .any(|e| matches!(e, EffectMsg::Message { .. } if e.rendered().contains("destroyed")));
@@ -952,7 +969,7 @@ async fn test_point_defense_battery_intercepts_missiles() {
   // something to aim at.
   let mut found = false;
   for _ in 0..20 {
-    server.update().unwrap();
+    server.server().unwrap().update().unwrap();
     found = server
       .get_entities()
       .unwrap()
@@ -971,8 +988,12 @@ async fn test_point_defense_battery_intercepts_missiles() {
   // Note the defender queues no actions at all.  A battery is automatic, so it
   // must still defend in a round where its crew does nothing.
   let fire_actions = json!([["attacker", [{"FireAction" : {"weapon_id": 1, "target": "defender"}}]]]).to_string();
-  server.merge_actions(serde_json::from_str(&fire_actions).unwrap()).unwrap();
-  let effects = server.update().unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&fire_actions).unwrap())
+    .unwrap();
+  let effects = server.server().unwrap().update().unwrap();
 
   // One line for everything the defender's point defence stopped, with the
   // count, not a line a missile.
@@ -1032,9 +1053,11 @@ async fn test_big_fight() {
   server.establish_initial_contacts().unwrap();
 
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&fire_actions.to_string()).unwrap())
     .unwrap();
-  let mut effects = server.update().unwrap();
+  let mut effects = server.server().unwrap().update().unwrap();
 
   let compare = json!([
       {"kind":"BeamHit","origin":[0.0,0.0,0.0],"position":[5000.0,0.0,5000.0]},
@@ -1140,7 +1163,11 @@ async fn test_fight_with_crew() {
 
   // Now have that capable crew do something.
   let crew_actions = r#"{"ship_name":"ship1","dodge_thrust":3,"assist_gunners":true}"#;
-  let response = server.set_pilot_actions(&serde_json::from_str(crew_actions).unwrap()).unwrap();
+  let response = server
+    .entities()
+    .unwrap()
+    .set_pilot_actions(&serde_json::from_str(crew_actions).unwrap())
+    .unwrap();
 
   assert_eq!(response, "Set crew action executed");
 
@@ -1167,9 +1194,11 @@ async fn test_fight_with_crew() {
   server.establish_initial_contacts().unwrap();
 
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&fire_actions.to_string()).unwrap())
     .unwrap();
-  let mut effects = server.update().unwrap();
+  let mut effects = server.server().unwrap().update().unwrap();
 
   let compare = json!([
       {"kind":"BeamHit","origin":[0.0,0.0,0.0],"position":[5000.0,0.0,5000.0]},
@@ -1276,7 +1305,11 @@ async fn test_slugfest() {
 
   // Destroyer pilot will aid gunners
   let crew_actions = r#"{"ship_name":"Evil Destroyer","assist_gunners":true}"#;
-  let response = server.set_pilot_actions(&serde_json::from_str(crew_actions).unwrap()).unwrap();
+  let response = server
+    .entities()
+    .unwrap()
+    .set_pilot_actions(&serde_json::from_str(crew_actions).unwrap())
+    .unwrap();
   assert_eq!(response, "Set crew action executed");
 
   // A Star Ray Interceptor rather than a Harrier: same 200-ton hull, same
@@ -1337,9 +1370,11 @@ async fn test_slugfest() {
   server.establish_initial_contacts().unwrap();
 
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&fire_actions.to_string()).unwrap())
     .unwrap();
-  let _response = server.update().unwrap();
+  let _response = server.server().unwrap().update().unwrap();
 
   let response = server.get_entities_json();
   let entities = serde_json::from_str::<Entities>(response.as_str()).unwrap();
@@ -1466,8 +1501,12 @@ async fn test_missile_impact_close() {
   // acquisition, so give every ship the contacts it needs to act.
   server.establish_initial_contacts().unwrap();
 
-  server.merge_actions(serde_json::from_str(&fire_missile).unwrap()).unwrap();
-  let effects = server.update().unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&fire_missile).unwrap())
+    .unwrap();
+  let effects = server.server().unwrap().update().unwrap();
 
   // Check for impact effect
   assert!(
@@ -1497,8 +1536,12 @@ async fn test_missile_impact_close() {
 
   // Fire a missile that should get there in one round.
   let fire_missile = json!([["ship1", [{"FireAction" : {"weapon_id": 1, "target": "ship2"}}]]]).to_string();
-  server.merge_actions(serde_json::from_str(&fire_missile).unwrap()).unwrap();
-  let effects = server.update().unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&fire_missile).unwrap())
+    .unwrap();
+  let effects = server.server().unwrap().update().unwrap();
 
   // Check for impact effect
   assert!(
@@ -1537,7 +1580,7 @@ async fn test_set_agility() {
   let mut agility_request = SetPilotActions::new("agile_ship");
   agility_request.dodge_thrust = Some(1);
 
-  let result = server.set_pilot_actions(&agility_request);
+  let result = server.entities().unwrap().set_pilot_actions(&agility_request);
   assert!(result.is_ok());
   assert_eq!(result.unwrap(), "Set crew action executed");
 
@@ -1550,7 +1593,7 @@ async fn test_set_agility() {
   let mut invalid_agility_request = SetPilotActions::new("agile_ship");
   invalid_agility_request.dodge_thrust = Some(11);
 
-  let result = server.set_pilot_actions(&invalid_agility_request);
+  let result = server.entities().unwrap().set_pilot_actions(&invalid_agility_request);
   assert!(result.is_err());
   assert_eq!(result.unwrap_err(), "Thrust 11 exceeds max acceleration 3.".to_string());
 
@@ -1558,7 +1601,7 @@ async fn test_set_agility() {
   let mut non_existent_ship_request = SetPilotActions::new("non_existent_ship");
   non_existent_ship_request.dodge_thrust = Some(1);
 
-  let result = server.set_pilot_actions(&non_existent_ship_request);
+  let result = server.entities().unwrap().set_pilot_actions(&non_existent_ship_request);
   assert!(result.is_err());
 }
 
@@ -1577,7 +1620,7 @@ async fn test_set_pilot_actions_aid_gunner() {
   let mut crew_actions = SetPilotActions::new("test_ship");
   crew_actions.assist_gunners = Some(true);
 
-  let result = server.set_pilot_actions(&crew_actions);
+  let result = server.entities().unwrap().set_pilot_actions(&crew_actions);
   assert!(result.is_ok());
   assert_eq!(result.unwrap(), "Set crew action executed");
 
@@ -1590,7 +1633,7 @@ async fn test_set_pilot_actions_aid_gunner() {
   let mut crew_actions = SetPilotActions::new("test_ship");
   crew_actions.assist_gunners = Some(false);
 
-  let result = server.set_pilot_actions(&crew_actions);
+  let result = server.entities().unwrap().set_pilot_actions(&crew_actions);
   assert!(result.is_ok());
   assert_eq!(result.unwrap(), "Set crew action executed");
 
@@ -1609,7 +1652,7 @@ async fn test_set_pilot_actions_aid_gunner() {
   crew_actions.assist_gunners = Some(true);
   crew_actions.dodge_thrust = Some(1);
 
-  let result = server.set_pilot_actions(&crew_actions);
+  let result = server.entities().unwrap().set_pilot_actions(&crew_actions);
   assert!(result.is_err());
   assert_eq!(
     result.unwrap_err(),
@@ -1620,7 +1663,7 @@ async fn test_set_pilot_actions_aid_gunner() {
   let mut non_existent_ship_actions = SetPilotActions::new("non_existent_ship");
   non_existent_ship_actions.assist_gunners = Some(true);
 
-  let result = server.set_pilot_actions(&non_existent_ship_actions);
+  let result = server.entities().unwrap().set_pilot_actions(&non_existent_ship_actions);
   assert!(result.is_err());
 }
 
@@ -1637,7 +1680,7 @@ async fn test_list_local_dir() {
 // ---------------------------------------------------------------------------
 // Captain leadership tests
 //
-// These exercise Phase 0 of `update()` (leadership pre-resolution), the merge
+// These exercise `Entities::resolve_leadership`, the merge
 // arms for `LeadershipCheck` / `ClearLeadershipCheck`, and the carry-over rule
 // in `reset_actions`.  Where the deterministic test seed makes the dice
 // predictable we rely on observed outcomes; otherwise we assert relationships.
@@ -1696,11 +1739,13 @@ async fn test_leadership_roll_reported_without_boosts() {
   server.add_ship(serde_json::from_str(ship1).unwrap()).unwrap();
 
   let captain_result = server
+    .server()
+    .unwrap()
     .captain_action(&crate::payloads::CaptainActionMsg {
       ship_name: "ship1".to_string(),
     })
     .unwrap();
-  let effects = server.update().unwrap();
+  let effects = server.server().unwrap().update().unwrap();
 
   let line = leadership_line(&effects, "ship1");
   assert!(inspired(&line).is_empty(), "no boost should have been applied: {line}");
@@ -1732,6 +1777,8 @@ async fn test_leadership_check_success_path() {
   // Captain hits the "Captain Action" button — server rolls immediately.
   // Required before update; without it leadership_points stays 0.
   let captain_result = server
+    .server()
+    .unwrap()
     .captain_action(&crate::payloads::CaptainActionMsg {
       ship_name: "ship1".to_string(),
     })
@@ -1748,9 +1795,11 @@ async fn test_leadership_check_success_path() {
   ]]]);
 
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
     .unwrap();
-  let effects = server.update().unwrap();
+  let effects = server.server().unwrap().update().unwrap();
 
   // Verify the captain's line rode out and matches the rolled value.
   let line = leadership_line(&effects, "ship1");
@@ -1805,6 +1854,8 @@ async fn test_leadership_check_truncates_when_n_below_count() {
 
   // A strong captain, so the roll inspires some but rarely all five.
   let points = server
+    .server()
+    .unwrap()
     .captain_action(&crate::payloads::CaptainActionMsg {
       ship_name: "ship1".to_string(),
     })
@@ -1829,9 +1880,11 @@ async fn test_leadership_check_truncates_when_n_below_count() {
   ]]]);
 
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
     .unwrap();
-  let effects = server.update().unwrap();
+  let effects = server.server().unwrap().update().unwrap();
 
   let line = leadership_line(&effects, "ship1");
   let applied = inspired(&line);
@@ -1869,7 +1922,7 @@ async fn test_leadership_check_truncates_when_n_below_count() {
 }
 
 /// Boost whose target action does not exist in the queue must be dropped
-/// during Phase 0.
+/// when leadership is resolved.
 #[test(tokio::test)]
 async fn test_leadership_drops_dead_target_boost() {
   let authenticator = setup_authenticator();
@@ -1895,9 +1948,11 @@ async fn test_leadership_drops_dead_target_boost() {
   ]]]);
 
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
     .unwrap();
-  let effects = server.update().unwrap();
+  let effects = server.server().unwrap().update().unwrap();
 
   let line = leadership_line(&effects, "ship1");
 
@@ -1921,7 +1976,11 @@ async fn test_merge_replaces_prior_leadership_check() {
           {"Fire": {"ship": "ship1", "weapon_id": 0}}
       ]}}
   ]]]);
-  server.merge_actions(serde_json::from_str(&first.to_string()).unwrap()).unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&first.to_string()).unwrap())
+    .unwrap();
 
   // Second LeadershipCheck with boost B (weapon 1).
   let second = json!([["ship1", [
@@ -1930,6 +1989,8 @@ async fn test_merge_replaces_prior_leadership_check() {
       ]}}
   ]]]);
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&second.to_string()).unwrap())
     .unwrap();
 
@@ -1974,12 +2035,20 @@ async fn test_clear_leadership_check_strips() {
           {"Fire": {"ship": "ship1", "weapon_id": 0}}
       ]}}
   ]]]);
-  server.merge_actions(serde_json::from_str(&queue.to_string()).unwrap()).unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&queue.to_string()).unwrap())
+    .unwrap();
   assert_eq!(count_leadership_checks(&server.get_entities().unwrap(), "ship1"), 1);
 
   // Anti-action wipes it.
   let clear = json!([["ship1", ["ClearLeadershipCheck"]]]);
-  server.merge_actions(serde_json::from_str(&clear.to_string()).unwrap()).unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&clear.to_string()).unwrap())
+    .unwrap();
   assert_eq!(
     count_leadership_checks(&server.get_entities().unwrap(), "ship1"),
     0,
@@ -2001,16 +2070,20 @@ async fn test_reset_actions_strips_leadership_check() {
   let queue = json!([["ship1", [
       {"LeadershipCheck": {"boosts": []}}
   ]]]);
-  server.merge_actions(serde_json::from_str(&queue.to_string()).unwrap()).unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_str(&queue.to_string()).unwrap())
+    .unwrap();
   assert_eq!(count_leadership_checks(&server.get_entities().unwrap(), "ship1"), 1);
 
-  server.update().unwrap();
+  server.server().unwrap().update().unwrap();
 
   // After update the LC is consumed. It must NOT persist into the next turn.
   assert_eq!(
     count_leadership_checks(&server.get_entities().unwrap(), "ship1"),
     0,
-    "reset_actions should have stripped LeadershipCheck after Phase 0 evaluation"
+    "reset_actions should have stripped LeadershipCheck after leadership is resolved"
   );
 }
 
@@ -2179,6 +2252,8 @@ async fn test_rearming_a_ship_clears_its_weapon_actions() {
       {"SensorLock": {"target": "ship2"}}
   ]]]);
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
     .unwrap();
 
@@ -2224,6 +2299,8 @@ async fn test_rearming_a_ship_clears_boosts_aimed_at_its_weapons() {
       ]}}
   ]]]);
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
     .unwrap();
 
@@ -2263,6 +2340,8 @@ async fn test_updating_a_ship_without_rearming_keeps_fire_actions() {
 
   let actions = json!([["ship1", [{"FireAction": {"weapon_id": 1, "target": "ship2"}}]]]);
   server
+    .entities()
+    .unwrap()
     .merge_actions(serde_json::from_str(&actions.to_string()).unwrap())
     .unwrap();
 
@@ -2322,7 +2401,7 @@ async fn test_reset_preserves_ship_weapons() {
   let path = std::env::temp_dir().join("callisto_test_reset_preserves_ship_weapons.json");
   std::fs::write(&path, WEAPONS_SCENARIO).unwrap();
   let server = Server::new("test", path.to_str().unwrap()).await;
-  let player = PlayerManager::new(Some(Arc::new(server)), setup_authenticator(), true);
+  let player = PlayerManager::new(Some(Arc::new(server)), setup_authenticator());
 
   assert_eq!(
     player.get_entities().unwrap().ships.get("Custom").unwrap().weapons(),
@@ -2551,8 +2630,8 @@ async fn test_ai_report_follows_the_controller() {
 async fn test_rounds_count_up_and_stay_out_of_scenario_files() {
   let server = setup_test_with_server(setup_authenticator()).await;
   assert_eq!(server.get_entities().unwrap().round, 1);
-  server.update().unwrap();
-  server.update().unwrap();
+  server.server().unwrap().update().unwrap();
+  server.server().unwrap().update().unwrap();
   let entities = server.get_entities().unwrap();
   assert_eq!(entities.round, 3);
 
@@ -2613,8 +2692,19 @@ async fn test_spare_and_own_gunner_reloads() {
       {"FireAction": {"weapon_id": 2, "target": "ship2"}},
       {"FireAction": {"weapon_id": 3, "target": "ship2"}},
   ]]]);
-  server.merge_actions(serde_json::from_value(fire).unwrap()).unwrap();
-  let first: Vec<String> = server.update().unwrap().iter().map(EffectMsg::rendered).collect();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_value(fire).unwrap())
+    .unwrap();
+  let first: Vec<String> = server
+    .server()
+    .unwrap()
+    .update()
+    .unwrap()
+    .iter()
+    .map(EffectMsg::rendered)
+    .collect();
   assert_eq!(
     racks(&server),
     (9, 9, 48),
@@ -2626,8 +2716,12 @@ async fn test_spare_and_own_gunner_reloads() {
       {"ReloadAction": {"weapon_id": 3}},
       {"ReloadAction": {"weapon_id": 2}},
   ]]]);
-  server.merge_actions(serde_json::from_value(reload).unwrap()).unwrap();
-  let effects = server.update().unwrap();
+  server
+    .entities()
+    .unwrap()
+    .merge_actions(serde_json::from_value(reload).unwrap())
+    .unwrap();
+  let effects = server.server().unwrap().update().unwrap();
   let lines: Vec<String> = effects.iter().map(EffectMsg::rendered).collect();
   let launches = lines.iter().filter(|line| line.contains("launches")).count();
   assert_eq!(launches, 1, "only the spare-crewed mount fires: {lines:#?}");

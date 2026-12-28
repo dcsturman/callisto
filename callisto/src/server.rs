@@ -15,8 +15,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use rand::rngs::SmallRng;
+use rand::SeedableRng;
+
 use crate::entity::Entities;
-use crate::payloads::{email_to_display_name, Role, UserData};
+use crate::payloads::{
+  email_to_display_name, CaptainActionMsg, CaptainActionResult, EffectMsg, Role, RoundSummary, UserData,
+};
 use crate::ship::{get_ship_templates_snapshot, Controller, ShipDesignTemplate};
 use crate::{error, warn, LOG_SCENARIO_ACTIVITY};
 use tracing::{event, Level};
@@ -27,6 +32,48 @@ const EXITED_GAME_LIFETIME: Duration = Duration::from_mins(5);
 /// How long a game is kept with nobody connected, when people still hold
 /// places in it. Long enough to sit out any network trouble.
 const DISCONNECTED_GAME_LIFETIME: Duration = Duration::from_hours(2);
+
+/// How a game rolls its dice.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Dice {
+  /// Unpredictably, as in play.
+  #[default]
+  Random,
+  /// The same dice for every round and every captain's check: what the tests
+  /// expect.
+  Fixed,
+  /// Each round's dice from this seed and the round number, so that a game can
+  /// be played again but no two rounds or seeds roll alike. A captain's check
+  /// rolls as [`Dice::Fixed`] does. For training and the AI's trial games.
+  Seeded(u64),
+}
+
+impl Dice {
+  /// The dice for one round.
+  ///
+  /// # Arguments
+  /// * `round` - The round's number.
+  ///
+  /// # Returns
+  /// A random number generator, at its start.
+  fn for_round(self, round: u32) -> SmallRng {
+    match self {
+      Dice::Seeded(seed) => SmallRng::seed_from_u64(seed.wrapping_mul(1_000_003).wrapping_add(u64::from(round))),
+      Dice::Random | Dice::Fixed => self.for_check(),
+    }
+  }
+
+  /// The dice for a check made between rounds.
+  ///
+  /// # Returns
+  /// A random number generator, at its start.
+  fn for_check(self) -> SmallRng {
+    match self {
+      Dice::Random => SmallRng::from_entropy(),
+      Dice::Fixed | Dice::Seeded(_) => SmallRng::seed_from_u64(0),
+    }
+  }
+}
 
 /// Represents a distinct server created for a running scenario.
 /// It holds a unique ID for the server (generated randomly)
@@ -43,6 +90,8 @@ pub struct Server {
   /// Whether AI crews can be used in this game. Chosen when it is created,
   /// by a user the users file allows; see `with_ai`.
   ai_enabled: bool,
+  /// How the game rolls its dice.
+  dice: Dice,
 }
 
 /// Every running game, by its id.
@@ -161,7 +210,21 @@ impl Server {
       ship_templates,
       log: std::sync::OnceLock::new(),
       ai_enabled: false,
+      dice: Dice::default(),
     }
+  }
+
+  /// Choose how the game rolls its dice, which is [`Dice::Random`] otherwise.
+  ///
+  /// # Arguments
+  /// * `dice` - How to roll from now on.
+  ///
+  /// # Returns
+  /// The game, changed.
+  #[must_use]
+  pub fn with_dice(mut self, dice: Dice) -> Self {
+    self.dice = dice;
+    self
   }
 
   /// Make AI crews usable in this game, or not. Without them, a ship the
@@ -275,6 +338,75 @@ impl Server {
     &self,
   ) -> Result<MutexGuard<'_, Entities>, std::sync::PoisonError<MutexGuard<'_, Entities>>> {
     self.entities.lock()
+  }
+
+  /// Locks the game's world, for reading or changing.
+  ///
+  /// # Returns
+  /// The ships, planets and missiles, locked until the guard is dropped.
+  ///
+  /// # Errors
+  /// Returns an error meant for the player if an earlier panic broke the lock
+  /// and may have left the world half changed.
+  pub fn world(&self) -> Result<MutexGuard<'_, Entities>, String> {
+    self.get_unlocked_entities().map_err(|e| {
+      error!("(Server.world) Game {} can't be used: {e}", self.get_id());
+      "This game can't continue after an internal error.".to_string()
+    })
+  }
+
+  /// Copies the game's world.
+  ///
+  /// # Returns
+  /// The world as it is now.
+  ///
+  /// # Errors
+  /// Returns an error if the world names something that is not in it, such as
+  /// a planet's primary, or if the game's lock is broken.
+  pub fn clone_entities(&self) -> Result<Entities, String> {
+    self.world()?.deep_copy()
+  }
+
+  /// Plays one round: see [`Entities::play_round`].
+  ///
+  /// # Returns
+  /// What happened in the round, in the order players are shown it, and the
+  /// round's summary.
+  ///
+  /// # Errors
+  /// Returns an error if the game's lock is broken.
+  pub fn play_round(&self) -> Result<(Vec<EffectMsg>, RoundSummary), String> {
+    let mut world = self.world()?;
+    let mut rng = self.dice.for_round(world.round);
+    Ok(world.play_round(&mut rng, true))
+  }
+
+  /// [`Self::play_round`] without adding up the round, for training, which
+  /// plays millions of rounds nobody reads a summary of.
+  ///
+  /// # Returns
+  /// What happened in the round, in the order players are shown it.
+  ///
+  /// # Errors
+  /// Returns an error if the game's lock is broken.
+  pub fn update(&self) -> Result<Vec<EffectMsg>, String> {
+    let mut world = self.world()?;
+    let mut rng = self.dice.for_round(world.round);
+    Ok(world.play_round(&mut rng, false).0)
+  }
+
+  /// Makes a captain's leadership check: see [`Entities::captain_action`].
+  ///
+  /// # Arguments
+  /// * `msg` - The captain's ship.
+  ///
+  /// # Returns
+  /// The points the check earned and a description of the roll.
+  ///
+  /// # Errors
+  /// Returns an error if the game's lock is broken.
+  pub fn captain_action(&self, msg: &CaptainActionMsg) -> Result<CaptainActionResult, String> {
+    Ok(self.world()?.captain_action(msg, &mut self.dice.for_check()))
   }
 
   /// Look up a ship design by name.

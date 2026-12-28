@@ -432,7 +432,7 @@ pub struct Ship {
   evade_boost_used: bool,
 
   // Leadership points the captain rolled this turn. Set by the server when
-  // the captain hits "Captain Action"; consumed at end-of-turn Phase 0 to
+  // the captain hits "Captain Action"; used as the round is played to
   // truncate the captain's queued boost list. Reset to 0 by
   // `reset_temporary_bonuses` so each turn requires a fresh roll.
   #[derivative(PartialEq = "ignore")]

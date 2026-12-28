@@ -46,6 +46,7 @@ pub mod planet;
 pub mod player;
 pub mod processor;
 pub mod reload;
+mod round;
 mod rules_tables;
 pub mod server;
 pub mod service_auth;

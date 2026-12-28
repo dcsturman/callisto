@@ -20,7 +20,7 @@ A backend and a frontend that talk over a JSON-over-WebSocket protocol, plus the
 - Build / run locally without TLS (matches `compose.override.yaml` and CI): `cargo build --features ci,no_tls_upgrade`
 - Lint (must pass; CI uses clippy pedantic with `-D warnings`): `cargo fmt -- --check` and `cargo clippy --all-targets --all-features -- -D warnings`
 - Unit + integration tests: `cargo test --release` (or `cargo nextest r --all --features ci,no_tls_upgrade` to match CI)
-- Run a single test: `cargo test --release <test_name>` — integration tests live in `tests/webserver.rs`; unit tests live next to their modules, and `src/unit_tests.rs` holds the ones that drive a `PlayerManager` directly, without a socket
+- Run a single test: `cargo test --release <test_name>` — integration tests live in `tests/webserver.rs`; unit tests live next to their modules, and `src/unit_tests.rs` holds the ones that drive a player's game directly, without a socket
 - Coverage: `./scripts/run_coverage.sh` (uses `cargo llvm-cov`; cd's into `callisto/` itself)
 - Integration tests require TLS certs. Generate them once: `./scripts/build_keys.sh` (accept defaults; cd's into `callisto/keys/` itself). Or run with `--features no_tls_upgrade` to skip TLS entirely.
 
@@ -46,12 +46,12 @@ Entry flow: `main.rs` binds a `TcpListener`, optionally upgrades each connection
 Core types and where they live:
 
 - `processor::Processor` — owns the WS connection receiver, the auth template and the `server::GameTable` (every running game, its scenario and who is in it). Multiplexes incoming WS frames against connection events and reload notifications using `futures::select`.
-- `server::Server` — one per active scenario instance. Holds `Mutex<Entities>` (current state) plus `initial_scenario` (immutable copy used for `Reset`). Server IDs are random and shared between players in the same scenario.
+- `server::Server` — one per active scenario instance. Holds `Mutex<Entities>` (current state) plus `initial_scenario` (immutable copy used for `Reset`), and how the game rolls its dice (`Dice`). Server IDs are random and shared between players in the same scenario.
 - `entity::Entities` — the per-scenario world: ships, missiles, planets, the queued `ShipActionList` for the next turn, and `MetaData`. Ships, planets and missiles are plain values owned by maps kept in name order (so that a seed always gives the same game), and refer to each other by name; the one lock is the `Mutex<Entities>` in `Server`.
-- `player::PlayerManager` — per-connection wrapper. It shares its `Server` with the other players in the game through an `Arc`, and has none until the player joins a game.
+- `player::PlayerManager` — per-connection wrapper, for the connection and per-player state only (authentication, the game joined, the role). What belongs to the game as a whole goes in `Server`, and what changes the game state goes in `Entities`. It shares its `Server` with the other players in the game through an `Arc`, and has none until the player joins a game.
 - `payloads.rs` — the JSON wire types. `RequestMsg` (client → server) and `ResponseMsg` (server → client) are the entry points; everything else is reachable from those enums.
 - `combat.rs`, `computer.rs`, `crew.rs`, `missile.rs`, `planet.rs`, `ship.rs`, `action.rs`, `rules_tables.rs` — game logic. `computer.rs` solves flight paths by searching over the flight time.
-- `gravity.rs` (the pull of planets and how the flight computer flies through it), `cover.rs` (planets in the line of fire), `flight.rs` (carriers launching and recovering craft), `helm.rs` (what the pilot asks of the navigation computer), `tactics.rs` (a commander's orders turned into what a console sends), `software.rs` (ship software and Bandwidth), `reload.rs`, `summary.rs` (a round's results added up) and `game_log.rs` (a record of each game) — more game logic, each with a module comment at the top.
+- `round.rs` (`Entities::play_round`, the phases of a round in order), `gravity.rs` (the pull of planets and how the flight computer flies through it), `cover.rs` (planets in the line of fire), `flight.rs` (carriers launching and recovering craft), `helm.rs` (what the pilot asks of the navigation computer), `tactics.rs` (a commander's orders turned into what a console sends), `software.rs` (ship software and Bandwidth), `reload.rs`, `summary.rs` (a round's results added up) and `game_log.rs` (a record of each game) — more game logic, each with a module comment at the top.
 - `authentication.rs` — `Authenticator` trait with `GoogleAuthenticator` (OAuth, validates JWTs against fetched Google public keys) and `MockAuthenticator` (used when `--test` is set).
 
 Global, hot-reloadable state lives in `OnceCell<RwLock<Arc<...>>>`s:

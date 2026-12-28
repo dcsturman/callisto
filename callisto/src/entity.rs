@@ -11,7 +11,10 @@
 use cgmath::{InnerSpace, Vector3};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::payloads::{EffectMsg, EngineerActionResult, MessageCategory, OrdersScope};
+use crate::payloads::{
+  EffectMsg, EngineerActionResult, MessageCategory, OrdersScope, SetPilotActions, SetPlanMsg, SetShipEmissions,
+  SetSoftwareRunning, ShipActionMsg,
+};
 use rand::RngCore;
 
 use serde_with::serde_as;
@@ -21,8 +24,8 @@ use std::sync::Arc;
 use tracing::{event, Level};
 
 use crate::action::{
-  boost_for_detection, boost_for_engineer, boost_for_sensor, engineer_of, sensor_operator_of, BoostMap, BoostTarget,
-  ShipAction, ShipActionList,
+  boost_for_detection, boost_for_engineer, boost_for_sensor, check_action_count, engineer_of, merge,
+  sensor_operator_of, BoostMap, BoostTarget, ShipAction, ShipActionList,
 };
 use crate::combat::{
   aim_fire_actions, apply_crit, build_point_defense_tallies, create_sand_counts, find_range_band, land_fire,
@@ -34,6 +37,7 @@ use crate::crew::Crew;
 use crate::gravity::{
   self, avoid_within, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
+use crate::limits::MAX_PLAN_OPERATIONS;
 use crate::missile::{launch_note, Missile};
 use crate::planet::{GravityWells, Planet, PlanetVisualEffect};
 use crate::read_local_or_cloud_file;
@@ -1181,6 +1185,163 @@ impl Entities {
     debug!("(Entities.launch_missile) Added missile {}", &name);
     self.missiles.insert(name, entity);
     Ok(())
+  }
+
+  /// Give a ship the flight plan a player asks for, once it is checked.
+  ///
+  /// # Arguments
+  /// * `plan_msg` - The ship and the plan.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the plan is one the ship can't fly (its acceleration
+  /// is too high, for instance), has too many operations, is not safe, or lands
+  /// where she can't.
+  pub fn set_plan(&mut self, plan_msg: &SetPlanMsg) -> Result<String, String> {
+    if plan_msg.plan.operations().len() > MAX_PLAN_OPERATIONS {
+      return Err(format!(
+        "A flight plan can't have more than {MAX_PLAN_OPERATIONS} burns and falls."
+      ));
+    }
+    // A plan that sets her down must be one she can make: only some ships
+    // can land, and only on a planet.
+    if let Some(body) = plan_msg.plan.lands_on() {
+      self.check_can_land(&plan_msg.name, body)?;
+    }
+    self.check_plan_is_safe(&plan_msg.name, &plan_msg.plan)?;
+    self.set_flight_plan(&plan_msg.name, &plan_msg.plan)?;
+    Ok("Set acceleration action executed".to_string())
+  }
+
+  /// Queue orders for the coming round. Orders for one ship may come from
+  /// several players, so they join what is queued already.
+  ///
+  /// # Arguments
+  /// * `actions` - The new orders, listed by ship.
+  ///
+  /// # Returns
+  /// A message for the player who sent the orders.
+  ///
+  /// # Errors
+  /// Returns an error, having added none of them, if there are more than
+  /// [`crate::limits`] allows.
+  pub fn merge_actions(&mut self, actions: ShipActionMsg) -> Result<String, String> {
+    debug!("(Entities.merge_actions) Merging actions: {:?}", actions);
+    check_action_count(&self.actions, &actions)?;
+    merge(self, actions);
+    debug!("(Entities.merge_actions) Resulting actions after merge: {:?}", self.actions);
+    Ok("Actions added.".to_string())
+  }
+
+  /// Start or stop one of a ship's software packages.
+  ///
+  /// Free, and effective at once: the rules put no combat cost on what the
+  /// computer chooses to run. Bandwidth is the only thing that can refuse it.
+  ///
+  /// # Arguments
+  /// * `msg` - The ship, the package, and whether to run it.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the ship is unknown, the package is not installed,
+  /// or there is not enough Bandwidth left to run it.
+  pub fn set_software_running(&mut self, msg: &SetSoftwareRunning) -> Result<String, String> {
+    let ship = self
+      .ships
+      .get_mut(&msg.ship_name)
+      .ok_or_else(|| format!("Cannot set software on unknown ship named '{}'", msg.ship_name))?;
+    if ship.set_software_running(msg.software, msg.running) {
+      Ok(format!(
+        "{} {} {}.",
+        msg.ship_name,
+        if msg.running { "runs" } else { "stops" },
+        msg.software
+      ))
+    } else if msg.running {
+      Err(format!(
+        "{} cannot run {}: {} of {} Bandwidth already in use.",
+        msg.ship_name,
+        msg.software,
+        ship.bandwidth_used(),
+        ship.processing()
+      ))
+    } else {
+      Err(format!("{} does not have {} installed.", msg.ship_name, msg.software))
+    }
+  }
+
+  /// Set what a ship's pilot does besides flying: dodging, assisting the
+  /// gunners, and switching off the safeties.
+  ///
+  /// # Arguments
+  /// * `request` - The ship and what to change. What it leaves out stays.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the ship cannot be found or has not the thrust.
+  pub fn set_pilot_actions(&mut self, request: &SetPilotActions) -> Result<String, String> {
+    let ship = self
+      .ships
+      .get_mut(&request.ship_name)
+      .ok_or("Unable to find ship to set agility for.".to_string())?;
+
+    if request.dodge_thrust.is_some() || request.assist_gunners.is_some() {
+      ship
+        .set_pilot_actions(request.dodge_thrust, request.assist_gunners)
+        .map_err(|e| e.get_msg())?;
+    }
+    if let Some(off) = request.safeties_off {
+      ship.safeties_off = off;
+    }
+
+    Ok("Set crew action executed".to_string())
+  }
+
+  /// Set whether a ship runs its active sensors, transmits, and hands off
+  /// what it detects.
+  ///
+  /// # Arguments
+  /// * `request` - The ship and what to change. What it leaves out stays.
+  ///
+  /// # Returns
+  /// A message for the player, which warns them if the ship's sensor locks
+  /// will drop.
+  ///
+  /// # Errors
+  /// Returns an error if the ship cannot be found.
+  pub fn set_ship_emissions(&mut self, request: &SetShipEmissions) -> Result<String, String> {
+    let ship = self
+      .ships
+      .get_mut(&request.ship_name)
+      .ok_or_else(|| format!("Unable to find ship {} to set emissions for.", request.ship_name))?;
+
+    // Hand-off first: it can force transmitting on, and set_emissions honours
+    // that, so applying them the other way round would let a request turn
+    // hand-off on and transmitting off in the same breath.
+    if let Some(handoff) = request.handoff_sensors {
+      ship.set_handoff_sensors(handoff);
+    }
+    let locks_dropped = ship.set_emissions(request.active_sensors, request.transmitting);
+
+    info!(
+      "(Entities.set_ship_emissions) {} now has active sensors {}, transmitting {}, hand-off {}.",
+      request.ship_name, ship.active_sensors, ship.transmitting, ship.handoff_sensors
+    );
+
+    if locks_dropped {
+      Ok(format!(
+        "{} went dark; its sensor locks drop when the round runs, unless its sensors are back on by then.",
+        request.ship_name
+      ))
+    } else {
+      Ok("Set ship emissions executed".to_string())
+    }
   }
 
   /// Set the flight plan.

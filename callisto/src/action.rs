@@ -3,11 +3,14 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
+use crate::combat::roll_dice;
 use crate::debug;
 use crate::entity::Entities;
 use crate::limits::{MAX_SHIPS_ORDERED, MAX_SHIP_ACTIONS};
+use crate::payloads::{CaptainActionMsg, CaptainActionResult, EffectMsg, MessageCategory};
 use crate::ship::{PowerSystem, Ship, ShipSystem, WeaponType};
 
 /// Identifies a specific queued action that a captain can boost. Mirrors the
@@ -58,8 +61,8 @@ pub enum BoostTarget {
   },
 }
 
-/// Pool of active boosts for the current resolution turn. Built in
-/// `player.update()` Phase 0 from queued `ShipAction::LeadershipCheck`s and
+/// Pool of active boosts for the current resolution turn. Built by
+/// [`Entities::resolve_leadership`] from queued `ShipAction::LeadershipCheck`s and
 /// passed by reference into per-category resolvers. Multi-captain stacking
 /// is intentionally NOT supported: duplicate targets collapse to a single +1.
 pub type BoostMap = HashSet<BoostTarget>;
@@ -155,8 +158,8 @@ pub fn describe_boost(target: &BoostTarget) -> String {
 
 /// Returns true if the boost target is "alive" — for action-based targets,
 /// there is a matching queued action in `actions`; for pilot-state targets
-/// (Evade / `AssistGunner`), the underlying ship state is set. Used by Phase
-/// 0 to drop boosts whose target is no longer applicable.
+/// (Evade / `AssistGunner`), the underlying ship state is set. Used by
+/// [`Entities::resolve_leadership`] to drop boosts whose target is no longer applicable.
 #[must_use]
 pub fn boost_target_alive(target: &BoostTarget, actions: &ShipActionList, ships: &BTreeMap<String, Ship>) -> bool {
   match target {
@@ -216,6 +219,175 @@ pub fn boost_target_alive(target: &BoostTarget, actions: &ShipActionList, ships:
     }
   }
   false
+}
+
+/// Works out the leadership roll a captain made this round. Only what it
+/// earned is kept on the ship, which is the roll plus the skill less 8.
+///
+/// # Arguments
+/// * `ship` - The captain's ship.
+///
+/// # Returns
+/// The total of the two dice, or `None` if the captain made no roll.
+fn leadership_roll(ship: &Ship) -> Option<u8> {
+  ship.has_leadership_rolled().then(|| {
+    let leadership = i16::from(ship.get_crew().get_leadership());
+    u8::try_from(ship.get_leadership_points() + 8 - leadership).unwrap_or(0)
+  })
+}
+
+/// Reports a captain's leadership check, as the log reads it.
+///
+/// # Arguments
+/// * `ship_name` - The captain's ship.
+/// * `ship` - The same ship, for the roll, the skill and what they earned.
+/// * `boosts` - The tasks inspired.
+///
+/// # Returns
+/// The line for the round's results.
+fn leadership_message(ship_name: &str, ship: &Ship, boosts: &[&BoostTarget]) -> EffectMsg {
+  let spent = if boosts.is_empty() {
+    "nothing to inspire".to_string()
+  } else {
+    boosts
+      .iter()
+      .map(|target| describe_boost(target))
+      .collect::<Vec<_>>()
+      .join(", ")
+  };
+
+  // A captain who never pressed the button is not a captain who failed.
+  let Some(roll) = leadership_roll(ship) else {
+    return EffectMsg::about(
+      ship_name,
+      MessageCategory::Leadership,
+      format!("%s's captain made no leadership roll: {spent}."),
+    );
+  };
+
+  let leadership = ship.get_crew().get_leadership();
+  let points = ship.get_leadership_points();
+  let content = if points > 0 {
+    format!(
+      "%s's captain inspires {points} task{}: {spent}.",
+      if points == 1 { "" } else { "s" }
+    )
+  } else {
+    "%s's captain inspires nothing this round.".to_string()
+  };
+
+  EffectMsg::outcome(ship_name, MessageCategory::Leadership, content, points > 0).rolled(format!(
+    "roll {roll} leadership {leadership:+} = {} vs 8",
+    i16::from(roll) + i16::from(leadership)
+  ))
+}
+
+impl Entities {
+  /// Makes a captain's leadership check, and keeps what it earned on the ship
+  /// until the round has been played.
+  ///
+  /// The captain may ask for more boosts than the check earned. The first of
+  /// them, in the order the captain gave them, are the ones that count: see
+  /// [`Self::resolve_leadership`].
+  ///
+  /// # Arguments
+  /// * `msg` - The captain's ship.
+  /// * `rng` - The dice.
+  ///
+  /// # Returns
+  /// The points the check earned, which are zero or less for a failed roll,
+  /// and a description of the roll for the captain. A ship that isn't there
+  /// earns no points, and the description says so.
+  pub fn captain_action(&mut self, msg: &CaptainActionMsg, rng: &mut dyn RngCore) -> CaptainActionResult {
+    let Some(ship) = self.ships.get_mut(&msg.ship_name) else {
+      return CaptainActionResult {
+        ship_name: msg.ship_name.clone(),
+        points: 0,
+        message: format!("Ship {} not found.", msg.ship_name),
+      };
+    };
+    let leadership = i16::from(ship.get_crew().get_leadership());
+    let roll = i16::from(roll_dice(2, rng));
+    let points = roll + leadership - 8;
+    ship.set_leadership_points(points);
+
+    // Shown the way every other check is: roll, skill, total against 8, and
+    // what it bought. The net alone would not tell a captain a bad roll from
+    // a low skill.
+    let check = format!(
+      "leadership check with roll {roll} and skill {leadership:+} for a total of {} against 8",
+      roll + leadership
+    );
+    let message = if points > 0 {
+      format!(
+        "Captain on {} {check}: can inspire {points} task{}.",
+        msg.ship_name,
+        if points == 1 { "" } else { "s" },
+      )
+    } else {
+      format!("Captain on {} {check}: cannot boost tasks this turn.", msg.ship_name)
+    };
+
+    CaptainActionResult {
+      ship_name: msg.ship_name.clone(),
+      points,
+      message,
+    }
+  }
+
+  /// Works out which tasks the captains inspire this round. The checks were
+  /// made by [`Self::captain_action`] before the round, and each captain
+  /// inspires as many tasks as theirs earned.
+  ///
+  /// Two captains who inspire the same task give it one boost, not two.
+  ///
+  /// # Returns
+  /// The tasks inspired, and a line for the results from every captain who
+  /// made a check or asked for boosts.
+  pub(crate) fn resolve_leadership(&self) -> (BoostMap, Vec<EffectMsg>) {
+    let mut boost_map = BoostMap::default();
+    let mut effects = Vec::new();
+    let mut reported: HashSet<&str> = HashSet::new();
+    for (ship_name, ship_actions) in &self.actions {
+      let Some(ship) = self.ships.get(ship_name) else {
+        continue;
+      };
+      for action in ship_actions {
+        let ShipAction::LeadershipCheck { boosts } = action else {
+          continue;
+        };
+        // No roll, or a failed one, earns no boosts.
+        let earned = usize::try_from(ship.get_leadership_points()).unwrap_or(0);
+
+        // The captain's own order is their priority. Repeats, and boosts whose
+        // action is no longer queued, are skipped, not counted.
+        let mut inspired: Vec<&BoostTarget> = Vec::new();
+        for target in boosts {
+          if inspired.len() >= earned {
+            break;
+          }
+          if !inspired.contains(&target) && boost_target_alive(target, &self.actions, &self.ships) {
+            inspired.push(target);
+          }
+        }
+        effects.push(leadership_message(ship_name, ship, &inspired));
+        reported.insert(ship_name);
+        boost_map.extend(inspired.into_iter().cloned());
+      }
+    }
+
+    // A captain who rolled but has nothing queued still gets a line. That is
+    // every failed roll -- no points, so nothing to assign -- and a failure
+    // matters as much as a success.
+    effects.extend(
+      self
+        .ships
+        .iter()
+        .filter(|(name, ship)| ship.has_leadership_rolled() && !reported.contains(name.as_str()))
+        .map(|(name, ship)| leadership_message(name, ship, &[])),
+    );
+    (boost_map, effects)
+  }
 }
 
 /// Serde helper: a Fire Control allocation of zero is the usual case and
@@ -362,8 +534,8 @@ pub enum ShipAction {
   },
   /// Captain-only action queued under the captain's own ship. Bundles the
   /// 2d6+leadership pre-resolution roll and the list of targets to apply +1
-  /// boosts to. Resolved in `player.update()` Phase 0 before any other
-  /// action category.
+  /// boosts to. Resolved by [`Entities::resolve_leadership`]
+  /// before any other action category.
   LeadershipCheck {
     boosts: Vec<BoostTarget>,
   },
