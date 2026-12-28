@@ -1173,7 +1173,6 @@ pub enum ResponseMsg {
   Course(Box<CourseMsg>),
   Effects(EffectsMsg),
   Users(Vec<UserData>),
-  LaunchMissile(LaunchMissileMsg),
   Scenarios(ScenariosMsg),
   // Sent only to the owner of one or more scenario files that failed to
   // load on the server side. Surfaced post-login so the user knows their

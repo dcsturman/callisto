@@ -60,12 +60,6 @@ pub struct Processor {
   /// kick-on-reload can read the latest blacklist without going through an
   /// authenticator clone.
   directory_handle: Arc<RwLock<Arc<UserDirectory>>>,
-  /// Last directory snapshot we processed. Future use: compute the new
-  /// blacklist delta on `ReloadNotification::AuthorizedUsers` to avoid
-  /// re-walking every connection. For now we just track it so subsequent
-  /// reload-notification handlers can diff.
-  #[allow(dead_code)]
-  last_directory_seen: Arc<UserDirectory>,
 
   // Test mode is here as its an aspect of the entire server (mostly how we authenticate)
   // not a particular scenario.
@@ -153,8 +147,7 @@ fn is_world_update(message: &Message) -> bool {
 }
 
 struct Connection {
-  /// player is an [`Arc`] because its [`Server`] will have a [`std::sync::Weak`] reference back to it.
-  /// It is not otherwise shared.
+  /// Who is on this connection, and the game they are in.
   player: PlayerManager,
   stream: Link,
   /// When this connection last did something that was not a keepalive.
@@ -260,10 +253,6 @@ async fn refuse_to_overwrite(full_path: &str, user_email: &str, force_overwrite:
 
 impl Processor {
   /// Build a new processor.
-  ///
-  /// # Panics
-  /// Panics if the `directory_handle` `RwLock` is poisoned at construction
-  /// (process startup; never expected in normal operation).
   #[must_use]
   pub fn new(
     connection_receiver: Receiver<(WebSocketStream<SubStream>, String, Option<String>)>,
@@ -274,11 +263,6 @@ impl Processor {
     // Clean up scenario_dir so that it does not have a trailing slash.
     let scenario_dir = scenario_dir.trim_end_matches('/').to_string();
 
-    let last_directory_seen = directory_handle
-      .read()
-      .expect("(Processor.new) directory_handle lock poisoned")
-      .clone();
-
     Processor {
       connection_receiver,
       reload_receiver,
@@ -288,7 +272,6 @@ impl Processor {
       members: ServerMembersTable::new(),
       scenario_dir,
       directory_handle,
-      last_directory_seen,
       test_mode,
       reload_notifications_enabled: true,
       service_auth: ServiceAuth::default(),
@@ -818,14 +801,10 @@ impl Processor {
             action = "purged: blacklisted offline session_keys"
           );
         }
-
-        self.last_directory_seen = new_dir;
       }
     }
   }
 
-  #[allow(clippy::borrowed_box)]
-  #[allow(clippy::too_many_arguments)]
   #[must_use]
   async fn build_connection(
     &mut self, email: Option<&String>, session_key: &str, stream: WebSocketStream<SubStream>,
@@ -875,7 +854,7 @@ impl Processor {
         self.members.find_scenario_info_by_session_key(session_key)
       {
         if old_email != *email {
-          error!("(build_connection) Found a session key for {old_email} but got a login for {old_email} instead of {email}.  This should not happen.  Ignoring.");
+          error!("(build_connection) Found a session key for {old_email} but got a login for {email}.  This should not happen.  Ignoring.");
           return None;
         }
         if let Some(server) = self.servers.get(&old_server) {
@@ -968,36 +947,23 @@ impl Processor {
     }
   }
 
-  /// This the primary server dispatch when a message arrives.  It knows nothing about threading or even how messages are received or sent.
+  /// Handles one request from a player and records it in the game's log.
   ///
-  /// The function first checks if the user is logged in.  If not
-  /// then we just send back a request for a proper login message (using Google oauth2).  Most of the logic for these should be handled by [`PlayerManager`]
-  /// so that unit testing of the logic is possible.
+  /// It knows nothing about sockets: [`Self::processor`] reads the request and
+  /// sends the answers. The work is done by [`Self::dispatch_request`], and
+  /// mostly by [`PlayerManager`], so that it can be tested without a connection.
   ///
   /// # Arguments
-  ///
-  /// * `message`: - Incoming message of type [`RequestMsg`]
-  /// * `player` - The [`PlayerManager`] struct presenting the server for this connection.
-  /// * `context` - The context of all other users.  This is needed so we can send back the list of users to the client.
-  /// * `session_keys` - The session keys for all connections.  It is needed so the login flow can update it with proper login information.  This isn't local
-  ///   to this connection per se because this could be a reconnect of a previous connection.
+  /// * `message` - The request as it arrived.
+  /// * `player` - Whoever sent it. A login, or joining or leaving a game, changes it.
   ///
   /// # Returns
-  ///
-  /// A [Vec<Response>] with a list of responses to send back to the client.  This way we avoid having the web socket or other network mechanism in this code.
-  ///
-  /// # Errors
-  ///
-  /// Will return an `Err` when login fails.
+  /// The messages to send in answer, in order. Some go to this player alone
+  /// and some to everyone in the game; the caller decides which.
   ///
   /// # Panics
-  ///
-  /// Will panic as a quick exit on a QUIT message.  Only possible when in test mode.  Also will panic whenever
-  /// it tries to get its lock on its player record and cannot.
-  ///
-  // Note the lifetimes do seem to be needed and the implicit_hasher rule has impact across
-  // a lot of the codebase.  So excluding those two clippy warnings.
-  #[allow(clippy::too_many_lines, clippy::needless_lifetimes, clippy::implicit_hasher)]
+  /// On a `Quit` request in test mode, which is how the integration tests stop
+  /// the server. Also if the session-key or user-directory lock is poisoned.
   pub async fn handle_request(&mut self, message: RequestMsg, player: &mut PlayerManager) -> Vec<ResponseMsg> {
     // An order, noted before it is handled (handling consumes it) and
     // recorded after, with whether it was taken.

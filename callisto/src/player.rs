@@ -1434,13 +1434,6 @@ impl PlayerManager {
     // Jumps are now resolved as part of `engineer_actions` below (Jump is an
     // engineer-class action) — no separate phase here.
 
-    // Decided we don't want to reset this - default should be to keep the same actions.
-    // 6. Reset all ship agility setting as the round is over.
-    /* for ship in entities.ships.values() {
-      ship.reset_pilot_actions();
-    }
-    */
-
     // Reset temporary bonuses (from engineer overload actions) at end of turn.
     // Must run BEFORE engineer_actions so the new bonuses applied this turn
     // survive into the next turn.
