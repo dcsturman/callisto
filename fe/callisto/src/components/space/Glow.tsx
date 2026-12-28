@@ -12,6 +12,9 @@ import { NormalBlending } from "three";
  * stays off the dark between them, and thin lines come out dim. The library's
  * own Bloom component draws the picture opaque, which puts a haze around the
  * ships and doubles the brightness of the axis lines.
+ *
+ * It has to be the last effect in the composer. Before another one, it would
+ * be laid over whatever was left in the composer's working picture.
  */
 export function Glow() {
   const camera = useThree((state) => state.camera);
