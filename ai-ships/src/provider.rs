@@ -12,12 +12,9 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
 #![expect(clippy::wildcard_enum_match_arm, clippy::unreachable)]
 
-use std::sync::Arc;
 use std::time::Duration;
 
-use google_cloud_auth::project::Config;
-use google_cloud_auth::token::DefaultTokenSourceProvider;
-use google_cloud_token::{TokenSource, TokenSourceProvider};
+use google_cloud_auth::credentials::{AccessTokenCredentials, Builder as CredentialsBuilder};
 use serde_json::{json, Value};
 use tracing::warn;
 
@@ -232,7 +229,7 @@ impl Call {
 /// A connection to Vertex AI for one project and region.
 pub struct Vertex {
   client: reqwest::Client,
-  token: Arc<dyn TokenSource>,
+  credentials: AccessTokenCredentials,
   project: String,
   region: String,
   /// Gemini's explicit caches of the fixed part of the prompt, by model and
@@ -284,20 +281,26 @@ const SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
 const ATTEMPTS: u32 = 3;
 
 impl Vertex {
-  /// Connect with the application-default credentials. `project` is the GCP
-  /// project the calls are billed to; `None` takes the credential's own.
+  /// Connect with the application-default credentials.
+  ///
+  /// # Arguments
+  /// * `project` - The GCP project the calls are billed to.
+  /// * `region` - The Vertex AI region to ask, or `global`.
   ///
   /// # Errors
-  /// Returns an error if there are no credentials, or no project.
+  /// Returns an error if there are no usable credentials, or no project.
   pub async fn new(project: Option<&str>, region: &str) -> Result<Self, Error> {
-    let config = Config::default().with_scopes(&[SCOPE]);
-    let provider = DefaultTokenSourceProvider::new(config)
-      .await
-      .map_err(|e| Error::Transport(format!("no Google credentials: {e}")))?;
     let project = project
-      .map(str::to_string)
-      .or(provider.project_id.clone())
-      .ok_or_else(|| Error::Transport("no GCP project: set GOOGLE_CLOUD_PROJECT".to_string()))?;
+      .ok_or_else(|| Error::Transport("no GCP project: set GOOGLE_CLOUD_PROJECT".to_string()))?
+      .to_string();
+    let no_credentials = |e: &dyn std::fmt::Display| Error::Transport(format!("no Google credentials: {e}"));
+    let credentials = CredentialsBuilder::default()
+      .with_scopes([SCOPE])
+      .build_access_token_credentials()
+      .map_err(|e| no_credentials(&e))?;
+    // Building the credentials does not check them. Fetching a token does, so
+    // that bad ones show at startup rather than in a game.
+    credentials.access_token().await.map_err(|e| no_credentials(&e))?;
     // A round's answer normally takes 4 to 10 seconds. Now and then a
     // request stalls -- most often on a pooled connection the far end has
     // quietly dropped -- and the whole side waits on it, so give up on one
@@ -313,7 +316,7 @@ impl Vertex {
       .map_err(|e| Error::Transport(e.to_string()))?;
     Ok(Vertex {
       client,
-      token: provider.token_source(),
+      credentials,
       project,
       region: region.to_string(),
       caches: tokio::sync::Mutex::new(std::collections::HashMap::new()),
@@ -504,14 +507,14 @@ impl Vertex {
     let request = match auth {
       Auth::Google => {
         let token = self
-          .token
-          .token()
+          .credentials
+          .access_token()
           .await
           .map_err(|e| Error::Transport(format!("no access token: {e}")))?;
         self
           .client
           .post(url)
-          .header("Authorization", token)
+          .bearer_auth(token.token)
           .header("x-goog-user-project", &self.project)
       }
       Auth::Anthropic => {
