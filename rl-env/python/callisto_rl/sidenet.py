@@ -246,13 +246,17 @@ class SideNet(nn.Module):
         log_probs, open_ = self.layout.log_probs(flat_logits, flat_masks)
         return log_probs, open_
 
-    def act(self, own, foes, side, pairs, masks, deterministic: bool = False, per_ship: bool = False):
+    def act(self, own, foes, side, pairs, masks, deterministic: bool = False, per_ship: bool = False, noise=None):
         """Sampled actions, their log-probability summed over each entry's
         ships (or each ship's, ``[entries, OWN]``, with `per_ship`), and the
-        side's value."""
+        side's value. `noise`, ``[entries, OWN, heads, widest head]`` of
+        Gumbel noise, is what the actions are sampled with (see
+        :meth:`Heads.sample`); left out, it is drawn afresh."""
         logits, value = self(own, foes, side, pairs, masks)
         log_probs, open_ = self._dist(logits, masks)
-        actions = Heads.sample(log_probs, open_, deterministic)  # [b*OWN, H]
+        if noise is not None:
+            noise = noise.reshape(log_probs.shape)
+        actions = Heads.sample(log_probs, open_, deterministic, noise)  # [b*OWN, H]
         b = own.shape[0]
         logp = Heads.log_prob(log_probs, actions).view(b, OWN)
         return actions.view(b, OWN, -1), (logp if per_ship else logp.sum(1)), value

@@ -30,6 +30,7 @@ import torch
 
 from ._engine import SideEngine
 from .curriculum import Curriculum, Knobs, expand, family
+from .policy import Heads
 from .ppo import WINS
 from .selfplay import Mix, Opponent
 from .sidenet import HEADS, SideNet
@@ -145,6 +146,16 @@ class Settings:
     curriculum_temperature: float = 2.0
     #: Pseudo-games, an even split, a fight starts with.
     curriculum_prior: float = 4.0
+    #: The share of the learner's games whose exploration is held steady: the
+    #: random part of each ship's choices is drawn once when the game starts
+    #: and kept until it ends, so the game tries one consistent other way of
+    #: playing, not a fresh departure every round that the next round undoes.
+    #: 0 samples afresh every round, as PPO does. Measured with weak-kinds-1
+    #: in strike fights: the best of six such held departures, picked fight by
+    #: fight, beat the network's own play by 3.6 points, while departing in
+    #: the first round alone gained nothing. Parameter space noise (Plappert
+    #: et al. 2018) and gSDE (Raffin et al. 2021) hold their noise likewise.
+    held_noise: float = 0.0
 
 
 def teachers(spec: str) -> list[tuple[float, str, str]]:
@@ -180,6 +191,12 @@ class Group:
         self.done = np.zeros(self.games, dtype=bool)
         self.store: dict[str, list] = {}
         self.stepping: Any = None
+        #: Which games hold their exploration steady (see
+        #: `Settings.held_noise`), each one's noise, and which are due a new
+        #: draw of it because a game has just started in their slot.
+        self.held = np.zeros(self.games, dtype=bool)
+        self.noise: torch.Tensor | None = None
+        self.redraw = np.ones(self.games, dtype=bool)
 
 
 class Player(threading.Thread):
@@ -265,6 +282,27 @@ class Player(threading.Thread):
         # where the last game's opponent sat, so hand it back to the network.
         group.eng.stand_in(game, int(group.learner_side[game]), None)
         group.eng.stand_in(game, int(1 - group.learner_side[game]), opponent.which if by_engine else None)
+        group.held[game] = self.rng.random() < self.s.held_noise
+        group.redraw[game] = True
+
+    def _noise(self, group: "Group", entries: int) -> torch.Tensor | None:
+        """The noise the network's `entries` entries sample with this round,
+        the learner's games first: fresh for all but the games that hold
+        theirs, which keep the draw made when they started. None, for the
+        network to draw its own, when no game holds."""
+        if self.s.held_noise <= 0.0:
+            return None
+        shape = (group.views[4].shape[1], HEADS, self.copy.layout.widest)
+        if group.noise is None:
+            group.noise = Heads.noise(group.games, *shape, device=self.device)
+        elif group.redraw.any():
+            fresh = torch.as_tensor(group.redraw, device=self.device)
+            group.noise[fresh] = Heads.noise(int(group.redraw.sum()), *shape, device=self.device)
+        group.redraw[:] = False
+        noise = Heads.noise(entries, *shape, device=self.device)
+        held = torch.as_tensor(group.held, device=self.device)
+        noise[: group.games][held] = group.noise[held]
+        return noise
 
     def _choose(self, group: "Group") -> np.ndarray:
         """The orders for every side of the group's games this round, and its
@@ -274,16 +312,16 @@ class Player(threading.Thread):
         # Every view to the playing device in one transfer.
         on_device = [t.to(self.device) for t in tensors]
 
-        def play(net: SideNet, rows: np.ndarray, per_ship: bool = False):
+        def play(net: SideNet, rows: np.ndarray, per_ship: bool = False, noise: torch.Tensor | None = None):
             index = torch.as_tensor(rows, device=self.device)
             with torch.no_grad():
-                return net.act(*[t[index] for t in on_device], per_ship=per_ship)
+                return net.act(*[t[index] for t in on_device], per_ship=per_ship, noise=noise)
 
         opponents, games = group.opponents, group.games
         # The network now: the learner's sides and the "self" opponents in one pass.
         selfish = [group.opponent_rows[g] for g in range(games) if opponents[g].kind == "self"]
         rows = np.concatenate([group.learner_rows, np.array(selfish, dtype=np.int64)])
-        a, logp, value = (x.cpu() for x in play(self.copy, rows, per_ship=True))
+        a, logp, value = (x.cpu() for x in play(self.copy, rows, per_ship=True, noise=self._noise(group, len(rows))))
         actions[rows] = a.numpy()
         for key in sorted({o.which for o in opponents if o.kind == "past"}):
             past_rows = np.array([group.opponent_rows[g] for g in range(games) if opponents[g].kind == "past" and opponents[g].which == key])

@@ -10,6 +10,7 @@ import torch
 
 from callisto_rl import default_pool
 from callisto_rl._engine import SideEngine, side_net_logits
+from callisto_rl.policy import Heads
 from callisto_rl.sidenet import HEADS, SideNet
 from callisto_rl.vec_env import DESIGNS
 
@@ -54,6 +55,22 @@ def test_trimming_keeps_empty_rows_certain():
         mixed, _, _ = model.evaluate(*[torch.cat([s, b]) for s, b in zip(small, big)],
                                      torch.cat([actions, torch.zeros(len(big[0]), big[0].shape[1], HEADS, dtype=torch.long)]))
     assert torch.allclose(alone, mixed[: len(small[0])], atol=1e-3)
+
+
+def test_given_noise_decides_the_sample():
+    """The same noise gives the same orders from the same views, other noise
+    gives others, and the log-probability returned is the orders' own."""
+    model = net().eval()
+    big = views(["Fighter Swarm.json"])
+    noise = Heads.noise(len(big[0]), big[0].shape[1], HEADS, model.layout.widest)
+    with torch.no_grad():
+        first, log_prob, _ = model.act(*big, noise=noise)
+        again, _, _ = model.act(*big, noise=noise)
+        other, _, _ = model.act(*big, noise=Heads.noise(*noise.shape))
+        scored, _, _ = model.evaluate(*big, first)
+    assert torch.equal(first, again)
+    assert not torch.equal(first, other)
+    assert torch.allclose(log_prob, scored, atol=1e-3)
 
 
 def test_rust_port_matches(tmp_path):
