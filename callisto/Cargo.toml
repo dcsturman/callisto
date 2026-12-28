@@ -49,6 +49,7 @@ tracing-stackdriver = "0.10.0"
 sentry = "0.49"
 
 [dev-dependencies]
+http = "1"
 # `test-util` is not part of tokio's `full` feature. It is needed for
 # `#[tokio::test(start_paused = true)]`, which lets the startup-retry tests
 # exercise the backoff without actually sleeping. Dev-only, so the shipped

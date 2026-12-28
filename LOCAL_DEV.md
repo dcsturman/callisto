@@ -152,6 +152,9 @@ need it just to iterate on the builder UI.
 **GCS errors when using `--gcs`:**
 - Run `gcloud auth application-default login`. Confirm with
   `gsutil ls gs://callisto-scenarios`.
+- If the error is about a quota project, your account needs the "Service Usage
+  Consumer" role on the project that
+  `gcloud auth application-default set-quota-project` was given.
 
 **Integration tests fail with "Connection refused":**
 - Run `./scripts/build_keys.sh` to (re)generate TLS keys.

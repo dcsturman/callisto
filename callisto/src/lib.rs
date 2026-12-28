@@ -62,16 +62,17 @@ mod cov_util;
 pub mod unit_tests;
 
 use entity::MetaData;
-use google_cloud_auth::credentials::Builder as CredentialsBuilder;
+use google_cloud_auth::credentials::{AccessTokenCredentials, Builder as CredentialsBuilder};
 use google_cloud_gax::paginator::ItemPaginator;
 use google_cloud_gax::retry_policy::RetryPolicyExt;
 use google_cloud_storage::client::{Storage, StorageControl};
+use google_cloud_storage::read_resume_policy::{ReadResumePolicyExt, Recommended};
 use google_cloud_storage::retry_policy::RetryableErrors;
 use once_cell::sync::OnceCell;
 use serde::Deserialize;
 use std::fs::File;
 use std::io::{BufReader, Read};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 use std::time::Duration;
 
 pub type ScenarioMetadataList = Vec<(String, MetaData)>;
@@ -210,12 +211,19 @@ const GCS_CONTENT_TYPE: &str = "application/octet-stream";
 /// too long for a player waiting to register or for the reload watcher.
 const GCS_ATTEMPTS: u32 = 3;
 const GCS_TIME_LIMIT: Duration = Duration::from_secs(30);
+/// How long reads and writes wait for a connection, and then for the next bytes of an answer. The limit above only
+/// decides whether to try again, so without these two a request that stalls would never end.
+const GCS_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const GCS_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The two halves of Google's storage library.
 ///
 /// The library's requests for reading and writing are tens of kilobytes as futures, so the methods put them on the heap
 /// rather than in the future of everything that calls them.
+#[derive(Clone)]
 struct GcsClient {
+  /// What both halves sign in with. Kept so that [`gcs_client`] can tell when they no longer work.
+  credentials: AccessTokenCredentials,
   /// Reads and writes what objects hold.
   storage: Storage,
   /// Lists objects and describes them.
@@ -224,6 +232,9 @@ struct GcsClient {
 
 impl GcsClient {
   /// Build both halves on one set of credentials.
+  ///
+  /// # Returns
+  /// A client whose credentials have already given out a token.
   ///
   /// # Errors
   /// Returns an error if there are no usable credentials, or a client can't be built.
@@ -240,24 +251,46 @@ impl GcsClient {
     // requests.
     credentials.access_token().await.map_err(|e| sign_in_error(&e))?;
 
+    Self::with_endpoint(credentials, None).await
+  }
+
+  /// Build both halves with our retry and time limits.
+  ///
+  /// # Arguments
+  /// * `credentials` - What to sign in with.
+  /// * `endpoint` - The URL of the server to use instead of Google's, for tests.
+  ///
+  /// # Returns
+  /// The client. Nothing has been sent yet.
+  ///
+  /// # Errors
+  /// Returns an error if a client can't be built.
+  async fn with_endpoint(credentials: AccessTokenCredentials, endpoint: Option<&str>) -> Result<Self, std::io::Error> {
     let retry_policy = || RetryableErrors.with_attempt_limit(GCS_ATTEMPTS).with_time_limit(GCS_TIME_LIMIT);
+    let mut storage = Storage::builder()
+      .with_credentials(credentials.clone())
+      .with_retry_policy(retry_policy())
+      .with_read_resume_policy(Recommended.with_attempt_limit(GCS_ATTEMPTS))
+      .with_connect_timeout(GCS_CONNECT_TIMEOUT)
+      .with_read_timeout(GCS_READ_TIMEOUT);
+    let mut control = StorageControl::builder()
+      .with_credentials(credentials.clone())
+      .with_retry_policy(retry_policy());
+    if let Some(endpoint) = endpoint {
+      storage = storage.with_endpoint(endpoint);
+      control = control.with_endpoint(endpoint);
+    }
     Ok(GcsClient {
-      storage: Storage::builder()
-        .with_credentials(credentials.clone())
-        .with_retry_policy(retry_policy())
-        .build()
-        .await
-        .map_err(std::io::Error::other)?,
-      control: StorageControl::builder()
-        .with_credentials(credentials)
-        .with_retry_policy(retry_policy())
-        .build()
-        .await
-        .map_err(std::io::Error::other)?,
+      credentials,
+      storage: storage.build().await.map_err(std::io::Error::other)?,
+      control: control.build().await.map_err(std::io::Error::other)?,
     })
   }
 
   /// Read a whole object.
+  ///
+  /// # Arguments
+  /// * `path` - The object to read.
   ///
   /// # Returns
   /// The object's contents, and the generation they belong to.
@@ -281,6 +314,10 @@ impl GcsClient {
 
   /// Write a whole object, replacing any there is.
   ///
+  /// # Arguments
+  /// * `path` - The object to write.
+  /// * `contents` - What it should hold.
+  ///
   /// # Errors
   /// Returns an error if GCS can't be reached or refuses the write.
   async fn write(&self, path: &GcsPath<'_>, contents: Vec<u8>) -> google_cloud_storage::Result<()> {
@@ -295,6 +332,8 @@ impl GcsClient {
   /// Write a whole object only if its live generation is `expected`.
   ///
   /// # Arguments
+  /// * `path` - The object to write.
+  /// * `contents` - What it should hold.
   /// * `expected` - The generation to replace. 0 means that there must be no live object.
   ///
   /// # Returns
@@ -346,7 +385,13 @@ impl GcsClient {
     Ok(listing)
   }
 
-  /// The time an object was last changed, in Unix seconds.
+  /// The time an object was last changed.
+  ///
+  /// # Arguments
+  /// * `path` - The object to look at.
+  ///
+  /// # Returns
+  /// The time in Unix seconds, or `None` if GCS doesn't give one.
   ///
   /// # Errors
   /// Returns an error if the object doesn't exist or GCS can't be reached.
@@ -373,6 +418,9 @@ struct GcsPath<'a> {
 impl<'a> GcsPath<'a> {
   /// Read a `gs://<bucket>/<object>` path.
   ///
+  /// # Arguments
+  /// * `filename` - The path, of either kind.
+  ///
   /// # Returns
   /// The path, or `None` if `filename` is a local file.
   ///
@@ -393,6 +441,12 @@ impl<'a> GcsPath<'a> {
 }
 
 /// The full name Google's library wants for a bucket.
+///
+/// # Arguments
+/// * `bucket` - The bucket's short name, as in a `gs://` path.
+///
+/// # Returns
+/// The name with its `projects/_/buckets/` prefix.
 fn gcs_bucket_name(bucket: &str) -> String {
   format!("projects/_/buckets/{bucket}")
 }
@@ -408,8 +462,9 @@ fn gcs_bucket_name(bucket: &str) -> String {
 ///
 /// A `tokio::sync::OnceCell` is used rather than `once_cell::sync::OnceCell`
 /// because initialisation is async, and specifically for its failure
-/// semantics: see [`gcs_client`].
-static GCS_CLIENT: tokio::sync::OnceCell<GcsClient> = tokio::sync::OnceCell::const_new();
+/// semantics: see [`gcs_client`]. The lock around it is only held to copy or
+/// replace the cell, never while a client is being built.
+static GCS_CLIENT: LazyLock<RwLock<Arc<tokio::sync::OnceCell<GcsClient>>>> = LazyLock::new(RwLock::default);
 
 /// Force the shared GCS client to be built now, rather than on first use.
 ///
@@ -441,11 +496,36 @@ pub async fn ensure_gcs_client() -> Result<(), Box<dyn std::error::Error>> {
 ///   it while the rest await the same attempt, so N concurrent file reads
 ///   produce **one** token request rather than N. That is what removes the
 ///   thundering herd, independent of any caching benefit.
-/// - On success the client is reused for the life of the process. The client
-///   owns a token source that refreshes expiring tokens internally, so a
-///   long-lived client does not go stale.
-async fn gcs_client() -> Result<&'static GcsClient, std::io::Error> {
-  GCS_CLIENT.get_or_try_init(GcsClient::new).await
+/// - On success the client is reused, and refreshes its own expiring tokens.
+/// - Once a refresh is refused outright, rather than failing in passing, the
+///   library's credentials never ask again. Such a client is replaced by a new
+///   one, which does.
+///
+/// # Returns
+/// The client. Copies of it share their connections and tokens.
+///
+/// # Errors
+/// Returns an error if a client is needed and can't be built or authenticated.
+async fn gcs_client() -> Result<GcsClient, std::io::Error> {
+  let cell = GCS_CLIENT.read().unwrap_or_else(PoisonError::into_inner).clone();
+  let client = cell.get_or_try_init(GcsClient::new).await?;
+  // This only waits when there is no current token.
+  match client.credentials.access_token().await {
+    Err(e) if !e.is_transient() => {
+      warn!("(gcs_client) Google refused to renew our token, so signing in again: {e}");
+    }
+    _ => return Ok(client.clone()),
+  }
+
+  let cell = {
+    let mut shared = GCS_CLIENT.write().unwrap_or_else(PoisonError::into_inner);
+    // Another caller may have replaced the client already.
+    if Arc::ptr_eq(&shared, &cell) {
+      *shared = Arc::default();
+    }
+    shared.clone()
+  };
+  cell.get_or_try_init(GcsClient::new).await.cloned()
 }
 
 /// Build a deterministic fingerprint of a directory by listing files and their last-modified timestamps.
@@ -705,6 +785,10 @@ pub async fn get_file_last_modified_timestamp(filename: &str) -> Result<Option<i
 #[cfg(test)]
 mod tests {
   use super::*;
+  use google_cloud_auth::credentials::{
+    AccessToken, AccessTokenCredentialsProvider, CacheableResource, CredentialsProvider, EntityTag,
+  };
+  use google_cloud_auth::errors::CredentialsError;
   use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
   #[test]
@@ -747,6 +831,31 @@ mod tests {
     }
   }
 
+  /// Credentials that sign nothing, for a server that doesn't check.
+  #[derive(Debug)]
+  struct NoSignIn;
+
+  #[allow(clippy::unused_async_trait_impl)]
+  impl CredentialsProvider for NoSignIn {
+    async fn headers(&self, _: http::Extensions) -> Result<CacheableResource<http::HeaderMap>, CredentialsError> {
+      Ok(CacheableResource::New {
+        entity_tag: EntityTag::new(),
+        data: http::HeaderMap::new(),
+      })
+    }
+
+    async fn universe_domain(&self) -> Option<String> {
+      None
+    }
+  }
+
+  #[allow(clippy::unused_async_trait_impl)]
+  impl AccessTokenCredentialsProvider for NoSignIn {
+    async fn access_token(&self) -> Result<AccessToken, CredentialsError> {
+      Ok(AccessToken { token: String::new() })
+    }
+  }
+
   /// Answers one storage request with `status`, `headers` and `body`, and gives back the client's result and the
   /// first line of its request.
   async fn answer_storage_request<T>(
@@ -754,21 +863,7 @@ mod tests {
   ) -> (T, String) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
-    let anonymous = || google_cloud_auth::credentials::anonymous::Builder::new().build();
-    let client = GcsClient {
-      storage: Storage::builder()
-        .with_endpoint(&endpoint)
-        .with_credentials(anonymous())
-        .build()
-        .await
-        .unwrap(),
-      control: StorageControl::builder()
-        .with_endpoint(&endpoint)
-        .with_credentials(anonymous())
-        .build()
-        .await
-        .unwrap(),
-    };
+    let client = GcsClient::with_endpoint(NoSignIn.into(), Some(&endpoint)).await.unwrap();
     let answer = format!(
       "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n{headers}\r\n{body}",
       body.len()
@@ -820,6 +915,30 @@ mod tests {
 
     let (result, _) = answer_storage_request("404 Not Found", "", "", read).await;
     assert_eq!(result.unwrap_err().http_status_code(), Some(HTTP_NOT_FOUND));
+  }
+
+  #[tokio::test]
+  async fn gcs_read_gives_up_on_answers_that_break_off() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let client = GcsClient::with_endpoint(NoSignIn.into(), Some(&endpoint)).await.unwrap();
+    let requests = std::sync::atomic::AtomicU32::new(0);
+    let serve = async {
+      loop {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let count = requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        assert!(count < 20, "the client doesn't stop asking");
+        let _ = socket.read(&mut [0; 4096]).await;
+        let headers = "x-goog-generation: 8\r\nx-goog-metageneration: 1\r\nx-goog-stored-content-length: 100";
+        let answer = format!("HTTP/1.1 200 OK\r\ncontent-length: 100\r\nconnection: close\r\n{headers}\r\n\r\n{{");
+        socket.write_all(answer.as_bytes()).await.unwrap();
+      }
+    };
+    let path = GcsPath::parse("gs://some-bucket/file.json").unwrap().unwrap();
+    tokio::select! {
+      result = client.read(&path) => assert!(result.is_err()),
+      () = serve => {}
+    }
   }
 
   #[tokio::test]

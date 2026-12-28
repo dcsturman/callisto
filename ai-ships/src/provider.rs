@@ -12,6 +12,7 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
 #![expect(clippy::wildcard_enum_match_arm, clippy::unreachable)]
 
+use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
 use google_cloud_auth::credentials::{AccessTokenCredentials, Builder as CredentialsBuilder};
@@ -229,7 +230,8 @@ impl Call {
 /// A connection to Vertex AI for one project and region.
 pub struct Vertex {
   client: reqwest::Client,
-  credentials: AccessTokenCredentials,
+  /// The lock is only held to copy or replace them.
+  credentials: RwLock<AccessTokenCredentials>,
   project: String,
   region: String,
   /// Gemini's explicit caches of the fixed part of the prompt, by model and
@@ -280,6 +282,20 @@ const REFUSED_CACHE: Duration = Duration::from_hours(24);
 const SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
 const ATTEMPTS: u32 = 3;
 
+/// Find the application-default credentials.
+///
+/// # Returns
+/// Credentials for Vertex AI. They haven't been checked with Google yet.
+///
+/// # Errors
+/// Returns an error if there are none, or they can't be read.
+fn google_credentials() -> Result<AccessTokenCredentials, Error> {
+  CredentialsBuilder::default()
+    .with_scopes([SCOPE])
+    .build_access_token_credentials()
+    .map_err(|e| Error::Transport(format!("no Google credentials: {e}")))
+}
+
 impl Vertex {
   /// Connect with the application-default credentials.
   ///
@@ -293,14 +309,13 @@ impl Vertex {
     let project = project
       .ok_or_else(|| Error::Transport("no GCP project: set GOOGLE_CLOUD_PROJECT".to_string()))?
       .to_string();
-    let no_credentials = |e: &dyn std::fmt::Display| Error::Transport(format!("no Google credentials: {e}"));
-    let credentials = CredentialsBuilder::default()
-      .with_scopes([SCOPE])
-      .build_access_token_credentials()
-      .map_err(|e| no_credentials(&e))?;
+    let credentials = google_credentials()?;
     // Building the credentials does not check them. Fetching a token does, so
     // that bad ones show at startup rather than in a game.
-    credentials.access_token().await.map_err(|e| no_credentials(&e))?;
+    credentials
+      .access_token()
+      .await
+      .map_err(|e| Error::Transport(format!("no Google credentials: {e}")))?;
     // A round's answer normally takes 4 to 10 seconds. Now and then a
     // request stalls -- most often on a pooled connection the far end has
     // quietly dropped -- and the whole side waits on it, so give up on one
@@ -316,7 +331,7 @@ impl Vertex {
       .map_err(|e| Error::Transport(e.to_string()))?;
     Ok(Vertex {
       client,
-      credentials,
+      credentials: RwLock::new(credentials),
       project,
       region: region.to_string(),
       caches: tokio::sync::Mutex::new(std::collections::HashMap::new()),
@@ -503,18 +518,39 @@ impl Vertex {
     unreachable!("the loop returns on its last attempt")
   }
 
+  /// A current access token for Vertex AI.
+  ///
+  /// Once a refresh is refused outright, rather than failing in passing, the
+  /// library's credentials never ask again. Such credentials are replaced by
+  /// new ones, which do.
+  ///
+  /// # Returns
+  /// The token, without the `Bearer` in front.
+  ///
+  /// # Errors
+  /// Returns an error if Google gives out no token.
+  async fn google_token(&self) -> Result<String, Error> {
+    let no_token = |e| Error::Transport(format!("no access token: {e}"));
+    let credentials = self.credentials.read().unwrap_or_else(PoisonError::into_inner).clone();
+    match credentials.access_token().await {
+      Ok(token) => return Ok(token.token),
+      Err(e) if e.is_transient() => return Err(no_token(e)),
+      Err(e) => warn!("Google refused to renew our token, so signing in again: {e}"),
+    }
+    let credentials = google_credentials()?;
+    let token = credentials.access_token().await.map_err(no_token)?;
+    *self.credentials.write().unwrap_or_else(PoisonError::into_inner) = credentials;
+    Ok(token.token)
+  }
+
   async fn post_once(&self, auth: Auth, url: &str, body: &Value) -> Result<Value, Error> {
     let request = match auth {
       Auth::Google => {
-        let token = self
-          .credentials
-          .access_token()
-          .await
-          .map_err(|e| Error::Transport(format!("no access token: {e}")))?;
+        let token = self.google_token().await?;
         self
           .client
           .post(url)
-          .bearer_auth(token.token)
+          .bearer_auth(token)
           .header("x-goog-user-project", &self.project)
       }
       Auth::Anthropic => {

@@ -437,6 +437,7 @@ dependencies = [
  "google-cloud-auth",
  "google-cloud-gax",
  "google-cloud-storage",
+ "http 1.6.0",
  "itertools 0.16.0",
  "jsonwebtoken",
  "once_cell",
