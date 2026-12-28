@@ -2,7 +2,7 @@ import * as React from "react";
 import { useFrame, useLoader } from "@react-three/fiber";
 import * as THREE from "three";
 
-import { TextureLoader } from "three/src/loaders/TextureLoader";
+import { TextureLoader } from "three";
 
 import { Line, RangeCircle, scaleVector } from "lib/Util";
 import { SCALE } from "lib/universal";
