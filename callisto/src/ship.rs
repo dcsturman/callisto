@@ -1006,7 +1006,7 @@ pub struct Firing<'a> {
 /// `{kind, mount, modifiers}` shape whenever every gun matches, so existing
 /// designs are unchanged -- see the `Serialize`/`Deserialize` impls below.
 #[derive(Debug, Clone, PartialEq, Eq, TS)]
-#[ts(as = "WeaponWire")]
+#[ts(as = "WeaponOut<'static>")]
 pub struct Weapon {
   pub mount: WeaponMount,
   pub guns: Vec<Gun>,
@@ -1413,7 +1413,7 @@ impl MountWire {
   }
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Deserialize)]
 #[serde(untagged)]
 enum WeaponWire {
   /// The shape every existing design file uses: one kind, and a turret size.
@@ -1421,14 +1421,11 @@ enum WeaponWire {
     kind: WeaponType,
     mount: MountWire,
     #[serde(default)]
-    #[ts(optional, as = "Option<_>")]
     modifiers: Vec<WeaponModifier>,
     /// Mounts in a battery; absent for a single mount.
     #[serde(default = "one_mount")]
-    #[ts(optional, as = "Option<_>")]
     count: u16,
     #[serde(default)]
-    #[ts(optional, as = "Option<_>")]
     armoured: bool,
   },
   /// A mount listing its guns, needed only when they differ.
@@ -1436,10 +1433,8 @@ enum WeaponWire {
     mount: MountWire,
     guns: Vec<Gun>,
     #[serde(default = "one_mount")]
-    #[ts(optional, as = "Option<_>")]
     count: u16,
     #[serde(default)]
-    #[ts(optional, as = "Option<_>")]
     armoured: bool,
   },
 }
@@ -1502,7 +1497,7 @@ impl Serialize for Weapon {
     if self.is_uniform() {
       // Write the older shape so existing designs round-trip unchanged.
       let first = self.guns.first();
-      WeaponUniformOut {
+      WeaponOut::Uniform {
         kind: first.map_or(WeaponType::Beam, |gun| gun.kind),
         mount,
         modifiers: first.map_or_default(|gun| gun.modifiers.clone()),
@@ -1511,7 +1506,7 @@ impl Serialize for Weapon {
       }
       .serialize(serializer)
     } else {
-      WeaponGunsOut {
+      WeaponOut::Guns {
         mount,
         guns: &self.guns,
         count: self.count,
@@ -1522,26 +1517,37 @@ impl Serialize for Weapon {
   }
 }
 
-#[derive(Serialize)]
-struct WeaponUniformOut {
-  kind: WeaponType,
-  mount: MountWire,
-  #[serde(skip_serializing_if = "Vec::is_empty")]
-  modifiers: Vec<WeaponModifier>,
-  #[serde(skip_serializing_if = "is_one_mount")]
-  count: u16,
-  #[serde(skip_serializing_if = "std::ops::Not::not")]
-  armoured: bool,
-}
-
-#[derive(Serialize)]
-struct WeaponGunsOut<'a> {
-  mount: MountWire,
-  guns: &'a Vec<Gun>,
-  #[serde(skip_serializing_if = "is_one_mount")]
-  count: u16,
-  #[serde(skip_serializing_if = "std::ops::Not::not")]
-  armoured: bool,
+/// A weapon as it is written, in the same two shapes [`WeaponWire`] reads.
+#[derive(Serialize, TS)]
+#[serde(untagged)]
+enum WeaponOut<'a> {
+  /// Every gun is the same type.
+  Uniform {
+    kind: WeaponType,
+    mount: MountWire,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<_>")]
+    modifiers: Vec<WeaponModifier>,
+    /// Mounts in a battery; absent for a single mount.
+    #[serde(skip_serializing_if = "is_one_mount")]
+    #[ts(optional, as = "Option<_>")]
+    count: u16,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<_>")]
+    armoured: bool,
+  },
+  /// The guns differ, so each is listed.
+  Guns {
+    mount: MountWire,
+    guns: &'a [Gun],
+    /// Mounts in a battery; absent for a single mount.
+    #[serde(skip_serializing_if = "is_one_mount")]
+    #[ts(optional, as = "Option<_>")]
+    count: u16,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<_>")]
+    armoured: bool,
+  },
 }
 
 /// The most mounts a battery may hold on a hull of this size (Imperial Navy

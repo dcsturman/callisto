@@ -20,4 +20,8 @@ export type Weapon = { kind: WeaponType, mount: MountWire, modifiers?: Array<Wea
 /**
  * Mounts in a battery; absent for a single mount.
  */
-count?: number, armoured?: boolean, } | { mount: MountWire, guns: Array<Gun>, count?: number, armoured?: boolean, };
+count?: number, armoured?: boolean, } | { mount: MountWire, guns: Array<Gun>, 
+/**
+ * Mounts in a battery; absent for a single mount.
+ */
+count?: number, armoured?: boolean, };

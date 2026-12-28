@@ -471,6 +471,7 @@ dependencies = [
  "sha2",
  "strum",
  "strum_macros",
+ "syn 2.0.119",
  "test-log",
  "time",
  "tokio",
