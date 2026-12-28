@@ -10,6 +10,9 @@
   clippy::unreachable,
   clippy::string_slice
 )]
+// `test_log::test` puts a line that starts the log ahead of a test's own body, so Clippy takes the items at the
+// top of the body to come after a statement.  It also makes Clippy count the lines of long tests.
+#![allow(clippy::items_after_statements, clippy::too_many_lines)]
 
 /*!
  * Test the web server functionality provided in main.rs as a set of integration tests.

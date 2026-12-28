@@ -53,7 +53,7 @@ sentry = "0.47.0"
 # exercise the backoff without actually sleeping. Dev-only, so the shipped
 # binary is unaffected.
 tokio = { version = "1.37.0", features = ["full", "test-util"] }
-test-log = "*"
+test-log = "0.2"
 pretty_env_logger = "0.5.0"
 assert-json-diff = "2.0.2"
 reqwest = { version = "0.12.4", features = ["json"] }
