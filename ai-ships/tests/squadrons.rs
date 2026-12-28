@@ -36,10 +36,10 @@ async fn pair() -> Entities {
     ("Yacht", 400_000.0 * KM, Team::Blue),
   ] {
     world.add_ship(name.to_string(), Vec3::new(x, 0.0, 0.0), Vec3::zero(), &design, None, None);
-    world.ships[name].write().unwrap().team = Some(team);
+    world.ships.get_mut(name).unwrap().team = Some(team);
   }
   for name in ["Pirate", "Wingman"] {
-    world.ships[name].write().unwrap().contacts = vec!["Yacht".to_string()];
+    world.ships.get_mut(name).unwrap().contacts = vec!["Yacht".to_string()];
   }
   world
 }
@@ -71,7 +71,7 @@ async fn a_squadron_flies_together() {
   assert!(conversion.notes.is_empty(), "{:?}", conversion.notes);
 
   let intent = |name: &str| &conversion.intents.iter().find(|(ship, _)| ship == name).unwrap().1;
-  let drive = world.ships["Pirate"].read().unwrap().max_acceleration();
+  let drive = world.ships["Pirate"].max_acceleration();
   assert!(matches!(intent("Pirate").helm, Helm::Intercept { .. }));
   assert_eq!(
     intent("Pirate").max_thrust,
@@ -110,16 +110,17 @@ fn the_margin_grows_with_what_rejoining_takes() {
 
 #[tokio::test]
 async fn a_straggler_costs_the_guide_thrust() {
-  let world = pair().await;
-  world.ships["Wingman"]
-    .write()
+  let mut world = pair().await;
+  world
+    .ships
+    .get_mut("Wingman")
     .unwrap()
     .set_position(Vec3::new(80_000.0 * KM, 0.0, 0.0));
   let side = ["Pirate".to_string(), "Wingman".to_string()];
   let view = observe(&world, &side);
   let conversion = to_intents(&squadron(&["Pirate", "Wingman"], "Pirate"), &view);
   let guide = &conversion.intents.iter().find(|(ship, _)| ship == "Pirate").unwrap().1;
-  let drive = f64::from(world.ships["Pirate"].read().unwrap().max_acceleration());
+  let drive = f64::from(world.ships["Pirate"].max_acceleration());
   assert_eq!(guide.max_thrust, Some(drive - 1.0), "80,000 km behind is Distant: a whole G");
 }
 

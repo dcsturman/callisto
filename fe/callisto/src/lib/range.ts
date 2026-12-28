@@ -2,6 +2,7 @@ import {Ship} from "lib/entities";
 import {accelerationOf, FlightPlan, secondsOf} from "lib/plan";
 import {G, TURN_IN_SECONDS} from "lib/universal";
 import {findRangeBand, vectorDistance} from "lib/Util";
+import {Band} from "lib/weaponRules";
 
 type Vec3 = [number, number, number];
 
@@ -139,7 +140,7 @@ export const formatKm = (metres: number): string => {
  * weapon's reach are per band, and a pilot dialling a burn wants to know the
  * band they will end the round in, not the kilometres.
  */
-export const bandName = (metres: number): string => findRangeBand(metres);
+export const bandName = (metres: number): Band => findRangeBand(metres);
 
 /**
  * Where a target is now and where this plan leaves it, as bands.

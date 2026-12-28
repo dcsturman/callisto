@@ -11,7 +11,6 @@ import {
 } from "@react-three/fiber";
 import type { ThreeElement } from "@react-three/fiber";
 import { TextGeometry, TextGeometryParameters } from "three/examples/jsm/geometries/TextGeometry";
-import { FontLoader, Font } from "three/examples/jsm/loaders/FontLoader";
 
 import { Text } from "@react-three/drei";
 import { Line } from "lib/Util";
@@ -32,6 +31,7 @@ import { useSquadronsShown } from "lib/useSquadrons";
 import { aboardCount } from "lib/carriers";
 import { missilePositions } from "lib/missileSwarm";
 import { isReferee } from "lib/view";
+import { useLabelFont } from "lib/useLabelFont";
 import { useViewer } from "lib/viewer";
 import { teamBodyColor, teamLabelColor } from "lib/teams";
 import { FlightPath } from "lib/flightPath";
@@ -56,18 +56,6 @@ declare module '@react-three/fiber' {
     textGeometry: ThreeElement<typeof TextGeometry>;
   }
 }
-
-let labelFont: Font | null = null;
-new FontLoader().load(
-  "/assets/Orbitron_Regular.json",
-  (font) => {
-    labelFont = font;
-  },
-  () => {},
-  (error) => {
-    console.log("Error loading Orbitron font: " + JSON.stringify(error));
-  }
-);
 
 /**
  * Ships whose labels a squadron marker stands in for this frame, by name.
@@ -155,11 +143,10 @@ function Ship(args: {
   // Who is crewing her is something only a contact tells you.
   const labelText =
     args.ship.controller === "AI" && !undetected ? `${args.ship.name} [AI]` : args.ship.name;
+  const labelFont = useLabelFont();
   const labelArgs = useMemo(
     (): [string, TextGeometryParameters] | null =>
       labelFont == null ? null : [labelText, { font: labelFont, size: 0.7, depth: 0.05 }],
-    // labelFont is set once, when the font has loaded; a ship drawn before
-    // then gets her label on her next render.
     [labelText, labelFont],
   );
   function handleShipClick() {

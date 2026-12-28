@@ -38,3 +38,7 @@ fe/callisto/.env.sentry-build-plugin
 
 # Local game records (CALLISTO_GAME_LOG_DIR), for training later.
 game_logs/
+
+# Finder and Jupyter leftovers
+.DS_Store
+.ipynb_checkpoints/

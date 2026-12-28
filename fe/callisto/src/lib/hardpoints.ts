@@ -12,7 +12,7 @@ import {
   weaponKinds,
   weaponMounts,
 } from "./weapon";
-import WEAPON_MOUNTS from "./weaponMounts.json";
+import { MountClass, WEAPON_RULES, mountClassOf } from "./weaponRules";
 import { spinalHardpoints, spinalOf, spinalProblem, spinalTl, spinalTons } from "./spinal";
 
 // Hardpoint and Firmpoint accounting, per High Guard pp. 26 and 31.
@@ -360,8 +360,7 @@ const MOUNT_CLASS_LABELS: Record<MountClass, string> = {
  * omitting the option reads as a broken list instead.
  */
 export function legalMountsLabel(kind: string): string {
-  const classes = ((WEAPON_MOUNTS as Record<string, string[]>)[kind] ??
-    []) as MountClass[];
+  const classes = Object.keys(WEAPON_RULES[kind] ?? {}) as MountClass[];
   if (classes.length === 0) {
     return "no mount this build knows";
   }
@@ -452,45 +451,8 @@ export interface MountOption {
   label: string;
   /** `null` is the "None" option: the row carries no weapon. */
   mount: WeaponMount | null;
-  /** Key into {@link WEAPON_MOUNTS}; `null` for the "None" option. */
+  /** `null` for the "None" option. */
   mountClass: MountClass | null;
-}
-
-/**
- * Mirrors the Rust `MountClass`: a mount with the turret size erased, which is
- * the granularity the rules describe weapons at.
- */
-export type MountClass =
-  | "Turret"
-  | "Fixed"
-  | "Barbette"
-  | "SmallBay"
-  | "MediumBay"
-  | "LargeBay"
-  | "Battery"
-  | "Spinal";
-
-/** The mount class of a concrete mount, matching Rust's `From<&WeaponMount>`. */
-export function mountClassOf(mount: WeaponMount): MountClass | null {
-  if (mount === "FixedMount") {
-    return "Fixed";
-  }
-  if (mount === "Barbette") {
-    return "Barbette";
-  }
-  if (typeof mount === "object" && "Turret" in mount) {
-    return "Turret";
-  }
-  if (typeof mount === "object" && "Bay" in mount) {
-    return `${mount.Bay}Bay` as MountClass;
-  }
-  if (typeof mount === "object" && "Battery" in mount) {
-    return "Battery";
-  }
-  if (typeof mount === "object" && "Spinal" in mount) {
-    return "Spinal";
-  }
-  return null;
 }
 
 /**
@@ -498,20 +460,20 @@ export function mountClassOf(mount: WeaponMount): MountClass | null {
  *
  * The table is generated from the Rust `weapon_profile` table, so the editor
  * cannot drift from what the server will actually fire — see the
- * `frontend_mount_matrix_is_current` test in `rules_tables.rs`.
+ * `frontend_weapon_rules_are_current` test in `rules_tables.rs`.
  */
 export function isLegalPairing(kind: string, mount: WeaponMount | null): boolean {
   if (mount === null) {
     return true;
   }
   const mountClass = mountClassOf(mount);
-  const legal = (WEAPON_MOUNTS as Record<string, string[]>)[kind];
+  const legal = WEAPON_RULES[kind];
   // An unknown weapon kind comes from a design this build does not know about.
   // Leave it alone rather than declaring the referee's data illegal.
   if (mountClass === null || legal === undefined) {
     return true;
   }
-  return legal.includes(mountClass);
+  return mountClass in legal;
 }
 
 /** The weapons the rules allow in a given mount, in {@link WEAPON_KINDS} order. */
@@ -611,10 +573,10 @@ export function mountForOptionId(id: string): WeaponMount | null {
 /**
  * Mirrors the Rust `WeaponType` enum, in declaration order.
  *
- * Taken from the generated mount matrix so a weapon added on the server shows up
+ * Taken from the generated weapon rules so a weapon added on the server shows up
  * here without a second edit.
  */
-export const WEAPON_KINDS: string[] = Object.keys(WEAPON_MOUNTS);
+export const WEAPON_KINDS: string[] = Object.keys(WEAPON_RULES);
 
 export const DEFAULT_WEAPON_KIND = WEAPON_KINDS[0];
 

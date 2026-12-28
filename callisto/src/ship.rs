@@ -162,6 +162,20 @@ pub struct Taken {
   pub criticals: u32,
   /// Missiles of the attacker's that point defence stopped short.
   pub intercepted: u32,
+  /// The attacker's missiles and torpedoes, a tally for each kind and age.
+  pub missiles: Vec<MissileTally>,
+}
+
+/// What became this round of one attacker's missiles of one kind and age, all
+/// aimed at one ship.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissileTally {
+  pub kind: WeaponType,
+  /// Rounds since they were launched: 0 for this round's.
+  pub rounds_ago: u32,
+  pub launched: u32,
+  pub jammed: u32,
+  pub hits: u32,
 }
 
 #[skip_serializing_none]
@@ -411,9 +425,9 @@ pub struct Ship {
   // `reset_temporary_bonuses`.
   //
   // Note the asymmetry: there is no `assist_gunner_boost_used` field. The
-  // assist-gunner first-only check is local to `do_fire_actions` (one
-  // attacker per call, multiple weapons in the same closure), so a
-  // ship-level flag is unnecessary there.
+  // assist-gunner first-only check is local to `aim_fire_actions`, which
+  // works through all of one attacker's weapons in a call, so a ship-level
+  // flag is unnecessary there.
   #[derivative(PartialEq = "ignore")]
   #[serde(skip_deserializing, default, skip_serializing_if = "is_false")]
   evade_boost_used: bool,
@@ -1005,6 +1019,7 @@ impl Weapon {
   }
 
   /// This mount `count` times over, as a battery.
+  #[cfg(test)]
   #[must_use]
   pub fn times(self, count: u16) -> Self {
     Weapon {
@@ -1090,6 +1105,23 @@ impl Weapon {
       count,
       salvo_limit: None,
     })
+  }
+
+  /// This mount holding only its guns of one type, as a salvo in flight
+  /// carries it: what a launcher threw is no longer part of a mixed turret.
+  ///
+  /// # Arguments
+  /// * `kind` - The weapon type to keep.
+  ///
+  /// # Returns
+  /// The mount with no other guns in it: none at all if it has none of `kind`.
+  #[must_use]
+  pub fn only(&self, kind: WeaponType) -> Weapon {
+    Weapon {
+      mount: self.mount.clone(),
+      guns: self.guns.iter().filter(|gun| gun.kind == kind).cloned().collect(),
+      ..*self
+    }
   }
 
   /// Resolve a uniform mount, or the first gun of a mixed one.
@@ -1219,6 +1251,16 @@ impl WeaponMount {
       WeaponMount::Spinal { multiple, .. } => Some((*multiple).max(1)),
       _ => None,
     }
+  }
+
+  /// What this mount multiplies a direct-fire hit by, once armour is taken
+  /// off (High Guard p. 29).
+  ///
+  /// # Returns
+  /// The Damage Multiple: 1 for a mount that has none.
+  #[must_use]
+  pub fn damage_multiple(&self) -> u32 {
+    crate::rules_tables::damage_multiple(MountClass::from(self))
   }
 }
 
@@ -2236,6 +2278,23 @@ impl Magazine {
     }
   }
 
+  /// Each count the larger of the two.
+  ///
+  /// # Arguments
+  /// * `other` - the counts to compare with, kind by kind.
+  ///
+  /// # Returns
+  /// A magazine holding at least what either one does.
+  #[must_use]
+  pub fn max(self, other: Magazine) -> Magazine {
+    Magazine {
+      missiles: self.missiles.max(other.missiles),
+      torpedoes: self.torpedoes.max(other.torpedoes),
+      sand: self.sand.max(other.sand),
+      rounds: self.rounds.max(other.rounds),
+    }
+  }
+
   #[must_use]
   pub fn saturating_sub(self, other: Magazine) -> Magazine {
     Magazine {
@@ -2342,6 +2401,10 @@ pub enum FeatureKind {
   RepairDrones,
   /// A projected false image of another ship.
   HolographicHull,
+  /// A bridge whose stations are displays that suit whoever is at them (High
+  /// Guard pp. 51-52). By house rule a player aboard changes role without
+  /// losing a round to it, which the table keeps count of.
+  HolographicControls,
   /// Internal bays that each hold one craft of up to `craft_tons` (High
   /// Guard p. 61). A craft aboard lives in one of these or a hangar.
   DockingSpace {
@@ -2537,6 +2600,11 @@ impl Ship {
   ) -> Self {
     let weapons = weapons.map(|weapons| form_batteries(&weapons, design.displacement));
     let num_weapons = weapons.as_ref().map_or(design.weapons.len(), Vec::len);
+    let crew = seat_lone_pilot(
+      crewed_or_default(crew, design, num_weapons),
+      design,
+      weapons.as_deref().unwrap_or(&design.weapons),
+    );
     let mut ship = Ship {
       name,
       position,
@@ -2587,7 +2655,7 @@ impl Ship {
       overload_drive_attempts: 0,
       overload_plant_attempts: 0,
       attack_dm: 0,
-      crew: Some(crewed_or_default(crew, design, num_weapons)),
+      crew: Some(crew),
       dodge_thrust: 0,
       dodge_spent: 0,
       held_still: false,
@@ -2640,9 +2708,25 @@ impl Ship {
 
   /// Everything this ship carries fresh from the yard: the design's stated
   /// magazine, or what its armament carries when the design says nothing.
+  ///
+  /// A ship with an armament of her own carries at least what her mounts hold:
+  /// the design's magazine was stated for other weapons, and may leave out
+  /// what hers fire.
+  ///
+  /// # Returns
+  /// The whole stock, for the mounts and stores together.
   #[must_use]
   pub fn full_stock(&self) -> Magazine {
-    Magazine::stated_or_usual(self.design.magazine, self.weapons(), self.design.displacement)
+    let displacement = self.design.displacement;
+    let stock = Magazine::stated_or_usual(self.design.magazine, self.weapons(), displacement);
+    self
+      .weapons
+      .iter()
+      .flatten()
+      .fold(Magazine::default(), |loads, weapon| {
+        loads.plus(mount_capacity(weapon, displacement))
+      })
+      .max(stock)
   }
 
   /// Put `total` aboard: each mount filled in order, as far as it goes, and
@@ -2700,6 +2784,84 @@ impl Ship {
   #[must_use]
   pub fn spare_gunners(&self) -> usize {
     self.get_crew().gunners().saturating_sub(self.weapons().len())
+  }
+
+  /// Says how the pilot could fire a mount from the helm, whoever else may be
+  /// at it.
+  ///
+  /// "A pilot may fire any weapons in a single turret at DM-2 to the attack
+  /// roll or weapons noted as being in fixed mounts" (Core Rulebook, Attack
+  /// Step). [`Ship::pilot_firing_dm`] gives the DM. A battery of turrets is
+  /// several turrets, so it is not a pilot's to fire.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount, as an index into the ship's weapons.
+  ///
+  /// # Returns
+  /// The kind of mount it is to the pilot, or `None` if the pilot cannot fire
+  /// it, the pilot's station is out, or there is no such mount.
+  #[must_use]
+  pub fn pilot_guns(&self, weapon_id: usize) -> Option<PilotGuns> {
+    if !self.station_working(BridgeStation::Pilot) {
+      return None;
+    }
+    PilotGuns::of(self.weapons().get(weapon_id)?)
+  }
+
+  /// Says whether the pilot is doing more than firing this round.
+  ///
+  /// # Returns
+  /// True if the ship burns this round, or the pilot holds back Thrust to
+  /// dodge or is assisting the gunners. A ship that only coasts, falls or
+  /// stays landed leaves the pilot free, and so does one whose drive can
+  /// give no thrust.
+  #[must_use]
+  pub fn pilot_is_flying(&self) -> bool {
+    let moving = !self.pinned
+      && self.station_working(BridgeStation::Pilot)
+      && (self.dodge_thrust > 0
+        || (self.can_accelerate() && self.max_acceleration() > 0 && self.plan.burns_within(DELTA_TIME)));
+    moving || self.get_assist_gunners()
+  }
+
+  /// Gives the DM on the pilot's attack rolls this round, with a turret or a
+  /// fixed mount.
+  ///
+  /// The book has DM-2 on every attack a pilot makes. Callisto asks it only
+  /// of a pilot who is also flying (see FAQ.md).
+  ///
+  /// # Returns
+  /// -2 if the pilot is also flying, otherwise 0.
+  #[must_use]
+  pub fn pilot_firing_dm(&self) -> i32 {
+    if self.pilot_is_flying() {
+      -2
+    } else {
+      0
+    }
+  }
+
+  /// Works out the skill a mount would be fired with this round, for judging
+  /// a shot before it is ordered.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount, as an index into the ship's weapons.
+  ///
+  /// # Returns
+  /// The skill of the mount's gunner, else of a running Virtual Gunner, else
+  /// of the pilot with the DM for also flying. 0 if none of them can fire it.
+  #[must_use]
+  pub fn expected_gunnery(&self, weapon_id: usize) -> i32 {
+    let crew = self.get_crew();
+    if crew.has_gunner(weapon_id) {
+      return i32::from(crew.get_gunnery(weapon_id));
+    }
+    if let Some(level) = self.running_level(SoftwareKind::VirtualGunner) {
+      return i32::from(level);
+    }
+    self
+      .pilot_guns(weapon_id)
+      .map_or(0, |_| i32::from(crew.get_pilot_gunnery()) + self.pilot_firing_dm())
   }
 
   /// Reset every current value to what the design says, discarding damage.
@@ -2953,7 +3115,7 @@ impl Ship {
 
   /// Fill in the crew from the design when the scenario did not name one.
   ///
-  /// Idempotent, and never overwrites: a scenario that states its own crew
+  /// Idempotent, and never replaces a crew: a scenario that states its own
   /// keeps it. Falls back to untrained so `crew` is `Some` from here on.
   ///
   /// A crew arrived at this way mans every mount, at skill 0 where nothing
@@ -2961,11 +3123,12 @@ impl Ship {
   /// whose names we do not know, not a derelict with empty gun positions.
   /// Leaving a seat deliberately empty is something a scenario says by
   /// giving a crew with a shorter gunnery list than the ship has mounts.
+  ///
+  /// On a one-seat craft the pilot is the gunner, whichever way the crew was
+  /// arrived at: see [`seat_lone_pilot`].
   fn resolve_crew(&mut self) {
-    if self.crew.is_none() {
-      let mounts = self.weapons().len();
-      self.crew = Some(crewed_or_default(None, &self.design, mounts));
-    }
+    let crew = crewed_or_default(self.crew.take(), &self.design, self.weapons().len());
+    self.crew = Some(seat_lone_pilot(crew, &self.design, self.weapons()));
   }
 
   pub fn enable_jump(&mut self) {
@@ -3296,6 +3459,34 @@ impl Ship {
     taken.hits += 1;
     taken.hull = taken.hull.saturating_add(hull);
     taken.criticals = taken.criticals.saturating_add(criticals);
+  }
+
+  /// The tally of one attacker's missiles at this ship, added when there is
+  /// none yet.
+  ///
+  /// # Arguments
+  /// * `attacker` - The ship that launched them.
+  /// * `kind` - Missiles or torpedoes.
+  /// * `rounds_ago` - Rounds since they were launched.
+  ///
+  /// # Returns
+  /// The tally, to be counted up.
+  pub fn missile_tally(&mut self, attacker: &str, kind: WeaponType, rounds_ago: u32) -> &mut MissileTally {
+    let tallies = &mut self.taken.entry(attacker.to_string()).or_default().missiles;
+    let index = tallies
+      .iter()
+      .position(|tally| tally.kind == kind && tally.rounds_ago == rounds_ago)
+      .unwrap_or_else(|| {
+        tallies.push(MissileTally {
+          kind,
+          rounds_ago,
+          launched: 0,
+          jammed: 0,
+          hits: 0,
+        });
+        tallies.len() - 1
+      });
+    &mut tallies[index]
   }
 
   /// `count` of `attacker`'s missiles stopped by this ship's point defence.
@@ -3907,6 +4098,7 @@ impl Ship {
   }
 
   /// What a full jump costs this ship at its current drive rating.
+  #[cfg(test)]
   #[must_use]
   pub fn fuel_for_full_jump(&self) -> u32 {
     self.fuel_per_jump_number() * u32::from(self.current_jump)
@@ -4095,6 +4287,7 @@ impl Ship {
   }
 
   // Engineer action getters and setters
+  #[cfg(test)]
   #[must_use]
   pub fn get_temporary_maneuver(&self) -> u8 {
     self.temporary_maneuver
@@ -4116,11 +4309,6 @@ impl Ship {
   #[must_use]
   pub fn temporary_power_rounds(&self) -> u8 {
     self.temporary_power_rounds
-  }
-
-  #[must_use]
-  pub fn get_temporary_power_multiplier(&self) -> f32 {
-    self.temporary_power_multiplier
   }
 
   /// Grant the plant's overload for `rounds` rounds, starting with the next.
@@ -4191,6 +4379,7 @@ impl Ship {
     self.last_repair_component = None;
   }
 
+  #[cfg(test)]
   #[must_use]
   pub fn has_engineer_action_taken(&self) -> bool {
     self.engineer_action_taken
@@ -4504,13 +4693,17 @@ impl Entity for Ship {
   fn set_velocity(&mut self, velocity: Vec3) {
     self.velocity = velocity;
   }
-
-  fn update(&mut self) -> Option<UpdateAction> {
-    self.update_among(&[])
-  }
 }
 
 impl Ship {
+  /// Flies the ship for one turn in empty space: see [`Ship::update_among`].
+  ///
+  /// # Returns
+  /// What became of her, if she did not simply fly on.
+  pub fn update(&mut self) -> Option<UpdateAction> {
+    self.update_among(&[])
+  }
+
   /// The body she will crash into if she flies her plan for the next `turns`
   /// turns among `bodies` (as they are as the first of them starts), or
   /// `None` if she will not. Flown on a copy of her with the turn's own code.
@@ -4830,6 +5023,7 @@ static SHIP_TEMPLATE_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::con
 /// Take exclusive ownership of the global ship-template registry for the
 /// duration of a test. Hold the returned guard for as long as the test depends
 /// on the contents it installs. See [`SHIP_TEMPLATE_TEST_LOCK`].
+#[cfg(test)]
 pub async fn lock_ship_templates_for_test() -> tokio::sync::MutexGuard<'static, ()> {
   SHIP_TEMPLATE_TEST_LOCK.lock().await
 }
@@ -4854,6 +5048,7 @@ pub async fn config_test_ship_templates() {
 /// # Panics
 ///
 /// If the directory cannot be listed.
+#[cfg(test)]
 pub async fn config_test_ship_templates_locked(_lock: &tokio::sync::MutexGuard<'static, ()>) {
   replace_ship_templates(load_test_ship_templates().await);
 }
@@ -4902,6 +5097,36 @@ fn initial_running(design: &ShipDesignTemplate) -> Vec<Software> {
 /// hand-off, which is how a carrier feeds a squadron.
 const COMPUTER_CORE_PROCESSING: u32 = 40;
 
+/// A mount as the pilot fires it from the helm ([`Ship::pilot_guns`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PilotGuns {
+  /// A single turret: one a round, and nothing else with it.
+  Turret,
+  /// A fixed mount: any number of them a round.
+  Fixed,
+}
+
+impl PilotGuns {
+  /// Says how a pilot could fire a mount, going by the kind of mount alone.
+  ///
+  /// # Arguments
+  /// * `weapon` - The mount, with the guns in it.
+  ///
+  /// # Returns
+  /// The kind of mount it is to the pilot, or `None` if it needs a gunner.
+  fn of(weapon: &Weapon) -> Option<Self> {
+    match weapon.mount {
+      WeaponMount::FixedMount => Some(PilotGuns::Fixed),
+      WeaponMount::Turret if weapon.count == 1 => Some(PilotGuns::Turret),
+      WeaponMount::Turret
+      | WeaponMount::Barbette
+      | WeaponMount::Bay(_)
+      | WeaponMount::Battery(_)
+      | WeaponMount::Spinal { .. } => None,
+    }
+  }
+}
+
 /// The crew a ship sails with: the one it was given, else the design's, else
 /// a nameless one.
 ///
@@ -4917,6 +5142,29 @@ fn crewed_or_default(crew: Option<Crew>, design: &ShipDesignTemplate, mounts: us
   let mut crew = design.crew_skills.clone().unwrap_or_default();
   while crew.gunners() < mounts {
     crew.add_gunnery(0);
+  }
+  crew
+}
+
+/// Makes the pilot of a one-seat craft her gunner too.
+///
+/// A design with a crew of one has nobody aboard but the pilot, so a gunner
+/// listed for her is the pilot under another heading. A craft with any mount
+/// that a pilot cannot fire keeps her crew as written, since moving the
+/// gunner would leave that mount with nobody to fire it.
+///
+/// # Arguments
+/// * `crew` - The crew as written, or as the design or the default gives it.
+/// * `design` - The craft's design, whose `crew` is the number of people aboard.
+/// * `weapons` - The mounts the craft carries, which may differ from the design's.
+///
+/// # Returns
+/// The crew, with the best gunner's skill as the pilot's own Gunner skill
+/// (unless the pilot's is already higher) and no separate gunners, on a
+/// one-seat craft. Any other crew comes back unchanged.
+fn seat_lone_pilot(mut crew: Crew, design: &ShipDesignTemplate, weapons: &[Weapon]) -> Crew {
+  if design.crew == 1 && weapons.iter().all(|weapon| PilotGuns::of(weapon).is_some()) {
+    crew.merge_gunners_into_pilot();
   }
   crew
 }
@@ -4946,6 +5194,7 @@ pub fn spinal_problems(weapons: &[Weapon], displacement: u32, tl: u8) -> Vec<Str
 /// The tons and Hardpoints of a spinal mount on a design at `design_tl`
 /// (High Guard pp. 34-35), or `None` for any other mount or a spinal that
 /// cannot be built.
+#[cfg(test)]
 #[must_use]
 pub fn spinal_size(weapon: &Weapon, design_tl: u8) -> Option<(u32, u32)> {
   let WeaponMount::Spinal { multiple, tl } = weapon.mount else {
@@ -5038,6 +5287,7 @@ impl ShipDesignTemplate {
 
   // Making this overly simplistic for now.  Assume for power usage that
   // basic systems and sensors are prioritized, and we ignore weapons.
+  #[cfg(test)]
   #[must_use]
   pub fn best_thrust(&self, current_power: u32) -> u8 {
     // First take out basic ship systems.
@@ -5273,6 +5523,19 @@ impl From<&Weapon> for String {
 }
 
 impl WeaponType {
+  /// Looks up this weapon's stats in a mount (High Guard pp. 28-36).
+  ///
+  /// # Arguments
+  /// * `mount` - The mount the weapon is fitted in.
+  ///
+  /// # Returns
+  /// The weapon's stats there, or `None` where the rules do not sell it in
+  /// that mount.
+  #[must_use]
+  pub fn profile(self, mount: &WeaponMount) -> Option<WeaponProfile> {
+    crate::rules_tables::profile_for(self, mount)
+  }
+
   #[must_use]
   pub fn is_laser(&self) -> bool {
     matches!(self, WeaponType::Beam | WeaponType::Pulse)
@@ -5678,6 +5941,30 @@ impl FlightPlan {
     self.0.iter().filter_map(Operation::seconds).sum()
   }
 
+  /// Says whether her drive burns at all in the next part of the plan.
+  ///
+  /// # Arguments
+  /// * `seconds` - How far into the plan to look, from its start.
+  ///
+  /// # Returns
+  /// True if any acceleration starts before `seconds` have passed. Coasting,
+  /// falling and setting down are not burns.
+  #[must_use]
+  pub fn burns_within(&self, seconds: u64) -> bool {
+    let mut start: u64 = 0;
+    for operation in &self.0 {
+      if start >= seconds {
+        return false;
+      }
+      let lasts = operation.seconds().unwrap_or(u64::MAX);
+      if lasts > 0 && operation.acceleration().magnitude2() > 0.0 {
+        return true;
+      }
+      start = start.saturating_add(lasts);
+    }
+    false
+  }
+
   /// The plan has her do nothing: she coasts, held against any pull.
   #[must_use]
   pub fn empty(&self) -> bool {
@@ -5710,12 +5997,14 @@ impl FlightPlan {
   }
 
   /// Make the plan one held burn.
+  #[cfg(test)]
   pub fn set_first(&mut self, accel: Vec3, time: u64) {
     self.0 = vec![AccelPair(accel, time).into()];
   }
 
   /// Give the plan a second held burn after its first, in place of whatever
   /// followed it.
+  #[cfg(test)]
   pub fn set_second(&mut self, accel: Vec3, time: u64) {
     if self.0.is_empty() {
       self.0.push(AccelPair(Vec3::zero(), 0).into());
@@ -6077,6 +6366,46 @@ mod tests {
     assert_eq!(ship.processing(), 20, "the computer does not");
   }
 
+  /// A crew of one is the pilot, so the gunner listed for it is the pilot too,
+  /// however the crew reaches the ship. A second seat, or a mount only a gunner
+  /// can fire, leaves the crew as written.
+  #[test]
+  fn a_one_seat_crafts_pilot_is_her_gunner() {
+    let crewed = |seats: u32, mounts: &[WeaponMount], crew: Option<&str>| {
+      let design = Arc::new(ShipDesignTemplate {
+        crew: seats,
+        weapons: mounts
+          .iter()
+          .map(|mount| Weapon::single(WeaponType::Pulse, mount.clone()))
+          .collect(),
+        ..ShipDesignTemplate::default()
+      });
+      let crew: Option<Crew> = crew.map(|json| serde_json::from_str(json).unwrap());
+      let built = Ship::new("Spear".to_string(), Vec3::zero(), Vec3::zero(), &design, crew.clone(), None);
+      // As a scenario file gives it: the crew as written until the fixup.
+      let mut loaded = Ship::new("Spear".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
+      loaded.crew = crew;
+      loaded.fixup_current_values();
+      loaded.fixup_current_values();
+      assert_eq!(built.get_crew(), loaded.get_crew(), "added and loaded alike");
+      (built.get_crew().get_pilot_gunnery(), built.get_crew().gunners())
+    };
+    let (fixed, barbette) = (WeaponMount::FixedMount, WeaponMount::Barbette);
+    let gunner = Some(r#"{"pilot":4,"gunnery":[2]}"#);
+
+    assert_eq!(crewed(1, std::slice::from_ref(&fixed), gunner), (2, 0));
+    assert_eq!(crewed(1, &[WeaponMount::Turret], gunner), (2, 0));
+    let ace = Some(r#"{"pilot":4,"pilot_gunnery":3,"gunnery":[2]}"#);
+    assert_eq!(crewed(1, std::slice::from_ref(&fixed), ace), (3, 0));
+    assert_eq!(
+      crewed(1, std::slice::from_ref(&fixed), None),
+      (0, 0),
+      "nor does an unwritten crew have a gunner"
+    );
+    assert_eq!(crewed(2, std::slice::from_ref(&fixed), gunner), (0, 1));
+    assert_eq!(crewed(1, &[fixed, barbette], gunner), (0, 1));
+  }
+
   /// Software has the same hole as the magazine did: a scenario states none,
   /// so the ship had nothing installed while the console showed the design's
   /// list -- a computer full of programs that refused to be switched on.
@@ -6321,6 +6650,33 @@ mod tests {
       ..ShipDesignTemplate::default()
     };
     assert_eq!(Magazine::for_design(&battery).missiles, 144);
+  }
+
+  /// A ship armed with launchers her design's magazine says nothing about
+  /// still starts with every mount full, and keeps the design's stores.
+  #[test]
+  fn a_rearmed_ship_starts_with_every_mount_loaded() {
+    let design = Arc::new(ShipDesignTemplate {
+      name: "Stated".to_string(),
+      displacement: 400,
+      weapons: vec![Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 3)],
+      magazine: Magazine {
+        missiles: 240,
+        ..Magazine::default()
+      },
+      ..ShipDesignTemplate::default()
+    });
+    let refit = vec![
+      Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 3),
+      Weapon::single(WeaponType::Torpedo, WeaponMount::Barbette),
+      Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 3),
+    ];
+    let ship = Ship::new("Refit".to_string(), Vec3::zero(), Vec3::zero(), &design, None, Some(refit));
+    for mount in 0..ship.weapons().len() {
+      assert_eq!(ship.loaded(mount), ship.capacity(mount), "mount {mount}");
+    }
+    assert_eq!(ship.aboard().missiles, 240, "the stated missiles are not added to");
+    assert_eq!(ship.magazine.missiles, 228);
   }
 
   /// Jump Control is what plots a jump: no software, no jump, whatever the
@@ -7436,6 +7792,29 @@ mod tests {
     assert!(Sensors::Civilian < Sensors::Military);
     assert!(Sensors::Military < Sensors::Improved);
     assert!(Sensors::Improved < Sensors::Advanced);
+  }
+
+  /// Every shipped design's file states enough for its launchers and
+  /// sandcasters, so each starts full and the stores are what is beyond them.
+  #[tokio::test]
+  async fn shipped_designs_start_with_every_mount_loaded() {
+    config_test_ship_templates().await;
+    for design in get_ship_templates_snapshot().values() {
+      let ship = Ship::new("probe".to_string(), Vec3::zero(), Vec3::zero(), design, None, None);
+      let mut loads = Magazine::default();
+      for mount in 0..ship.weapons().len() {
+        assert_eq!(ship.loaded(mount), ship.capacity(mount), "{} mount {mount}", design.name);
+        loads = loads.plus(ship.capacity(mount));
+      }
+      if !design.magazine.is_empty() {
+        assert_eq!(
+          loads.saturating_sub(design.magazine),
+          Magazine::default(),
+          "{} states less than her mounts hold",
+          design.name
+        );
+      }
+    }
   }
 
   /// Every shipped design carries what it did before mounts held loads --

@@ -34,6 +34,10 @@ export interface UISlice {
      * reading the board for everyone can tick them back on.
      */
     showAlliesOnTargets: boolean;
+    /** Whether the Ships list shows the viewer's own side. */
+    listAllies: boolean;
+    /** Whether the Ships list shows every ship not on the viewer's side. */
+    listEnemies: boolean;
     /**
      * Which ships' results to show, and which kinds.
      *
@@ -98,6 +102,8 @@ const initialState: UISlice  = {
     computerShipName: null,
     cardOrder: [],
     showAlliesOnTargets: false,
+    listAllies: true,
+    listEnemies: true,
     resultShips: [],
     resultCategories: [],
     summary: null,
@@ -218,6 +224,12 @@ export const uiSlice = createSlice({
       order.splice(to, 0, moved);
       state.cardOrder = order;
     },
+    setListAllies: (state, action: PayloadAction<boolean>) => {
+      state.listAllies = action.payload;
+    },
+    setListEnemies: (state, action: PayloadAction<boolean>) => {
+      state.listEnemies = action.payload;
+    },
     setShowAlliesOnTargets: (state, action: PayloadAction<boolean>) => {
       state.showAlliesOnTargets = action.payload;
     },
@@ -248,6 +260,6 @@ export const uiSlice = createSlice({
   }
 });
 
-export const { setEntityToShow, setScenarioDirty, scenarioSaved, renamed, setProposedPlan, setShowResults, setEvents, removeEvent, clearMessageEvents, setCameraPos, setCameraQuaternion, setGravityWells, setJumpDistance, setShowRange, setComputerShipName, moveCard, resetCardOrder, setShowAlliesOnTargets, toggleResultShip, toggleResultCategory, clearResultFilters, setRoundSummary, setResultsView, showShipResults, setFleetSelection, tickShips, setFocusSquadron, setSquadronMarkers, setSquadrons, resetServer } = uiSlice.actions;
+export const { setEntityToShow, setScenarioDirty, scenarioSaved, renamed, setProposedPlan, setShowResults, setEvents, removeEvent, clearMessageEvents, setCameraPos, setCameraQuaternion, setGravityWells, setJumpDistance, setShowRange, setComputerShipName, moveCard, resetCardOrder, setShowAlliesOnTargets, setListAllies, setListEnemies, toggleResultShip, toggleResultCategory, clearResultFilters, setRoundSummary, setResultsView, showShipResults, setFleetSelection, tickShips, setFocusSquadron, setSquadronMarkers, setSquadrons, resetServer } = uiSlice.actions;
 export type UIReducer = ReturnType<typeof uiSlice.reducer>;
 export default uiSlice.reducer;

@@ -1,0 +1,113 @@
+{
+  "rangeBands": {
+    "Short": {"metres":1250000,"attackDm":1},
+    "Medium": {"metres":10000000,"attackDm":0},
+    "Long": {"metres":25000000,"attackDm":-2},
+    "Very Long": {"metres":50000000,"attackDm":-4},
+    "Distant": {"metres":null,"attackDm":-6}
+  },
+  "mountPower": {
+    "Turret": 1,
+    "Fixed": 0,
+    "Barbette": 0,
+    "SmallBay": 0,
+    "MediumBay": 0,
+    "LargeBay": 0,
+    "Battery": 1,
+    "Spinal": 0
+  },
+  "weapons": {
+    "Beam": {
+      "Turret": {"power":4,"tl":10,"damageDice":1,"damageMultiple":1,"hitMod":4,"maxRange":"Medium","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Fixed": {"power":4,"tl":10,"damageDice":1,"damageMultiple":1,"hitMod":4,"maxRange":"Medium","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Barbette": {"power":12,"tl":10,"damageDice":2,"damageMultiple":3,"hitMod":4,"maxRange":"Medium","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false}
+    },
+    "Pulse": {
+      "Turret": {"power":4,"tl":9,"damageDice":2,"damageMultiple":1,"hitMod":2,"maxRange":"Long","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Fixed": {"power":4,"tl":9,"damageDice":2,"damageMultiple":1,"hitMod":2,"maxRange":"Long","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Barbette": {"power":12,"tl":9,"damageDice":3,"damageMultiple":3,"hitMod":2,"maxRange":"Long","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false}
+    },
+    "Missile": {
+      "Turret": {"power":0,"tl":7,"damageDice":4,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":"perGun","ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false},
+      "Fixed": {"power":0,"tl":7,"damageDice":4,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":1,"ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false},
+      "Barbette": {"power":0,"tl":7,"damageDice":4,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":5,"ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false},
+      "SmallBay": {"power":5,"tl":7,"damageDice":4,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":12,"ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false},
+      "MediumBay": {"power":10,"tl":7,"damageDice":4,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":24,"ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false},
+      "LargeBay": {"power":20,"tl":7,"damageDice":4,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":120,"ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false}
+    },
+    "Sand": {
+      "Turret": {"power":0,"tl":9,"damageDice":0,"damageMultiple":1,"hitMod":0,"maxRange":"Short","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Fixed": {"power":0,"tl":9,"damageDice":0,"damageMultiple":1,"hitMod":0,"maxRange":"Short","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false}
+    },
+    "Particle": {
+      "Turret": {"power":8,"tl":12,"damageDice":3,"damageMultiple":1,"hitMod":0,"maxRange":"Very Long","salvo":null,"ap":0,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "Fixed": {"power":8,"tl":12,"damageDice":3,"damageMultiple":1,"hitMod":0,"maxRange":"Very Long","salvo":null,"ap":0,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "Barbette": {"power":15,"tl":11,"damageDice":4,"damageMultiple":3,"hitMod":0,"maxRange":"Very Long","salvo":null,"ap":0,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "SmallBay": {"power":30,"tl":11,"damageDice":6,"damageMultiple":10,"hitMod":0,"maxRange":"Very Long","salvo":null,"ap":0,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "MediumBay": {"power":50,"tl":12,"damageDice":8,"damageMultiple":20,"hitMod":0,"maxRange":"Very Long","salvo":null,"ap":0,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "LargeBay": {"power":80,"tl":13,"damageDice":10,"damageMultiple":100,"hitMod":0,"maxRange":"Very Long","salvo":null,"ap":0,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "Spinal": {"power":1000,"tl":11,"damageDice":8,"damageMultiple":1000,"hitMod":0,"maxRange":"Very Long","salvo":null,"ap":0,"armourPercent":3,"radiation":true,"smart":false,"ion":false,"bombardment":false}
+    },
+    "Torpedo": {
+      "Barbette": {"power":2,"tl":7,"damageDice":6,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":1,"ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false},
+      "SmallBay": {"power":2,"tl":7,"damageDice":6,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":3,"ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false},
+      "MediumBay": {"power":5,"tl":7,"damageDice":6,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":6,"ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false},
+      "LargeBay": {"power":10,"tl":7,"damageDice":6,"damageMultiple":1,"hitMod":0,"maxRange":null,"salvo":30,"ap":0,"armourPercent":0,"radiation":false,"smart":true,"ion":false,"bombardment":false}
+    },
+    "Fusion": {
+      "Turret": {"power":12,"tl":14,"damageDice":4,"damageMultiple":1,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":0,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "Fixed": {"power":12,"tl":14,"damageDice":4,"damageMultiple":1,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":0,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "Barbette": {"power":20,"tl":12,"damageDice":5,"damageMultiple":3,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":3,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "SmallBay": {"power":50,"tl":12,"damageDice":6,"damageMultiple":10,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":6,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "MediumBay": {"power":80,"tl":12,"damageDice":7,"damageMultiple":20,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":6,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "LargeBay": {"power":100,"tl":12,"damageDice":10,"damageMultiple":100,"hitMod":0,"maxRange":"Long","salvo":null,"ap":8,"armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false}
+    },
+    "Plasma": {
+      "Turret": {"power":6,"tl":11,"damageDice":3,"damageMultiple":1,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Fixed": {"power":6,"tl":11,"damageDice":3,"damageMultiple":1,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Barbette": {"power":12,"tl":11,"damageDice":4,"damageMultiple":3,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":2,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false}
+    },
+    "Railgun": {
+      "Turret": {"power":2,"tl":10,"damageDice":2,"damageMultiple":1,"hitMod":0,"maxRange":"Short","salvo":null,"ap":4,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Fixed": {"power":2,"tl":10,"damageDice":2,"damageMultiple":1,"hitMod":0,"maxRange":"Short","salvo":null,"ap":4,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Barbette": {"power":5,"tl":10,"damageDice":3,"damageMultiple":3,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":5,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "SmallBay": {"power":10,"tl":10,"damageDice":3,"damageMultiple":10,"hitMod":0,"maxRange":"Short","salvo":null,"ap":10,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "MediumBay": {"power":15,"tl":10,"damageDice":5,"damageMultiple":20,"hitMod":0,"maxRange":"Short","salvo":null,"ap":10,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "LargeBay": {"power":25,"tl":10,"damageDice":6,"damageMultiple":100,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":10,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "Spinal": {"power":500,"tl":10,"damageDice":4,"damageMultiple":1000,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":20,"armourPercent":2,"radiation":false,"smart":false,"ion":false,"bombardment":false}
+    },
+    "Meson": {
+      "SmallBay": {"power":20,"tl":11,"damageDice":5,"damageMultiple":10,"hitMod":0,"maxRange":"Long","salvo":null,"ap":"all","armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "MediumBay": {"power":30,"tl":12,"damageDice":6,"damageMultiple":20,"hitMod":0,"maxRange":"Long","salvo":null,"ap":"all","armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "LargeBay": {"power":120,"tl":13,"damageDice":6,"damageMultiple":100,"hitMod":0,"maxRange":"Long","salvo":null,"ap":"all","armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false},
+      "Spinal": {"power":1000,"tl":12,"damageDice":6,"damageMultiple":1000,"hitMod":0,"maxRange":"Long","salvo":null,"ap":"all","armourPercent":0,"radiation":true,"smart":false,"ion":false,"bombardment":false}
+    },
+    "MassDriver": {
+      "SmallBay": {"power":15,"tl":8,"damageDice":3,"damageMultiple":10,"hitMod":0,"maxRange":"Short","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":true},
+      "MediumBay": {"power":25,"tl":8,"damageDice":4,"damageMultiple":20,"hitMod":0,"maxRange":"Short","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":true},
+      "LargeBay": {"power":35,"tl":8,"damageDice":6,"damageMultiple":100,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":true},
+      "Spinal": {"power":250,"tl":10,"damageDice":4,"damageMultiple":1000,"hitMod":0,"maxRange":"Short","salvo":null,"ap":15,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":true}
+    },
+    "Repulsor": {
+      "SmallBay": {"power":50,"tl":15,"damageDice":0,"damageMultiple":1,"hitMod":0,"maxRange":"Short","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "MediumBay": {"power":100,"tl":14,"damageDice":0,"damageMultiple":1,"hitMod":0,"maxRange":"Short","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false},
+      "LargeBay": {"power":200,"tl":13,"damageDice":0,"damageMultiple":1,"hitMod":0,"maxRange":"Short","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false}
+    },
+    "Ion": {
+      "Barbette": {"power":10,"tl":12,"damageDice":7,"damageMultiple":3,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":"all","armourPercent":0,"radiation":false,"smart":false,"ion":true,"bombardment":false},
+      "SmallBay": {"power":20,"tl":12,"damageDice":6,"damageMultiple":10,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":"all","armourPercent":0,"radiation":false,"smart":false,"ion":true,"bombardment":false},
+      "MediumBay": {"power":30,"tl":12,"damageDice":8,"damageMultiple":20,"hitMod":0,"maxRange":"Medium","salvo":null,"ap":"all","armourPercent":0,"radiation":false,"smart":false,"ion":true,"bombardment":false},
+      "LargeBay": {"power":40,"tl":12,"damageDice":10,"damageMultiple":100,"hitMod":0,"maxRange":"Long","salvo":null,"ap":"all","armourPercent":0,"radiation":false,"smart":false,"ion":true,"bombardment":false}
+    },
+    "PointDefense": {
+      "Battery": {"power":0,"tl":10,"damageDice":0,"damageMultiple":1,"hitMod":0,"maxRange":"Short","salvo":null,"ap":0,"armourPercent":0,"radiation":false,"smart":false,"ion":false,"bombardment":false}
+    }
+  },
+  "spinals": {
+    "Particle": {"tl":11,"baseTons":3500,"power":1000,"dice":8,"costMcr":1000,"maxTons":28000},
+    "Railgun": {"tl":10,"baseTons":3500,"power":500,"dice":4,"costMcr":500,"maxTons":21000},
+    "Meson": {"tl":12,"baseTons":7500,"power":1000,"dice":6,"costMcr":2000,"maxTons":75000},
+    "MassDriver": {"tl":10,"baseTons":5000,"power":250,"dice":4,"costMcr":1500,"maxTons":100000}
+  },
+  "spinalImprovementTons": [100,90,85,80]
+}

@@ -33,12 +33,12 @@ fn lines() -> usize {
 fn main() {
   if std::env::var("PRINT_LOGS").is_ok() {
     tracing_subscriber::fmt()
-      .with_env_filter(tracing_subscriber::EnvFilter::new("debug,gomez=warn"))
+      .with_env_filter(tracing_subscriber::EnvFilter::new("debug"))
       .with_writer(std::io::stderr)
       .init();
   } else if std::env::var("COUNT_LOGS").is_ok() {
     tracing_subscriber::fmt()
-      .with_env_filter(tracing_subscriber::EnvFilter::new("debug,gomez=warn"))
+      .with_env_filter(tracing_subscriber::EnvFilter::new("debug"))
       .with_writer(|| Count)
       .init();
   }
@@ -65,11 +65,8 @@ fn main() {
     let send_lines = lines();
     let mut rng = <rand::rngs::SmallRng as rand::SeedableRng>::seed_from_u64(1);
     let clock = Instant::now();
-    let snapshot: std::collections::HashMap<String, callisto::ship::Ship> = world
-      .ships
-      .iter()
-      .map(|(name, ship)| (name.clone(), ship.read().unwrap().clone()))
-      .collect();
+    let snapshot: std::collections::BTreeMap<String, callisto::ship::Ship> =
+      world.ships.iter().map(|(name, ship)| (name.clone(), ship.clone())).collect();
     world.update_all(&snapshot, &callisto::action::BoostMap::default(), &mut rng);
     let round = clock.elapsed();
     let round_lines = lines();

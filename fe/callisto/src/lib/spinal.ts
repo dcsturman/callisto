@@ -1,37 +1,17 @@
 /**
  * Spinal mounts (High Guard pp. 34-36), as the server rules them.
  *
- * Mirrors `rules_tables.rs`: the Spinal Mount Weapons and Improvement tables,
- * the size DMs and the 2,000-ton limit, and the close-range DMs. The server
- * decides every shot; this is what the gunner's card and the design summary
- * show beforehand, so the two have to agree.
+ * The Spinal Mount Weapons and Improvement tables come from the server through
+ * `weaponRules.ts`. The size DMs, the 2,000-ton limit and the close-range DMs
+ * are written out here and mirror `rules_tables.rs`. The server decides every
+ * shot; this is what the gunner's card and the design summary show beforehand,
+ * so the two have to agree.
  */
 import {Spinal, weaponKindLabel} from "lib/weapon";
+import {SPINAL_IMPROVEMENT_TONS, SPINAL_SPECS} from "lib/weaponRules";
 
 export {spinalOf} from "lib/weapon";
 export type {Spinal} from "lib/weapon";
-
-/** One row of the Spinal Mount Weapons table (High Guard p. 35). */
-export interface SpinalSpec {
-  tl: number;
-  /** Tons a multiple at that TL. */
-  baseTons: number;
-  /** Power per multiple. */
-  power: number;
-  /** Damage dice per multiple. */
-  dice: number;
-  maxTons: number;
-}
-
-export const SPINAL_SPECS: Record<string, SpinalSpec> = {
-  MassDriver: {tl: 10, baseTons: 5_000, power: 250, dice: 4, maxTons: 100_000},
-  Meson: {tl: 12, baseTons: 7_500, power: 1_000, dice: 6, maxTons: 75_000},
-  Particle: {tl: 11, baseTons: 3_500, power: 1_000, dice: 8, maxTons: 28_000},
-  Railgun: {tl: 10, baseTons: 3_500, power: 500, dice: 4, maxTons: 21_000},
-};
-
-/** Spinal Mounts Improvement: the share of its tons a spinal keeps at 0-3 TL above its own. */
-const IMPROVEMENT_TONS = [100, 90, 85, 80];
 
 /** The weapon's TL: its own when stated, else the design's. */
 export const spinalTl = (spinal: Spinal, designTl: number): number => spinal.tl ?? designTl;
@@ -42,7 +22,7 @@ export const spinalTons = (kind: string, multiple: number, tl: number): number |
   if (spec == null || tl < spec.tl) {
     return null;
   }
-  const keeps = IMPROVEMENT_TONS[Math.min(3, tl - spec.tl)];
+  const keeps = SPINAL_IMPROVEMENT_TONS[Math.min(SPINAL_IMPROVEMENT_TONS.length - 1, tl - spec.tl)];
   return Math.floor((spec.baseTons * multiple * keeps) / 100);
 };
 

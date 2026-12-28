@@ -134,6 +134,10 @@
           "count": 5
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "armoured_bulkheads": [

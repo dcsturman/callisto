@@ -1,8 +1,7 @@
 import * as React from "react";
 import {useMemo} from "react";
 
-import {isRepairable, Ship, ShipSystem, stringToShipSystem} from "lib/entities";
-import {SYSTEM_NAMES} from "components/controls/EngineerTasks";
+import {isRepairable, Ship, ShipSystem, stringToShipSystem, SYSTEM_NAMES} from "lib/entities";
 import {DamageDiagram} from "components/controls/DamageDiagram";
 import {useAppDispatch, useAppSelector} from "state/hooks";
 import {templatesSelector} from "state/serverSlice";

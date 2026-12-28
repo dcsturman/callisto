@@ -368,3 +368,183 @@ fn random_whole_side_play_is_legal() {
   }
   assert!(finished > 0, "games finish");
 }
+
+/// Plays a batch of unlike fights on `threads` threads with random legal
+/// choices, and returns everything each step gave back.
+fn random_batch(threads: usize) -> Vec<String> {
+  use callisto_rl::side::{HEAD_SIZES, MASK_LEN as SIDE_MASK, OWN};
+  use callisto_rl::side_batch::{SideBatch, Views, WIDTHS};
+  let config = Config {
+    scenarios: [
+      "gen:battle@2",
+      "gen:skirmish@3",
+      "gen:carrier@4",
+      "gen:strike@1",
+      POOL[0],
+    ]
+    .map(ToString::to_string)
+    .to_vec(),
+    designs: DESIGNS.to_string(),
+    games: 10,
+    max_rounds: 6,
+    opponent: None,
+    seed: 11,
+    threads,
+    random_goals: 0.3,
+    destroy_goals: 0.4,
+    shaping: callisto_rl::game::Shaping::default(),
+    variation: 0.3,
+  };
+  let mut batch = SideBatch::new(&config).expect("the pool loads");
+  let entries = 2 * batch.games();
+  let mut buffers: Vec<Vec<f32>> = WIDTHS[..4].iter().map(|width| vec![0.0; entries * width]).collect();
+  let mut masks = vec![false; entries * WIDTHS[4]];
+  let [own, foes, side, pairs] = &mut buffers[..] else {
+    unreachable!()
+  };
+  let mut views = Views {
+    own,
+    foes,
+    side,
+    pairs,
+    masks: &mut masks,
+  };
+  batch.observe(&mut views);
+  let mut rng = rand::rngs::SmallRng::seed_from_u64(13);
+  let mut steps = Vec::new();
+  for _ in 0..15 {
+    let mut choices = Vec::with_capacity(entries * OWN * HEADS);
+    for mask in views.masks.chunks(SIDE_MASK) {
+      let mut at = 0;
+      for size in HEAD_SIZES {
+        let open: Vec<usize> = (0..size).filter(|c| mask[at + c]).collect();
+        choices.push(i64::try_from(open[rng.gen_range(0..open.len())]).unwrap());
+        at += size;
+      }
+    }
+    let (mut rewards, mut dones) = (vec![0.0; entries], vec![false; entries]);
+    let finished = batch.step(&choices, &mut views, &mut rewards, &mut dones);
+    assert!(finished.is_sorted_by_key(|game| game.game), "in the batch's order");
+    steps.push(format!(
+      "{rewards:?} {dones:?} {finished:?} {:?} {:?} {:?} {:?} {:?}",
+      views.own, views.foes, views.side, views.pairs, views.masks
+    ));
+  }
+  steps
+}
+
+/// The order games are started in, and the threads they run on, change
+/// nothing a step gives back.
+#[test]
+fn a_batch_is_the_same_on_any_number_of_threads() {
+  let alone = random_batch(1);
+  for threads in [2, 4] {
+    let shared = random_batch(threads);
+    let differs = alone.iter().zip(&shared).position(|(one, other)| one != other);
+    assert_eq!(differs, None, "{threads} threads differ from this step on");
+  }
+}
+
+/// A game queued another fight plays it when it next ends, and goes on
+/// playing it; an entry that is neither loaded nor generated is refused.
+#[test]
+fn a_queued_fight_is_played_next() {
+  use callisto_rl::side::{HEAD_SIZES, MASK_LEN as SIDE_MASK, OWN};
+  use callisto_rl::side_batch::{SideBatch, Views, WIDTHS};
+  let config = Config {
+    scenarios: vec![POOL[0].to_string()],
+    designs: DESIGNS.to_string(),
+    games: 1,
+    max_rounds: 3,
+    opponent: None,
+    seed: 7,
+    threads: 1,
+    random_goals: 0.0,
+    destroy_goals: 0.0,
+    shaping: callisto_rl::game::Shaping::default(),
+    variation: 0.0,
+  };
+  let mut batch = SideBatch::new(&config).expect("the pool loads");
+  assert!(batch.queue(0, "no such fight").is_err());
+  assert!(batch.queue(1, "gen:skirmish@3").is_err(), "there is one game");
+  batch.queue(0, "gen:skirmish@3").expect("a generated fight can be queued");
+  let mut buffers: Vec<Vec<f32>> = WIDTHS[..4].iter().map(|width| vec![0.0; 2 * width]).collect();
+  let mut masks = vec![false; 2 * WIDTHS[4]];
+  let mut rng = rand::rngs::SmallRng::seed_from_u64(9);
+  let mut played = Vec::new();
+  while played.len() < 3 {
+    let [own, foes, side, pairs] = &mut buffers[..] else {
+      unreachable!()
+    };
+    let mut views = Views {
+      own,
+      foes,
+      side,
+      pairs,
+      masks: &mut masks,
+    };
+    batch.observe(&mut views);
+    let mut choices = Vec::with_capacity(2 * OWN * HEADS);
+    for mask in views.masks.chunks(SIDE_MASK) {
+      let mut at = 0;
+      for size in HEAD_SIZES {
+        let open: Vec<usize> = (0..size).filter(|c| mask[at + c]).collect();
+        choices.push(i64::try_from(open[rng.gen_range(0..open.len())]).unwrap());
+        at += size;
+      }
+    }
+    let (mut rewards, mut dones) = (vec![0.0; 2], vec![false; 2]);
+    played.extend(
+      batch
+        .step(&choices, &mut views, &mut rewards, &mut dones)
+        .into_iter()
+        .map(|finished| finished.scenario),
+    );
+  }
+  assert_eq!(played, ["Tessaly Crossing", "gen:skirmish@3", "gen:skirmish@3"]);
+}
+
+/// Draws the generated fight `entry` names, plays it with random legal choices,
+/// and returns what was seen and the world after every round.
+fn random_game(entry: &str, seed: u64) -> Vec<String> {
+  let mut game = Game::varied(load(entry), &[Control::Agent, Control::Agent], seed, 40, 0.3);
+  let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
+  let mut rounds = Vec::new();
+  loop {
+    let slots = game.slots().len();
+    let mut obs = vec![0.0; slots * OBS_LEN];
+    let mut masks = vec![false; slots * MASK_LEN];
+    game.observe_into(&mut obs, &mut masks);
+    let choices: Vec<Choice> = masks.chunks(MASK_LEN).map(|mask| random_choice(mask, &mut rng)).collect();
+    let step = game.step(&choices);
+    rounds.push(format!(
+      "{obs:?} {:?} {}",
+      step.rewards,
+      serde_json::to_string(game.world()).unwrap()
+    ));
+    if step.end.is_some() {
+      return rounds;
+    }
+  }
+}
+
+/// The same seed is the same game, round for round, in fights big enough for
+/// ships to compete for a place on each other's sensor links.
+#[test]
+fn a_seed_always_gives_the_same_game() {
+  for (kind, fight, seed) in [
+    ("carrier", 4, 1),
+    ("carrier", 8, 1),
+    ("carrier", 8, 2),
+    ("battle", 2, 2),
+  ] {
+    let entry = format!("gen:{kind}:{fight}");
+    let first = random_game(&entry, seed);
+    for _ in 0..3 {
+      let again = random_game(&entry, seed);
+      let differs = first.iter().zip(&again).position(|(one, other)| one != other);
+      assert_eq!(differs, None, "{kind} {fight} differs from this round on");
+      assert_eq!(first.len(), again.len(), "{kind} {fight} is the same length");
+    }
+  }
+}

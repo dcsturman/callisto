@@ -1061,10 +1061,14 @@
           "count": 6
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "magazine": {
-    "missiles": 8000,
+    "missiles": 23300,
     "torpedoes": 0,
     "sand": 0
   },

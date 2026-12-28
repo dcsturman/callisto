@@ -24,17 +24,6 @@ pub const fn damage_multiple(mount: MountClass) -> u32 {
   }
 }
 
-/// The stats for a weapon in a given mount, or `None` if the rules do not
-/// allow that pairing.
-///
-/// This is transcribed from the Turret Weapons (p. 28), Barbettes (p. 30) and
-/// Small/Medium/Large Bay Weapons (pp. 32-33) tables.  Because a weapon only
-/// appears in the tables for mounts it is actually sold in, `None` doubles as
-/// the mount-legality rule: there are no laser bays and no meson turrets in
-/// High Guard, so those pairings simply have no entry.
-///
-/// Deliberately a `match` rather than a lookup table: adding a [`WeaponType`]
-/// then fails to compile until every mount is considered, instead of silently
 /// The Power a single weapon of this kind draws in this mount (High Guard
 /// pp. 28-33), or `None` for a pair the book does not sell.
 ///
@@ -150,6 +139,17 @@ pub fn mount_power(mount: MountClass) -> u32 {
   }
 }
 
+/// The stats for a weapon in a given mount, or `None` if the rules do not
+/// allow that pairing.
+///
+/// This is transcribed from the Turret Weapons (p. 28), Barbettes (p. 30) and
+/// Small/Medium/Large Bay Weapons (pp. 32-33) tables.  Because a weapon only
+/// appears in the tables for mounts it is actually sold in, `None` doubles as
+/// the mount-legality rule: there are no laser bays and no meson turrets in
+/// High Guard, so those pairings simply have no entry.
+///
+/// Deliberately a `match` rather than a lookup table: adding a [`WeaponType`]
+/// then fails to compile until every mount is considered, instead of silently
 /// indexing out of bounds at runtime.
 #[must_use]
 #[allow(clippy::match_same_arms)]
@@ -415,6 +415,7 @@ pub fn spinal_problem(weapon: &crate::ship::Weapon, displacement: u32, design_tl
 
 /// The Hardpoints a spinal mount takes: one per 100 tons, rounding up
 /// (High Guard p. 34).
+#[cfg(test)]
 #[must_use]
 pub fn spinal_hardpoints(tons: u32) -> u32 {
   tons.div_ceil(100)
@@ -954,6 +955,11 @@ mod tests {
       weapon_profile(WeaponType::Particle, MountClass::LargeBay).unwrap().max_range,
       Some(Range::VeryLong)
     );
+    // A large ion bay (p. 33) reaches a band further than the smaller two.
+    let ion_range = |mount| weapon_profile(WeaponType::Ion, mount).unwrap().max_range;
+    assert_eq!(ion_range(MountClass::SmallBay), Some(Range::Medium));
+    assert_eq!(ion_range(MountClass::MediumBay), Some(Range::Medium));
+    assert_eq!(ion_range(MountClass::LargeBay), Some(Range::Long));
   }
 
   /// Salvo sizes, p. 30 (barbettes) and pp. 32-33 (bays).  A torpedo barbette
@@ -987,20 +993,9 @@ mod tests {
     assert_eq!(MountClass::from(&WeaponMount::FixedMount), MountClass::Fixed);
   }
 
-  /// The mount-legality matrix the frontend uses to decide which mounts a
-  /// weapon may be put in.  It is generated from [`weapon_profile`] rather than
-  /// hand-maintained in TypeScript, because a silent divergence would let the
-  /// editor offer a torpedo turret that the server then refuses to fire.
-  ///
-  /// Run with `UPDATE_WEAPON_MOUNTS=1` to rewrite the checked-in file after
-  /// changing the table.
-  #[test]
-  fn frontend_mount_matrix_is_current() {
-    use std::fmt::Write as _;
-
-    const PATH: &str = "../fe/callisto/src/lib/weaponMounts.json";
-
-    let name = |mount: MountClass| match mount {
+  /// The name the generated frontend file gives a mount class.
+  fn mount_key(mount: MountClass) -> &'static str {
+    match mount {
       MountClass::Turret => "Turret",
       MountClass::Fixed => "Fixed",
       MountClass::Barbette => "Barbette",
@@ -1009,30 +1004,151 @@ mod tests {
       MountClass::LargeBay => "LargeBay",
       MountClass::Battery => "Battery",
       MountClass::Spinal => "Spinal",
-    };
-
-    let mut generated = String::from("{\n");
-    let weapons: Vec<WeaponType> = all_weapons().collect();
-    for (index, kind) in weapons.iter().enumerate() {
-      let legal = all_mounts()
-        .filter(|mount| weapon_profile(*kind, *mount).is_some())
-        .map(|mount| format!("\"{}\"", name(mount)))
-        .collect::<Vec<_>>()
-        .join(", ");
-      let comma = if index + 1 == weapons.len() { "" } else { "," };
-      writeln!(generated, "  \"{kind:?}\": [{legal}]{comma}").unwrap();
     }
-    generated.push_str("}\n");
+  }
 
-    if std::env::var("UPDATE_WEAPON_MOUNTS").is_ok() {
-      std::fs::write(PATH, &generated).expect("could not write the frontend matrix");
+  /// One weapon in one mount, as the frontend reads it.
+  ///
+  /// The profile is taken apart field by field, so a field added to
+  /// [`WeaponProfile`] fails to compile here until someone decides how the
+  /// frontend should see it.
+  fn frontend_profile(kind: WeaponType, mount: MountClass, profile: WeaponProfile) -> serde_json::Value {
+    let WeaponProfile {
+      tl,
+      damage_dice,
+      hit_mod,
+      max_range,
+      ap,
+      radiation,
+      smart,
+      use_multiple,
+      salvo,
+      ion,
+      armour_percent,
+      bombardment,
+    } = profile;
+    serde_json::json!({
+      "power": weapon_power(kind, mount),
+      "tl": tl,
+      "damageDice": damage_dice,
+      "damageMultiple": if use_multiple { damage_multiple(mount) } else { 1 },
+      "hitMod": hit_mod,
+      "maxRange": max_range.map(|range| range.to_string()),
+      "salvo": salvo.map(|salvo| match salvo {
+        Salvo::PerGun => serde_json::json!("perGun"),
+        Salvo::Fixed(count) => serde_json::json!(count),
+      }),
+      "ap": if ap == AP_INFINITE { serde_json::json!("all") } else { serde_json::json!(ap) },
+      "armourPercent": armour_percent,
+      "radiation": radiation,
+      "smart": smart,
+      "ion": ion,
+      "bombardment": bombardment,
+    })
+  }
+
+  /// The body of `weaponRules.json`: every table above that the frontend
+  /// needs, one row to a line so that a rule change reads as a short diff.
+  fn frontend_weapon_rules() -> String {
+    // A JSON object with each value on its own line, at `indent` spaces.
+    fn object(indent: usize, entries: &[(String, String)]) -> String {
+      let pad = " ".repeat(indent);
+      let lines: Vec<String> = entries
+        .iter()
+        .map(|(key, value)| format!("{pad}  \"{key}\": {value}"))
+        .collect();
+      format!("{{\n{}\n{pad}}}", lines.join(",\n"))
+    }
+
+    let bands: Vec<_> = RANGE_MOD
+      .iter()
+      .enumerate()
+      .map(|(index, dm)| {
+        let band = Range::from_repr(index).expect("a band for every range DM");
+        // Distant has no outer edge.
+        let edge = RANGE_BANDS.get(index);
+        (
+          band.to_string(),
+          serde_json::json!({"metres": edge, "attackDm": dm}).to_string(),
+        )
+      })
+      .collect();
+    let mounts: Vec<_> = all_mounts()
+      .map(|mount| (mount_key(mount).to_string(), mount_power(mount).to_string()))
+      .collect();
+    let weapons: Vec<_> = all_weapons()
+      .map(|kind| {
+        let rows: Vec<_> = all_mounts()
+          .filter_map(|mount| {
+            let profile = weapon_profile(kind, mount)?;
+            Some((mount_key(mount).to_string(), frontend_profile(kind, mount, profile).to_string()))
+          })
+          .collect();
+        (format!("{kind:?}"), object(4, &rows))
+      })
+      .collect();
+    let spinals: Vec<_> = all_weapons()
+      .filter_map(|kind| {
+        let SpinalSpec {
+          tl,
+          base_tons,
+          power,
+          dice,
+          cost_mcr,
+          max_tons,
+        } = spinal_spec(kind)?;
+        let row = serde_json::json!({
+          "tl": tl,
+          "baseTons": base_tons,
+          "power": power,
+          "dice": dice,
+          "costMcr": cost_mcr,
+          "maxTons": max_tons,
+        });
+        Some((format!("{kind:?}"), row.to_string()))
+      })
+      .collect();
+    let improvement_tons: Vec<u32> = (0..=3).map(|levels| spinal_improvement(levels).0).collect();
+
+    let file = object(
+      0,
+      &[
+        ("rangeBands".to_string(), object(2, &bands)),
+        ("mountPower".to_string(), object(2, &mounts)),
+        ("weapons".to_string(), object(2, &weapons)),
+        ("spinals".to_string(), object(2, &spinals)),
+        (
+          "spinalImprovementTons".to_string(),
+          serde_json::json!(improvement_tons).to_string(),
+        ),
+      ],
+    );
+    format!("{file}\n")
+  }
+
+  /// The weapon rules the frontend shows and checks against: profiles, Power,
+  /// range bands and spinal mounts. They are generated from the tables above
+  /// rather than copied into TypeScript by hand, because a silent divergence
+  /// would let the target board offer a shot that the server then refuses.
+  ///
+  /// Run with `UPDATE_WEAPON_RULES=1` to rewrite the checked-in file after
+  /// changing a table.
+  #[test]
+  fn frontend_weapon_rules_are_current() {
+    const PATH: &str = "../fe/callisto/src/lib/weaponRules.json";
+
+    let generated = frontend_weapon_rules();
+    serde_json::from_str::<serde_json::Value>(&generated).expect("the generated rules should be valid JSON");
+
+    if std::env::var("UPDATE_WEAPON_RULES").is_ok() {
+      std::fs::write(PATH, &generated).expect("could not write the frontend weapon rules");
       return;
     }
 
     let on_disk = std::fs::read_to_string(PATH).unwrap_or_default();
     assert_eq!(
       on_disk, generated,
-      "{PATH} is stale.  Regenerate it with:\n    UPDATE_WEAPON_MOUNTS=1 cargo test frontend_mount_matrix_is_current"
+      "{PATH} is stale.  Regenerate it with:\n    UPDATE_WEAPON_RULES=1 cargo test frontend_weapon_rules_are_current"
     );
   }
 

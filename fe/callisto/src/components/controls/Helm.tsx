@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { FaCompass } from "react-icons/fa";
 
 import { Entity, Ship } from "lib/entities";
@@ -162,13 +162,15 @@ export function Helm(args: { ship: Ship }) {
   // A new target or mode starts afresh from the computer's own figures and
   // computes straight away, as does the target moving while nothing is edited.
   const where = entity == null ? null : `${entity.position.join(",")}|${entity.velocity.join(",")}`;
-  useEffect(() => {
+  // The boxes are read but do not trigger it: figures wait for Compute.
+  const computeAfresh = useEffectEvent(() => {
     if (mode === "Manual" || (mode !== "Stop" && target == null) || ((mode === "Orbit" || mode === "Land") && planet == null)) {
       return;
     }
     compute(mode, edited.size > 0);
-    // `compute` reads the boxes; only a change of target, mode or the target's
-    // motion should trigger a new course here.
+  });
+  useEffect(() => {
+    computeAfresh();
   }, [ship.name, target, mode, where, gravComp]);
 
   // Fill the Navigate boxes with the computer's figures, leaving the pilot's own.

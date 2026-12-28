@@ -83,5 +83,11 @@
     "missiles": 120,
     "torpedoes": 0,
     "sand": 0
-  }
+  },
+  "features": [
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
+    }
+  ]
 }

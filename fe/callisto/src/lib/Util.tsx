@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 import { extend, useFrame, useThree } from "@react-three/fiber";
 import { Text } from "@react-three/drei";
 import { SCALE, RANGE_BANDS } from "./universal";
+import { BANDS, Band } from "./weaponRules";
 import { sphereSilhouette } from "./range";
 
 extend({ Line_: THREE.Line });
@@ -310,11 +311,8 @@ export function RangeCircle({
   );
 }
 
-const rangeBandNames = ["Short", "Medium", "Long", "Very Long", "Distant"];
-export function findRangeBand(distance: number) {
-  let range = RANGE_BANDS.findIndex((x) => x >= distance);
-  if (range < 0) {
-    range = rangeBandNames.length - 1;
-  }
-  return rangeBandNames[range];
+/** The range band a distance in metres falls in: the first whose edge is not short of it, else Distant. */
+export function findRangeBand(distance: number): Band {
+  const band = RANGE_BANDS.findIndex((edge) => edge >= distance);
+  return BANDS[band < 0 ? BANDS.length - 1 : band];
 }

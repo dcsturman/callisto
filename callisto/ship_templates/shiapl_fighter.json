@@ -1,0 +1,41 @@
+{
+  "name": "Shiapl Fighter",
+  "displacement": 16,
+  "cost_mcr": 13.3947,
+  "hull": 8,
+  "armor": 14,
+  "maneuver": 8,
+  "jump": 0,
+  "power": 30,
+  "fuel": 1,
+  "crew": 2,
+  "sensors": "Improved",
+  "computer": 10,
+  "weapons": [
+    {
+      "kind": "Fusion",
+      "mount": "FixedMount"
+    }
+  ],
+  "tl": 14,
+  "role": "Fighter",
+  "source": "Custom",
+  "software": [
+    {
+      "kind": "Evade",
+      "level": 1
+    },
+    {
+      "kind": "Intellect",
+      "level": 0
+    },
+    {
+      "kind": "Library",
+      "level": 0
+    },
+    {
+      "kind": "Manoeuvre",
+      "level": 0
+    }
+  ]
+}

@@ -35,7 +35,6 @@ export const isTutorialScenario = (file: string) => file.startsWith("tutorial");
 // This function will generate a three word name (with hyphens between the words) or random words
 // to be used as the name for a new scenario.
 export function generateUniqueHyphenatedName() {
-  // eslint-disable-next-line array-element-newline
   const words = [
     "ocean",
     "mountain",

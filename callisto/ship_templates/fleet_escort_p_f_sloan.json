@@ -277,6 +277,10 @@
     {
       "name": "Repair drones",
       "kind": "RepairDrones"
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "magazine": {

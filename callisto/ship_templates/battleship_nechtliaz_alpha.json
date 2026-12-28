@@ -518,6 +518,10 @@
           "count": 20
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ]
 }

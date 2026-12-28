@@ -279,6 +279,10 @@
           "count": 5
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "screen_energy_efficient": {

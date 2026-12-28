@@ -6,25 +6,11 @@ import {
   ShipSystem,
   shipSystemToString,
   stringToShipSystem,
+  SYSTEM_NAMES,
 } from "lib/entities";
 import { powerOrderLabel } from "lib/power";
 import { useAppDispatch, useAppSelector } from "state/hooks";
 import { setEngineerAction } from "state/actionsSlice";
-
-// Map ShipSystem enum to display names (must match backend order)
-export const SYSTEM_NAMES: Record<ShipSystem, string> = {
-  [ShipSystem.Sensors]: "Sensors",
-  [ShipSystem.Powerplant]: "Power Plant",
-  [ShipSystem.Fuel]: "Fuel",
-  [ShipSystem.Weapon]: "Weapon",
-  [ShipSystem.Armor]: "Armor",
-  [ShipSystem.Hull]: "Hull",
-  [ShipSystem.Maneuver]: "Maneuver Drive",
-  [ShipSystem.Cargo]: "Cargo",
-  [ShipSystem.Jump]: "Jump Drive",
-  [ShipSystem.Crew]: "Crew",
-  [ShipSystem.Bridge]: "Bridge",
-};
 
 interface EngineerTasksProps {
   ship: Ship;

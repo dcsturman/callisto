@@ -32,7 +32,7 @@ jobs:
            VITE_SENTRY_ENVIRONMENT: canary
            SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         working-directory: ./fe/callisto
-        run: npm ci --legacy-peer-deps && npm run build
+        run: npm ci && npm run build
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

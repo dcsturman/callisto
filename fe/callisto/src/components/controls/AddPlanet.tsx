@@ -17,30 +17,28 @@ type AddShipProps = unknown;
 
 const DEFAULT_COLOR = "yellow";
 
+/** What the form starts with. */
+const BLANK_PLANET = {
+  name: "Planet",
+  xpos: "0",
+  ypos: "0",
+  zpos: "0",
+  color: "yellow" as string | null,
+  radius: 6371,
+  mass: 5.972e24,
+  primary: null as string | null,
+  visual_effects: [] as PlanetVisualEffect[],
+};
+
 export const AddPlanet: React.FC<AddShipProps> = () => {
   const entities = useAppSelector(entitiesSelector);
   const planetNameRef = useRef<HTMLInputElement>(null);
 
   const planetNames = useMemo(
     () => entities.planets.map((planet: Planet) => planet.name),
-    [entities.ships],
+    [entities.planets],
   );
-  const initialTemplate = useMemo(
-    () => ({
-      name: "Planet",
-      xpos: "0",
-      ypos: "0",
-      zpos: "0",
-      color: "yellow" as string | null,
-      radius: 6371,
-      mass: 5.972e24,
-      primary: null as string | null,
-      visual_effects: [] as PlanetVisualEffect[],
-    }),
-    [entities],
-  );
-
-  const [addPlanetData, setAddPlanetData] = useState(initialTemplate);
+  const [addPlanetData, setAddPlanetData] = useState(BLANK_PLANET);
 
   useEffect(() => {
     const current =
@@ -60,7 +58,7 @@ export const AddPlanet: React.FC<AddShipProps> = () => {
       };
       setAddPlanetData(template);
     }
-  }, [addPlanetData.name, entities.ships]);
+  }, [addPlanetData.name, entities.planets]);
 
   const handleChange = useMemo(
     () => (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -121,10 +119,8 @@ export const AddPlanet: React.FC<AddShipProps> = () => {
       };
 
       addPlanet(revision);
-      //setAddPlanetData(initialTemplate);
-      //planetNameRef.current!.style.color = "black";
     },
-    [addPlanetData, entities, initialTemplate, planetNameRef],
+    [addPlanetData, entities],
   );
 
   const handleColorChange = useCallback(

@@ -17,8 +17,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT/fe/callisto"
 
 if [[ ! -d node_modules ]]; then
-  echo "[dev-fe] node_modules missing; running npm install --legacy-peer-deps."
-  npm install --legacy-peer-deps
+  echo "[dev-fe] node_modules missing; running npm install."
+  npm install
 fi
 
 if [[ ! -f .env ]]; then

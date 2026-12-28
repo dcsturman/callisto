@@ -16,12 +16,7 @@
 //! for time.
 
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(
-  clippy::unwrap_used,
-  clippy::expect_used,
-  clippy::wildcard_enum_match_arm,
-  clippy::panic
-)]
+#![expect(clippy::expect_used, clippy::wildcard_enum_match_arm, clippy::panic)]
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -475,7 +470,7 @@ fn varied(scenario: &Scenario, amount: f64, seed: u64) -> Entities {
 
 fn varied_fleets(scenario: &Scenario, amount: f64, seed: u64) -> Entities {
   use cgmath::{Matrix3, Rad};
-  let opening = scenario.entities.deep_copy().expect("the scenario has dangling references");
+  let mut opening = scenario.entities.deep_copy().expect("the scenario has dangling references");
   if amount <= 0.0 {
     return opening;
   }
@@ -484,7 +479,7 @@ fn varied_fleets(scenario: &Scenario, amount: f64, seed: u64) -> Entities {
     let ships: Vec<Vec3> = names
       .iter()
       .filter_map(|name| opening.ships.get(name))
-      .map(|ship| ship.read().unwrap().get_position())
+      .map(callisto::entity::Entity::get_position)
       .collect();
     ships.iter().fold(Vec3::new(0.0, 0.0, 0.0), |sum, at| sum + at) / ships.len().max(1) as f64
   };
@@ -516,8 +511,9 @@ fn varied_fleets(scenario: &Scenario, amount: f64, seed: u64) -> Entities {
       Vec3::new(0.0, 0.0, 0.0)
     };
     for name in names {
-      let Some(ship) = opening.ships.get(name) else { continue };
-      let mut ship = ship.write().unwrap();
+      let Some(ship) = opening.ships.get_mut(name) else {
+        continue;
+      };
       let at = ship.get_position();
       let moving = ship.get_velocity();
       ship.set_position(to[side] + turn * (at - from[side]));
@@ -537,7 +533,7 @@ fn aboard(world: &Entities, name: &str) -> bool {
   world
     .ships
     .values()
-    .any(|ship| ship.read().unwrap().embarked.iter().any(|craft| craft.get_name() == name))
+    .any(|ship| ship.embarked.iter().any(|craft| craft.get_name() == name))
 }
 
 fn present(world: &Entities, ships: &[String]) -> Vec<String> {
@@ -574,7 +570,7 @@ impl Game {
         .1
         .iter()
         .filter_map(|ship| world.ships.get(ship))
-        .map(|ship| ship.read().unwrap().clone())
+        .cloned()
         .collect()
     });
     let sides = [0, 1].map(|index| {
@@ -679,7 +675,7 @@ impl Game {
       .map(|name| {
         self.world.ships.get(name).map_or_else(
           || self.departed_firepower.get(name).copied().unwrap_or(0.0),
-          |ship| firepower(&ship.read().unwrap(), &state.foes_at_start),
+          |ship| firepower(ship, &state.foes_at_start),
         )
       })
       .sum()
@@ -756,6 +752,21 @@ impl Game {
     for (side, stand_in) in stand_ins.into_iter().enumerate() {
       self.stand_in(side, stand_in);
     }
+  }
+
+  /// Start again with `seed` on another fight, `scenario`, keeping who plays
+  /// each side, the stand-ins and the goal mix: as [`Game::reset`] does with
+  /// the game's own.
+  ///
+  /// # Arguments
+  /// * `scenario` - The fight to play from now on, later resets included.
+  /// * `seed` - The new game's seed.
+  ///
+  /// # Panics
+  /// As [`Game::reset`].
+  pub fn reset_to(&mut self, scenario: Arc<Scenario>, seed: u64) {
+    self.scenario = scenario;
+    self.reset(seed);
   }
 
   /// Hand a network side to a baseline, by name, or back to the network
@@ -1005,9 +1016,11 @@ impl Game {
       .map(|(ship, _)| ship.as_str())
       .collect();
     let before = std::mem::take(&mut self.world);
-    let crashed = self
-      .player
-      .update()
+    // The game was given its server when it was made and shares it with nobody,
+    // so only a panic in an earlier round could stop this one.
+    #[allow(clippy::expect_used)]
+    let effects = self.player.update().expect("the round can be played");
+    let crashed = effects
       .iter()
       .filter(|effect| matches!(effect, EffectMsg::Message { content, .. } if content.contains("crashed into")))
       .count();
@@ -1016,14 +1029,14 @@ impl Game {
     self.world = entities(&self.player);
     for ship in jumping {
       if !self.world.ships.contains_key(ship) {
-        let hull = before.ships.get(ship).map_or(0, |ship| ship.read().unwrap().current_hull);
+        let hull = before.ships.get(ship).map_or(0, |ship| ship.current_hull);
         self.departed.insert(ship.to_string(), hull);
         if self.shaping.firepower != 0.0 {
           let side = usize::from(self.sides[1].ships.iter().any(|name| name == ship));
           let firepower = before
             .ships
             .get(ship)
-            .map_or(0.0, |left| firepower(&left.read().unwrap(), &self.sides[side].foes_at_start));
+            .map_or(0.0, |left| firepower(left, &self.sides[side].foes_at_start));
           self.departed_firepower.insert(ship.to_string(), firepower);
         }
       }
@@ -1052,7 +1065,7 @@ impl Game {
         continue;
       }
       let radius = state.post_radius;
-      state.at_post = in_play.any(|ship| (ship.read().unwrap().get_position() - post).magnitude() <= radius);
+      state.at_post = in_play.any(|ship| (ship.get_position() - post).magnitude() <= radius);
       if state.goal == Goal::Hold && state.at_post {
         state.held_rounds += 1;
         *reward += self.shaping.hold;
@@ -1111,9 +1124,6 @@ impl Game {
   }
 
   /// What a side has done so far, for its goal's score.
-  ///
-  /// # Panics
-  /// Panics if a ship's lock is poisoned.
   #[must_use]
   pub fn tally(&self, side: usize) -> Tally {
     let enemy = &self.sides[1 - side];

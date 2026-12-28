@@ -1,4 +1,4 @@
-import {Weapon, countOfKind, weaponGuns, weaponMounts} from "lib/weapon";
+import {Weapon, countOfKind, fullSalvo, weaponGuns, weaponMounts} from "lib/weapon";
 
 /**
  * Missiles, torpedoes and sandcaster canisters: in a mount, or in stores. And
@@ -16,11 +16,6 @@ export const MUNITIONS: {key: "missiles" | "torpedoes" | "sand"; kind: string; l
   {key: "sand", kind: "Sand", label: "canisters"},
 ];
 
-const BAY_SALVO: {[kind: string]: {[size: string]: number}} = {
-  Missile: {Small: 12, Medium: 24, Large: 120},
-  Torpedo: {Small: 3, Medium: 6, Large: 30},
-};
-
 /**
  * What a mount holds ready to fire, for every mount in the entry. Mirrors the
  * server's `mount_capacity`.
@@ -33,6 +28,8 @@ const BAY_SALVO: {[kind: string]: {[size: string]: number}} = {
  */
 export const mountCapacity = (weapon: Weapon, displacement: number): Magazine => {
   const has = (kind: string) => weaponGuns(weapon).some((gun) => gun.kind === kind);
+  // One mount's salvo: the count of mounts is applied at the end.
+  const salvo = (kind: string) => fullSalvo({...weapon, count: 1}, kind) ?? 0;
   const firmpoint = displacement < 100;
   const mount = weapon.mount;
   let one = EMPTY_MAGAZINE;
@@ -46,8 +43,8 @@ export const mountCapacity = (weapon: Weapon, displacement: number): Magazine =>
     one = {missiles: has("Missile") ? 25 : 0, torpedoes: has("Torpedo") ? 3 : 0, sand: 0};
   } else if (typeof mount === "object" && "Bay" in mount) {
     one = {
-      missiles: has("Missile") ? 12 * BAY_SALVO.Missile[mount.Bay] : 0,
-      torpedoes: has("Torpedo") ? 12 * BAY_SALVO.Torpedo[mount.Bay] : 0,
+      missiles: has("Missile") ? 12 * salvo("Missile") : 0,
+      torpedoes: has("Torpedo") ? 12 * salvo("Torpedo") : 0,
       sand: 0,
     };
   }

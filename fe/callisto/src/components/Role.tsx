@@ -9,7 +9,7 @@ import { TEAMS } from "lib/teams";
 
 import { useAppSelector, useAppDispatch } from "state/hooks";
 import { setRoleShip } from "state/userSlice";
-import { entitiesSelector } from "state/serverSlice";
+import { entitiesSelector, templatesSelector } from "state/serverSlice";
 
 const CUSTOM = "custom";
 /** The seat chooser's value for Fleet Command of a team: `fleet:Blue`. */
@@ -26,6 +26,7 @@ export const RoleChooser = () => {
   const squadron = useAppSelector((state) => state.user.squadron);
   const squadronsShown = useSquadronsShown();
   const entities = useAppSelector(entitiesSelector);
+  const templates = useAppSelector(templatesSelector);
   const [picking, setPicking] = useState(false);
   const dispatch = useAppDispatch();
 
@@ -75,6 +76,14 @@ export const RoleChooser = () => {
   // A single role shows as itself. More than one shows as Custom, since no
   // single option describes it -- the dialog is where the detail lives.
   const selectValue = roles.length === 1 ? String(roles[0]) : CUSTOM;
+
+  // Only a player at one ship's stations has a role to change.
+  const design = entities.ships.find((ship) => ship.name === shipName)?.design;
+  const freeRoleChange =
+    !commanding &&
+    !roles.includes(ViewMode.Observer) &&
+    design != null &&
+    (templates[design]?.features ?? []).some((feature) => feature.kind === "HolographicControls");
 
   return (
     <>
@@ -158,6 +167,9 @@ export const RoleChooser = () => {
           {roles.length > 1 ? rolesToString(roles) : "Custom\u2026"}
         </option>
       </select>
+      {freeRoleChange && (
+        <div className="role-note">Holographic controls: change role without losing a round. One role a round.</div>
+      )}
       {picking && (
         <RolePicker
           initial={roles.filter((r) => CUSTOMISABLE_ROLES.includes(r))}

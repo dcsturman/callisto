@@ -163,9 +163,10 @@ export function OrdersPanel() {
     setChosenKey(`squadron:${focus.name}`);
   }, [focus, referee, fleetTeam, squadron]);
   const target = targets.find((t) => t.key === chosenKey) ?? targets[0];
-  const [draft, setDraft] = useState(target?.current ?? "");
+  const standing = target?.current ?? "";
+  const [draft, setDraft] = useState(standing);
   // A new target, or its orders changed by someone else: show them as they stand.
-  useEffect(() => setDraft(target?.current ?? ""), [target?.key, target?.current]);
+  useEffect(() => setDraft(standing), [target?.key, standing]);
 
   if (!(referee || fleetTeam != null || squadron != null) || targets.length === 0 || target == null) {
     return null;

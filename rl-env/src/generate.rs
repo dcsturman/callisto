@@ -33,10 +33,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use callisto::combat::small_craft_dm;
 use callisto::crew::{Crew, Engineer, Skills};
 use callisto::entity::{Entities, Entity, Vec3};
 use callisto::ship::{
-  CounterMeasures, FeatureKind, Goal, Gun, Magazine, Post, ShipDesignTemplate, Team, WeaponMount, WeaponType,
+  CounterMeasures, FeatureKind, Goal, Gun, Magazine, Post, Salvo, ShipDesignTemplate, Team, WeaponMount, WeaponType,
 };
 use callisto::software::{Software, SoftwareKind};
 use rand::rngs::SmallRng;
@@ -54,8 +55,8 @@ pub enum Kind {
   Fleet,
   /// Small ships, drawn from every armed fighting design up to
   /// [`SKIRMISH_TONS`] (see [`skirmishers`]), the
-  /// sides roughly matched by price, each ship's fittings varied (see
-  /// [`vary`]), at any range from Medium to Distant. Drawn afresh for every
+  /// sides bought to about the same fighting strength, each ship's fittings
+  /// varied (see [`vary`]), at any range from Medium to Distant. Drawn afresh for every
   /// game (see [`Kind::redrawn`]), so the network meets thousands of
   /// matchups and has to learn from what a ship is, not which ship it is.
   Skirmish,
@@ -67,14 +68,16 @@ pub enum Kind {
   Battle,
   /// Mostly fighters: each side a swarm of armed craft in wings, now and then
   /// with one small ship among them, the sides bought to about the same
-  /// price. Drawn afresh every game.
+  /// fighting strength. Drawn afresh every game.
   Dogfight,
-  /// Ships with fighters in support: each side spends most of its budget on
-  /// small ships and the rest on a few wings of craft flying with them.
-  /// Drawn afresh every game.
+  /// Ships with fighters in support: each side has up to three small ships of
+  /// its own, and Blue spends the rest of its budget on wings of craft. Red
+  /// always holds where it starts, with half of Blue's craft. Drawn afresh
+  /// every game.
   Escort,
   /// Fighters against ships: one side, Blue or Red, all craft, the other
-  /// all ships, bought to about the same price. Drawn afresh every game.
+  /// all ships, bought to about the same fighting strength. Drawn afresh
+  /// every game.
   Strike,
 }
 
@@ -208,7 +211,6 @@ fn ball(radius: f64, density: f64) -> f64 {
 fn clear_of(world: &Entities, at: Vec3, moving: Vec3, radius: f64) -> bool {
   use cgmath::InnerSpace;
   world.ships.values().all(|ship| {
-    let ship = ship.read().unwrap();
     let out = ship.get_position() - at;
     let drift = ship.get_velocity() - moving;
     // Nearest she comes over the warning, on a straight line.
@@ -233,7 +235,7 @@ fn clear_of(world: &Entities, at: Vec3, moving: Vec3, radius: f64) -> bool {
 /// one, the fight is left in empty space.
 ///
 /// # Panics
-/// Panics if the lock cannot be obtained to read a ship.
+/// Panics if the world drawn goes round a body that is not there, which would be a bug here.
 pub fn add_worlds(world: &mut Entities, sides: &[(String, Vec<String>); 2], seed: u64) {
   use cgmath::InnerSpace;
   let mut rng = SmallRng::seed_from_u64(seed ^ 0x0B0D_1E5F_7E57_0001);
@@ -241,7 +243,7 @@ pub fn add_worlds(world: &mut Entities, sides: &[(String, Vec<String>); 2], seed
     let at: Vec<Vec3> = names
       .iter()
       .filter_map(|name| world.ships.get(name))
-      .map(|ship| ship.read().unwrap().get_position())
+      .map(callisto::entity::Entity::get_position)
       .collect();
     #[allow(clippy::cast_precision_loss)]
     let count = at.len().max(1) as f64;
@@ -314,7 +316,7 @@ pub fn add_worlds(world: &mut Entities, sides: &[(String, Vec<String>); 2], seed
         }
       }
     }
-    world.fixup_pointers().expect("the worlds just added name each other rightly");
+    world.check_references().expect("the worlds just added name each other rightly");
     return;
   }
 }
@@ -324,7 +326,7 @@ pub fn add_worlds(world: &mut Entities, sides: &[(String, Vec<String>); 2], seed
 /// enough to stop half their own meson gun's average hit. A capital is only
 /// matched with another within [`MATCHED_TONS`] of it, so the biggest may
 /// meet only their own class.
-pub const CAPITALS: [&str; 10] = [
+pub const CAPITALS: [&str; 11] = [
   "Battle Rider - Hadrian",
   "Planetoid Monitor - Jaellemo",
   "Strike Carrier - Wind",
@@ -335,12 +337,15 @@ pub const CAPITALS: [&str; 10] = [
   "Reserve Battleship - Kirkamshush Variant Alpha",
   "Battleship - Nechtliaz Variant Alpha",
   "Fleet Battleship - Chiqrr Variant Alpha",
+  "Fleet Cruiser - Yinsha Variant Alpha",
 ];
 /// The carriers among them, the craft they carry and how many berths they
-/// have for them.
-pub const CARRIERS: [(&str, &str, u32); 2] = [
+/// have for them. A carrier with berths for several designs carries the one
+/// named here.
+pub const CARRIERS: [(&str, &str, u32); 3] = [
   ("Strike Carrier - Wind", "Mantis Fighter", 80),
   ("Planetoid Monitor - Jaellemo", "Heavy Fighter", 30),
+  ("Fleet Cruiser - Yinsha Variant Alpha", "Shiapl Fighter", 30),
 ];
 /// The escorts a side's screen is drawn from.
 pub const ESCORTS: [&str; 8] = [
@@ -364,13 +369,21 @@ pub const APART: (f64, f64) = (6.0e7, 1.2e8);
 pub const CLOSING: (f64, f64) = (5_000.0, 20_000.0);
 /// How far a ship may sit from her fleet's middle, in metres.
 pub const SPREAD: f64 = 2.0e6;
-/// The share of games in which Red holds where it starts.
+/// The share of games in which Red holds where it starts, in every kind but
+/// [`Kind::Escort`], where it always does.
 pub const HOLD_SHARE: f64 = 0.3;
 
 /// A trained crew for `design`: skill 2 throughout, pilots 3 on craft,
 /// a spare gunner for every launcher and sandcaster mount (so reloading is
 /// free, as the capital designs have it), a second engineer and a sensor
-/// operator on anything over 1,000 tons, leadership on a capital.
+/// operator on anything over 1,000 tons, leadership on a capital. A one-seat
+/// ship has no gunners: her pilot fires her weapons.
+///
+/// # Arguments
+/// * `design` - The design to crew.
+///
+/// # Returns
+/// The crew.
 #[must_use]
 pub fn trained_crew(design: &ShipDesignTemplate) -> Crew {
   crew_at(design, 2)
@@ -378,7 +391,15 @@ pub fn trained_crew(design: &ShipDesignTemplate) -> Crew {
 
 /// A crew for `design` at `skill` throughout, laid out as [`trained_crew`]
 /// lays it out: pilots one better on craft, the spare gunners, the second
-/// engineer and sensor operator over 1,000 tons, leadership on a capital.
+/// engineer and sensor operator over 1,000 tons, leadership on a capital, and
+/// no gunners on a one-seat ship.
+///
+/// # Arguments
+/// * `design` - The design to crew.
+/// * `skill` - The level of every skill, a one-seat pilot's gunnery included.
+///
+/// # Returns
+/// The crew.
 #[must_use]
 pub fn crew_at(design: &ShipDesignTemplate, skill: u8) -> Crew {
   let mut crew = Crew::new();
@@ -410,8 +431,12 @@ pub fn crew_at(design: &ShipDesignTemplate, skill: u8) -> Crew {
         .any(|kind| matches!(kind, WeaponType::Missile | WeaponType::Torpedo | WeaponType::Sand))
     })
     .count();
-  for _ in 0..design.weapons.len() + reloads {
-    crew.add_gunnery(skill);
+  if design.crew <= 1 {
+    crew.set_pilot_gunnery(skill);
+  } else {
+    for _ in 0..design.weapons.len() + reloads {
+      crew.add_gunnery(skill);
+    }
   }
   if design.displacement >= 10_000 {
     crew.set_skill(Skills::Leadership, skill);
@@ -587,15 +612,224 @@ fn price(design: &ShipDesignTemplate) -> f64 {
   design.cost_mcr.unwrap_or_else(|| f64::from(design.displacement) * 0.25)
 }
 
-/// Ships from `pool` to about `budget`, at most `most` of them: of one
-/// design, or a mix of up to three, drawn from the designs the budget suits
-/// (none so dear that one breaks it, none so cheap that `most` of them
-/// leave most of it unspent). Buys until one more ship would take the
-/// spending further from the budget, and always at least one.
-fn buy(rng: &mut SmallRng, pool: &[Arc<ShipDesignTemplate>], budget: f64, most: usize) -> Vec<Arc<ShipDesignTemplate>> {
+/// The armours a design's guns are rated against, the mean taken: from a
+/// trader's none to a heavy fighter's.
+const RATED_ARMOURS: [u32; 4] = [0, 4, 8, 12];
+/// The shots a design's armour and hull are rated against: a pulse laser's
+/// 2D and a missile's 4D.
+const RATED_SHOTS: [u32; 2] = [2, 4];
+/// What a salvo is worth against its dice: point defence, flight time and
+/// empty magazines take most of it. Fitted, with the two below, to who won
+/// 3,800 generated fights played by the fleet network.
+const SALVO_SHARE: f64 = 0.25;
+/// The DM a bay weapon is rated at: DM-4 against craft of 100 tons or less
+/// (High Guard p. 31), the targets a bay most often meets in these fights.
+const RATED_BAY_DM: i32 = -4;
+/// How much of the shots Evade and a craft's size turn aside counts: the
+/// root of it. The pilots do not fly as evasively as the dice would allow.
+const MISS_POWER: f64 = 0.5;
+
+/// The chance a skill-1 gunner hits: 8 or more on 2D + 1 + `dm`.
+///
+/// # Arguments
+/// * `dm` - Every DM on the attack roll besides the gunner's skill.
+///
+/// # Returns
+/// The chance, from 0 to 1.
+fn hit_chance(dm: i32) -> f64 {
+  let rolls = (1..=6).flat_map(|a| (1..=6).map(move |b| a + b));
+  f64::from(u8::try_from(rolls.filter(|roll| roll + 1 + dm >= 8).count()).unwrap_or(36)) / 36.0
+}
+
+/// What a hit does to the hull, on average, before any Damage Multiple.
+///
+/// # Arguments
+/// * `dice` - How many D6 of damage the hit rolls.
+/// * `bonus` - Damage added to the roll.
+/// * `armour` - The armour taken off the total.
+///
+/// # Returns
+/// The mean of `dice`D + `bonus` less `armour`, no total counting below 0.
+fn through(dice: u32, bonus: u32, armour: u32) -> f64 {
+  let past = |total: u32| f64::from((total + bonus).saturating_sub(armour));
+  if dice > 12 {
+    // So many dice the spread hardly matters against armour.
+    return (3.5 * f64::from(dice) + f64::from(bonus) - f64::from(armour)).max(0.0);
+  }
+  let mut odds = vec![1.0];
+  for _ in 0..dice {
+    let mut next = vec![0.0; odds.len() + 6];
+    for (total, chance) in odds.iter().enumerate() {
+      for face in 1..=6 {
+        next[total + face] += chance / 6.0;
+      }
+    }
+    odds = next;
+  }
+  (0u32..).zip(&odds).map(|(total, chance)| chance * past(total)).sum()
+}
+
+/// An estimate, for comparing designs, of the hull damage a design's guns do
+/// in a round, each fired by a skill-1 gunner, on average over
+/// [`RATED_ARMOURS`].
+///
+/// Guns of a kind in one turret fire as one shot with their bonus, a
+/// launcher's whole salvo counts at [`SALVO_SHARE`] and a bay fires at
+/// [`RATED_BAY_DM`]. Sand, point defence, ion guns and bombardment weapons
+/// count for nothing. It is simpler than `callisto::combat`: it leaves out
+/// the Effect of the attack roll, range and screens, and takes armour off
+/// after adding a turret's bonus where combat takes it off before. The
+/// constants are fitted to the formula as it stands, so a change to it means
+/// fitting them, and calibrating the pools, again.
+///
+/// # Arguments
+/// * `design` - The design to rate.
+///
+/// # Returns
+/// Hull points a round; 0 for a design with nothing that harms a hull.
+fn firepower(design: &ShipDesignTemplate) -> f64 {
+  design
+    .weapons
+    .iter()
+    .map(|weapon| {
+      let mounts = f64::from(weapon.count);
+      weapon
+        .kinds()
+        .into_iter()
+        .filter_map(|kind| Some((kind, kind.profile(&weapon.mount)?)))
+        .filter(|(kind, profile)| {
+          !matches!(kind, WeaponType::Sand | WeaponType::PointDefense) && !profile.ion && !profile.bombardment
+        })
+        .map(|(kind, profile)| {
+          let guns = u32::try_from(weapon.guns.iter().filter(|gun| gun.kind == kind).count()).unwrap_or(1);
+          let dice = u32::from(profile.damage_dice);
+          let shot = |armour: u32| {
+            let armour = armour.saturating_sub(u32::from(profile.ap));
+            match profile.salvo {
+              Some(Salvo::PerGun) => f64::from(guns) * through(dice, 0, armour),
+              Some(Salvo::Fixed(size)) => f64::from(size) * through(dice, 0, armour),
+              None => through(dice, (guns - 1) * dice, armour) * f64::from(weapon.mount.damage_multiple()),
+            }
+          };
+          let mean: f64 = RATED_ARMOURS.iter().map(|&armour| shot(armour)).sum::<f64>() / RATED_ARMOURS.len() as f64;
+          let bay_dm = if matches!(weapon.mount, WeaponMount::Bay(_)) && profile.salvo.is_none() {
+            RATED_BAY_DM
+          } else {
+            0
+          };
+          let share = if profile.salvo.is_some() { SALVO_SHARE } else { 1.0 };
+          mounts * hit_chance(profile.hit_mod + bay_dm) * mean * share
+        })
+        .sum::<f64>()
+    })
+    .sum()
+}
+
+/// How much fire a design stands: its hull, stretched by how much of the
+/// [`RATED_SHOTS`] its armour stops and, to [`MISS_POWER`], how many miss for
+/// its Evade and, a craft, its size.
+///
+/// # Arguments
+/// * `design` - The design to rate.
+///
+/// # Returns
+/// The hull points an unarmoured ship that dodges nothing would need to stand
+/// as much.
+fn toughness(design: &ShipDesignTemplate) -> f64 {
+  let bare: f64 = RATED_SHOTS.iter().map(|&dice| through(dice, 0, 0)).sum();
+  let armoured: f64 = RATED_SHOTS.iter().map(|&dice| through(dice, 0, design.armor)).sum();
+  let evade = design
+    .software
+    .iter()
+    .filter(|software| software.kind == SoftwareKind::Evade)
+    .map(|software| i32::from(software.level))
+    .max()
+    .unwrap_or(0);
+  let dm = small_craft_dm(design.displacement) - evade;
+  let missed = hit_chance(0) / hit_chance(dm).max(1.0 / 36.0);
+  f64::from(design.hull) * bare / armoured.max(0.05) * missed.powf(MISS_POWER)
+}
+
+/// A design's fighting strength, for matching sides: the root of its
+/// firepower times its toughness, so that a side's strength is about the sum
+/// of its ships' (Lanchester's square law).
+///
+/// # Arguments
+/// * `design` - The design to rate.
+///
+/// # Returns
+/// The strength, which means something only beside another design's; 0 for a
+/// design with no [`firepower`].
+fn strength(design: &ShipDesignTemplate) -> f64 {
+  (firepower(design) * toughness(design)).sqrt()
+}
+
+/// What a design is worth to a side: its [`strength`] in megacredits, at
+/// what a typical design pays for strength. Price alone does not say how well
+/// a design fights, least of all a fighter's, several times stronger for its
+/// cost than most ships.
+struct Rating {
+  /// Megacredits a unit of [`strength`], the median over the designs rated.
+  scale: f64,
+}
+
+impl Rating {
+  /// Sets the scale from every armed design up to [`SKIRMISH_TONS`].
+  ///
+  /// # Arguments
+  /// * `designs` - Every design there is, by name.
+  ///
+  /// # Returns
+  /// The rating, its scale 1 if no design can be rated.
+  fn new<S: std::hash::BuildHasher>(designs: &HashMap<String, Arc<ShipDesignTemplate>, S>) -> Self {
+    let mut ratios: Vec<f64> = designs_where(designs, |design| design.displacement <= SKIRMISH_TONS && armed(design))
+      .iter()
+      .filter(|design| strength(design) > 0.0)
+      .map(|design| price(design) / strength(design))
+      .collect();
+    ratios.sort_by(f64::total_cmp);
+    Rating {
+      scale: ratios.get(ratios.len() / 2).copied().unwrap_or(1.0),
+    }
+  }
+
+  /// What a design is worth.
+  ///
+  /// # Arguments
+  /// * `design` - The design to rate.
+  ///
+  /// # Returns
+  /// Its worth in megacredits, at least 1.
+  fn of(&self, design: &ShipDesignTemplate) -> f64 {
+    (self.scale * strength(design)).max(1.0)
+  }
+}
+
+/// Buys ships of one design, or a mix of up to three, drawn from the designs
+/// the budget suits: none so strong that one breaks it, none so weak that
+/// `most` of them leave most of it unspent. Buys until one more ship would
+/// take the spending further from the budget.
+///
+/// # Arguments
+/// * `rng` - Draws the designs.
+/// * `pool` - The designs to choose from. Must not be empty.
+/// * `budget` - What to spend, in megacredits of `rating`'s worth.
+/// * `most` - The most ships to buy.
+/// * `rating` - What each design is worth.
+///
+/// # Returns
+/// The ships in the order bought, a design apiece: at least one, unless
+/// `most` is 0.
+///
+/// # Panics
+/// If `pool` is empty.
+fn buy(
+  rng: &mut SmallRng, pool: &[Arc<ShipDesignTemplate>], budget: f64, most: usize, rating: &Rating,
+) -> Vec<Arc<ShipDesignTemplate>> {
+  let worth = |design: &ShipDesignTemplate| rating.of(design);
   let suits = |design: &&Arc<ShipDesignTemplate>| {
-    let price = price(design);
-    price <= budget * 1.25 && price * most as f64 >= budget * 0.75
+    let worth = worth(design);
+    worth <= budget * 1.25 && worth * most as f64 >= budget * 0.75
   };
   let mut suited: Vec<&Arc<ShipDesignTemplate>> = pool.iter().filter(suits).collect();
   if suited.is_empty() {
@@ -603,7 +837,7 @@ fn buy(rng: &mut SmallRng, pool: &[Arc<ShipDesignTemplate>], budget: f64, most: 
     suited.extend(
       pool
         .iter()
-        .min_by(|a, b| (price(a) / budget).ln().abs().total_cmp(&(price(b) / budget).ln().abs())),
+        .min_by(|a, b| (worth(a) / budget).ln().abs().total_cmp(&(worth(b) / budget).ln().abs())),
     );
   }
   let kinds = if rng.gen_bool(0.5) { 1 } else { rng.gen_range(2..=3) };
@@ -616,11 +850,11 @@ fn buy(rng: &mut SmallRng, pool: &[Arc<ShipDesignTemplate>], budget: f64, most: 
     // ship, far short of the budget.
     let Some(design) = (0..picks.len())
       .map(|turn| picks[(side.len() + turn) % picks.len()])
-      .find(|design| side.is_empty() || spent + price(design) / 2.0 <= budget)
+      .find(|design| side.is_empty() || spent + worth(design) / 2.0 <= budget)
     else {
       break;
     };
-    spent += price(design);
+    spent += worth(design);
     side.push(Arc::clone(design));
   }
   side
@@ -683,8 +917,9 @@ fn skirmish<S: std::hash::BuildHasher>(
   let budget = rng.gen_range(SKIRMISH_BUDGET.0.ln()..=SKIRMISH_BUDGET.1.ln()).exp();
   // Both sides spend the same: a fight one side has won before it starts
   // teaches nothing (see `crate::calibrate`).
-  let blue = buy(&mut rng, &pool, budget, SKIRMISH_SIDE);
-  let red = buy(&mut rng, &pool, budget, SKIRMISH_SIDE);
+  let rating = Rating::new(designs);
+  let blue = buy(&mut rng, &pool, budget, SKIRMISH_SIDE, &rating);
+  let red = buy(&mut rng, &pool, budget, SKIRMISH_SIDE, &rating);
   let apart = rng.gen_range(SKIRMISH_APART.0.ln()..=SKIRMISH_APART.1.ln()).exp();
   let closing = rng.gen_range(0.0..=5_000.0);
   let hold = rng.gen_bool(HOLD_SHARE);
@@ -705,7 +940,7 @@ fn skirmish<S: std::hash::BuildHasher>(
       }
       let squadron = flown.iter().position(|name| *name == base.name).map_or(1, |at| at + 1);
       world.add_ship(name.clone(), at, velocity, &design, Some(crew_at(&design, skill)), None);
-      let mut ship = world.ships[&name].write().unwrap();
+      let ship = world.ships.get_mut(&name).unwrap();
       ship.team = Some(team);
       ship.squadron = Some(format!("{team:?} Squadron {squadron}"));
       if hold {
@@ -917,14 +1152,14 @@ fn battle<S: std::hash::BuildHasher>(
       let at = centre + scatter(&mut rng, SPREAD);
       let crew = crew_at(&posted.design, posted.skill);
       world.add_ship(name.clone(), at, velocity, &posted.design, Some(crew), None);
-      post(&mut world.ships[&name].write().unwrap(), posted.squadron.clone());
+      post(world.ships.get_mut(&name).unwrap(), posted.squadron.clone());
       let Some((craft, count)) = &posted.craft else { continue };
       let skill = rng.gen_range(1..=3);
       for k in 0..*count {
         let wing = format!("{name} Wing {}", k / WING + 1);
         let craft_name = format!("{wing}-{:02}", k % WING + 1);
         world.add_ship(craft_name.clone(), at, velocity, craft, Some(crew_at(craft, skill)), None);
-        post(&mut world.ships[&craft_name].write().unwrap(), wing);
+        post(world.ships.get_mut(&craft_name).unwrap(), wing);
         world
           .embark_ship(&craft_name, &name)
           .unwrap_or_else(|e| panic!("{craft_name} aboard {name}: {e}"));
@@ -938,11 +1173,19 @@ fn battle<S: std::hash::BuildHasher>(
 pub const FIGHTER_BUDGET: (f64, f64) = (50.0, 300.0);
 /// The most craft a side fields in a fighter fight.
 pub const FIGHTERS: usize = 16;
-/// The most craft flying in support of an escort side's ships.
-pub const SUPPORT: usize = 10;
+/// What an escort fight's attacker aims to spend, in megacredits of fighting
+/// strength ([`Rating`]), drawn evenly on a log scale. It may end a little
+/// over. Little enough that the fight is settled within a game's rounds.
+pub const ESCORT_BUDGET: (f64, f64) = (150.0, 1_000.0);
+/// The most ships a side brings to an escort fight, besides its craft.
+pub const ESCORT_SHIPS: usize = 3;
+/// The most craft flying in support of the attacker's ships in an escort
+/// fight: beside two ships, the rest of the network's [`MAX_SIDE`] slots. The
+/// defender has half as many as the attacker.
+pub const SUPPORT: usize = MAX_SIDE - 2;
 /// The share of an escort side's budget spent on its ships; the rest buys
 /// its craft.
-pub const SHIPS_SHARE: (f64, f64) = (0.6, 0.85);
+pub const SHIPS_SHARE: (f64, f64) = (0.3, 0.6);
 /// The share of dogfights in which a side brings one small ship.
 pub const DOGFIGHT_SHIP: f64 = 0.4;
 
@@ -950,20 +1193,62 @@ pub const DOGFIGHT_SHIP: f64 = 0.4;
 /// it flies in.
 type Bought = Vec<(Arc<ShipDesignTemplate>, String)>;
 
-/// Craft bought for `team` to about `budget`, at most `most` of them, in
-/// wings of at most [`WING`].
-fn wings(rng: &mut SmallRng, craft: &[Arc<ShipDesignTemplate>], budget: f64, most: usize, team: Team) -> Bought {
-  buy(rng, craft, budget, most)
+/// Buys craft for a side, in wings of at most [`WING`].
+///
+/// # Arguments
+/// * `rng` - Draws the designs.
+/// * `craft` - The designs to choose from. Must not be empty.
+/// * `budget` - What to spend, in megacredits of `rating`'s worth.
+/// * `most` - The most craft to buy.
+/// * `team` - The side they fly for, which names the wings.
+/// * `rating` - What each design is worth.
+///
+/// # Returns
+/// Each craft's design and the name of her wing.
+///
+/// # Panics
+/// If `craft` is empty.
+fn wings(
+  rng: &mut SmallRng, craft: &[Arc<ShipDesignTemplate>], budget: f64, most: usize, team: Team, rating: &Rating,
+) -> Bought {
+  in_wings(buy(rng, craft, budget, most, rating), team)
+}
+
+/// Forms a side's craft into wings of at most [`WING`], in order.
+///
+/// # Arguments
+/// * `craft` - Each craft's design.
+/// * `team` - The side they fly for, which names the wings.
+///
+/// # Returns
+/// Each craft's design and the name of her wing.
+fn in_wings(craft: impl IntoIterator<Item = Arc<ShipDesignTemplate>>, team: Team) -> Bought {
+  craft
     .into_iter()
     .enumerate()
     .map(|(n, design)| (design, format!("{team:?} Wing {}", n / WING + 1)))
     .collect()
 }
 
-/// Ships bought for `team` to about `budget`, at most `most`, a squadron a
-/// design.
-fn squadrons(rng: &mut SmallRng, ships: &[Arc<ShipDesignTemplate>], budget: f64, most: usize, team: Team) -> Bought {
-  let bought = buy(rng, ships, budget, most);
+/// Buys ships for a side, a squadron a design.
+///
+/// # Arguments
+/// * `rng` - Draws the designs.
+/// * `ships` - The designs to choose from. Must not be empty.
+/// * `budget` - What to spend, in megacredits of `rating`'s worth.
+/// * `most` - The most ships to buy.
+/// * `team` - The side they fly for, which names the squadrons.
+/// * `rating` - What each design is worth.
+///
+/// # Returns
+/// Each ship's design and the name of her squadron.
+///
+/// # Panics
+/// If `ships` is empty.
+fn squadrons(
+  rng: &mut SmallRng, ships: &[Arc<ShipDesignTemplate>], budget: f64, most: usize, team: Team, rating: &Rating,
+) -> Bought {
+  let bought = buy(rng, ships, budget, most, rating);
   let mut flown: Vec<String> = Vec::new();
   bought
     .into_iter()
@@ -977,8 +1262,80 @@ fn squadrons(rng: &mut SmallRng, ships: &[Arc<ShipDesignTemplate>], budget: f64,
     .collect()
 }
 
-/// A dogfight, an escort fight or a strike for `seed`: see [`Kind::Dogfight`],
+/// Draws both sides of an escort fight: ships of each side's own to one
+/// budget, wings of craft for Blue, who attacks, and every other one of those
+/// craft for Red, who defends. The defender wins if any of its force is still
+/// at its post when time runs out, which full wings make too easy.
+///
+/// # Arguments
+/// * `rng` - Draws the designs.
+/// * `ships` - The ship designs to choose from. Must not be empty.
+/// * `craft` - The craft designs to choose from. Must not be empty.
+/// * `budget` - What the attacker spends, in megacredits of `rating`'s worth.
+/// * `rating` - What each design is worth.
+///
+/// # Returns
+/// Blue's side, then Red's, each with its ships first.
+///
+/// # Panics
+/// If `ships` or `craft` is empty.
+fn escort_sides(
+  rng: &mut SmallRng, ships: &[Arc<ShipDesignTemplate>], craft: &[Arc<ShipDesignTemplate>], budget: f64,
+  rating: &Rating,
+) -> Vec<Bought> {
+  let for_ships = budget * rng.gen_range(SHIPS_SHARE.0..=SHIPS_SHARE.1);
+  let mut attacker = squadrons(rng, ships, for_ships, ESCORT_SHIPS, Team::Blue, rating);
+  let mut defender = squadrons(rng, ships, for_ships, ESCORT_SHIPS, Team::Red, rating);
+  let most = SUPPORT.min(MAX_SIDE - attacker.len());
+  let bought = buy(rng, craft, budget - for_ships, most, rating);
+  defender.extend(in_wings(bought.iter().step_by(2).cloned(), Team::Red));
+  attacker.extend(in_wings(bought, Team::Blue));
+  vec![attacker, defender]
+}
+
+/// Draws one side of a dogfight: craft in wings, and some of the time one
+/// small ship among them.
+///
+/// # Arguments
+/// * `rng` - Draws the designs.
+/// * `ships` - The ship designs to choose from. Must not be empty.
+/// * `craft` - The craft designs to choose from. Must not be empty.
+/// * `budget` - What the side spends, in megacredits of `rating`'s worth.
+/// * `team` - The side.
+/// * `rating` - What each design is worth.
+///
+/// # Returns
+/// The side, its ship first if it has one.
+///
+/// # Panics
+/// If `ships` or `craft` is empty.
+fn dogfight_side(
+  rng: &mut SmallRng, ships: &[Arc<ShipDesignTemplate>], craft: &[Arc<ShipDesignTemplate>], budget: f64, team: Team,
+  rating: &Rating,
+) -> Bought {
+  let mut side = Bought::new();
+  let mut left = budget;
+  if rng.gen_bool(DOGFIGHT_SHIP) {
+    let share = rng.gen_range(0.2..=0.4);
+    side = squadrons(rng, ships, budget * share, 1, team, rating);
+    left -= side.iter().map(|(design, _)| rating.of(design)).sum::<f64>();
+  }
+  side.extend(wings(rng, craft, left.max(budget * 0.3), FIGHTERS, team, rating));
+  side
+}
+
+/// Draws a dogfight, an escort fight or a strike: see [`Kind::Dogfight`],
 /// [`Kind::Escort`] and [`Kind::Strike`].
+///
+/// # Arguments
+/// * `kind` - Which of the three.
+/// * `seed` - The same seed and designs give the same fight.
+/// * `designs` - Every ship design, by name.
+/// * `world` - The empty world the ships are put in.
+///
+/// # Panics
+/// If `kind` is not one of the three, or `designs` has no armed craft or no
+/// armed ship small enough.
 fn fighter_fight<S: std::hash::BuildHasher>(
   kind: Kind, seed: u64, designs: &HashMap<String, Arc<ShipDesignTemplate>, S>, world: &mut Entities,
 ) {
@@ -988,63 +1345,67 @@ fn fighter_fight<S: std::hash::BuildHasher>(
     (100..=SKIRMISH_TONS).contains(&design.displacement) && armed(design)
   });
   assert!(!craft.is_empty() && !ships.is_empty(), "no designs a fighter fight can draw");
-  let budget = match kind {
-    Kind::Escort => rng.gen_range(SKIRMISH_BUDGET.0.max(150.0).ln()..=SKIRMISH_BUDGET.1.ln()),
-    _ => rng.gen_range(FIGHTER_BUDGET.0.ln()..=FIGHTER_BUDGET.1.ln()),
-  }
-  .exp();
-  let fighters_are_blue = rng.gen_bool(0.5);
-  let mut sides: Vec<Bought> = Vec::new();
-  for team in [Team::Blue, Team::Red] {
-    let spend = budget;
-    let side = match kind {
-      Kind::Dogfight => {
-        let mut side = Bought::new();
-        let mut left = spend;
-        if rng.gen_bool(DOGFIGHT_SHIP) {
-          let share = rng.gen_range(0.2..=0.4);
-          let ship = squadrons(&mut rng, &ships, spend * share, 1, team);
-          left -= ship.iter().map(|(design, _)| price(design)).sum::<f64>();
-          side.extend(ship);
-        }
-        side.extend(wings(&mut rng, &craft, left.max(spend * 0.3), FIGHTERS, team));
-        side
-      }
-      Kind::Escort => {
-        let share = rng.gen_range(SHIPS_SHARE.0..=SHIPS_SHARE.1);
-        let mut side = squadrons(&mut rng, &ships, spend * share, SKIRMISH_SIDE - 2, team);
-        let left = spend - side.iter().map(|(design, _)| price(design)).sum::<f64>();
-        let most = SUPPORT.min(MAX_SIDE - side.len());
-        side.extend(wings(&mut rng, &craft, left.max(spend * 0.1), most, team));
-        side
-      }
-      _ => {
-        if (team == Team::Blue) == fighters_are_blue {
-          wings(&mut rng, &craft, spend, FIGHTERS, team)
-        } else {
-          squadrons(&mut rng, &ships, spend, SKIRMISH_SIDE, team)
-        }
-      }
-    };
-    sides.push(side);
-  }
+  let rating = Rating::new(designs);
+  let teams = [Team::Blue, Team::Red];
+  // Only a strike uses the side drawn, but every kind draws it, so that a
+  // seed keeps its fight.
+  let mut budget_and_side = |(least, most): (f64, f64)| {
+    let budget = rng.gen_range(least.ln()..=most.ln()).exp();
+    (budget, rng.gen_bool(0.5))
+  };
+  let sides: Vec<Bought> = match kind {
+    Kind::Dogfight => {
+      let (budget, _) = budget_and_side(FIGHTER_BUDGET);
+      teams
+        .into_iter()
+        .map(|team| dogfight_side(&mut rng, &ships, &craft, budget, team, &rating))
+        .collect()
+    }
+    Kind::Escort => {
+      let (budget, _) = budget_and_side(ESCORT_BUDGET);
+      escort_sides(&mut rng, &ships, &craft, budget, &rating)
+    }
+    Kind::Strike => {
+      let (budget, fighters_are_blue) = budget_and_side(FIGHTER_BUDGET);
+      teams
+        .into_iter()
+        .map(|team| {
+          if (team == Team::Blue) == fighters_are_blue {
+            wings(&mut rng, &craft, budget, FIGHTERS, team, &rating)
+          } else {
+            squadrons(&mut rng, &ships, budget, SKIRMISH_SIDE, team, &rating)
+          }
+        })
+        .collect()
+    }
+    Kind::Capital | Kind::Carrier | Kind::Fleet | Kind::Skirmish | Kind::Battle => {
+      panic!("{kind:?} is not a fighter fight")
+    }
+  };
   let apart = rng.gen_range(SKIRMISH_APART.0.ln()..=SKIRMISH_APART.1.ln()).exp();
   let closing = rng.gen_range(0.0..=5_000.0);
-  let hold = rng.gen_bool(HOLD_SHARE);
+  let hold = kind == Kind::Escort || rng.gen_bool(HOLD_SHARE);
   let fleets = [
     (Team::Blue, Vec3::new(0.0, 0.0, 0.0), Vec3::new(closing, 0.0, 0.0), false),
     (Team::Red, Vec3::new(apart, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0), hold),
   ];
+  // An escort fight's wings, by number, have the same crew skill on both sides.
+  let mut wing_skills: HashMap<usize, u8> = HashMap::new();
   for ((team, centre, velocity, hold), side) in fleets.into_iter().zip(sides) {
-    // A crew skill a squadron or wing.
-    let mut skills: HashMap<String, u8> = HashMap::new();
+    // Every other squadron or wing has a crew skill of its own.
+    let mut skills: HashMap<&str, u8> = HashMap::new();
+    let ships = side.iter().filter(|(design, _)| design.displacement >= 100).count();
     for (n, (base, squadron)) in side.iter().enumerate() {
       let design = Arc::new(vary(base, &mut rng));
-      let skill = *skills.entry(squadron.clone()).or_insert_with(|| rng.gen_range(1..=3));
+      let skill = if kind == Kind::Escort && n >= ships {
+        *wing_skills.entry((n - ships) / WING).or_insert_with(|| rng.gen_range(1..=3))
+      } else {
+        *skills.entry(squadron).or_insert_with(|| rng.gen_range(1..=3))
+      };
       let name = format!("{team:?} {}", n + 1);
       let at = centre + scatter(&mut rng, SKIRMISH_SPREAD);
       world.add_ship(name.clone(), at, velocity, &design, Some(crew_at(&design, skill)), None);
-      let mut ship = world.ships[&name].write().unwrap();
+      let ship = world.ships.get_mut(&name).unwrap();
       ship.team = Some(team);
       ship.squadron = Some(squadron.clone());
       if hold {
@@ -1123,14 +1484,13 @@ pub fn generate<S: std::hash::BuildHasher>(
       );
       let at = place(&mut rng, fleet);
       world.add_ship(name.clone(), at, fleet.velocity, &template, Some(trained_crew(&template)), None);
-      let mut ship = world.ships[&name].write().unwrap();
+      let ship = world.ships.get_mut(&name).unwrap();
       ship.team = Some(fleet.team);
       ship.squadron = Some(squadron.clone());
       if fleet.hold {
         ship.goal = Some(Goal::Hold);
         ship.post = Some(Post::At([fleet.centre.x, fleet.centre.y, fleet.centre.z]));
       }
-      drop(ship);
       names.push(name);
     }
     for (carrier, craft_design, count) in &drawn.aboard {
@@ -1138,10 +1498,10 @@ pub fn generate<S: std::hash::BuildHasher>(
       let carrier_name = &names[*carrier];
       for k in 0..*count {
         let name = format!("{carrier_name} Wing {}-{:02}", k / 20 + 1, k % 20 + 1);
-        let at = world.ships[carrier_name].read().unwrap().get_position();
+        let at = world.ships[carrier_name].get_position();
         world.add_ship(name.clone(), at, fleet.velocity, &template, Some(trained_crew(&template)), None);
         {
-          let mut craft = world.ships[&name].write().unwrap();
+          let craft = world.ships.get_mut(&name).unwrap();
           craft.team = Some(fleet.team);
           craft.squadron = Some(format!("{carrier_name} Wing {}", k / 20 + 1));
           if fleet.hold {
@@ -1163,7 +1523,7 @@ mod tests {
   use super::*;
   use cgmath::InnerSpace;
 
-  fn designs() -> Arc<HashMap<String, Arc<ShipDesignTemplate>>> {
+  pub(super) fn designs() -> Arc<HashMap<String, Arc<ShipDesignTemplate>>> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     runtime.block_on(async {
       callisto::ship::replace_ship_templates(
@@ -1215,7 +1575,6 @@ mod tests {
         let on_plot: Vec<_> = world
           .ships
           .values()
-          .map(|ship| ship.read().unwrap())
           .filter(|ship| format!("{:?}", ship.team.unwrap()) == team)
           .collect();
         assert!(on_plot.len() >= 3, "{seed}: {} on the plot", on_plot.len());
@@ -1237,16 +1596,14 @@ mod tests {
       let blue: Vec<Vec3> = world
         .ships
         .values()
-        .map(|ship| ship.read().unwrap())
         .filter(|ship| ship.team == Some(Team::Blue))
-        .map(|ship| ship.get_position())
+        .map(callisto::entity::Entity::get_position)
         .collect();
       let red: Vec<Vec3> = world
         .ships
         .values()
-        .map(|ship| ship.read().unwrap())
         .filter(|ship| ship.team == Some(Team::Red))
-        .map(|ship| ship.get_position())
+        .map(callisto::entity::Entity::get_position)
         .collect();
       let nearest = blue
         .iter()
@@ -1282,7 +1639,6 @@ mod tests {
         assert!((1..=SKIRMISH_SIDE).contains(&ships.len()), "{seed}: {} ships", ships.len());
       }
       for ship in world.ships.values() {
-        let ship = ship.read().unwrap();
         assert!(
           ship.design.displacement <= SKIRMISH_TONS,
           "{seed}: {} at {} tons",
@@ -1302,9 +1658,8 @@ mod tests {
         world
           .ships
           .values()
-          .map(|ship| ship.read().unwrap())
           .filter(|ship| ship.team == Some(team))
-          .map(|ship| ship.get_position())
+          .map(callisto::entity::Entity::get_position)
           .collect()
       };
       let (blue, red) = (at(Team::Blue), at(Team::Red));
@@ -1327,17 +1682,54 @@ mod tests {
     );
   }
 
+  /// A design is worth more for more guns, more armour or more Evade, and
+  /// the same design as a craft is worth more for being hard to hit.
+  #[test]
+  fn worth_follows_what_a_design_can_do() {
+    let designs = designs();
+    let rating = Rating::new(&designs);
+    let base = (*designs["Free Trader"]).clone();
+    let worth = rating.of(&base);
+    let mut armed = base.clone();
+    armed.weapons.extend(base.weapons.iter().cloned());
+    let mut armoured = base.clone();
+    armoured.armor += 6;
+    let mut evasive = base.clone();
+    evasive.software.retain(|software| software.kind != SoftwareKind::Evade);
+    evasive.software.push(Software::new(SoftwareKind::Evade, 2));
+    let mut small = base.clone();
+    small.displacement = 10;
+    for (what, design) in [
+      ("guns", armed),
+      ("armour", armoured),
+      ("evade", evasive),
+      ("size", small),
+    ] {
+      assert!(
+        rating.of(&design) > worth * 1.1,
+        "{what}: {} against {worth}",
+        rating.of(&design)
+      );
+    }
+    let unarmed = ShipDesignTemplate {
+      weapons: vec![],
+      ..base
+    };
+    assert!(rating.of(&unarmed) <= 1.0, "no guns, no worth");
+  }
+
   /// A side buys to its budget: near it when the designs allow, never more
   /// ships than it may field, and always at least one.
   #[test]
   fn a_side_buys_to_about_its_budget() {
     let designs = designs();
     let pool = skirmishers(&designs);
+    let rating = Rating::new(&designs);
     let mut rng = SmallRng::seed_from_u64(3);
     for budget in [40.0, 150.0, 600.0, 3_000.0] {
       for _ in 0..200 {
-        let side = buy(&mut rng, &pool, budget, SKIRMISH_SIDE);
-        let spent: f64 = side.iter().map(|design| price(design)).sum();
+        let side = buy(&mut rng, &pool, budget, SKIRMISH_SIDE, &rating);
+        let spent: f64 = side.iter().map(|design| rating.of(design)).sum();
         assert!((1..=SKIRMISH_SIDE).contains(&side.len()), "{} ships for {budget}", side.len());
         assert!((0.4..=2.0).contains(&(spent / budget)), "spent {spent} of {budget}");
       }
@@ -1345,20 +1737,18 @@ mod tests {
   }
 
   /// A dogfight is craft with at most one ship a side, an escort fight ships
-  /// with craft, a strike all craft against all ships; each within the
-  /// network's slots, the sides near enough even.
+  /// with craft where Red defends with half Blue's craft, a strike all craft
+  /// against all ships; each within the network's slots, the sides near enough
+  /// even.
   #[test]
   fn fighter_fights_are_mostly_craft_ships_with_craft_or_craft_against_ships() {
     let designs = designs();
     let side_of = |world: &Entities, team: Team| -> Vec<callisto::ship::Ship> {
-      world
-        .ships
-        .values()
-        .map(|ship| ship.read().unwrap().clone())
-        .filter(|ship| ship.team == Some(team))
-        .collect()
+      world.ships.values().filter(|&ship| ship.team == Some(team)).cloned().collect()
     };
     let craft = |ships: &[callisto::ship::Ship]| ships.iter().filter(|ship| ship.design.displacement < 100).count();
+    let rating = Rating::new(&designs);
+    let mut most_craft = 0;
     for kind in [Kind::Dogfight, Kind::Escort, Kind::Strike] {
       assert!(kind.redrawn());
       let mut prices = Vec::new();
@@ -1379,20 +1769,60 @@ mod tests {
             Kind::Escort => assert!(small >= 1 && small < all, "{seed}: {small} craft of {all}"),
             _ => assert!(small == 0 || small == all, "{seed}: {small} craft of {all}"),
           }
-          prices.push(ships.iter().map(|ship| price(&ship.design)).sum::<f64>());
+          prices.push(ships.iter().map(|ship| rating.of(&ship.design)).sum::<f64>());
         }
         if kind == Kind::Strike {
           let fighters = sides.iter().filter(|ships| craft(ships) == ships.len()).count();
           assert_eq!(fighters, 1, "{seed}: one side all craft, the other all ships");
         }
+        if kind == Kind::Escort {
+          let [attacker, defender] = &sides;
+          assert_eq!(
+            craft(defender),
+            craft(attacker).div_ceil(2),
+            "{seed}: half the attacker's craft"
+          );
+          assert!(craft(attacker) <= SUPPORT, "{seed}: {} craft", craft(attacker));
+          assert!(
+            sides.iter().all(|ships| ships.len() - craft(ships) <= ESCORT_SHIPS),
+            "{seed}: a few ships a side"
+          );
+          assert!(attacker.iter().all(|ship| ship.goal.is_none()), "{seed}: Blue attacks");
+          assert!(
+            defender.iter().all(|ship| ship.goal == Some(Goal::Hold) && ship.post.is_some()),
+            "{seed}: Red defends"
+          );
+          let wing_skills = |ships: &[callisto::ship::Ship]| -> std::collections::BTreeMap<String, u8> {
+            ships
+              .iter()
+              .filter(|ship| ship.design.displacement < 100)
+              .filter_map(|ship| {
+                let wing = ship.squadron.as_deref()?.split_once(' ')?.1;
+                Some((wing.to_string(), ship.get_crew().get_pilot()))
+              })
+              .collect()
+          };
+          let attacking = wing_skills(attacker);
+          assert!(
+            wing_skills(defender)
+              .iter()
+              .all(|(wing, skill)| attacking.get(wing) == Some(skill)),
+            "{seed}: the same crews in the same wings"
+          );
+          most_craft = most_craft.max(craft(attacker));
+        }
         let again = generate(kind, seed, &designs);
         assert_eq!(again.ships.len(), world.ships.len());
       }
-      // Bought to about one budget: the sides' prices are near each other.
+      // Bought to about one budget: the sides' worth is near each other's.
       let ratios: Vec<f64> = prices.chunks(2).map(|pair| (pair[1] / pair[0]).ln().abs()).collect();
       let even = ratios.iter().filter(|ratio| **ratio < 0.7).count();
       assert!(even >= 80, "{kind:?}: only {even} of 100 fights within a factor of two");
     }
+    assert!(
+      (15..=SUPPORT).contains(&most_craft),
+      "the biggest escort wings: {most_craft} craft"
+    );
   }
 
   /// A fleet action is capitals, a screen and craft, in squadrons, within the
@@ -1407,12 +1837,7 @@ mod tests {
       let mut line_up = Vec::new();
       let mut prices = Vec::new();
       for team in [Team::Blue, Team::Red] {
-        let ships: Vec<_> = world
-          .ships
-          .values()
-          .map(|ship| ship.read().unwrap().clone())
-          .filter(|ship| ship.team == Some(team))
-          .collect();
+        let ships: Vec<_> = world.ships.values().filter(|&ship| ship.team == Some(team)).cloned().collect();
         let aboard: usize = ships.iter().map(|ship| ship.embarked.len()).sum();
         assert!(ships.len() + aboard <= MAX_SIDE, "{seed}: {} ships", ships.len() + aboard);
         let capitals = ships.iter().filter(|ship| ship.design.displacement >= CAPITAL_TONS).count();
@@ -1518,7 +1943,7 @@ mod tests {
     let mut held = 0;
     for seed in 0..20 {
       let world = generate(Kind::Capital, seed, &designs);
-      let ships: Vec<_> = world.ships.values().map(|ship| ship.read().unwrap()).collect();
+      let ships: Vec<_> = world.ships.values().collect();
       assert!(ships.iter().all(|ship| ship.embarked.is_empty()), "{seed}");
       assert!(
         ships
@@ -1557,7 +1982,6 @@ mod tests {
           let mut ships: Vec<(String, u32, usize)> = world
             .ships
             .values()
-            .map(|ship| ship.read().unwrap())
             .filter(|ship| ship.team == Some(team) && ship.design.displacement >= 100)
             .map(|ship| {
               let place = ship.get_name().split_once(' ').map_or("", |(_, place)| place).to_string();
@@ -1580,6 +2004,17 @@ mod tests {
         }
       }
     }
+  }
+
+  /// The pilot of a one-seat fighter does the shooting, at the crew's skill;
+  /// a second seat is a gunner's.
+  #[test]
+  fn a_one_seat_fighter_has_no_gunner() {
+    let designs = designs();
+    let one_seat = crew_at(&designs["Light Fighter"], 2);
+    assert_eq!((one_seat.get_pilot_gunnery(), one_seat.has_gunner(0)), (2, false));
+    let two_seats = crew_at(&designs["Heavy Fighter"], 2);
+    assert_eq!((two_seats.get_pilot_gunnery(), two_seats.has_gunner(0)), (0, true));
   }
 
   #[test]

@@ -66,6 +66,19 @@ export const endsGravCompOff = (plan: FlightPlan): boolean => {
   return last != null && gravCompOff(last) && secondsOf(last) == null;
 };
 
+/** Whether her drive burns at all in the plan's first `seconds`. */
+export const burnsWithin = (plan: FlightPlan, seconds: number): boolean => {
+  let start = 0;
+  for (const op of plan) {
+    const lasts = secondsOf(op) ?? Infinity;
+    if (start < seconds && lasts > 0 && Math.hypot(...accelerationOf(op)) > 0) {
+      return true;
+    }
+    start += lasts;
+  }
+  return false;
+};
+
 /** The loudest of the plan's first two burns, in G: what the engine counts as her thrust. */
 export const loudestBurn = (plan: FlightPlan): number =>
   Math.max(0, ...plan.slice(0, 2).map((op) => Math.hypot(...accelerationOf(op))));

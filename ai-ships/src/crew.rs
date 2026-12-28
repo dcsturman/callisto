@@ -20,7 +20,7 @@
 //! side again, with a new tunnel, and the crew plays on over that.
 
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::unwrap_used, clippy::wildcard_enum_match_arm)]
+#![expect(clippy::wildcard_enum_match_arm)]
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -255,7 +255,7 @@ fn standing_orders(world: &Entities, ships: &[String]) -> Vec<(String, [Option<S
   ships
     .iter()
     .filter_map(|name| {
-      let ship = world.ships.get(name)?.read().unwrap();
+      let ship = world.ships.get(name)?;
       Some((
         name.clone(),
         [

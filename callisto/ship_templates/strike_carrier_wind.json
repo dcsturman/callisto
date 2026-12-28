@@ -207,6 +207,10 @@
           "craft_tons": 100
         }
       }
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ]
 }

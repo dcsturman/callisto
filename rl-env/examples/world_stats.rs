@@ -51,7 +51,7 @@ fn main() {
       loop {
         let world = game.world();
         let bodies = world.bodies_now();
-        let ships: Vec<_> = world.ships.values().map(|ship| ship.read().unwrap().clone()).collect();
+        let ships: Vec<_> = world.ships.values().cloned().collect();
         for ship in &ships {
           let pull = field(&bodies, ship.get_position(), 0.0).magnitude();
           ship_rounds += 1;

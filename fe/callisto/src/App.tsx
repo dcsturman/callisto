@@ -367,7 +367,6 @@ function Simulator() {
             quaternion: cameraQuaternion,
           }}
         >
-          {/* eslint-disable react/no-unknown-property */}
           {/* The star. `decay` near zero means no falloff worth the name, so
               intensity lands as a flat multiplier on every lit surface --
               which is why it has to be about 1. At 6 the sunward face of

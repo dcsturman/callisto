@@ -278,6 +278,18 @@ impl SideEngine {
     self.batch.stand_in(game, side, baseline).map_err(PyValueError::new_err)
   }
 
+  /// Have a game play another pool entry when it next ends.
+  ///
+  /// # Arguments
+  /// * `game` - The game's index, from 0.
+  /// * `entry` - An entry the engine was made with, or any generated fight.
+  ///
+  /// # Errors
+  /// `ValueError` as [`SideBatch::queue`] refuses it.
+  fn queue(&mut self, game: usize, entry: &str) -> PyResult<()> {
+    self.batch.queue(game, entry).map_err(PyValueError::new_err)
+  }
+
   /// Every entry's view: own tokens, enemy tokens, the side token, the pair
   /// table, and each own ship's mask.
   fn observe<'py>(&mut self, py: Python<'py>) -> PyResult<SideViews<'py>> {

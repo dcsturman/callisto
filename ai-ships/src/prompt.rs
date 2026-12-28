@@ -12,6 +12,7 @@ use std::fmt::Write;
 
 use callisto::entity::{Entity, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
 use callisto::ship::{Ship, ShipSystem, Weapon, WeaponType};
+use callisto::software::SoftwareKind;
 use callisto::tactics::{band_at, mount_card, BandOdds, Posture};
 use cgmath::InnerSpace;
 
@@ -390,7 +391,7 @@ fn crits(crit_level: &[u8; 11]) -> String {
 /// One mount as a gunner's card: `#0 barbette: 1x Particle (4D x3 per hit,
 /// reaches Very Long, to-hit +0, radiation)`, on a hull of `tons` -- a small
 /// craft's guns sit on Firmpoints and reach no further than Short.
-fn mount_line(mount: usize, weapon: &Weapon, gunner: Option<u8>, tons: u32) -> String {
+fn mount_line(mount: usize, weapon: &Weapon, shooter: Option<&str>, tons: u32) -> String {
   let card = mount_card(weapon);
   let kinds: Vec<String> = weapon.guns.iter().map(|gun| format!("{:?}", gun.kind)).collect();
   let guns = if weapon.is_uniform() {
@@ -457,8 +458,32 @@ fn mount_line(mount: usize, weapon: &Weapon, gunner: Option<u8>, tons: u32) -> S
     }
     None => format!("{:?}", weapon.mount).to_lowercase(),
   };
-  let gunner = gunner.map_or_else(String::new, |skill| format!(", gunner {skill}"));
-  format!("#{mount} {mount_kind}: {guns} ({}){gunner}", facts.join(", "))
+  let shooter = shooter.map_or_else(String::new, |who| format!(", {who}"));
+  format!("#{mount} {mount_kind}: {guns} ({}){shooter}", facts.join(", "))
+}
+
+/// Says who fires one of our own mounts, and how well.
+///
+/// # Arguments
+/// * `ship` - The ship, whose crew is known.
+/// * `mount` - The mount, as an index into her weapons.
+///
+/// # Returns
+/// A short phrase to follow the mount's description, such as `gunner 2`. A
+/// mount that makes no attack of its own always reads as a gunner's.
+fn shooter(ship: &Ship, mount: usize) -> String {
+  let crew = ship.get_crew();
+  let card = mount_card(ship.get_weapon(mount));
+  let attacks = card.attack.is_some() || card.launcher.is_some();
+  if crew.has_gunner(mount) || !attacks {
+    format!("gunner {}", crew.get_gunnery(mount))
+  } else if let Some(level) = ship.running_level(SoftwareKind::VirtualGunner) {
+    format!("no gunner, Virtual Gunner {level}")
+  } else if ship.pilot_guns(mount).is_some() {
+    format!("no gunner, the pilot can fire it at gunnery {}", crew.get_pilot_gunnery())
+  } else {
+    "no gunner, only Fire Control can fire it".to_string()
+  }
 }
 
 fn weapon_list(ship: &Ship) -> String {
@@ -466,14 +491,7 @@ fn weapon_list(ship: &Ship) -> String {
     .weapons()
     .iter()
     .enumerate()
-    .map(|(mount, weapon)| {
-      mount_line(
-        mount,
-        weapon,
-        Some(ship.get_crew().get_gunnery(mount)),
-        ship.design.displacement,
-      )
-    })
+    .map(|(mount, weapon)| mount_line(mount, weapon, Some(&shooter(ship, mount)), ship.design.displacement))
     .collect::<Vec<_>>()
     .join("; ")
 }

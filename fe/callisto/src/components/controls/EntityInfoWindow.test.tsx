@@ -79,4 +79,20 @@ describe("EntityInfoWindow", () => {
     expect(text).toContain("Position");
     expect(text).not.toContain("No sensor contact");
   });
+
+  it("says how far she is, and closes once she is gone", () => {
+    expect(show(["Poison Pill"])).toContain("Range from HMS Executor (km): 0");
+    act(() => {
+      store.dispatch(
+        setEntities({
+          ships: [ship("HMS Executor", "Blue", ["Poison Pill"])],
+          missiles: [],
+          planets: [],
+          metadata: { name: "test", description: "" },
+          filename: "",
+        }),
+      );
+    });
+    expect(container.textContent).toBe("");
+  });
 });

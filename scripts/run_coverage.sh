@@ -34,5 +34,7 @@ echo "Kill all the test servers."
 kill %1 %2
 
 cargo llvm-cov report
+# The report is not kept in git, so a fresh clone has no coverage folder.
+mkdir -p coverage
 cargo llvm-cov report --lcov --output-path=coverage/tests.lcov
 

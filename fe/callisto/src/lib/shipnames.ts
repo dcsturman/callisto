@@ -1,7 +1,6 @@
 import { EntityList } from "./entities";
 
 export function unique_ship_name(entities: EntityList): string { 
-    // eslint-disable-next-line no-constant-condition
     while (true) {
         const name = SHIP_NAMES[Math.floor(Math.random() * SHIP_NAMES.length)];
         // Nor a reserve's: the builder would take it for an edit of her.

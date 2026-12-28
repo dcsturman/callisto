@@ -56,6 +56,10 @@
       "name": "Holographic hull",
       "power": 100,
       "kind": "HolographicHull"
+    },
+    {
+      "name": "Holographic controls",
+      "kind": "HolographicControls"
     }
   ],
   "magazine": {

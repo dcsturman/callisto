@@ -1,16 +1,9 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(
-  clippy::unwrap_used,
-  clippy::expect_used,
-  clippy::wildcard_enum_match_arm,
-  clippy::iter_over_hash_type,
-  clippy::redundant_clone
-)]
+#![expect(clippy::unwrap_used, clippy::expect_used, clippy::wildcard_enum_match_arm)]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::hash::BuildHasher;
-use std::sync::{Arc, RwLock};
 
 use cgmath::InnerSpace;
 use rand::RngCore;
@@ -25,8 +18,8 @@ use crate::rules_tables::{
   spinal_size_dm, system_loss, CargoHit, ShortBand, SystemLoss, RANGE_BANDS, RANGE_MOD,
 };
 use crate::ship::{
-  spinal_name, spinal_uses_rounds, BridgeStation, Firing, Magazine, MountClass, Range, Salvo, Screening, Sensors, Ship,
-  ShipSystem, SystemDamage, Weapon, WeaponMount, WeaponProfile, WeaponType,
+  spinal_name, spinal_uses_rounds, BridgeStation, Firing, Magazine, MountClass, PilotGuns, Range, Salvo, Screening,
+  Sensors, Ship, ShipSystem, SystemDamage, Weapon, WeaponMount, WeaponProfile, WeaponType,
 };
 use crate::software::SoftwareKind;
 use crate::{debug, error, info, warn};
@@ -88,6 +81,8 @@ pub fn task_chain_impact(effect: i32) -> i32 {
 pub struct HitMods {
   /// The gunner's own skill on this mount.
   pub gunner: i32,
+  /// The DM for the pilot firing a mount while also flying the ship.
+  pub pilot_firing: i32,
   /// The pilot's Assist Gunner task chain, from their own roll this round.
   pub assist: i32,
   /// The captain's inspire on that assist: +1 on the first shot only.
@@ -112,6 +107,7 @@ impl HitMods {
   pub const fn gunner(gunner: i32) -> Self {
     HitMods {
       gunner,
+      pilot_firing: 0,
       assist: 0,
       captain_assist: 0,
       captain_fire: 0,
@@ -122,9 +118,10 @@ impl HitMods {
 
   /// Named for the results log, in the order they are reasoned about.
   #[must_use]
-  pub const fn terms(&self) -> [(&'static str, i32); 5] {
+  pub const fn terms(&self) -> [(&'static str, i32); 6] {
     [
       ("gunner", self.gunner),
+      ("pilot firing", self.pilot_firing),
       ("assist", self.assist),
       ("captain assist", self.captain_assist),
       ("captain fire", self.captain_fire),
@@ -171,7 +168,7 @@ pub fn small_craft_dm(tons: u32) -> i32 {
 /// because spending it is a side effect of really being shot at.
 pub(crate) fn attack_terms(
   situation: &AttackSituation<'_>, evade_mod: i32, captain_mod: i32,
-) -> Option<[(&'static str, i32); 21]> {
+) -> Option<[(&'static str, i32); 22]> {
   let AttackSituation {
     hit,
     attacker,
@@ -291,9 +288,10 @@ pub(crate) fn attack_terms(
   let damage_mod = attacker.attack_dm;
   let crew_mod = i32::from(attacker.crew_dm());
 
-  let [gunner, assist, captain_assist, captain_fire, smart] = hit.terms();
+  let [gunner, pilot_firing, assist, captain_assist, captain_fire, smart] = hit.terms();
   Some([
     gunner,
+    pilot_firing,
     assist,
     captain_assist,
     captain_fire,
@@ -331,10 +329,6 @@ pub(crate) fn attack_terms(
 ///
 /// # Returns
 /// A list of all the effects resulting from the attack.
-///
-/// # Panics
-/// Panics if the lock cannot be obtained to read a ship or if we have a case where a check was made and then untrue
-/// (e.g. finding the index number of a ship in a list after ensuring its in the list).
 // Eight params (one over the clippy default) is the natural seam: hit/damage
 // mods, attacker, defender, weapon, called-shot, boost map, and rng.
 // Splitting them into a struct would not improve clarity here.
@@ -2095,14 +2089,10 @@ pub(crate) fn find_range_band(distance: u32) -> Range {
 ///
 /// # Returns
 /// * A tuple of the new missiles to launch and the effects of the fire actions.
-///
-/// # Panics
-/// Panics if the lock cannot be obtained to read a ship.
-/// Also, if we check that sand casters are available but then cannot pop an element from the `sand_counts` list.
+#[cfg(test)]
 pub fn do_fire_actions<S: BuildHasher>(
-  attacker: &Ship, ships: &mut HashMap<String, Arc<RwLock<Ship>>, S>,
-  sand_counts: &mut HashMap<String, Vec<SandCloud>, S>, actions: &[ShipAction], boost_map: &BoostMap,
-  rng: &mut dyn RngCore,
+  attacker: &Ship, ships: &mut BTreeMap<String, Ship>, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>,
+  actions: &[ShipAction], boost_map: &BoostMap, rng: &mut dyn RngCore,
 ) -> (Vec<LaunchMissileMsg>, Vec<EffectMsg>) {
   let (missiles, fire) = aim_fire_actions(attacker, ships, sand_counts, actions, boost_map, rng);
   (missiles, land_fire(fire, ships, rng))
@@ -2116,598 +2106,746 @@ pub(crate) enum Fire {
   Volley(Volley),
 }
 
-/// [`do_fire_actions`], leaving every hit a screen could meet unlanded until
-/// [`land_fire`], so that a round's screens can be angled at the round's hits.
+/// Turns one attacker's fire actions into missile launches and attack rolls.
+/// Hits a screen could meet wait for [`land_fire`], so that a round's screens
+/// can be angled at all of the round's hits.
 ///
-/// # Panics
-/// Panics if the lock cannot be obtained to read a ship.
-#[allow(clippy::too_many_lines)]
+/// # Arguments
+/// * `attacker` - The ship firing, as she was at the start of the round.
+/// * `ships` - Every ship in play. Defenders and the attacker's stores are updated.
+/// * `sand_counts` - The sand each ship has left to throw this round.
+/// * `actions` - The attacker's fire actions, in the order they are worked through.
+/// * `boost_map` - The captains' boosts for the round.
+/// * `rng` - The dice.
+///
+/// # Returns
+/// The missiles to launch, and what the actions said and fired, in order.
 pub(crate) fn aim_fire_actions<S: BuildHasher>(
-  attacker: &Ship, ships: &mut HashMap<String, Arc<RwLock<Ship>>, S>,
-  sand_counts: &mut HashMap<String, Vec<SandCloud>, S>, actions: &[ShipAction], boost_map: &BoostMap,
-  rng: &mut dyn RngCore,
+  attacker: &Ship, ships: &mut BTreeMap<String, Ship>, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>,
+  actions: &[ShipAction], boost_map: &BoostMap, rng: &mut dyn RngCore,
 ) -> (Vec<LaunchMissileMsg>, Vec<Fire>) {
-  let mut new_missiles = vec![];
-  // Volleys waiting on screens, each with the action that fired it. A volley
-  // is always the last thing its action says.
-  let mut volleys: Vec<(usize, Volley)> = vec![];
-
-  // The pilot's Assist Gunner roll. Reported like every other check: it was
-  // debug-only, so the +2 it fed into every shot this round had no visible
-  // source.
-  let (assist_bonus, assist_effect) = if attacker.get_assist_gunners() {
-    let roll = i32::from(roll_dice(2, rng));
-    let pilot = i32::from(attacker.get_crew().get_pilot());
-    // A check like any other, so the crew's DM is on it.
-    let crew = i32::from(attacker.crew_dm());
-    let effect = roll - STANDARD_ROLL_THRESHOLD + pilot + crew;
-    let impact = task_chain_impact(effect);
-    debug!(
-      "(Combat.do_fire_actions) Pilot of {} with skill {} is assisting gunners.  Effect is {} so task chain impact is {}.",
-      attacker.get_name(),
-      pilot,
-      effect,
-      impact
-    );
-    (
-      impact,
-      Some(
-        EffectMsg::about(
-          attacker.get_name(),
-          MessageCategory::Attack,
-          format!("%s pilot assists gunners: DM {impact:+} to this round's shots."),
-        )
-        .rolled(if crew == 0 {
-          format!("roll {roll} skill {pilot:+} = effect {effect}")
-        } else {
-          format!("roll {roll} skill {pilot:+} crew {crew:+} = effect {effect}")
-        }),
-      ),
-    )
+  let mut fire = Vec::new();
+  let assist = if attacker.get_assist_gunners() {
+    let (impact, line) = roll_assist_gunners(attacker, rng);
+    // The assist applies to every shot, so it reads first.
+    fire.push(Fire::Said(vec![line]));
+    impact
   } else {
-    (0, None)
+    0
   };
 
-  // Tracks whether the captain's AssistGunner +1 has been applied to this
-  // attacker's first fire-action this turn. Local because there is exactly
-  // one `attacker` per call to `do_fire_actions` (the closure iterates that
-  // attacker's weapons), so a ship-level flag would be redundant.
-  let mut first_assist_consumed = false;
-
-  // The Fire Control pool for this round. The program's score is spent on
-  // firing mounts outright and on improving gunners' shots, in any mix
-  // (CRB p. 161); a crew that orders more than it has gets what the pool
-  // covers, in the order the mounts were given.
-  let fire_control_pool = i32::from(attacker.running_level(SoftwareKind::FireControl).unwrap_or(0));
-  let mut fire_control_left = fire_control_pool;
-
-  // What is left in each mount, spent down as this attacker's orders are
-  // worked through. The live ship is debited by the caller from what was
-  // actually launched.
-  let mut loads_left: Vec<Magazine> = attacker.loaded.clone();
-  // Railgun and mass driver spinals fire rounds straight from stores; what
-  // they spend is taken off the live ship once every order is worked through.
-  let mut rounds_left = attacker.magazine.rounds;
-  // Targets already reported out of contact: one line per target, not one
-  // per mount that tried to fire on it.
-  let mut unseen: HashSet<&str> = HashSet::new();
-
-  let said: Vec<Vec<EffectMsg>> = actions
-    .iter()
-    .enumerate()
-    .map(|(action_index, action)| {
-      let ShipAction::FireAction {
-        weapon_id,
-        target,
-        called_shot_system,
-        firing_kind,
-        salvo_size,
-        fire_control_dm,
-        computer_fired,
-      } = action
-      else {
-        error!("(Combat.do_fire_actions) Expected FireAction but got {:?}.", action);
-        return vec![];
-      };
-
-      debug!(
-        "(Combat.do_fire_actions) Process fire action for {}: {:?}.",
-        attacker.get_name(),
-        action
-      );
-
-      // Nothing can be done to a ship that is not detected. Read off the
-      // attacker's start-of-round snapshot, so a shot is judged against what
-      // the crew knew when the order was given.
-      let target_seen = ships.get(target).is_some_and(|t| attacker.detects(&t.read().unwrap()));
-      if !target_seen {
-        debug!(
-          "(Combat.do_fire_actions) {} has no contact on {}; fire action dropped.",
-          attacker.get_name(),
-          target
-        );
-        return if unseen.insert(target.as_str()) {
-          vec![no_contact_effect(attacker.get_name(), target, "fire on")]
-        } else {
-          vec![]
-        };
+  let mut round = FiringRound::new(attacker, boost_map, assist);
+  for action in actions {
+    match round.resolve(action, ships, sand_counts, rng) {
+      Ok((said, volley)) => {
+        fire.push(Fire::Said(said));
+        fire.extend(volley.map(Fire::Volley));
       }
-
-      // Ships do not shoot their own side. Only attacks are blocked: plotting a
-      // course to a team-mate, or sensor locking one, are perfectly reasonable
-      // things to want to do.
-      if let Some(attacker_team) = attacker.team {
-        let same_side = ships.get(target).is_some_and(|t| t.read().unwrap().team == Some(attacker_team));
-        if same_side {
-          debug!(
-            "(Combat.do_fire_actions) {} and {} are both on team {:?}; fire action dropped.",
-            attacker.get_name(),
-            target,
-            attacker_team
-          );
-          return vec![EffectMsg::about(
-            attacker.get_name(),
-            MessageCategory::Info,
-            "%s will not fire on %t: same side.".to_string(),
-          )
-          .at(target)];
-        }
-      }
-
-      if !attacker.active_weapons[*weapon_id] {
-        debug!("(Combat.do_fire_actions) Weapon {} is disabled.", weapon_id);
-        return vec![];
-      }
-
-      // A mount the plant is not feeding cannot fire, whether the engineer
-      // switched it off or the damage did it for them.
-      if !attacker.weapon_powered(*weapon_id) {
-        return vec![EffectMsg::about(
-          attacker.get_name(),
-          MessageCategory::Critical,
-          format!(
-            "{}'s {} has no power and cannot fire.",
-            attacker.get_name(),
-            String::from(&attacker.weapons()[*weapon_id])
-          ),
-        )];
-      }
-
-      let weapon = attacker.get_weapon(*weapon_id);
-      // Which gun in the mount is firing.  A mixed turret may only use one type
-      // per round (Core Rulebook p. 166), so the action names it; a uniform
-      // mount has no choice to make and does not have to.
-      let firing = match firing_kind {
-        Some(kind) => weapon.firing(*kind),
-        None => weapon.firing_default(),
-      };
-      // A gunner may throw fewer than the mount holds -- a warning shot, or
-      // keeping some in the racks. Never more, whatever the client asks for.
-      let firing = firing.map(|firing| Firing {
-        salvo_limit: *salvo_size,
-        ..firing
-      });
-      let Some(firing) = firing else {
-        debug!(
-          "(Combat.do_fire_actions) Weapon {} cannot fire {:?}; it holds {:?}.",
-          weapon_id,
-          firing_kind,
-          weapon.kinds()
-        );
-        return vec![];
-      };
-      // Draw this mount's share of the pool: one point to have the computer
-      // fire it, plus whatever the gunner asked it to add to the shot.
-      let computer_fired = *computer_fired && fire_control_left > 0;
-      if computer_fired {
-        fire_control_left -= 1;
-      }
-      let fire_control_points = i32::from(*fire_control_dm).min(fire_control_left.max(0));
-      fire_control_left -= fire_control_points;
-
-      // A mount the computer is firing has no gunner's skill behind it: Fire
-      // Control buys the attack, not a gunner (CRB p. 161). One point goes on
-      // firing it, and the gunner's own skill does not apply.
-      // Somebody has to be at the mount. A gun fires because a gunner fires
-      // it, or because the computer does -- Fire Control buying the attack
-      // or a Virtual Gunner standing in. An empty position is an empty
-      // position, and saying so is kinder than a silent miss.
-      if !attacker.get_crew().has_gunner(*weapon_id)
-        && !computer_fired
-        && attacker.running_level(SoftwareKind::VirtualGunner).is_none()
-      {
-        return vec![EffectMsg::about(
-          attacker.get_name(),
-          MessageCategory::Attack,
-          format!(
-            "{}'s {} has no gunner: nobody is at the mount, and neither Fire Control nor a Virtual Gunner is covering it.",
-            attacker.get_name(),
-            String::from(&attacker.weapons()[*weapon_id])
-          ),
-        )];
-      }
-
-      // A Virtual Gunner stands in where nobody is at the mount: "weapons
-      // controlled by a Virtual Gunner have a skill level equal to the
-      // package's score but they can take advantage of other modifiers such
-      // as Advanced Fire Control" (High Guard p. 76). A real gunner is
-      // always better than being replaced, so they keep their station.
-      let virtual_gunner = if attacker.get_crew().has_gunner(*weapon_id) {
-        None
-      } else {
-        attacker.running_level(SoftwareKind::VirtualGunner)
-      };
-      let gunnery_skill = if computer_fired {
-        0
-      } else {
-        virtual_gunner.map_or_else(|| i32::from(attacker.get_crew().get_gunnery(*weapon_id)), i32::from)
-      };
-      // Captain leadership boost for this specific (ship, weapon) fire action.
-      let leadership_boost = i32::from(boost_for_fire(boost_map, attacker.get_name(), *weapon_id));
-      debug!(
-        "(Combat.do_fire_actions) Gunnery skill for weapon #{} is {}.",
-        weapon_id, gunnery_skill
-      );
-
-      let target_ship = ships.get(target);
-
-      if target_ship.is_none() {
-        debug!("(Combat.do_fire_actions) No such target {} for fire action.", target);
-        return vec![];
-      }
-
-      let mut target = target_ship.unwrap().write().unwrap();
-
-      debug!(
-        "(Combat.do_fire_actions) {} attacking {} with {:?}.",
-        attacker.get_name(),
-        target.get_name(),
-        weapon
-      );
-
-      // Need a range check here before possibily using up of sand or dodge.
-      // This in theory could be lossy but that would require there to be more than 4.29x10^9m which is VERY far.  If we
-      // wanted to be safer we check if the magnitude was greater than u32::MAX and then just use that.
-      // Note we will lose precision here but this is just for range so okay.
-      #[allow(clippy::cast_sign_loss)]
-      #[allow(clippy::cast_possible_truncation)]
-      let range_band = find_range_band((target.get_position() - attacker.get_position()).magnitude() as u32);
-      let Some(profile) =
-        profile_for(firing.kind, firing.mount).map(|p| p.with_modifiers(firing.kind, firing.modifiers).on_hull(attacker.design.displacement))
-      else {
-        error!(
-          "(Combat.do_fire_actions) {} cannot mount {} as a {}.",
-          attacker.get_name(),
-          String::from(&firing.kind),
-          String::from(&firing.kind)
-        );
-        return vec![EffectMsg::about(
-          attacker.get_name(),
-          MessageCategory::Info,
-          format!("%s's {} cannot be fired from that mount.", String::from(&firing.kind)),
-        )];
-      };
-
-      // Launchers have "Special" range and are never ruled out by distance.
-      if !profile.reaches(range_band) {
-        // We are out of range so cannot attack
-        debug!(
-          "(Combat.attack) {} is out of range of {}'s {}.",
-          target.get_name(),
-          attacker.get_name(),
-          String::from(&firing.kind)
-        );
-        return vec![EffectMsg::about(
-          attacker.get_name(),
-          MessageCategory::Info,
-          format!("%t is out of range of %s's {}.", String::from(&firing.kind)),
-        )
-        .at(target.get_name())];
-      }
-
-      // "Spinal weapons cannot attack targets of less than 2,000 tons unless
-      // they are stationary" (High Guard p. 34). Said here, before a dodge or
-      // a sand cloud is spent on a shot that cannot be made.
-      if let Some(multiple) = firing.mount.spinal_multiple() {
-        if spinal_size_dm(target.design.displacement).is_none() && !target.held_still {
-          return vec![EffectMsg::about(
-            attacker.get_name(),
-            MessageCategory::Info,
-            format!(
-              "%t is too small for %s's {} ({multiple}×): under 2,000 tons, and she manoeuvred last round.",
-              spinal_name(firing.kind)
-            ),
-          )
-          .at(target.get_name())];
-        }
-        if spinal_uses_rounds(firing.kind) {
-          if rounds_left == 0 {
-            return vec![EffectMsg::about(
-              attacker.get_name(),
-              MessageCategory::Attack,
-              format!("%s's {} is out of rounds.", spinal_name(firing.kind)),
-            )];
-          }
-          rounds_left -= 1;
-        }
-      }
-
-      // At this point all these attacks should be in range.
-      if let Some(salvo) = profile.salvo {
-        // Launched weapons don't attack when fired.  Each object comes back and
-        // calls attack() on impact, carrying the weapon that threw it so a
-        // torpedo resolves as a torpedo rather than as a missile.
-        let per_mount = match salvo {
-          // One object per launcher gun, which in a mixed turret is the number
-          // of racks in it rather than the size of the turret.
-          Salvo::PerGun => u16::from(firing.count),
-          Salvo::Fixed(n) => n,
-        };
-        // A missile battery's launchers throw one salvo together: 32 small
-        // bays are 384 missiles at one target -- from the mounts still up.
-        let full_salvo = per_mount.saturating_mul(attacker.live_mounts(*weapon_id));
-        // Firing fewer is a choice; firing more is not on offer, and asking
-        // for none would be an order to do nothing, so one is the floor.
-        let count = firing.salvo_limit.map_or(full_salvo, |limit| limit.clamp(1, full_salvo));
-
-        // Nothing leaves the rails that is not in the mount. A short load
-        // throws what it has; an empty mount says so, and waits for a Reload.
-        let Some(aboard) = loads_left.get_mut(*weapon_id).and_then(|load| load.of_mut(firing.kind)) else {
-          return vec![];
-        };
-        let count = count.min(u16::try_from(*aboard).unwrap_or(u16::MAX));
-        if count == 0 {
-          let stores = attacker.magazine.of(firing.kind);
-          let advice = if stores > 0 {
-            format!("; {stores} in stores, so reload it")
-          } else {
-            "; none left in stores".to_string()
-          };
-          return vec![EffectMsg::about(
-            attacker.get_name(),
-            MessageCategory::Attack,
-            format!(
-              "%s's {} (mount {}) is out of {}s{advice}.",
-              String::from(weapon),
-              weapon_id + 1,
-              String::from(&firing.kind).to_lowercase()
-            ),
-          )];
-        }
-        *aboard -= u32::from(count);
-
-        // One salvo: the mount's launch flies as one object and is resolved
-        // missile by missile when it arrives.
-        new_missiles.push(LaunchMissileMsg {
-          source: attacker.get_name().to_string(),
-          target: target.get_name().to_string(),
-          weapon: weapon.clone(),
-          count,
-          mount: *weapon_id,
-        });
-
-        debug!(
-          "(Combat.do_fire_actions) {} launches {} {} at {}.",
-          attacker.get_name(),
-          count,
-          String::from(&firing.kind),
-          target.get_name()
-        );
-
-        return vec![EffectMsg::about(
-          attacker.get_name(),
-          MessageCategory::Attack,
-          format!("%s launches {} {}(s) at %t.", count, String::from(&firing.kind)),
-        )
-        .at(target.get_name())];
-      }
-
-      match firing.kind {
-        // Lasers, particle beams, and fusion and plasma guns draw the
-        // defender's sand (High Guard pp. 29, 119; see FAQ.md).
-        kind if kind.sand_counters() => {
-          debug!(
-            "(Combat.do_fire_actions) {} fires {} at {}, which sand can meet.",
-            attacker.get_name(),
-            String::from(&firing.kind),
-            target.get_name()
-          );
-
-          // A battery is a shot per mount still up, and each can draw the
-          // defender's sand as a lone mount's shot would, while she has any
-          // to throw.
-          let shots = attacker.live_mounts(*weapon_id);
-          let mut sand_mods: Vec<i32> = Vec::new();
-          let mut sand_lines: Vec<EffectMsg> = Vec::new();
-          for _ in 0..shots {
-            let (sand_mod, lines) = match sand_counts.get_mut(target.get_name()) {
-              Some(sand_casters) if !sand_casters.is_empty() => {
-                // There is a serious error if after checking if the sand_casters list isn't empty
-                // it then cannot pop an element. So unwrap() is safe here.
-                let SandCloud { modifier, mount } = sand_casters.pop().unwrap();
-                // One canister per cloud dispersed, out of the mount that threw
-                // it (Core Rulebook p. 166 prices them by the canister, and a
-                // mount holds a finite number).
-                if let Some(load) = target.loaded.get_mut(mount) {
-                  load.sand = load.sand.saturating_sub(1);
-                }
-                let dice = i32::from(roll_dice(2, rng));
-                let effect = dice - STANDARD_ROLL_THRESHOLD + modifier;
-                // Same compact shape as an attack line: sand is part of the same
-                // exchange, and the defender rolling it is the actor here.
-                let sand_line = "%s sand -> %t".to_string();
-                let sand_roll_line =
-                  format!("{dice}{modifier:+}={} vs {STANDARD_ROLL_THRESHOLD}", dice + modifier);
-                if effect >= 0 {
-                  debug!(
-                    "(Combat.do_fire_actions) {}'s sand (modifier = {})successfully deployed against {} with effect {}.",
-                    target.get_name(),
-                    modifier,
-                    attacker.get_name(),
-                    effect
-                  );
-                  let sand_roll = i32::from(roll(rng));
-                  let sand_mod = effect + sand_roll;
-                  (
-                    sand_mod,
-                    vec![EffectMsg::about(
-                      target.get_name(),
-                      MessageCategory::Damage,
-                      format!("{sand_line}: deployed, damage -{sand_mod}."),
-                    )
-                    .at(attacker.get_name())
-                    .rolled(format!(
-                      "{sand_roll_line} · {effect} effect +1D {sand_roll} = -{sand_mod}"
-                    ))],
-                  )
-                } else {
-                  debug!(
-                    "(Combat.do_fire_actions) {}'s sand (modifier = {}) failed to deploy against {} with effect {}.",
-                    target.get_name(),
-                    modifier,
-                    attacker.get_name(),
-                    effect
-                  );
-
-                  (
-                    0,
-                    vec![EffectMsg::about(
-                      target.get_name(),
-                      MessageCategory::Damage,
-                      format!("{sand_line}: fails to deploy."),
-                    )
-                    .at(attacker.get_name())
-                    .rolled(sand_roll_line.clone())],
-                  )
-                }
-              }
-              _ => {
-                debug!(
-                  "(Combat.do_fire_actions) {} has no sand to deploy against {}.",
-                  target.get_name(),
-                  attacker.get_name()
-                );
-                (0, vec![])
-              }
-            };
-            if lines.is_empty() {
-              break;
-            }
-            sand_mods.push(sand_mod);
-            sand_lines.extend(lines);
-          }
-          let effects = if sand_lines.len() > 1 {
-            vec![sand_summary(&target, attacker.get_name(), &sand_mods, shots)]
-          } else {
-            sand_lines
-          };
-
-          // Captain AssistGunner +1 applies to the FIRST actual fire roll
-          // this attacker makes this turn (only when assist_gunners is set
-          // on the attacker). Missiles don't roll here, so they don't
-          // consume the bonus.
-          let captain_assist = if attacker.get_assist_gunners()
-            && boost_for_assist_gunner(boost_map, attacker.get_name()) > 0
-            && !first_assist_consumed
-          {
-            first_assist_consumed = true;
-            1
-          } else {
-            0
-          };
-          let hit = HitMods {
-            gunner: gunnery_skill,
-            assist: assist_bonus,
-            captain_assist,
-            captain_fire: leadership_boost,
-            smart: 0,
-            fire_control: fire_control_points,
-          };
-
-          let sand: Vec<i32> = sand_mods.iter().map(|sand_mod| -sand_mod).collect();
-          let volley = fire_volley(
-            hit,
-            &sand,
-            attacker,
-            &mut target,
-            &firing,
-            shots,
-            battery_title(weapon).as_deref(),
-            called_shot_system.as_ref(),
-            boost_map,
-            rng,
-          );
-          volleys.push((action_index, volley));
-          effects
-        }
-        _ => {
-          debug!(
-            "(Combat.do_fire_actions) {} fires {} at {}.",
-            attacker.get_name(),
-            String::from(&firing.kind),
-            target.get_name()
-          );
-
-          // Captain AssistGunner +1 applies to the FIRST actual fire roll
-          // this attacker makes this turn (only when assist_gunners is set
-          // on the attacker). Missiles don't roll here, so they don't
-          // consume the bonus.
-          let captain_assist = if attacker.get_assist_gunners()
-            && boost_for_assist_gunner(boost_map, attacker.get_name()) > 0
-            && !first_assist_consumed
-          {
-            first_assist_consumed = true;
-            1
-          } else {
-            0
-          };
-          let hit = HitMods {
-            gunner: gunnery_skill,
-            assist: assist_bonus,
-            captain_assist,
-            captain_fire: leadership_boost,
-            smart: 0,
-            fire_control: fire_control_points,
-          };
-
-          let volley = fire_volley(
-            hit,
-            &[],
-            attacker,
-            &mut target,
-            &firing,
-            attacker.live_mounts(*weapon_id),
-            battery_title(weapon).as_deref(),
-            called_shot_system.as_ref(),
-            boost_map,
-            rng,
-          );
-          volleys.push((action_index, volley));
-          vec![]
-        }
-      }
-    })
-    .collect();
-
-  // The assist roll came first and applied to every shot, so it reads first.
-  let mut fire: Vec<Fire> = assist_effect.map(|assist| Fire::Said(vec![assist])).into_iter().collect();
-  let mut volleys = volleys.into_iter().peekable();
-  for (action_index, effects) in said.into_iter().enumerate() {
-    fire.push(Fire::Said(effects));
-    while let Some((_, volley)) = volleys.next_if(|(index, _)| *index == action_index) {
-      fire.push(Fire::Volley(volley));
+      Err(refusal) => fire.push(Fire::Said(refusal)),
     }
   }
 
-  let rounds_spent = attacker.magazine.rounds - rounds_left;
+  let rounds_spent = attacker.magazine.rounds - round.rounds_left;
   if rounds_spent > 0 {
-    if let Some(ship) = ships.get(attacker.get_name()) {
-      let mut ship = ship.write().unwrap();
+    if let Some(ship) = ships.get_mut(attacker.get_name()) {
       ship.magazine.rounds = ship.magazine.rounds.saturating_sub(rounds_spent);
     }
   }
 
-  (new_missiles, fire)
+  (round.new_missiles, fire)
+}
+
+/// Rolls the pilot's check to assist the gunners.
+///
+/// # Arguments
+/// * `attacker` - The ship whose pilot is assisting.
+/// * `rng` - The dice.
+///
+/// # Returns
+/// The DM the check gives every shot this round, and the line reporting it.
+fn roll_assist_gunners(attacker: &Ship, rng: &mut dyn RngCore) -> (i32, EffectMsg) {
+  let roll = i32::from(roll_dice(2, rng));
+  let pilot = i32::from(attacker.get_crew().get_pilot());
+  // A check like any other, so the crew's DM is on it.
+  let crew = i32::from(attacker.crew_dm());
+  let effect = roll - STANDARD_ROLL_THRESHOLD + pilot + crew;
+  let impact = task_chain_impact(effect);
+  debug!(
+    "(Combat.do_fire_actions) Pilot of {} with skill {} is assisting gunners.  Effect is {} so task chain impact is {}.",
+    attacker.get_name(),
+    pilot,
+    effect,
+    impact
+  );
+  let line = EffectMsg::about(
+    attacker.get_name(),
+    MessageCategory::Attack,
+    format!("%s pilot assists gunners: DM {impact:+} to this round's shots."),
+  )
+  .rolled(if crew == 0 {
+    format!("roll {roll} skill {pilot:+} = effect {effect}")
+  } else {
+    format!("roll {roll} skill {pilot:+} crew {crew:+} = effect {effect}")
+  });
+  (impact, line)
+}
+
+/// Who fires a mount, and what they bring to the shot.
+#[derive(Debug, Clone, Copy)]
+struct Shooter {
+  /// Gunner skill behind the shot, 0 when Fire Control fires the mount.
+  skill: i32,
+  /// How the pilot fires the mount from the helm, if it is the pilot firing.
+  pilot_guns: Option<PilotGuns>,
+  /// Fire Control points added to the shot as a DM.
+  fire_control: i32,
+}
+
+/// One attacker's round of firing: what her fire actions share, and what each
+/// leaves for the next.
+struct FiringRound<'a> {
+  /// The attacker as she was at the start of the round.
+  attacker: &'a Ship,
+  boost_map: &'a BoostMap,
+  /// The DM from the pilot assisting the gunners.
+  assist: i32,
+  /// Whether the captain's +1 on that assist has gone on a shot: only the
+  /// round's first shot gets it.
+  captain_assist_used: bool,
+  /// The first mount the pilot fired from the helm. A turret is the pilot's
+  /// only one; a fixed mount can be followed by more fixed mounts.
+  pilot_firing: Option<(usize, PilotGuns)>,
+  /// Fire Control points not yet spent.
+  fire_control_left: i32,
+  /// What is left in each mount, by weapon index. The caller of
+  /// [`aim_fire_actions`] debits the live ship for what was launched.
+  loads_left: Vec<Magazine>,
+  /// Rounds left in stores, which railgun and mass driver spinals fire
+  /// straight from.
+  rounds_left: u32,
+  /// Targets already reported out of contact: one line per target, not one
+  /// per mount that tried to fire on it.
+  unseen: HashSet<&'a str>,
+  new_missiles: Vec<LaunchMissileMsg>,
+}
+
+impl<'a> FiringRound<'a> {
+  /// Starts the round with everything unspent.
+  ///
+  /// # Arguments
+  /// * `attacker` - The ship firing, as she was at the start of the round.
+  /// * `boost_map` - The captains' boosts for the round.
+  /// * `assist` - The DM from the pilot assisting the gunners, 0 for none.
+  ///
+  /// # Returns
+  /// The round, before any action.
+  fn new(attacker: &'a Ship, boost_map: &'a BoostMap, assist: i32) -> Self {
+    FiringRound {
+      attacker,
+      boost_map,
+      assist,
+      captain_assist_used: false,
+      pilot_firing: None,
+      // The program's score is spent on firing mounts outright and on
+      // improving gunners' shots, in any mix (Core Rulebook p. 161). A crew
+      // that orders more than it has gets what the pool covers, in the order
+      // the mounts were given.
+      fire_control_left: i32::from(attacker.running_level(SoftwareKind::FireControl).unwrap_or(0)),
+      loads_left: attacker.loaded.clone(),
+      rounds_left: attacker.magazine.rounds,
+      unseen: HashSet::new(),
+      new_missiles: Vec::new(),
+    }
+  }
+
+  /// Works through one fire action.
+  ///
+  /// # Arguments
+  /// * `action` - The action. Anything but a fire action is logged and does nothing.
+  /// * `ships` - Every ship in play.
+  /// * `sand_counts` - The sand each ship has left to throw this round.
+  /// * `rng` - The dice.
+  ///
+  /// # Returns
+  /// What the action said, and the volley it fired unless it launched missiles.
+  /// The volley's own lines come after what the action said.
+  ///
+  /// # Errors
+  /// Returns what to say, which may be nothing, if the shot cannot be made.
+  fn resolve<S: BuildHasher>(
+    &mut self, action: &'a ShipAction, ships: &mut BTreeMap<String, Ship>,
+    sand_counts: &mut HashMap<String, Vec<SandCloud>, S>, rng: &mut dyn RngCore,
+  ) -> Result<(Vec<EffectMsg>, Option<Volley>), Vec<EffectMsg>> {
+    let ShipAction::FireAction {
+      weapon_id,
+      target,
+      called_shot_system,
+      firing_kind,
+      salvo_size,
+      fire_control_dm,
+      computer_fired,
+    } = action
+    else {
+      error!("(Combat.do_fire_actions) Expected FireAction but got {:?}.", action);
+      return Err(vec![]);
+    };
+    debug!(
+      "(Combat.do_fire_actions) Process fire action for {}: {:?}.",
+      self.attacker.get_name(),
+      action
+    );
+
+    self.check_target(target, ships)?;
+    let (weapon, firing) = self.ready_mount(*weapon_id, *firing_kind, *salvo_size)?;
+    let shooter = self.who_fires(*weapon_id, weapon, *fire_control_dm, *computer_fired)?;
+    let Some(target) = ships.get_mut(target) else {
+      debug!("(Combat.do_fire_actions) No such target {} for fire action.", target);
+      return Err(vec![]);
+    };
+    debug!(
+      "(Combat.do_fire_actions) {} attacking {} with {:?}.",
+      self.attacker.get_name(),
+      target.get_name(),
+      weapon
+    );
+
+    // Checked before a dodge or a sand cloud is spent on the shot.
+    let profile = self.check_reach(target, &firing)?;
+    if let Some(salvo) = profile.salvo {
+      let said = self.launch(*weapon_id, weapon, &firing, salvo, shooter, target)?;
+      return Ok((vec![said], None));
+    }
+    let (said, volley) = self.roll_attack(
+      *weapon_id,
+      weapon,
+      &firing,
+      shooter,
+      target,
+      called_shot_system.as_ref(),
+      sand_counts,
+      rng,
+    );
+    Ok((said, Some(volley)))
+  }
+
+  /// Checks that the attacker can see `target` and would fire on her.
+  ///
+  /// # Arguments
+  /// * `target` - The name of the ship to fire on.
+  /// * `ships` - Every ship in play.
+  ///
+  /// # Errors
+  /// Returns what to say if the target is not detected, or is on the
+  /// attacker's side. A target out of contact is reported once a round.
+  fn check_target(&mut self, target: &'a str, ships: &BTreeMap<String, Ship>) -> Result<(), Vec<EffectMsg>> {
+    let attacker = self.attacker;
+    // Contacts are the attacker's from the start of the round, so a shot is
+    // judged against what the crew knew when the order was given.
+    let Some(target_ship) = ships.get(target).filter(|ship| attacker.detects(ship)) else {
+      debug!(
+        "(Combat.do_fire_actions) {} has no contact on {}; fire action dropped.",
+        attacker.get_name(),
+        target
+      );
+      return Err(if self.unseen.insert(target) {
+        vec![no_contact_effect(attacker.get_name(), target, "fire on")]
+      } else {
+        vec![]
+      });
+    };
+
+    // Only attacks on her own side are blocked: plotting a course to a
+    // team-mate, or sensor locking one, are perfectly reasonable things to
+    // want to do.
+    if attacker.team.is_some() && target_ship.team == attacker.team {
+      debug!(
+        "(Combat.do_fire_actions) {} and {} are both on team {:?}; fire action dropped.",
+        attacker.get_name(),
+        target,
+        attacker.team
+      );
+      return Err(vec![EffectMsg::about(
+        attacker.get_name(),
+        MessageCategory::Info,
+        "%s will not fire on %t: same side.".to_string(),
+      )
+      .at(target)]);
+    }
+    Ok(())
+  }
+
+  /// Finds the mount an action fires, and the guns in it that fire.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount's weapon index.
+  /// * `kind` - Which guns in the mount fire. A mixed turret may only use one
+  ///   type a round (Core Rulebook p. 166); `None` is the mount's first.
+  /// * `salvo_limit` - The most missiles to launch, or `None` for a full salvo.
+  ///
+  /// # Returns
+  /// The mount, and what it fires.
+  ///
+  /// # Errors
+  /// Returns what to say if the mount is disabled, has no power, or holds no
+  /// gun of `kind`.
+  fn ready_mount(
+    &self, weapon_id: usize, kind: Option<WeaponType>, salvo_limit: Option<u16>,
+  ) -> Result<(&'a Weapon, Firing<'a>), Vec<EffectMsg>> {
+    let attacker = self.attacker;
+    let active = attacker.active_weapons.get(weapon_id).copied().unwrap_or(false);
+    let Some(weapon) = attacker.weapons().get(weapon_id).filter(|_| active) else {
+      debug!("(Combat.do_fire_actions) Weapon {} is disabled.", weapon_id);
+      return Err(vec![]);
+    };
+
+    // A mount the plant is not feeding cannot fire, whether the engineer
+    // switched it off or the damage did it for them.
+    if !attacker.weapon_powered(weapon_id) {
+      return Err(vec![EffectMsg::about(
+        attacker.get_name(),
+        MessageCategory::Critical,
+        format!(
+          "{}'s {} has no power and cannot fire.",
+          attacker.get_name(),
+          String::from(weapon)
+        ),
+      )]);
+    }
+
+    let Some(firing) = kind.map_or_else(|| weapon.firing_default(), |kind| weapon.firing(kind)) else {
+      debug!(
+        "(Combat.do_fire_actions) Weapon {} cannot fire {:?}; it holds {:?}.",
+        weapon_id,
+        kind,
+        weapon.kinds()
+      );
+      return Err(vec![]);
+    };
+    Ok((weapon, Firing { salvo_limit, ..firing }))
+  }
+
+  /// Decides who fires a mount: its gunner, Fire Control, a Virtual Gunner, or
+  /// the pilot from the helm. Spends the Fire Control points the action asks
+  /// for, as far as they go, even if nobody can fire it.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount's weapon index.
+  /// * `weapon` - The mount itself.
+  /// * `fire_control_dm` - Fire Control points to add to the shot as a DM.
+  /// * `computer_fired` - Whether to spend a point on Fire Control firing the mount.
+  ///
+  /// # Returns
+  /// Who fires, and what they bring to the shot.
+  ///
+  /// # Errors
+  /// Returns what to say if nobody can fire the mount.
+  fn who_fires(
+    &mut self, weapon_id: usize, weapon: &Weapon, fire_control_dm: u8, computer_fired: bool,
+  ) -> Result<Shooter, Vec<EffectMsg>> {
+    let attacker = self.attacker;
+    let computer_fired = computer_fired && self.fire_control_left > 0;
+    if computer_fired {
+      self.fire_control_left -= 1;
+    }
+    let fire_control = i32::from(fire_control_dm).min(self.fire_control_left.max(0));
+    self.fire_control_left -= fire_control;
+
+    let crew = attacker.get_crew();
+    let (skill, pilot_guns) = if computer_fired {
+      // Fire Control buys the attack, not a gunner (Core Rulebook p. 161), so
+      // no skill applies, not even that of a gunner at the mount.
+      (0, None)
+    } else if crew.has_gunner(weapon_id) {
+      (crew.get_gunnery(weapon_id), None)
+    } else if let Some(package) = attacker.running_level(SoftwareKind::VirtualGunner) {
+      // "Weapons controlled by a Virtual Gunner have a skill level equal to
+      // the package's score but they can take advantage of other modifiers
+      // such as Advanced Fire Control" (High Guard p. 76).
+      (package, None)
+    } else {
+      let guns = self
+        .pilot_can_fire(weapon_id, weapon)
+        .map_err(|refusal| vec![EffectMsg::about(attacker.get_name(), MessageCategory::Attack, refusal)])?;
+      (crew.get_pilot_gunnery(), Some(guns))
+    };
+    debug!("(Combat.do_fire_actions) Gunnery skill for weapon #{} is {}.", weapon_id, skill);
+    Ok(Shooter {
+      skill: i32::from(skill),
+      pilot_guns,
+      fire_control,
+    })
+  }
+
+  /// Whether the pilot can fire a mount nobody else is at: one turret a round,
+  /// or any number of fixed mounts.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount's weapon index.
+  /// * `weapon` - The mount itself.
+  ///
+  /// # Returns
+  /// How the pilot fires the mount.
+  ///
+  /// # Errors
+  /// Returns the line that says why the pilot cannot.
+  fn pilot_can_fire(&self, weapon_id: usize, weapon: &Weapon) -> Result<PilotGuns, String> {
+    match (self.attacker.pilot_guns(weapon_id), self.pilot_firing) {
+      (Some(guns), None) | (Some(guns @ PilotGuns::Fixed), Some((_, PilotGuns::Fixed))) => Ok(guns),
+      (Some(_), Some((busy_with, _))) => Err(format!(
+        "%s's {} has no gunner, and the pilot is already firing the {}.",
+        String::from(weapon),
+        String::from(self.attacker.get_weapon(busy_with))
+      )),
+      (None, _) => Err(format!(
+        "%s's {} has no gunner: nobody is at the mount, neither Fire Control nor a Virtual Gunner is covering it, and the pilot cannot fire it.",
+        String::from(weapon)
+      )),
+    }
+  }
+
+  /// Notes that a mount has fired, so that the pilot is busy with it if the
+  /// pilot fired it. A shot that is never made leaves the pilot free.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount's weapon index.
+  /// * `shooter` - Who fired it.
+  fn note_shot(&mut self, weapon_id: usize, shooter: Shooter) {
+    if let Some(guns) = shooter.pilot_guns {
+      self.pilot_firing.get_or_insert((weapon_id, guns));
+    }
+  }
+
+  /// Checks that a weapon can hit `target` from where the attacker is, and
+  /// takes the round a railgun or mass driver spinal mount fires from stores.
+  ///
+  /// # Arguments
+  /// * `target` - The ship to fire on.
+  /// * `firing` - What the mount fires.
+  ///
+  /// # Returns
+  /// The weapon's profile in that mount.
+  ///
+  /// # Errors
+  /// Returns what to say if the weapon has no such mount, the target is out of
+  /// range or too small for a spinal mount, or the spinal mount is out of rounds.
+  fn check_reach(&mut self, target: &Ship, firing: &Firing<'_>) -> Result<WeaponProfile, Vec<EffectMsg>> {
+    let attacker = self.attacker;
+    let Some(profile) = profile_for(firing.kind, firing.mount) else {
+      error!(
+        "(Combat.do_fire_actions) {} cannot mount {} as a {}.",
+        attacker.get_name(),
+        String::from(&firing.kind),
+        String::from(&firing.kind)
+      );
+      return Err(vec![EffectMsg::about(
+        attacker.get_name(),
+        MessageCategory::Info,
+        format!("%s's {} cannot be fired from that mount.", String::from(&firing.kind)),
+      )]);
+    };
+    let profile = profile
+      .with_modifiers(firing.kind, firing.modifiers)
+      .on_hull(attacker.design.displacement);
+
+    // Whole metres are precise enough for a range band, and a distance past
+    // `u32::MAX` metres saturates, which is still beyond the last band.
+    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+    let range_band = find_range_band((target.get_position() - attacker.get_position()).magnitude() as u32);
+    // Launchers have "Special" range and are never ruled out by distance.
+    if !profile.reaches(range_band) {
+      debug!(
+        "(Combat.attack) {} is out of range of {}'s {}.",
+        target.get_name(),
+        attacker.get_name(),
+        String::from(&firing.kind)
+      );
+      return Err(vec![EffectMsg::about(
+        attacker.get_name(),
+        MessageCategory::Info,
+        format!("%t is out of range of %s's {}.", String::from(&firing.kind)),
+      )
+      .at(target.get_name())]);
+    }
+
+    if let Some(multiple) = firing.mount.spinal_multiple() {
+      // "Spinal weapons cannot attack targets of less than 2,000 tons unless
+      // they are stationary" (High Guard p. 34).
+      if spinal_size_dm(target.design.displacement).is_none() && !target.held_still {
+        return Err(vec![EffectMsg::about(
+          attacker.get_name(),
+          MessageCategory::Info,
+          format!(
+            "%t is too small for %s's {} ({multiple}×): under 2,000 tons, and she manoeuvred last round.",
+            spinal_name(firing.kind)
+          ),
+        )
+        .at(target.get_name())]);
+      }
+      if spinal_uses_rounds(firing.kind) {
+        let Some(rounds_left) = self.rounds_left.checked_sub(1) else {
+          return Err(vec![EffectMsg::about(
+            attacker.get_name(),
+            MessageCategory::Attack,
+            format!("%s's {} is out of rounds.", spinal_name(firing.kind)),
+          )]);
+        };
+        self.rounds_left = rounds_left;
+      }
+    }
+    Ok(profile)
+  }
+
+  /// Launches a salvo of missiles or torpedoes, which attacks when it arrives
+  /// rather than now. The whole mount's launch flies as one object.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount's weapon index.
+  /// * `weapon` - The mount itself.
+  /// * `firing` - What the mount fires, and any limit on the salvo.
+  /// * `salvo` - How many a single mount throws.
+  /// * `shooter` - Who fires.
+  /// * `target` - The ship to launch at.
+  ///
+  /// # Returns
+  /// The line reporting the launch.
+  ///
+  /// # Errors
+  /// Returns what to say if nothing is loaded.
+  fn launch(
+    &mut self, weapon_id: usize, weapon: &Weapon, firing: &Firing<'_>, salvo: Salvo, shooter: Shooter, target: &Ship,
+  ) -> Result<EffectMsg, Vec<EffectMsg>> {
+    let attacker = self.attacker;
+    let per_mount = match salvo {
+      // One object per launcher gun, which in a mixed turret is the number
+      // of racks in it rather than the size of the turret.
+      Salvo::PerGun => u16::from(firing.count),
+      Salvo::Fixed(n) => n,
+    };
+    // A missile battery's launchers throw one salvo together: 32 small
+    // bays are 384 missiles at one target -- from the mounts still up.
+    let full_salvo = per_mount.saturating_mul(attacker.live_mounts(weapon_id));
+    // Firing fewer is a choice; firing more is not on offer, and asking
+    // for none would be an order to do nothing, so one is the floor.
+    let count = firing.salvo_limit.map_or(full_salvo, |limit| limit.clamp(1, full_salvo));
+
+    // Nothing leaves the rails that is not in the mount. A short load
+    // throws what it has; an empty mount says so, and waits for a Reload.
+    let Some(aboard) = self.loads_left.get_mut(weapon_id).and_then(|load| load.of_mut(firing.kind)) else {
+      return Err(vec![]);
+    };
+    let count = count.min(u16::try_from(*aboard).unwrap_or(u16::MAX));
+    if count == 0 {
+      let stores = attacker.magazine.of(firing.kind);
+      let advice = if stores > 0 {
+        format!("; {stores} in stores, so reload it")
+      } else {
+        "; none left in stores".to_string()
+      };
+      return Err(vec![EffectMsg::about(
+        attacker.get_name(),
+        MessageCategory::Attack,
+        format!(
+          "%s's {} (mount {}) is out of {}s{advice}.",
+          String::from(weapon),
+          weapon_id + 1,
+          String::from(&firing.kind).to_lowercase()
+        ),
+      )]);
+    }
+    *aboard -= u32::from(count);
+    self.note_shot(weapon_id, shooter);
+
+    self.new_missiles.push(LaunchMissileMsg {
+      source: attacker.get_name().to_string(),
+      target: target.get_name().to_string(),
+      // A mixed turret's other guns stay behind: on impact the salvo attacks
+      // as whatever this says it is.
+      weapon: weapon.only(firing.kind),
+      count,
+      mount: weapon_id,
+    });
+    debug!(
+      "(Combat.do_fire_actions) {} launches {} {} at {}.",
+      attacker.get_name(),
+      count,
+      String::from(&firing.kind),
+      target.get_name()
+    );
+    Ok(
+      EffectMsg::about(
+        attacker.get_name(),
+        MessageCategory::Attack,
+        format!("%s launches {} {}(s) at %t.", count, String::from(&firing.kind)),
+      )
+      .at(target.get_name()),
+    )
+  }
+
+  /// Fires a mount's guns at `target`, who throws what sand she can at them.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount's weapon index.
+  /// * `weapon` - The mount itself.
+  /// * `firing` - What the mount fires.
+  /// * `shooter` - Who fires.
+  /// * `target` - The ship to fire on. Hits no screen could meet land on her.
+  /// * `called` - The system a called shot aims at.
+  /// * `sand_counts` - The sand each ship has left to throw this round.
+  /// * `rng` - The dice.
+  ///
+  /// # Returns
+  /// What the target's sand said, and the volley.
+  #[allow(clippy::too_many_arguments)]
+  fn roll_attack<S: BuildHasher>(
+    &mut self, weapon_id: usize, weapon: &Weapon, firing: &Firing<'_>, shooter: Shooter, target: &mut Ship,
+    called: Option<&ShipSystem>, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>, rng: &mut dyn RngCore,
+  ) -> (Vec<EffectMsg>, Volley) {
+    let attacker = self.attacker;
+    self.note_shot(weapon_id, shooter);
+    debug!(
+      "(Combat.do_fire_actions) {} fires {} at {}.",
+      attacker.get_name(),
+      String::from(&firing.kind),
+      target.get_name()
+    );
+
+    let shots = attacker.live_mounts(weapon_id);
+    // Lasers, particle beams, and fusion and plasma guns draw the defender's
+    // sand (High Guard pp. 29, 119; see FAQ.md).
+    let (sand, said) = if firing.kind.sand_counters() {
+      meet_with_sand(attacker.get_name(), target, shots, sand_counts, rng)
+    } else {
+      (vec![], vec![])
+    };
+    let hit = self.hit_mods(weapon_id, shooter);
+    let volley = fire_volley(
+      hit,
+      &sand,
+      attacker,
+      target,
+      firing,
+      shots,
+      battery_title(weapon).as_deref(),
+      called,
+      self.boost_map,
+      rng,
+    );
+    (said, volley)
+  }
+
+  /// Totals the attacker's side of a shot's DM. The round's first call takes
+  /// the captain's +1 on the pilot's assist, so call it once for each volley.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount's weapon index.
+  /// * `shooter` - Who fires.
+  ///
+  /// # Returns
+  /// The DMs, term by term.
+  fn hit_mods(&mut self, weapon_id: usize, shooter: Shooter) -> HitMods {
+    let attacker = self.attacker;
+    let inspired = !self.captain_assist_used
+      && attacker.get_assist_gunners()
+      && boost_for_assist_gunner(self.boost_map, attacker.get_name()) > 0;
+    self.captain_assist_used |= inspired;
+    HitMods {
+      gunner: shooter.skill,
+      pilot_firing: shooter.pilot_guns.map_or(0, |_| attacker.pilot_firing_dm()),
+      assist: self.assist,
+      captain_assist: i32::from(inspired),
+      captain_fire: i32::from(boost_for_fire(self.boost_map, attacker.get_name(), weapon_id)),
+      smart: 0,
+      fire_control: shooter.fire_control,
+    }
+  }
+}
+
+/// Throws a defender's sand at a volley, a cloud against each shot while she
+/// has any left.
+///
+/// # Arguments
+/// * `attacker` - The name of the ship firing.
+/// * `defender` - The ship throwing sand, who pays a canister a cloud.
+/// * `shots` - Shots in the volley: one for each mount of a battery still up.
+/// * `sand_counts` - The sand each ship has left to throw this round.
+/// * `rng` - The dice.
+///
+/// # Returns
+/// The damage DM on each shot that met a cloud, 0 or less, and the lines
+/// reporting the sand: a summary if she threw several clouds.
+fn meet_with_sand<S: BuildHasher>(
+  attacker: &str, defender: &mut Ship, shots: u16, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>,
+  rng: &mut dyn RngCore,
+) -> (Vec<i32>, Vec<EffectMsg>) {
+  let mut stopped: Vec<i32> = Vec::new();
+  let mut lines: Vec<EffectMsg> = Vec::new();
+  for _ in 0..shots {
+    let Some(cloud) = sand_counts.get_mut(defender.get_name()).and_then(Vec::pop) else {
+      debug!(
+        "(Combat.do_fire_actions) {} has no sand to deploy against {}.",
+        defender.get_name(),
+        attacker
+      );
+      break;
+    };
+    let (damage, line) = throw_sand(cloud, attacker, defender, rng);
+    stopped.push(damage);
+    lines.push(line);
+  }
+  if lines.len() > 1 {
+    lines = vec![sand_summary(defender, attacker, &stopped, shots)];
+  }
+  (stopped.iter().map(|damage| -damage).collect(), lines)
+}
+
+/// Throws one cloud of sand at one shot.
+///
+/// # Arguments
+/// * `cloud` - The cloud. The mount it comes from pays a canister for it.
+/// * `attacker` - The name of the ship firing.
+/// * `defender` - The ship throwing the sand.
+/// * `rng` - The dice.
+///
+/// # Returns
+/// The damage the sand takes off the shot, 0 if it fails to deploy, and the
+/// line reporting it.
+fn throw_sand(cloud: SandCloud, attacker: &str, defender: &mut Ship, rng: &mut dyn RngCore) -> (i32, EffectMsg) {
+  let SandCloud { modifier, mount } = cloud;
+  // Sand is priced by the canister, and a mount holds a finite number of them
+  // (Core Rulebook p. 166).
+  if let Some(load) = defender.loaded.get_mut(mount) {
+    load.sand = load.sand.saturating_sub(1);
+  }
+  let dice = i32::from(roll_dice(2, rng));
+  let effect = dice - STANDARD_ROLL_THRESHOLD + modifier;
+  let deployed = effect >= 0;
+  debug!(
+    "(Combat.do_fire_actions) {}'s sand (modifier = {}) against {}: deployed is {}, with effect {}.",
+    defender.get_name(),
+    modifier,
+    attacker,
+    deployed,
+    effect
+  );
+
+  // Same compact shape as an attack line: sand is part of the same exchange,
+  // and the defender rolling it is the actor here.
+  let check = format!("{dice}{modifier:+}={} vs {STANDARD_ROLL_THRESHOLD}", dice + modifier);
+  let (stopped, line, rolled) = if deployed {
+    let extra = i32::from(roll(rng));
+    let stopped = effect + extra;
+    (
+      stopped,
+      format!("%s sand -> %t: deployed, damage -{stopped}."),
+      format!("{check} · {effect} effect +1D {extra} = -{stopped}"),
+    )
+  } else {
+    (0, "%s sand -> %t: fails to deploy.".to_string(), check)
+  };
+  let line = EffectMsg::about(defender.get_name(), MessageCategory::Damage, line)
+    .at(attacker)
+    .rolled(rolled);
+  (stopped, line)
 }
 
 /// Angle every defender's screens at the hits waiting on them, then land
@@ -2715,14 +2853,9 @@ pub(crate) fn aim_fire_actions<S: BuildHasher>(
 ///
 /// Every hit a ship takes in the round is known here, so each screen goes on
 /// the largest one it can still help with (see [`Ship::angle_screens`]).
-///
-/// # Panics
-/// Panics if the lock cannot be obtained to write a ship.
-pub(crate) fn land_fire<S: BuildHasher>(
-  fire: Vec<Fire>, ships: &HashMap<String, Arc<RwLock<Ship>>, S>, rng: &mut dyn RngCore,
-) -> Vec<EffectMsg> {
+pub(crate) fn land_fire(fire: Vec<Fire>, ships: &mut BTreeMap<String, Ship>, rng: &mut dyn RngCore) -> Vec<EffectMsg> {
   // Each defender's waiting hits, by volley, in the order they were fired.
-  let mut by_defender: HashMap<&str, Vec<usize>> = HashMap::new();
+  let mut by_defender: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
   for (index, one) in fire.iter().enumerate() {
     if let Fire::Volley(volley) = one {
       by_defender.entry(volley.defender.as_str()).or_default().push(index);
@@ -2730,7 +2863,7 @@ pub(crate) fn land_fire<S: BuildHasher>(
   }
   let mut screenings: HashMap<usize, Vec<Screening>> = HashMap::new();
   for (defender, indices) in by_defender {
-    let Some(ship) = ships.get(defender) else {
+    let Some(ship) = ships.get_mut(defender) else {
       continue;
     };
     let incoming: Vec<Vec<(WeaponType, u32)>> = indices
@@ -2740,7 +2873,7 @@ pub(crate) fn land_fire<S: BuildHasher>(
         Fire::Said(_) => vec![],
       })
       .collect();
-    let mut angled = ship.write().unwrap().angle_screens(&incoming.concat()).into_iter();
+    let mut angled = ship.angle_screens(&incoming.concat()).into_iter();
     for (index, hits) in indices.iter().zip(&incoming) {
       screenings.insert(*index, angled.by_ref().take(hits.len()).collect());
     }
@@ -2752,12 +2885,12 @@ pub(crate) fn land_fire<S: BuildHasher>(
     .flat_map(|(index, one)| match one {
       Fire::Said(effects) => effects,
       Fire::Volley(volley) => {
-        let Some(ship) = ships.get(&volley.defender) else {
+        let Some(ship) = ships.get_mut(&volley.defender) else {
           warn!("(Combat.land_fire) Cannot find {} to land hits on.", volley.defender);
           return vec![];
         };
         let screens = screenings.remove(&index).unwrap_or_default();
-        volley.report(&screens, &mut ship.write().unwrap(), rng)
+        volley.report(&screens, ship, rng)
       }
     })
     .collect()
@@ -2815,9 +2948,9 @@ pub type SandCounts = HashMap<String, Vec<SandCloud>>;
 /// A mount gets one reaction a round, so one on point defence throws none,
 /// and nor does one whose own gunner is reloading it (`reloading`).
 #[must_use]
-pub fn create_sand_counts<S: BuildHasher, T: BuildHasher>(
-  ship_snapshot: &HashMap<String, Ship, S>, point_defense_actions: &[(String, Vec<ShipAction>)],
-  reloading: &HashMap<String, Vec<usize>, T>,
+pub fn create_sand_counts<S: BuildHasher>(
+  ship_snapshot: &BTreeMap<String, Ship>, point_defense_actions: &[(String, Vec<ShipAction>)],
+  reloading: &HashMap<String, Vec<usize>, S>,
 ) -> SandCounts {
   ship_snapshot
     .iter()
@@ -3179,29 +3312,6 @@ pub fn interception_cost(kind: WeaponType) -> u32 {
   }
 }
 
-/// Roll every queued point-defence weapon and total the missiles they remove.
-///
-/// Each gunner makes one Gunner (turret) check per round and "the Effect of the
-/// check will remove that many missiles from the salvo" (Core Rulebook p. 171).
-/// So every weapon on the list rolls exactly once, whatever the salvo looks
-/// like, and their Effects add together.
-///
-/// This is a per-round total rather than a per-missile check because nothing in
-/// the rules pairs one gunner with one missile -- two gunners may perfectly well
-/// engage the same one, and a single good check can clear several. The pool is
-/// the ship's, not one salvo's: it takes whatever arrives first, salvo after
-/// salvo, so the pool *is* the allocation.
-///
-/// # Return
-/// Total missiles this ship's gunners will remove this round.
-#[must_use]
-pub fn roll_point_defense_pool(point_defense_list: &[(usize, u16)], rng: &mut dyn RngCore) -> u32 {
-  roll_point_defense_checks(point_defense_list, rng)
-    .iter()
-    .map(|check| check.removed)
-    .sum()
-}
-
 /// One gunner's point-defence check for the round: the mount, the 2D rolled,
 /// the bonus (turret, gunnery, leadership), and how many missiles it stops.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3280,9 +3390,24 @@ pub fn point_defense_messages(checks: &[PointDefenseCheck], defender: &str, ward
     .collect()
 }
 
-/// Roll each gunner's point-defence check: see [`roll_point_defense_pool`],
-/// which sums them. The dice are thrown in the same order, so the two give the
-/// same game.
+/// Rolls every point-defence gunner's check for the round.
+///
+/// Each gunner makes one Gunner (turret) check per round and "the Effect of the
+/// check will remove that many missiles from the salvo" (Core Rulebook p. 171).
+/// So every weapon on the list rolls exactly once, whatever the salvo looks
+/// like, and their Effects add together.
+///
+/// The total is per round rather than per missile because nothing in the rules
+/// pairs one gunner with one missile: two gunners may engage the same one, and
+/// a single good check can clear several. The pool is the ship's, not one
+/// salvo's: it takes whatever arrives first, salvo after salvo.
+///
+/// # Arguments
+/// * `point_defense_list` - Each weapon's index on the ship, and the bonus to its check.
+/// * `rng` - The dice, thrown in the list's order.
+///
+/// # Returns
+/// One check for each weapon, in the list's order.
 #[must_use]
 pub fn roll_point_defense_checks(point_defense_list: &[(usize, u16)], rng: &mut dyn RngCore) -> Vec<PointDefenseCheck> {
   point_defense_list
@@ -3356,11 +3481,11 @@ mod battery_tests {
   use crate::entity::Vec3;
   use crate::rules_tables::weapon_profile;
   use crate::ship::ShipDesignTemplate;
-  use crate::ship::{BaySize, Gun, MountClass, ScreenType, WeaponModifier};
+  use crate::ship::{AccelPair, BaySize, FlightPlan, Gun, MountClass, ScreenType, WeaponModifier};
   use cgmath::Zero;
   use rand::rngs::SmallRng;
   use rand::SeedableRng;
-  use std::collections::HashMap;
+  use std::collections::{BTreeMap, HashMap};
   use std::sync::Arc;
 
   fn battery(grade: u8) -> Weapon {
@@ -3554,49 +3679,234 @@ mod battery_tests {
     );
   }
 
-  /// A gun fires because someone fires it. An empty mount says so rather
-  /// than quietly missing.
-  #[test]
-  fn an_unmanned_mount_does_not_fire() {
+  /// Fire orders for these mounts at the target, as [`pilot_shoots`] sets it up.
+  fn fire_at_target(weapon_ids: &[usize]) -> Vec<ShipAction> {
+    weapon_ids
+      .iter()
+      .map(|weapon_id| ShipAction::FireAction {
+        weapon_id: *weapon_id,
+        target: "Target".to_string(),
+        called_shot_system: None,
+        firing_kind: None,
+        salvo_size: None,
+        fire_control_dm: 0,
+        computer_fired: false,
+      })
+      .collect()
+  }
+
+  /// A ship of `weapons` with a pilot of Gunner 1 and gunners on the first
+  /// mounts only, close to a target it can see.
+  fn pilot_ship(weapons: Vec<Weapon>, gunnery: &[u8]) -> Ship {
     let design = Arc::new(ShipDesignTemplate {
-      name: "Derelict".to_string(),
-      weapons: vec![Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1)],
+      name: "Scout".to_string(),
+      weapons,
       power: 300,
+      maneuver: 4,
       ..ShipDesignTemplate::default()
     });
-    // A crew stated explicitly with nobody on the gun, which is how a
-    // scenario says the position is empty.
-    let crew = crate::crew::Crew::new();
-    let mut attacker = Ship::new("Derelict".to_string(), Vec3::zero(), Vec3::zero(), &design, Some(crew), None);
-    attacker.contacts.push("Target".to_string());
-    let target = Ship::new(
-      "Target".to_string(),
-      Vec3::new(5000.0, 0.0, 0.0),
-      Vec3::zero(),
-      &design,
-      None,
-      None,
-    );
-    let mut ships: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
-    ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
-    let snapshot: HashMap<String, Ship> = HashMap::new();
-    let mut sand = create_sand_counts(&snapshot, &[], &HashMap::new());
+    let mut crew = crate::crew::Crew::new();
+    crew.set_skill(crate::crew::Skills::Pilot, 3);
+    crew.set_pilot_gunnery(1);
+    for skill in gunnery {
+      crew.add_gunnery(*skill);
+    }
+    let mut ship = Ship::new("Scout".to_string(), Vec3::zero(), Vec3::zero(), &design, Some(crew), None);
+    ship.contacts.push("Target".to_string());
+    ship
+  }
 
-    let actions = vec![ShipAction::FireAction {
-      weapon_id: 0,
-      target: "Target".to_string(),
-      called_shot_system: None,
-      firing_kind: None,
-      salvo_size: None,
-      fire_control_dm: 0,
-      computer_fired: false,
-    }];
+  /// What the log says of `attacker` carrying out `actions`, dice shown.
+  fn pilot_shoots(attacker: &Ship, actions: &[ShipAction]) -> String {
+    let design = Arc::new(ShipDesignTemplate::default());
+    let position = Vec3::new(5000.0, 0.0, 0.0);
+    let target = Ship::new("Target".to_string(), position, Vec3::zero(), &design, None, None);
+    let mut ships = BTreeMap::from([("Target".to_string(), target)]);
+    let mut sand = create_sand_counts(&BTreeMap::<String, Ship>::new(), &[], &HashMap::new());
     let mut rng = SmallRng::seed_from_u64(7);
-    let (_, effects) = do_fire_actions(&attacker, &mut ships, &mut sand, &actions, &BoostMap::default(), &mut rng);
+    let (_, effects) = do_fire_actions(attacker, &mut ships, &mut sand, actions, &BoostMap::default(), &mut rng);
+    format!("{effects:?}")
+  }
+
+  /// A mount with nobody at it that the pilot cannot fire says so rather than
+  /// quietly missing: a barbette, a battery of turrets, or any mount at all
+  /// with the pilot's station out.
+  #[test]
+  fn an_unmanned_mount_does_not_fire() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let barbette = Weapon::single(WeaponType::Beam, WeaponMount::Barbette);
+    for weapon in [barbette, turret.clone().times(3)] {
+      let said = pilot_shoots(&pilot_ship(vec![weapon], &[]), &fire_at_target(&[0]));
+      assert!(said.contains("nobody is at the mount"), "{said}");
+    }
+    let mut stunned = pilot_ship(vec![turret], &[]);
+    stunned.disable_station(BridgeStation::Pilot);
+    let said = pilot_shoots(&stunned, &fire_at_target(&[0]));
+    assert!(said.contains("nobody is at the mount"), "{said}");
+  }
+
+  /// A pilot who also flies fires a turret or a fixed mount at DM-2, on their
+  /// own Gunner skill rather than their Pilot skill. A gunner takes no DM.
+  #[test]
+  fn a_pilot_who_also_flies_fires_at_a_penalty() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let fixed = Weapon::single(WeaponType::Beam, WeaponMount::FixedMount);
+
+    let dodging = |weapon: Weapon| {
+      let mut ship = pilot_ship(vec![weapon], &[]);
+      ship.set_pilot_actions(Some(1), None).unwrap();
+      ship
+    };
+    for weapon in [turret.clone(), fixed] {
+      let said = pilot_shoots(&dodging(weapon), &fire_at_target(&[0]));
+      assert!(said.contains("gunner +1") && said.contains("pilot firing -2"), "{said}");
+    }
+
+    let said = pilot_shoots(&pilot_ship(vec![turret], &[2]), &fire_at_target(&[0]));
+    assert!(said.contains("gunner +2") && !said.contains("pilot firing"), "{said}");
+  }
+
+  /// A pilot can assist their own shots, turret or fixed mount: it costs them
+  /// the DM-2, and a good enough pilot earns that back.
+  #[test]
+  fn a_pilot_can_assist_their_own_shots() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let fixed = Weapon::single(WeaponType::Beam, WeaponMount::FixedMount);
+    for weapon in [turret, fixed] {
+      let mut ace = pilot_ship(vec![weapon], &[]);
+      let mut crew = ace.get_crew().clone();
+      // Even the lowest roll then has Effect 6, worth DM+3.
+      crew.set_skill(crate::crew::Skills::Pilot, 12);
+      ace.set_crew(crew);
+      ace.set_pilot_actions(None, Some(true)).unwrap();
+      let said = pilot_shoots(&ace, &fire_at_target(&[0]));
+      assert!(said.contains("pilot firing -2"), "{said}");
+      assert!(said.contains(", assist +3"), "{said}");
+    }
+  }
+
+  /// Burning, dodging or assisting the gunners costs the pilot DM-2;
+  /// coasting, or a burn the ship cannot make this round, does not.
+  #[test]
+  fn a_pilot_who_only_fires_takes_no_penalty() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let burn = FlightPlan::acceleration(Vec3::new(5.0, 0.0, 0.0));
+    let coasting = pilot_ship(vec![turret], &[]);
+    let with = |change: &dyn Fn(&mut Ship)| {
+      let mut ship = coasting.clone();
+      change(&mut ship);
+      ship.pilot_firing_dm()
+    };
+    assert_eq!(with(&|_| ()), 0);
+    assert_eq!(with(&|ship| ship.plan = burn.clone()), -2);
+    assert_eq!(with(&|ship| ship.set_pilot_actions(Some(1), None).unwrap()), -2);
+    assert_eq!(with(&|ship| ship.set_pilot_actions(None, Some(true)).unwrap()), -2);
+
+    let later =
+      FlightPlan::of([(Vec3::zero(), 360), (Vec3::new(5.0, 0.0, 0.0), 60)].map(|(a, t)| AccelPair(a, t).into()));
+    assert_eq!(with(&|ship| ship.plan = later.clone()), 0, "the burn is next round's");
+    let pinned = |ship: &mut Ship| {
+      ship.plan = burn.clone();
+      ship.pinned = true;
+    };
+    assert_eq!(with(&pinned), 0, "a pinned ship spends no Thrust");
+    let no_computer = |ship: &mut Ship| {
+      ship.plan = burn.clone();
+      ship.disable_station(BridgeStation::Computer);
+    };
+    assert_eq!(with(&no_computer), 0, "nor does one that cannot fly her plan");
+    let no_drive = |ship: &mut Ship| {
+      ship.plan = burn.clone();
+      ship.current_maneuver = 0;
+    };
+    assert_eq!(with(&no_drive), 0, "nor one whose drive is dead");
+
+    let said = pilot_shoots(&coasting, &fire_at_target(&[0]));
+    assert!(said.contains("gunner +1") && !said.contains("pilot firing"), "{said}");
+  }
+
+  /// One turret, or any number of fixed mounts, but not both. A mount with
+  /// its own gunner does not use the pilot up.
+  #[test]
+  fn a_pilot_fires_one_turret_or_the_fixed_mounts() {
+    let turret = || Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let fixed = || Weapon::single(WeaponType::Beam, WeaponMount::FixedMount);
+    let refused = |weapons: Vec<Weapon>, gunnery: &[u8]| {
+      let orders = fire_at_target(&(0..weapons.len()).collect::<Vec<_>>());
+      pilot_shoots(&pilot_ship(weapons, gunnery), &orders)
+        .matches("the pilot is already firing")
+        .count()
+    };
+    assert_eq!(refused(vec![turret(), turret(), turret()], &[]), 2);
+    assert_eq!(refused(vec![turret(), turret()], &[0]), 0);
+    assert_eq!(refused(vec![fixed(), fixed(), fixed()], &[]), 0);
+    assert_eq!(refused(vec![turret(), fixed()], &[]), 1);
+    assert_eq!(refused(vec![fixed(), turret()], &[]), 1);
+  }
+
+  /// A shot that cannot be made leaves the pilot free: a turret out of range
+  /// of its target, or a launcher with nothing in it.
+  #[test]
+  fn a_shot_not_made_leaves_the_pilot_free() {
+    let turret = |kind| Weapon::uniform(kind, WeaponMount::Turret, 1);
+    let mut ship = pilot_ship(vec![turret(WeaponType::Missile), turret(WeaponType::Beam)], &[]);
+    let orders = fire_at_target(&[0, 1]);
+    assert!(pilot_shoots(&ship, &orders).contains("already firing"));
+    ship.loaded[0].missiles = 0;
+    let said = pilot_shoots(&ship, &orders);
+    assert!(said.contains("is out of missiles") && said.contains("gunner +1"), "{said}");
+
+    let mut ship = pilot_ship(vec![turret(WeaponType::Beam), turret(WeaponType::Missile)], &[]);
+    ship.set_position(Vec3::new(4.0e7, 0.0, 0.0));
+    let said = pilot_shoots(&ship, &orders);
+    assert!(said.contains("out of range") && said.contains("launches"), "{said}");
+  }
+
+  /// A mount the computer fires leaves the pilot free for another.
+  #[test]
+  fn a_mount_the_computer_fires_leaves_the_pilot_free() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let mut ship = pilot_ship(vec![turret.clone(), turret], &[]);
+    let mut orders = fire_at_target(&[0, 1]);
+    if let ShipAction::FireAction { computer_fired, .. } = &mut orders[0] {
+      *computer_fired = true;
+    }
     assert!(
-      format!("{effects:?}").contains("has no gunner"),
-      "the crew should be told why nothing was fired: {effects:?}"
+      pilot_shoots(&ship, &orders).contains("already firing"),
+      "no Fire Control running"
     );
+    ship.software_running = vec![crate::software::Software::new(SoftwareKind::FireControl, 1)];
+    let said = pilot_shoots(&ship, &orders);
+    assert!(!said.contains("already firing") && said.contains("gunner +1"), "{said}");
+  }
+
+  /// What a mount is expected to be fired with is what it is then fired with.
+  #[test]
+  fn the_expected_gunnery_is_whoever_would_fire() {
+    let turret = || Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let weapons = vec![
+      turret(),
+      turret(),
+      Weapon::single(WeaponType::Beam, WeaponMount::FixedMount),
+      Weapon::single(WeaponType::Beam, WeaponMount::Barbette),
+    ];
+    let mut ship = pilot_ship(weapons, &[3]);
+    ship.set_pilot_actions(Some(1), None).unwrap();
+    let expected: Vec<i32> = (0..4).map(|mount| ship.expected_gunnery(mount)).collect();
+    assert_eq!(expected, vec![3, -1, -1, 0], "gunner, pilot at DM-2 on either, nobody");
+  }
+
+  /// Point defence is a gunner's reaction, so the pilot adds nothing to it.
+  #[test]
+  fn a_pilot_does_not_run_point_defence() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1);
+    let ship = pilot_ship(vec![turret], &[]);
+    let orders = [ShipAction::PointDefenseAction {
+      weapon_id: 0,
+      protecting: None,
+    }];
+    let tallies = build_point_defense_tallies(&ship, &orders, &BoostMap::default(), "Scout");
+    assert_eq!(tallies, Vec::<(usize, u16)>::new());
   }
 
   /// The turret bonus must match the book: DM+0 single, DM+1 double, DM+2 triple
@@ -4282,8 +4592,8 @@ mod battery_tests {
     for seed in 0..50 {
       let mut defender = ship_with_screens(vec![ScreenType::Meson], &[0]);
       defender.set_screen_pool(vec![Some(50)]);
-      let mut ships = HashMap::new();
-      ships.insert("Screened".to_string(), Arc::new(RwLock::new(defender)));
+      let mut ships = BTreeMap::new();
+      ships.insert("Screened".to_string(), defender);
       let (_, effects) = do_fire_actions(
         &attacker,
         &mut ships,
@@ -4555,7 +4865,7 @@ mod battery_tests {
       guns: vec![Gun::new(WeaponType::Pulse), Gun::new(WeaponType::Sand)],
     };
     let ship = ship_with(vec![turret]);
-    let ships: HashMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
+    let ships: BTreeMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
 
     // With no point-defence order, the sandcaster is available.
     let free = create_sand_counts(&ships, &[], &HashMap::new());
@@ -4582,7 +4892,7 @@ mod battery_tests {
   #[test]
   fn a_reloading_or_empty_sandcaster_throws_nothing() {
     let mut ship = ship_with(vec![Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 1)]);
-    let mut ships: HashMap<String, Ship> = [(ship.get_name().to_string(), ship.clone())].into_iter().collect();
+    let mut ships: BTreeMap<String, Ship> = [(ship.get_name().to_string(), ship.clone())].into_iter().collect();
     let reloading: HashMap<String, Vec<usize>> = [("Batteries".to_string(), vec![0])].into_iter().collect();
     assert_eq!(create_sand_counts(&ships, &[], &HashMap::new())["Batteries"].len(), 1);
     assert!(
@@ -4604,7 +4914,7 @@ mod battery_tests {
   fn a_sandcaster_battery_throws_what_it_holds() {
     let mut ship = ship_with(vec![Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 3).times(4)]);
     ship.loaded[0].sand = 2;
-    let ships: HashMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
+    let ships: BTreeMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
     let clouds = &create_sand_counts(&ships, &[], &HashMap::new())["Batteries"];
     assert_eq!(clouds.len(), 2);
     assert!(clouds.iter().all(|cloud| cloud.mount == 0));
@@ -4620,7 +4930,7 @@ mod battery_tests {
       mount: WeaponMount::Turret,
       guns: vec![Gun::new(WeaponType::Pulse), Gun::new(WeaponType::Sand)],
     }]);
-    let ships: HashMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
+    let ships: BTreeMap<String, Ship> = [(ship.get_name().to_string(), ship)].into_iter().collect();
 
     // A fire action is not a point-defence action, so sand is untouched.  The
     // gunner attacks with the laser and still reacts with the sandcaster.
@@ -4657,8 +4967,8 @@ mod tests {
 
   use rand::rngs::{StdRng, ThreadRng};
   use rand::SeedableRng;
-  use std::collections::HashMap;
-  use std::sync::{Arc, RwLock};
+  use std::collections::{BTreeMap, HashMap};
+  use std::sync::Arc;
 
   use crate::info;
 
@@ -4717,11 +5027,11 @@ mod tests {
       None,
     );
 
-    let mut ships = HashMap::with_capacity(1);
-    ships.insert("Target".to_string(), Arc::new(RwLock::new(target.clone())));
+    let mut ships = BTreeMap::new();
+    ships.insert("Target".to_string(), target.clone());
 
     // Create sand counts
-    let mut sand_ships = HashMap::with_capacity(1);
+    let mut sand_ships = BTreeMap::new();
     sand_ships.insert("Target".to_string(), target.clone());
     let mut sand_counts = create_sand_counts(&sand_ships, &[], &HashMap::new());
 
@@ -5491,6 +5801,7 @@ mod tests {
     let effects = attack(
       HitMods {
         gunner: 3,
+        pilot_firing: 0,
         assist: 2,
         captain_assist: 0,
         captain_fire: 1,
@@ -6390,8 +6701,8 @@ mod tests {
     target.team = Some(Team::Red);
     let starting_hull = target.current_hull;
 
-    let mut ships = HashMap::new();
-    ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
+    let mut ships = BTreeMap::new();
+    ships.insert("Target".to_string(), target);
     let mut sand_counts = HashMap::new();
     let actions = vec![ShipAction::FireAction {
       weapon_id: 0,
@@ -6420,7 +6731,7 @@ mod tests {
       "expected a same-side refusal, got {effects:?}"
     );
     assert_eq!(
-      ships.get("Target").unwrap().read().unwrap().current_hull,
+      ships.get("Target").unwrap().current_hull,
       starting_hull,
       "a team-mate should take no damage"
     );
@@ -6455,8 +6766,8 @@ mod tests {
       let mut target = Ship::new("Target".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
       target.team = target_team;
 
-      let mut ships = HashMap::new();
-      ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
+      let mut ships = BTreeMap::new();
+      ships.insert("Target".to_string(), target);
       let mut sand_counts = HashMap::new();
       let actions = vec![ShipAction::FireAction {
         weapon_id: 0,
@@ -6594,7 +6905,7 @@ mod tests {
       None,
     );
 
-    let mut snapshot = HashMap::new();
+    let mut snapshot = BTreeMap::new();
     snapshot.insert("Executor".to_string(), defender.clone());
     let mut sand_counts = create_sand_counts(&snapshot, &[], &HashMap::new());
     assert_eq!(
@@ -6603,8 +6914,8 @@ mod tests {
       "the mixed turret should offer one sandcaster: {sand_counts:?}"
     );
 
-    let mut ships = HashMap::new();
-    ships.insert("Executor".to_string(), Arc::new(RwLock::new(defender)));
+    let mut ships = BTreeMap::new();
+    ships.insert("Executor".to_string(), defender);
     let actions = vec![ShipAction::FireAction {
       weapon_id: 0,
       target: "Executor".to_string(),
@@ -6653,8 +6964,8 @@ mod tests {
       );
       attacker.contacts = vec!["Target".to_string()];
       let target = Ship::new("Target".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
-      let mut ships = HashMap::new();
-      ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
+      let mut ships = BTreeMap::new();
+      ships.insert("Target".to_string(), target);
       let mut sand_counts = HashMap::new();
       let actions = vec![ShipAction::FireAction {
         weapon_id: 0,
@@ -6707,8 +7018,8 @@ mod tests {
     let target = Ship::new("Target".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     let starting_hull = target.current_hull;
 
-    let mut ships = HashMap::new();
-    ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
+    let mut ships = BTreeMap::new();
+    ships.insert("Target".to_string(), target);
     let mut sand_counts = HashMap::new();
 
     // Every mount tries, but the table hears it once.
@@ -6740,7 +7051,7 @@ mod tests {
       .count();
     assert_eq!(refusals, 1, "one refusal for the target, not one per mount: {effects:?}");
     assert_eq!(
-      ships.get("Target").unwrap().read().unwrap().current_hull,
+      ships.get("Target").unwrap().current_hull,
       starting_hull,
       "an undetected target should take no damage"
     );
@@ -6832,9 +7143,9 @@ mod tests {
         None,
       );
       let max_hull = target_unboosted.get_max_hull_points();
-      let mut ships_unboosted: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
-      ships_unboosted.insert("Target".to_string(), Arc::new(RwLock::new(target_unboosted.clone())));
-      let mut sand_unboosted: HashMap<String, Ship> = HashMap::new();
+      let mut ships_unboosted: BTreeMap<String, Ship> = BTreeMap::new();
+      ships_unboosted.insert("Target".to_string(), target_unboosted.clone());
+      let mut sand_unboosted: BTreeMap<String, Ship> = BTreeMap::new();
       sand_unboosted.insert("Target".to_string(), target_unboosted.clone());
       let mut sand_counts_unboosted = create_sand_counts(&sand_unboosted, &[], &HashMap::new());
       let mut rng_unboosted = StdRng::seed_from_u64(seed);
@@ -6847,7 +7158,7 @@ mod tests {
         &BoostMap::default(),
         &mut rng_unboosted,
       );
-      let unboosted_hull = ships_unboosted.get("Target").unwrap().read().unwrap().get_current_hull_points();
+      let unboosted_hull = ships_unboosted.get("Target").unwrap().get_current_hull_points();
       total_unboosted += u64::from(max_hull - unboosted_hull);
 
       // Boosted run.
@@ -6860,9 +7171,9 @@ mod tests {
         None,
         None,
       );
-      let mut ships_boosted: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
-      ships_boosted.insert("Target".to_string(), Arc::new(RwLock::new(target_boosted.clone())));
-      let mut sand_boosted: HashMap<String, Ship> = HashMap::new();
+      let mut ships_boosted: BTreeMap<String, Ship> = BTreeMap::new();
+      ships_boosted.insert("Target".to_string(), target_boosted.clone());
+      let mut sand_boosted: BTreeMap<String, Ship> = BTreeMap::new();
       sand_boosted.insert("Target".to_string(), target_boosted.clone());
       let mut sand_counts_boosted = create_sand_counts(&sand_boosted, &[], &HashMap::new());
       let mut boost_map = BoostMap::default();
@@ -6879,7 +7190,7 @@ mod tests {
         &boost_map,
         &mut rng_boosted,
       );
-      let boosted_hull = ships_boosted.get("Target").unwrap().read().unwrap().get_current_hull_points();
+      let boosted_hull = ships_boosted.get("Target").unwrap().get_current_hull_points();
       total_boosted += u64::from(max_hull - boosted_hull);
     }
 
@@ -6946,9 +7257,9 @@ mod tests {
       None,
       None,
     );
-    let mut ships: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
-    ships.insert("Target".to_string(), Arc::new(RwLock::new(target.clone())));
-    let mut sand_input: HashMap<String, Ship> = HashMap::new();
+    let mut ships: BTreeMap<String, Ship> = BTreeMap::new();
+    ships.insert("Target".to_string(), target.clone());
+    let mut sand_input: BTreeMap<String, Ship> = BTreeMap::new();
     sand_input.insert("Target".to_string(), target);
     let mut sand_counts = create_sand_counts(&sand_input, &[], &HashMap::new());
 
@@ -6996,6 +7307,7 @@ mod weapon_battery_tests {
   use cgmath::Zero;
   use rand::rngs::StdRng;
   use rand::SeedableRng;
+  use std::sync::Arc;
 
   fn ship_with(name: &str, weapons: Vec<Weapon>, gunners: usize, x: f64) -> Ship {
     let design = Arc::new(ShipDesignTemplate {
@@ -7045,8 +7357,8 @@ mod weapon_battery_tests {
   /// after, the missiles launched, and every message.
   fn shoot(attacker: &Ship, actions: &[ShipAction], seed: u64) -> (u32, Vec<LaunchMissileMsg>, Vec<String>) {
     let target = ship_with("Target", vec![], 0, 1000.0);
-    let mut ships = HashMap::new();
-    ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
+    let mut ships = BTreeMap::new();
+    ships.insert("Target".to_string(), target);
     let mut sand_counts = HashMap::new();
     let (missiles, effects) = do_fire_actions(
       attacker,
@@ -7056,7 +7368,7 @@ mod weapon_battery_tests {
       &BoostMap::default(),
       &mut StdRng::seed_from_u64(seed),
     );
-    let hull = ships["Target"].read().unwrap().get_current_hull_points();
+    let hull = ships["Target"].get_current_hull_points();
     let lines = effects
       .iter()
       .filter(|e| matches!(e, EffectMsg::Message { .. }))
@@ -7193,8 +7505,8 @@ mod weapon_battery_tests {
     let lasers = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 1).times(3);
     let attacker = ship_with("Shooter", vec![lasers], 1, 0.0);
     let target = ship_with("Target", vec![], 0, 1000.0);
-    let mut ships = HashMap::new();
-    ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
+    let mut ships = BTreeMap::new();
+    ships.insert("Target".to_string(), target);
     let mut sand_counts = HashMap::new();
     sand_counts.insert("Target".to_string(), vec![SandCloud { modifier: 0, mount: 0 }; 2]);
     let (_, effects) = do_fire_actions(
@@ -7224,8 +7536,8 @@ mod weapon_battery_tests {
     let draws_sand = |weapon: Weapon| {
       let attacker = ship_with("Shooter", vec![weapon], 1, 0.0);
       let target = ship_with("Target", vec![], 0, 1000.0);
-      let mut ships = HashMap::new();
-      ships.insert("Target".to_string(), Arc::new(RwLock::new(target)));
+      let mut ships = BTreeMap::new();
+      ships.insert("Target".to_string(), target);
       let mut sand_counts = HashMap::new();
       sand_counts.insert("Target".to_string(), vec![SandCloud { modifier: 0, mount: 0 }]);
       do_fire_actions(
@@ -7254,7 +7566,7 @@ mod weapon_battery_tests {
   fn a_sand_battery_reacts_with_every_mount() {
     let sand = Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 1).times(5);
     let ship = ship_with("Target", vec![sand], 1, 0.0);
-    let mut snapshot = HashMap::new();
+    let mut snapshot = BTreeMap::new();
     snapshot.insert("Target".to_string(), ship);
     assert_eq!(create_sand_counts(&snapshot, &[], &HashMap::new())["Target"].len(), 5);
   }
@@ -7298,7 +7610,7 @@ mod spinal_tests {
   use cgmath::Zero;
   use rand::rngs::StdRng;
   use rand::SeedableRng;
-  use std::sync::{Arc, RwLock};
+  use std::sync::Arc;
 
   fn spinal(kind: WeaponType, multiple: u8) -> Weapon {
     Weapon::single(kind, WeaponMount::Spinal { multiple, tl: None })
@@ -7654,9 +7966,9 @@ mod spinal_tests {
       computer_fired: false,
     }];
     let run = |fighter: &Ship| {
-      let mut ships: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
-      ships.insert("Fighter".to_string(), Arc::new(RwLock::new(fighter.clone())));
-      let mut sand = create_sand_counts(&HashMap::<String, Ship>::new(), &[], &HashMap::new());
+      let mut ships: BTreeMap<String, Ship> = BTreeMap::new();
+      ships.insert("Fighter".to_string(), fighter.clone());
+      let mut sand = create_sand_counts(&BTreeMap::<String, Ship>::new(), &[], &HashMap::new());
       let mut rng = StdRng::seed_from_u64(5);
       let (_, effects) = do_fire_actions(&attacker, &mut ships, &mut sand, &fire, &BoostMap::default(), &mut rng);
       effects.iter().map(EffectMsg::rendered).collect::<Vec<_>>().join(" | ")
@@ -7679,12 +7991,9 @@ mod spinal_tests {
     attacker.contacts.push("D".to_string());
     assert_eq!(attacker.magazine.rounds, 5);
     assert_eq!(attacker.loaded(0).rounds, 0, "they feed it from stores");
-    let mut ships: HashMap<String, Arc<RwLock<Ship>>> = HashMap::new();
-    ships.insert("A".to_string(), Arc::new(RwLock::new(attacker)));
-    ships.insert(
-      "D".to_string(),
-      Arc::new(RwLock::new(ship("D", &design("D", 30_000, 0, vec![]), 2.0e6))),
-    );
+    let mut ships: BTreeMap<String, Ship> = BTreeMap::new();
+    ships.insert("A".to_string(), attacker);
+    ships.insert("D".to_string(), ship("D", &design("D", 30_000, 0, vec![]), 2.0e6));
     let fire = vec![ShipAction::FireAction {
       weapon_id: 0,
       target: "D".to_string(),
@@ -7696,13 +8005,13 @@ mod spinal_tests {
     }];
     let mut rng = StdRng::seed_from_u64(9);
     for round in 0..6 {
-      let snapshot = ships["A"].read().unwrap().clone();
-      let mut sand = create_sand_counts(&HashMap::<String, Ship>::new(), &[], &HashMap::new());
+      let snapshot = ships["A"].clone();
+      let mut sand = create_sand_counts(&BTreeMap::<String, Ship>::new(), &[], &HashMap::new());
       let (_, effects) = do_fire_actions(&snapshot, &mut ships, &mut sand, &fire, &BoostMap::default(), &mut rng);
       let said = effects.iter().map(EffectMsg::rendered).collect::<Vec<_>>().join(" | ");
       assert_eq!(said.contains("out of rounds"), round == 5, "round {round}: {said}");
     }
-    assert_eq!(ships["A"].read().unwrap().magazine.rounds, 0);
+    assert_eq!(ships["A"].magazine.rounds, 0);
   }
 }
 

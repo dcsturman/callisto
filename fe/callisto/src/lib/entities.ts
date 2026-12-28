@@ -295,6 +295,7 @@ export interface FlightDeck {
   deck_tons: number;
 }
 
+/** The ship systems a critical hit can strike, numbered and named as the server's `ShipSystem`. */
 export enum ShipSystem {
   Sensors = 0,
   Powerplant = 1,
@@ -323,41 +324,34 @@ export const REPAIRABLE_SYSTEMS: readonly ShipSystem[] = [
 
 export const isRepairable = (system: ShipSystem): boolean => REPAIRABLE_SYSTEMS.includes(system);
 
-// Convert ShipSystem enum value to its string representation (for serialization)
-export function shipSystemToString(system: ShipSystem): string {
-  const names: Record<ShipSystem, string> = {
-    [ShipSystem.Sensors]: "Sensors",
-    [ShipSystem.Powerplant]: "Powerplant",
-    [ShipSystem.Fuel]: "Fuel",
-    [ShipSystem.Weapon]: "Weapon",
-    [ShipSystem.Armor]: "Armor",
-    [ShipSystem.Hull]: "Hull",
-    [ShipSystem.Maneuver]: "Maneuver",
-    [ShipSystem.Cargo]: "Cargo",
-    [ShipSystem.Jump]: "Jump",
-    [ShipSystem.Crew]: "Crew",
-    [ShipSystem.Bridge]: "Bridge",
-  };
-  return names[system];
-}
+/** Every ship system by the server's name for it, in the order `Ship.crit_level` lists them. */
+export const SHIP_SYSTEMS: readonly string[] = Object.values(ShipSystem).filter(
+  (name): name is string => typeof name === "string",
+);
 
-// Convert string representation back to ShipSystem enum value
-export function stringToShipSystem(name: string): ShipSystem | null {
-  const mapping: Record<string, ShipSystem> = {
-    Sensors: ShipSystem.Sensors,
-    Powerplant: ShipSystem.Powerplant,
-    Fuel: ShipSystem.Fuel,
-    Weapon: ShipSystem.Weapon,
-    Armor: ShipSystem.Armor,
-    Hull: ShipSystem.Hull,
-    Maneuver: ShipSystem.Maneuver,
-    Cargo: ShipSystem.Cargo,
-    Jump: ShipSystem.Jump,
-    Crew: ShipSystem.Crew,
-    Bridge: ShipSystem.Bridge,
-  };
-  return mapping[name] ?? null;
-}
+/** What a player sees each ship system called. */
+export const SYSTEM_NAMES: Record<ShipSystem, string> = {
+  [ShipSystem.Sensors]: "Sensors",
+  [ShipSystem.Powerplant]: "Power Plant",
+  [ShipSystem.Fuel]: "Fuel",
+  [ShipSystem.Weapon]: "Weapon",
+  [ShipSystem.Armor]: "Armor",
+  [ShipSystem.Hull]: "Hull",
+  [ShipSystem.Maneuver]: "Maneuver Drive",
+  [ShipSystem.Cargo]: "Cargo",
+  [ShipSystem.Jump]: "Jump Drive",
+  [ShipSystem.Crew]: "Crew",
+  [ShipSystem.Bridge]: "Bridge",
+};
+
+/** The server's name for a ship system. */
+export const shipSystemToString = (system: ShipSystem): string => ShipSystem[system];
+
+/** The ship system the server calls `name`, or null if there is none. */
+export const stringToShipSystem = (name: string): ShipSystem | null => {
+  const index = SHIP_SYSTEMS.indexOf(name);
+  return index === -1 ? null : index;
+};
 
 // EngineerActionType is the queued engineer-slot's value type, mirroring the
 // Rust ShipAction variants for OverloadDrive / OverloadPlant / Repair.

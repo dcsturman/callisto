@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Viewer } from "lib/contacts";
+import { Ship } from "lib/entities";
 import { useAppSelector } from "state/hooks";
 import { entitiesSelector } from "state/serverSlice";
 
@@ -24,4 +25,21 @@ export const useViewer = (): Viewer => {
     const ship = shipName == null ? null : entities.ships.find((s) => s.name === shipName);
     return ship == null ? null : { ship };
   }, [fleetTeam, squadron, shipName, entities.ships]);
+};
+
+/**
+ * The ship ranges are measured from: the player's own, or, for a referee or a
+ * commander, the ship they have open. Null when there is neither.
+ *
+ * Not the same question as who can see what: a referee with a ship open wants
+ * that ship's ranges while still seeing the whole board.
+ */
+export const useRangeOrigin = (): Ship | null => {
+  const viewer = useViewer();
+  const ships = useAppSelector(entitiesSelector).ships;
+  const computerShipName = useAppSelector((state) => state.ui.computerShipName);
+  if (viewer != null && "ship" in viewer) {
+    return viewer.ship;
+  }
+  return computerShipName == null ? null : (ships.find((ship) => ship.name === computerShipName) ?? null);
 };

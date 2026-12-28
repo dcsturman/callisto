@@ -46,7 +46,7 @@ fn world_with_orders(round: u32, orders: Option<&str>) -> ResponseMsg {
     None,
     None,
   );
-  world.ships["Invigilator"].write().unwrap().orders = orders.map(str::to_string);
+  world.ships.get_mut("Invigilator").unwrap().orders = orders.map(str::to_string);
   ResponseMsg::EntityResponse(Box::new(world))
 }
 

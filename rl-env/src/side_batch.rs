@@ -6,13 +6,16 @@
 //! ignored. Buffers are flat, entry after entry, each laid out as
 //! [`crate::side`] describes. A game that ends starts again at once.
 
+use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
 use crate::action::{Choice, HEADS};
 use crate::batch::{load, Config, Finished};
-use crate::game::{Control, Game};
+use crate::game::{Control, Game, Scenario};
 use crate::side::{self, Buffers, FOES, FOE_FEATS, MASK_LEN, OWN, OWN_FEATS, PAIR_FEATS, SIDE_FEATS};
 
 /// Every entry's view, flat.
@@ -36,10 +39,18 @@ pub const WIDTHS: [usize; 5] = [
 struct Running {
   game: Game,
   returns: [f32; 2],
+  /// The fight this game plays when it next ends, if one is queued (see
+  /// [`SideBatch::queue`]); otherwise it plays its own again.
+  next: Option<Arc<Scenario>>,
+  /// How long this game's last round took to play and view, which decides
+  /// only how early its next one starts (see [`SideBatch::step`]).
+  last_took: Duration,
 }
 
 pub struct SideBatch {
   games: Vec<Running>,
+  /// The fights the batch was made with, by pool entry, for [`SideBatch::queue`].
+  loaded: HashMap<String, Arc<Scenario>>,
   pool: rayon::ThreadPool,
   next_seed: u64,
 }
@@ -118,14 +129,18 @@ impl SideBatch {
         .with_goals(config.destroy_goals, config.random_goals)
         .with_shaping(config.shaping),
         returns: [0.0; 2],
+        next: None,
+        last_took: Duration::ZERO,
       })
       .collect();
     let pool = rayon::ThreadPoolBuilder::new()
       .num_threads(config.threads.max(1))
       .build()
       .map_err(|e| e.to_string())?;
+    let loaded = config.scenarios.iter().cloned().zip(scenarios).collect();
     Ok(SideBatch {
       games,
+      loaded,
       pool,
       next_seed: config.seed + config.games as u64,
     })
@@ -152,6 +167,30 @@ impl SideBatch {
     Ok(())
   }
 
+  /// Have game `game` play pool entry `entry` when it next ends, rather than
+  /// its own fight again: one of the entries the batch was made with, or any
+  /// generated fight (`gen:skirmish@17`), drawn now.
+  ///
+  /// # Arguments
+  /// * `game` - The game's index, from 0.
+  /// * `entry` - The pool entry, spelled as the batch was given it.
+  ///
+  /// # Errors
+  /// Returns an error if there is no such game, or the entry is neither
+  /// loaded nor a generated fight that can be drawn.
+  pub fn queue(&mut self, game: usize, entry: &str) -> Result<(), String> {
+    let scenario = if let Some(scenario) = self.loaded.get(entry) {
+      Arc::clone(scenario)
+    } else {
+      let (kind, seed) = crate::generate::Kind::parse_entry(entry)
+        .ok_or_else(|| format!("{entry} is not a pool entry the batch has"))?;
+      Arc::new(Scenario::generated(entry, kind, seed)?)
+    };
+    let running = self.games.get_mut(game).ok_or_else(|| format!("no game {game}"))?;
+    running.next = Some(scenario);
+    Ok(())
+  }
+
   /// Every entry's view as the games stand.
   pub fn observe(&mut self, views: &mut Views) {
     let games = &mut self.games;
@@ -167,6 +206,20 @@ impl SideBatch {
   /// Step every game with the entries' choices (entries × OWN × HEADS),
   /// restart those that end, and write the new views, each entry's reward,
   /// and whether its game ended.
+  ///
+  /// A step lasts until its slowest game is done, so the games are started in
+  /// order of how long their last round took, the longest first: a long one
+  /// started late would keep every other thread waiting. The order changes
+  /// nothing else, because each game has its own dice, seed and buffers.
+  ///
+  /// # Arguments
+  /// * `choices` - Every entry's choices, entry after entry.
+  /// * `views` - Where to write what every entry sees next.
+  /// * `rewards` - Where to write each entry's reward for the round.
+  /// * `dones` - Where to write whether each entry's game ended.
+  ///
+  /// # Returns
+  /// The games that ended, in the batch's order.
   ///
   /// # Panics
   /// Panics if a buffer is not the batch's size.
@@ -185,17 +238,23 @@ impl SideBatch {
       .collect();
     let games = &mut self.games;
     let parts = parts(views, games.len());
-    let work: Vec<_> = per_game
-      .into_iter()
+    let mut work: Vec<_> = games
+      .iter_mut()
+      .zip(per_game)
       .zip(parts)
       .zip(rewards.chunks_mut(2).zip(dones.chunks_mut(2)))
+      .enumerate()
+      .map(|(index, (((running, choices), part), (rewards, dones)))| (index, running, choices, part, rewards, dones))
       .collect();
-    self.pool.install(|| {
-      games
-        .par_iter_mut()
-        .zip(work)
-        .enumerate()
-        .filter_map(|(index, (running, ((choices, mut part), (rewards, dones))))| {
+    work.sort_by_key(|(_, running, ..)| Reverse(running.last_took));
+    let mut finished: Vec<Finished> = self.pool.install(|| {
+      // Threads take games from the front of the list one at a time.
+      // Splitting the list between them would lose the order.
+      work
+        .into_iter()
+        .par_bridge()
+        .filter_map(|(index, running, choices, mut part, rewards, dones)| {
+          let started = Instant::now();
           let step = running.game.step_sides([Some(&choices[0]), Some(&choices[1])]);
           for side in 0..2 {
             running.returns[side] += step.rewards[side];
@@ -219,14 +278,22 @@ impl SideBatch {
               hull_shares: game.hull_shares(),
               at_post: game.at_post(),
             };
-            running.game.reset(first_seed + index as u64);
+            let seed = first_seed + index as u64;
+            match running.next.take() {
+              Some(scenario) => running.game.reset_to(scenario, seed),
+              None => running.game.reset(seed),
+            }
             running.returns = [0.0; 2];
             finished
           });
           observe_game(&mut running.game, &mut part);
+          running.last_took = started.elapsed();
           finished
         })
         .collect()
-    })
+    });
+    // They come back in the order they were done, which differs from run to run.
+    finished.sort_unstable_by_key(|game| game.game);
+    finished
   }
 }
