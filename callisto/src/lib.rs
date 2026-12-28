@@ -212,6 +212,9 @@ const GCS_ATTEMPTS: u32 = 3;
 const GCS_TIME_LIMIT: Duration = Duration::from_secs(30);
 
 /// The two halves of Google's storage library.
+///
+/// The library's requests for reading and writing are tens of kilobytes as futures, so the methods put them on the heap
+/// rather than in the future of everything that calls them.
 struct GcsClient {
   /// Reads and writes what objects hold.
   storage: Storage,
@@ -262,13 +265,12 @@ impl GcsClient {
   /// # Errors
   /// Returns an error if the object doesn't exist or GCS can't be reached.
   async fn read(&self, path: &GcsPath<'_>) -> google_cloud_storage::Result<(Vec<u8>, i64)> {
-    let mut response = self
+    // An object stored compressed is read as what was compressed.
+    let request = self
       .storage
       .read_object(&path.bucket, path.object)
-      // An object stored compressed is read as what was compressed.
-      .with_automatic_decompression(true)
-      .send()
-      .await?;
+      .with_automatic_decompression(true);
+    let mut response = Box::pin(request.send()).await?;
     let generation = response.object().generation;
     let mut contents = Vec::new();
     while let Some(chunk) = response.next().await {
@@ -282,12 +284,11 @@ impl GcsClient {
   /// # Errors
   /// Returns an error if GCS can't be reached or refuses the write.
   async fn write(&self, path: &GcsPath<'_>, contents: Vec<u8>) -> google_cloud_storage::Result<()> {
-    self
+    let request = self
       .storage
       .write_object(&path.bucket, path.object, bytes::Bytes::from(contents))
-      .set_content_type(GCS_CONTENT_TYPE)
-      .send_buffered()
-      .await?;
+      .set_content_type(GCS_CONTENT_TYPE);
+    Box::pin(request.send_buffered()).await?;
     Ok(())
   }
 
@@ -305,15 +306,15 @@ impl GcsClient {
   async fn write_if_generation(
     &self, path: &GcsPath<'_>, contents: Vec<u8>, expected: i64,
   ) -> Result<i64, GenerationWriteError> {
-    self
+    let request = self
       .storage
       .write_object(&path.bucket, path.object, bytes::Bytes::from(contents))
       .set_content_type(GCS_CONTENT_TYPE)
       .set_if_generation_match(expected)
       // A second try after a lost answer could be refused because of our own first write, which would look like someone
       // else's. So the caller, who re-reads, decides about trying again.
-      .with_idempotency(false)
-      .send_buffered()
+      .with_idempotency(false);
+    Box::pin(request.send_buffered())
       .await
       .map(|object| object.generation)
       .map_err(|e| {
