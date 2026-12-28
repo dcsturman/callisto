@@ -46,6 +46,8 @@ tracing-subscriber = { version = "0.3", features = ["fmt", "json", "env-filter"]
 strum = "0.27.1"
 tracing-stackdriver = "0.10.0"
 sentry = "0.47.0"
+# Writes the TypeScript form of the message types: see tests/frontend_message_types.rs.
+ts-rs = { version = "12.0", features = ["no-serde-warnings"] }
 
 [dev-dependencies]
 # `test-util` is not part of tokio's `full` feature. It is needed for

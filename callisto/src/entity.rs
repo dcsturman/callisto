@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Debug;
 use std::sync::Arc;
 use tracing::{event, Level};
+use ts_rs::TS;
 
 use crate::action::{
   boost_for_detection, boost_for_engineer, boost_for_sensor, engineer_of, sensor_operator_of, BoostMap, BoostTarget,
@@ -75,7 +76,7 @@ pub const JUMP_SHADOW_MARGIN: f64 = 1.02;
 
 /// A ship's speed relative to the nearest star, and the DM it puts on her
 /// jump check (house rule: speed spoils a jump).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct JumpSpeed {
   /// The star she is measured against.
   pub star: String,
@@ -115,7 +116,8 @@ pub enum UpdateAction {
 }
 
 #[serde_as]
-#[derive(Default)]
+#[derive(Default, TS)]
+#[ts(as = "WireEntities<'static>")]
 pub struct Entities {
   pub ships: BTreeMap<String, Ship>,
   pub missiles: BTreeMap<String, Missile>,
@@ -211,7 +213,8 @@ impl Launcher {
 }
 
 /// A ship that jumped out of the scenario.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, TS)]
+#[ts(optional_fields)]
 pub struct Departure {
   pub name: String,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -221,7 +224,7 @@ pub struct Departure {
   pub safe: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, TS)]
 pub struct MetaData {
   // All fields default to empty so legacy scenario files (e.g. ones written
   // before `owner` existed) still deserialize. Without these defaults a single
@@ -238,11 +241,13 @@ pub struct MetaData {
   /// side is gone. Only for Hold scenarios: in any other, a losing side
   /// could run out the clock.
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional)]
   pub rounds: Option<u32>,
   /// How many of an Escape side's ships must jump out safely for it to have
   /// escaped. Absent, more than two-thirds of them. The victory screen
   /// judges it; training scores the share that got away.
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional)]
   pub escape_needed: Option<u32>,
   /// The scenario's sides and their ships, for the new-game screen to offer
   /// each side to people or the AI. Filled in when the scenario list is
@@ -252,12 +257,13 @@ pub struct MetaData {
   /// Where the camera starts when the scenario is opened: the shot its author
   /// set up, rather than the system's origin. Absent, the default view.
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional)]
   pub camera: Option<OpeningView>,
 }
 
 /// A camera placement: where it is, in metres, and which way it faces, as the
 /// client's quaternion `[x, y, z, w]`.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, TS)]
 pub struct OpeningView {
   pub position: [f64; 3],
   pub quaternion: [f64; 4],
@@ -265,7 +271,7 @@ pub struct OpeningView {
 
 /// One side of a scenario as the new-game screen shows it: its team's name
 /// (`Unaligned` for ships on none) and its ships.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, TS)]
 pub struct ScenarioSide {
   pub team: String,
   pub ships: Vec<ScenarioShip>,
@@ -273,7 +279,7 @@ pub struct ScenarioSide {
 
 /// A ship on a [`ScenarioSide`], and whether the scenario file has the AI
 /// crew her.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, TS)]
 pub struct ScenarioShip {
   pub name: String,
   pub ai: bool,
@@ -4589,56 +4595,65 @@ impl Clone for Entities {
   }
 }
 
+/// The world as clients are sent it: what [`Entities`] holds, with what the
+/// server works out for display added.
+#[derive(Serialize, TS)]
+struct WireEntities<'a> {
+  metadata: &'a MetaData,
+  filename: &'a str,
+  round: u32,
+  ships: Vec<Ship>,
+  missiles: Vec<Missile>,
+  planets: Vec<WirePlanet>,
+  actions: ShipActionList,
+  #[serde(skip_serializing_if = "<[Departure]>::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  departed: &'a [Departure],
+  /// Ships held back from play. Only a referee is sent them.
+  #[serde(skip_serializing_if = "<[Ship]>::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  reserves: &'a [Ship],
+  /// What gravity is doing to each ship near a body, by her name.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  gravity: BTreeMap<String, GravityReport>,
+  /// Where each ship will be at the end of next turn, by her name.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  next_turn: BTreeMap<String, NextTurn>,
+  /// Each ship whose plan runs her into a body in the next few turns.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  collisions: BTreeMap<String, CollisionWarning>,
+  /// Each jump-capable ship's speed relative to the nearest star, and
+  /// the jump DM it gives.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  jump_speed: BTreeMap<String, JumpSpeed>,
+}
+
+/// A planet with the rings a client draws round it, which are worked out
+/// from its mass as it is sent rather than kept with it.
+#[derive(Serialize, TS)]
+#[ts(rename = "Planet")]
+struct WirePlanet {
+  #[serde(flatten)]
+  planet: Planet,
+  #[serde(flatten)]
+  wells: GravityWells,
+}
+
 impl Serialize for Entities {
   fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
   where
     S: Serializer,
   {
-    #[derive(Serialize)]
-    struct Entities<'a> {
-      metadata: &'a MetaData,
-      filename: &'a str,
-      round: u32,
-      ships: Vec<Ship>,
-      missiles: Vec<Missile>,
-      planets: Vec<WirePlanet>,
-      actions: ShipActionList,
-      #[serde(skip_serializing_if = "<[Departure]>::is_empty")]
-      departed: &'a [Departure],
-      #[serde(skip_serializing_if = "<[Ship]>::is_empty")]
-      reserves: &'a [Ship],
-      /// What gravity is doing to each ship near a body, by her name.
-      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-      gravity: std::collections::BTreeMap<String, GravityReport>,
-
-      /// Where each ship will be at the end of next turn, by her name.
-      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-      next_turn: std::collections::BTreeMap<String, NextTurn>,
-      /// Each ship whose plan runs her into a body in the next few turns.
-      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-      collisions: std::collections::BTreeMap<String, CollisionWarning>,
-      /// Each jump-capable ship's speed relative to the nearest star, and
-      /// the jump DM it gives.
-      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-      jump_speed: std::collections::BTreeMap<String, JumpSpeed>,
-    }
-
-    /// A planet with the rings a client draws round it, which are worked out
-    /// here from its mass rather than kept with it.
-    #[derive(Serialize)]
-    struct WirePlanet {
-      #[serde(flatten)]
-      planet: Planet,
-      #[serde(flatten)]
-      wells: GravityWells,
-    }
-
     let bodies = self.bodies_now();
     let gravity = self.gravity_reports(&bodies);
     let next_turn = self.next_turns(&bodies);
     let collisions = self.collision_warnings(&bodies);
 
-    let mut entities = Entities {
+    let mut entities = WireEntities {
       metadata: &self.metadata,
       filename: &self.filename,
       round: self.round,
