@@ -15,6 +15,7 @@
 use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
+use callisto::google_access_token;
 use google_cloud_auth::credentials::{AccessTokenCredentials, Builder as CredentialsBuilder};
 use serde_json::{json, Value};
 use tracing::warn;
@@ -312,8 +313,7 @@ impl Vertex {
     let credentials = google_credentials()?;
     // Building the credentials does not check them. Fetching a token does, so
     // that bad ones show at startup rather than in a game.
-    credentials
-      .access_token()
+    google_access_token(&credentials)
       .await
       .map_err(|e| Error::Transport(format!("no Google credentials: {e}")))?;
     // A round's answer normally takes 4 to 10 seconds. Now and then a
@@ -520,9 +520,9 @@ impl Vertex {
 
   /// A current access token for Vertex AI.
   ///
-  /// Once a refresh is refused outright, rather than failing in passing, the
-  /// library's credentials never ask again. Such credentials are replaced by
-  /// new ones, which do.
+  /// Once a refresh is refused outright or gets no answer, the library's
+  /// credentials never ask again. Such credentials are replaced by new ones,
+  /// which do.
   ///
   /// # Returns
   /// The token, without the `Bearer` in front.
@@ -532,15 +532,14 @@ impl Vertex {
   async fn google_token(&self) -> Result<String, Error> {
     let no_token = |e| Error::Transport(format!("no access token: {e}"));
     let credentials = self.credentials.read().unwrap_or_else(PoisonError::into_inner).clone();
-    match credentials.access_token().await {
-      Ok(token) => return Ok(token.token),
-      Err(e) if e.is_transient() => return Err(no_token(e)),
-      Err(e) => warn!("Google refused to renew our token, so signing in again: {e}"),
+    match google_access_token(&credentials).await {
+      Err(e) if e.needs_new_credentials() => warn!("Google didn't renew our token, so signing in again: {e}"),
+      token => return token.map_err(no_token),
     }
     let credentials = google_credentials()?;
-    let token = credentials.access_token().await.map_err(no_token)?;
+    let token = google_access_token(&credentials).await.map_err(no_token)?;
     *self.credentials.write().unwrap_or_else(PoisonError::into_inner) = credentials;
-    Ok(token.token)
+    Ok(token)
   }
 
   async fn post_once(&self, auth: Auth, url: &str, body: &Value) -> Result<Value, Error> {

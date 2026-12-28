@@ -63,6 +63,7 @@ pub mod unit_tests;
 
 use entity::MetaData;
 use google_cloud_auth::credentials::{AccessTokenCredentials, Builder as CredentialsBuilder};
+use google_cloud_auth::errors::CredentialsError;
 use google_cloud_gax::paginator::ItemPaginator;
 use google_cloud_gax::retry_policy::RetryPolicyExt;
 use google_cloud_storage::client::{Storage, StorageControl};
@@ -216,6 +217,65 @@ const GCS_TIME_LIMIT: Duration = Duration::from_secs(30);
 const GCS_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const GCS_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How long to wait for Google to sign us in, which normally takes well under a second. Google's library sets no limit of
+/// its own.
+const GOOGLE_SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Why there is no Google access token.
+#[derive(Debug)]
+pub enum GoogleTokenError {
+  /// These credentials may give out a token later.
+  Passing(CredentialsError),
+  /// These credentials won't give out a token again, so they have to be replaced by new ones.
+  Lasting(CredentialsError),
+  /// No answer came in time. The credentials wait on that one request, so they have to be replaced as well.
+  TimedOut,
+}
+
+impl GoogleTokenError {
+  /// Whether only new credentials can help.
+  ///
+  /// # Returns
+  /// `true` if the credentials that failed this way should be replaced.
+  #[must_use]
+  pub fn needs_new_credentials(&self) -> bool {
+    match self {
+      GoogleTokenError::Passing(_) => false,
+      GoogleTokenError::Lasting(_) | GoogleTokenError::TimedOut => true,
+    }
+  }
+}
+
+impl std::fmt::Display for GoogleTokenError {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      GoogleTokenError::Passing(e) | GoogleTokenError::Lasting(e) => write!(f, "{e}"),
+      GoogleTokenError::TimedOut => write!(f, "no answer within {} s", GOOGLE_SIGN_IN_TIMEOUT.as_secs()),
+    }
+  }
+}
+
+impl std::error::Error for GoogleTokenError {}
+
+/// Get an access token without waiting for ever. This only waits when the credentials hold no current token.
+///
+/// # Arguments
+/// * `credentials` - What to sign in with.
+///
+/// # Returns
+/// The token, without the `Bearer` in front.
+///
+/// # Errors
+/// Returns an error if Google gives out no token in time. It says whether the credentials can still be used.
+pub async fn google_access_token(credentials: &AccessTokenCredentials) -> Result<String, GoogleTokenError> {
+  match tokio::time::timeout(GOOGLE_SIGN_IN_TIMEOUT, credentials.access_token()).await {
+    Ok(Ok(token)) => Ok(token.token),
+    Ok(Err(e)) if e.is_transient() => Err(GoogleTokenError::Passing(e)),
+    Ok(Err(e)) => Err(GoogleTokenError::Lasting(e)),
+    Err(_) => Err(GoogleTokenError::TimedOut),
+  }
+}
+
 /// The two halves of Google's storage library.
 ///
 /// The library's requests for reading and writing are tens of kilobytes as futures, so the methods put them on the heap
@@ -249,9 +309,12 @@ impl GcsClient {
       .map_err(|e| sign_in_error(&e))?;
     // Building the credentials does not check them. Fetching a token does, and the credentials keep it for the first
     // requests.
-    credentials.access_token().await.map_err(|e| sign_in_error(&e))?;
+    google_access_token(&credentials).await.map_err(|e| sign_in_error(&e))?;
 
-    Self::with_endpoint(credentials, None).await
+    // Building the client asks Google one more question about the credentials.
+    tokio::time::timeout(GOOGLE_SIGN_IN_TIMEOUT, Self::with_endpoint(credentials, None))
+      .await
+      .map_err(|_| sign_in_error(&GoogleTokenError::TimedOut))?
   }
 
   /// Build both halves with our retry and time limits.
@@ -497,9 +560,9 @@ pub async fn ensure_gcs_client() -> Result<(), Box<dyn std::error::Error>> {
 ///   produce **one** token request rather than N. That is what removes the
 ///   thundering herd, independent of any caching benefit.
 /// - On success the client is reused, and refreshes its own expiring tokens.
-/// - Once a refresh is refused outright, rather than failing in passing, the
-///   library's credentials never ask again. Such a client is replaced by a new
-///   one, which does.
+/// - Once a refresh is refused outright or gets no answer, the library's
+///   credentials never ask again. Such a client is replaced by a new one, which
+///   does.
 ///
 /// # Returns
 /// The client. Copies of it share their connections and tokens.
@@ -509,10 +572,9 @@ pub async fn ensure_gcs_client() -> Result<(), Box<dyn std::error::Error>> {
 async fn gcs_client() -> Result<GcsClient, std::io::Error> {
   let cell = GCS_CLIENT.read().unwrap_or_else(PoisonError::into_inner).clone();
   let client = cell.get_or_try_init(GcsClient::new).await?;
-  // This only waits when there is no current token.
-  match client.credentials.access_token().await {
-    Err(e) if !e.is_transient() => {
-      warn!("(gcs_client) Google refused to renew our token, so signing in again: {e}");
+  match google_access_token(&client.credentials).await {
+    Err(e) if e.needs_new_credentials() => {
+      warn!("(gcs_client) Google didn't renew our token, so signing in again: {e}");
     }
     _ => return Ok(client.clone()),
   }
@@ -788,7 +850,6 @@ mod tests {
   use google_cloud_auth::credentials::{
     AccessToken, AccessTokenCredentialsProvider, CacheableResource, CredentialsProvider, EntityTag,
   };
-  use google_cloud_auth::errors::CredentialsError;
   use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
   #[test]
@@ -915,6 +976,34 @@ mod tests {
 
     let (result, _) = answer_storage_request("404 Not Found", "", "", read).await;
     assert_eq!(result.unwrap_err().http_status_code(), Some(HTTP_NOT_FOUND));
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn a_google_token_that_never_comes_needs_new_credentials() {
+    /// Credentials whose request for a token is never answered.
+    #[derive(Debug)]
+    struct Silent;
+
+    #[allow(clippy::unused_async_trait_impl)]
+    impl CredentialsProvider for Silent {
+      async fn headers(&self, _: http::Extensions) -> Result<CacheableResource<http::HeaderMap>, CredentialsError> {
+        std::future::pending().await
+      }
+
+      async fn universe_domain(&self) -> Option<String> {
+        None
+      }
+    }
+
+    impl AccessTokenCredentialsProvider for Silent {
+      async fn access_token(&self) -> Result<AccessToken, CredentialsError> {
+        std::future::pending().await
+      }
+    }
+
+    let error = google_access_token(&Silent.into()).await.unwrap_err();
+    assert!(error.needs_new_credentials(), "{error}");
+    assert_eq!(google_access_token(&NoSignIn.into()).await.unwrap(), "");
   }
 
   #[tokio::test]
