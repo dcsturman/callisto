@@ -33,6 +33,15 @@ if (sentryDsn) {
     tracesSampleRate: 0.1,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 1.0,
+    // Left out, each of these is collected in full: players' cookies and
+    // addresses, and the contents of requests. Headers stay on, less the
+    // ones that carry an address, for the browser's name and version.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+      httpBodies: [],
+    },
   });
 }
 
