@@ -314,13 +314,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
   // DSN comes from SENTRY_DSN; SENTRY_ENVIRONMENT and SENTRY_RELEASE are auto-picked
   // up by the SDK. Skip init in --test mode so integration tests don't send events.
   let _sentry_guard = (!args.test).then(|| {
-    sentry::init(sentry::ClientOptions {
-      release: sentry::release_name!(),
-      // Capture user IPs and potentially sensitive headers when using HTTP server integrations
-      // see https://docs.sentry.io/platforms/rust/data-management/data-collected for more info
-      send_default_pii: true,
-      ..Default::default()
-    })
+    // Capture user IPs and potentially sensitive headers when using HTTP server integrations
+    // see https://docs.sentry.io/platforms/rust/data-management/data-collected for more info
+    sentry::init(
+      sentry::ClientOptions::new()
+        .maybe_release(sentry::release_name!())
+        .send_default_pii(true),
+    )
   });
 
   let addr = (args.address.clone(), port)

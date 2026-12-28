@@ -1235,30 +1235,110 @@ pub(crate) mod tests {
     assert!(outcome.expect("the login must give up by itself").is_err());
   }
 
+  /// A stand-in for Google that answers one login with `token`. Returns the
+  /// address to exchange login codes at.
+  async fn google_answering_with(token: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let body = serde_json::json!({
+      "access_token": "", "expires_in": 1, "scope": "", "token_type": "Bearer", "id_token": token,
+    })
+    .to_string();
+    tokio::spawn(async move {
+      let (mut stream, _) = listener.accept().await.unwrap();
+      let _ = stream.read(&mut [0; 4096]).await.unwrap();
+      let reply = format!(
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+      );
+      stream.write_all(reply.as_bytes()).await.unwrap();
+    });
+    format!("http://{address}/token")
+  }
+
   /// The same, when the reply holds a token that can't be read.
   #[tokio::test]
   async fn login_fails_cleanly_on_an_unreadable_token() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     // The second token has a readable header with no key id in it.
     for token in ["not-a-token", "eyJhbGciOiJSUzI1NiJ9.e30.c2ln"] {
-      let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-      let address = listener.local_addr().unwrap();
-      let body = serde_json::json!({
-        "access_token": "", "expires_in": 1, "scope": "", "token_type": "Bearer", "id_token": token,
-      })
-      .to_string();
-      tokio::spawn(async move {
-        let (mut stream, _) = listener.accept().await.unwrap();
-        let _ = stream.read(&mut [0; 4096]).await.unwrap();
-        let reply = format!(
-          "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-          body.len()
-        );
-        stream.write_all(reply.as_bytes()).await.unwrap();
-      });
-      let authenticator = authenticator_using(format!("http://{address}/token"));
+      let authenticator = authenticator_using(google_answering_with(token).await);
       let error = authenticator.validate_google_token("code").await.unwrap_err().to_string();
       assert!(error.contains("token header"), "{error}");
+    }
+  }
+
+  /// Only a current token that Google signed for this application signs a
+  /// player in. Each other token differs from the good one in one way.
+  #[tokio::test]
+  async fn login_takes_only_a_current_google_token_for_this_application() {
+    use jsonwebtoken::{encode, EncodingKey, Header};
+    const KEY_PEM: &str = include_str!("../tests/fixtures/service_auth_test_key.pem");
+    const KEY_N: &str = include_str!("../tests/fixtures/service_auth_test_key.n");
+
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    let rsa_key = EncodingKey::from_rsa_pem(KEY_PEM.as_bytes()).unwrap();
+    let claims = serde_json::json!({
+      "iss": "https://accounts.google.com", "sub": "1", "azp": "client", "aud": "client",
+      "iat": now - 10, "exp": now + 600, "email": "Player@Example.com", "email_verified": true,
+    });
+    let claims_with = |name: &str, value: serde_json::Value| {
+      let mut changed = claims.clone();
+      changed[name] = value;
+      changed
+    };
+    let sign = |algorithm, kid: &str, claims: &serde_json::Value, key: &EncodingKey| {
+      let mut header = Header::new(algorithm);
+      header.kid = Some(kid.to_string());
+      encode(&header, claims, key).unwrap()
+    };
+    let signed = |claims: &serde_json::Value| sign(Algorithm::RS256, "key", claims, &rsa_key);
+
+    let good = signed(&claims);
+    let (good_body, good_signature) = good.rsplit_once('.').unwrap();
+    let good_header = good_body.split_once('.').unwrap().0;
+    let other = signed(&claims_with("email", "someone-else@example.com".into()));
+    let other_claims = other.split('.').nth(1).unwrap();
+    let unsigned_header = general_purpose::URL_SAFE_NO_PAD.encode(r#"{"alg":"none","typ":"JWT","kid":"key"}"#);
+    let mut without_expiry = claims.clone();
+    without_expiry.as_object_mut().unwrap().remove("exp");
+    // The public key is no secret, so a token "signed" with it as if it were one proves nothing.
+    let public_key_as_secret = EncodingKey::from_secret(KEY_N.trim().as_bytes()).unwrap();
+
+    let cases = [
+      ("good", good.clone(), true),
+      ("expired", signed(&claims_with("exp", (now - 600).into())), false),
+      ("just expired", signed(&claims_with("exp", (now - 5).into())), false),
+      ("no expiry", signed(&without_expiry), false),
+      ("for another application", signed(&claims_with("aud", "other".into())), false),
+      (
+        "from another issuer",
+        signed(&claims_with("iss", "https://example.com".into())),
+        false,
+      ),
+      ("unknown key", sign(Algorithm::RS256, "other", &claims, &rsa_key), false),
+      (
+        "changed claims",
+        format!("{good_header}.{other_claims}.{good_signature}"),
+        false,
+      ),
+      ("no signature", format!("{good_body}."), false),
+      ("unsigned", format!("{unsigned_header}.{other_claims}."), false),
+      (
+        "wrong kind of signature",
+        sign(Algorithm::HS256, "key", &claims, &public_key_as_secret),
+        false,
+      ),
+    ];
+    for (what, token, accepted) in cases {
+      let mut authenticator = authenticator_using(google_answering_with(&token).await);
+      authenticator.google_keys = Arc::new(GooglePublicKeys::single("key", KEY_N.trim(), "AQAB"));
+      let outcome = authenticator.validate_google_token("code").await;
+      if accepted {
+        assert_eq!(outcome.unwrap(), "player@example.com", "{what}");
+      } else {
+        assert!(outcome.is_err(), "{what} token was accepted");
+      }
     }
   }
 
