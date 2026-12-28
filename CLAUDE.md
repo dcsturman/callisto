@@ -45,7 +45,7 @@ Entry flow: `main.rs` binds a `TcpListener`, optionally upgrades each connection
 
 Core types and where they live:
 
-- `processor::Processor` — owns the WS connection receiver, the auth template, the live `servers` map, and the `ServerMembersTable`. Multiplexes incoming WS frames against connection events and reload notifications using `futures::select`.
+- `processor::Processor` — owns the WS connection receiver, the auth template and the `server::GameTable` (every running game, its scenario and who is in it). Multiplexes incoming WS frames against connection events and reload notifications using `futures::select`.
 - `server::Server` — one per active scenario instance. Holds `Mutex<Entities>` (current state) plus `initial_scenario` (immutable copy used for `Reset`). Server IDs are random and shared between players in the same scenario.
 - `entity::Entities` — the per-scenario world: ships, missiles, planets, the queued `ShipActionList` for the next turn, and `MetaData`. Ships, planets and missiles are plain values owned by maps kept in name order (so that a seed always gives the same game), and refer to each other by name; the one lock is the `Mutex<Entities>` in `Server`.
 - `player::PlayerManager` — per-connection wrapper. It shares its `Server` with the other players in the game through an `Arc`, and has none until the player joins a game.
