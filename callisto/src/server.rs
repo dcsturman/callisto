@@ -21,8 +21,12 @@ use crate::ship::{get_ship_templates_snapshot, Controller, ShipDesignTemplate};
 use crate::{error, warn, LOG_SCENARIO_ACTIVITY};
 use tracing::{event, Level};
 
-/// How long a game that nobody is in is kept before it is removed.
-const GAME_EXPIRATION_TIME: Duration = Duration::from_mins(5);
+/// How long a game that everyone has exited is kept before it is removed.
+const EXITED_GAME_LIFETIME: Duration = Duration::from_mins(5);
+
+/// How long a game is kept with nobody connected, when people still hold
+/// places in it. Long enough to sit out any network trouble.
+const DISCONNECTED_GAME_LIFETIME: Duration = Duration::from_hours(2);
 
 /// Represents a distinct server created for a running scenario.
 /// It holds a unique ID for the server (generated randomly)
@@ -53,10 +57,10 @@ struct Game {
   /// File name of the scenario the game was made from; empty if none.
   scenario: String,
   /// The players, by session key. A person whose connection drops stays here,
-  /// so that they can come back; they leave only by exiting.
+  /// so that they can come back until the game expires.
   members: HashMap<String, MemberEntry>,
-  /// When somebody was last known to be in the game.
-  last_used: Instant,
+  /// When a person was last known to be in the game.
+  last_attended: Instant,
 }
 
 /// Whether this player is refereeing; see [`crate::payloads::is_referee`].
@@ -309,7 +313,7 @@ impl GameTable {
         server,
         scenario: scenario.to_string(),
         members: HashMap::new(),
-        last_used: Instant::now(),
+        last_attended: Instant::now(),
       },
     );
   }
@@ -405,8 +409,8 @@ impl GameTable {
     let Some(game) = self.games.get_mut(server_id) else {
       return;
     };
-    if game.members.remove(session_key).is_some() {
-      game.last_used = Instant::now();
+    if game.members.remove(session_key).is_some() && game.members.is_empty() {
+      game.last_attended = Instant::now();
     }
   }
 
@@ -499,27 +503,32 @@ impl GameTable {
       .collect()
   }
 
-  /// Remove every game that nobody has been in for five minutes.
+  /// Remove every game that everyone exited five minutes ago, or that nobody
+  /// has been connected to for two hours.
   ///
-  /// Losing a connection never empties a game: a person keeps their place until
-  /// they exit. A game with a live connection is kept as well, even without a
-  /// place held in it, because two browser tabs share one session key and
-  /// exiting in one tab gives up the place of both.
+  /// The longer limit is for people who have lost their connection. They keep
+  /// their places, so that they can come back to the game.
   ///
   /// # Arguments
-  /// * `connected` - Ids of the games that a live connection is in.
+  /// * `attended` - Ids of the games that a person is connected to. AI crews
+  ///   don't count.
   /// * `now` - The current time.
   ///
   /// # Returns
   /// The ids of the games removed, in no particular order.
-  pub fn remove_expired(&mut self, connected: &HashSet<&str>, now: Instant) -> Vec<String> {
+  pub fn remove_expired(&mut self, attended: &HashSet<&str>, now: Instant) -> Vec<String> {
     self
       .games
       .extract_if(|id, game| {
-        if !game.members.is_empty() || connected.contains(id.as_str()) {
-          game.last_used = now;
+        if attended.contains(id.as_str()) {
+          game.last_attended = now;
         }
-        now.saturating_duration_since(game.last_used) > GAME_EXPIRATION_TIME
+        let lifetime = if game.members.is_empty() {
+          EXITED_GAME_LIFETIME
+        } else {
+          DISCONNECTED_GAME_LIFETIME
+        };
+        now.saturating_duration_since(game.last_attended) > lifetime
       })
       .map(|(id, _game)| {
         event!(
@@ -630,7 +639,7 @@ mod ai_tests {
 
 #[cfg(test)]
 mod membership_tests {
-  use super::{GameTable, Role, Server, GAME_EXPIRATION_TIME};
+  use super::{GameTable, Role, Server, DISCONNECTED_GAME_LIFETIME, EXITED_GAME_LIFETIME};
   use crate::entity::Entities;
   use std::collections::{HashMap, HashSet};
   use std::sync::Arc;
@@ -835,8 +844,8 @@ mod membership_tests {
     assert_eq!(members.get_user_context("scenario-1").len(), 2);
   }
 
-  /// Just long enough for a game nobody is in to expire.
-  const LONG_ENOUGH: Duration = GAME_EXPIRATION_TIME.saturating_add(Duration::from_secs(1));
+  /// Just long enough for a game everyone has exited to expire.
+  const LONG_ENOUGH: Duration = EXITED_GAME_LIFETIME.saturating_add(Duration::from_secs(1));
 
   /// A game everyone has exited goes after five minutes, world and all, and
   /// its name can be used again.
@@ -859,19 +868,30 @@ mod membership_tests {
   }
 
   /// People who lose their connection have not exited, so their game waits
-  /// for them however long they are gone.
+  /// for them, for two hours after the last of them was connected.
   #[test]
-  fn a_game_whose_players_lost_their_connections_is_kept() {
+  fn a_game_whose_players_lost_their_connections_waits_two_hours() {
     let mut games = table_with_two();
     games.remove("scenario-1", "key-gm");
-    let days_later = Instant::now() + Duration::from_hours(48);
-    assert_eq!(games.remove_expired(&HashSet::new(), days_later).len(), 0);
+    let cut_off = Instant::now() + Duration::from_hours(5);
+    let attended = HashSet::from(["scenario-1"]);
+    assert_eq!(games.remove_expired(&attended, cut_off).len(), 0, "still playing");
+
+    let nearly = cut_off + DISCONNECTED_GAME_LIFETIME;
+    assert_eq!(games.remove_expired(&HashSet::new(), nearly).len(), 0);
     let (server, entry) = games.find_scenario_info_by_session_key("key-pilot").unwrap();
     assert_eq!((server.get_id(), entry.email.as_str()), ("scenario-1", "pilot@example.com"));
+
+    // Coming back starts the two hours again.
+    assert_eq!(games.remove_expired(&attended, nearly).len(), 0);
+    let later = nearly + DISCONNECTED_GAME_LIFETIME;
+    assert_eq!(games.remove_expired(&HashSet::new(), later).len(), 0);
+    assert_eq!(games.remove_expired(&HashSet::new(), later + LONG_ENOUGH).len(), 1);
+    assert!(games.find_scenario_info_by_session_key("key-pilot").is_none());
   }
 
-  /// A second tab still playing keeps the game after the first has exited, and
-  /// the five minutes start when its connection goes.
+  /// A live connection keeps a game that no place is held in, and the five
+  /// minutes start when the connection goes.
   #[test]
   fn a_game_with_a_live_connection_is_kept() {
     let mut games = table_with_two();

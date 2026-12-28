@@ -2872,6 +2872,25 @@ async fn integration_the_last_person_exiting_releases_the_ai() {
   let crew = next_call(&mut calls_rx).await.expect("the AI service was asked to crew");
   assert!(crew.starts_with("/crew "), "{crew}");
 
+  let mut service = open_socket(port).await.unwrap();
+  let accepted = rpc(
+    &mut service,
+    RequestMsg::ServiceLogin(callisto::payloads::ServiceLoginMsg {
+      token: TEST_SERVICE_TOKEN.to_string(),
+    }),
+  )
+  .await;
+  assert!(matches!(accepted, ResponseMsg::AuthResponse(_)), "got {accepted:?}");
+  drain_initialization_messages(&mut service).await;
+  let joined = rpc(
+    &mut service,
+    RequestMsg::JoinScenario(JoinScenarioMsg {
+      scenario_name: "thebus_exited".to_string(),
+    }),
+  )
+  .await;
+  assert!(matches!(joined, ResponseMsg::JoinedScenario(_)), "got {joined:?}");
+
   let _ = rpc(&mut stream, RequestMsg::Exit).await;
   let release = next_call(&mut calls_rx)
     .await
@@ -2880,7 +2899,103 @@ async fn integration_the_last_person_exiting_releases_the_ai() {
     release.starts_with("/release ") && release.contains(r#""side":"Blue""#),
     "{release}"
   );
+
+  // Orders the crew had already sent do not bring it back.
+  service
+    .send(serde_json::to_string(&RequestMsg::EntitiesRequest).unwrap().into())
+    .await
+    .unwrap();
+  assert_eq!(another_call_soon(&mut calls_rx).await, None);
   send_quit(&mut stream).await;
+}
+
+/// Exiting tells those still in the game who is left, and nobody else.
+#[test_log::test(tokio::test)]
+async fn integration_an_exit_is_shown_to_those_still_playing() {
+  let port = get_next_port();
+  let _server = spawn_test_server(port).await;
+  let mut stays = open_socket(port).await.unwrap();
+  let _ = test_authenticate(&mut stays).await.unwrap();
+  test_create_scenario(&mut stays).await.unwrap();
+  let mut leaves = open_socket(port).await.unwrap();
+  let _ = test_authenticate(&mut leaves).await.unwrap();
+  test_join_scenario(&mut leaves).await.unwrap();
+  let mut lobby = open_socket(port).await.unwrap();
+  let _ = test_authenticate(&mut lobby).await.unwrap();
+  let _ = messages_until_quiet(&mut stays).await;
+
+  let _ = rpc(&mut leaves, RequestMsg::Exit).await;
+  let players: Vec<usize> = messages_until_quiet(&mut stays)
+    .await
+    .iter()
+    .filter_map(|message| match message {
+      ResponseMsg::Users(users) => Some(users.len()),
+      _ => None,
+    })
+    .collect();
+  assert_eq!(players, [1]);
+  let seen = messages_until_quiet(&mut lobby).await;
+  assert!(!seen.iter().any(|message| matches!(message, ResponseMsg::Users(_))), "{seen:?}");
+  send_quit(&mut stays).await;
+}
+
+/// Two tabs in one game share a place in it. Exiting in one keeps the place
+/// for the other, which finds it again after losing its connection.
+#[cfg(feature = "no_tls_upgrade")]
+#[test_log::test(tokio::test)]
+async fn integration_exiting_in_one_tab_keeps_the_place_of_the_other() {
+  let port = get_next_port();
+  let _server = spawn_test_server(port).await;
+  let mut first = open_tab(port).await;
+  let _ = test_authenticate(&mut first).await.unwrap();
+  test_create_scenario(&mut first).await.unwrap();
+  let mut second = open_tab(port).await;
+  assert_eq!(scenario_resumed(&mut second).await.as_deref(), Some("test_scenario"));
+
+  let _ = rpc(&mut first, RequestMsg::Exit).await;
+  drop(second);
+  let mut second = open_tab(port).await;
+  assert_eq!(scenario_resumed(&mut second).await.as_deref(), Some("test_scenario"));
+
+  // Exiting in the last tab does give the place up.
+  let _ = rpc(&mut second, RequestMsg::Exit).await;
+  let mut third = open_tab(port).await;
+  assert_eq!(scenario_resumed(&mut third).await, None);
+  send_quit(&mut third).await;
+}
+
+/// Connect as one more tab of the same browser: with a fixed session cookie.
+#[cfg(feature = "no_tls_upgrade")]
+async fn open_tab(port: u16) -> MyWebSocket {
+  use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+  let mut request = format!("ws://{SERVER_ADDRESS}:{port}/ws").into_client_request().unwrap();
+  request
+    .headers_mut()
+    .insert("Cookie", "callisto-session-key=one-browser".parse().unwrap());
+  connect_async(request).await.unwrap().0
+}
+
+/// The game a reconnecting player is put back in, if any. Reads everything
+/// they are sent on connecting.
+#[cfg(feature = "no_tls_upgrade")]
+async fn scenario_resumed(stream: &mut MyWebSocket) -> Option<String> {
+  messages_until_quiet(stream)
+    .await
+    .into_iter()
+    .find_map(|message| match message {
+      ResponseMsg::AuthResponse(auth) => Some(auth.scenario),
+      _ => None,
+    })
+    .expect("a returning player is logged in")
+}
+
+/// Everything sent to `stream` until nothing has come for half a second.
+async fn messages_until_quiet(stream: &mut MyWebSocket) -> Vec<ResponseMsg> {
+  let mut messages = vec![];
+  while let Ok(Some(Ok(message))) = timeout(Duration::from_millis(500), stream.next()).await {
+    messages.push(serde_json::from_str(message.to_text().unwrap()).unwrap());
+  }
+  messages
 }
 
 /// A server with no AI service offers no AI crews: the scenario list says
