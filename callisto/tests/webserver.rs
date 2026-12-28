@@ -2953,6 +2953,8 @@ async fn integration_exiting_in_one_tab_keeps_the_place_of_the_other() {
   assert_eq!(scenario_resumed(&mut second).await.as_deref(), Some("test_scenario"));
 
   let _ = rpc(&mut first, RequestMsg::Exit).await;
+  // Reading is what answers the server's ping.
+  let _ = messages_until_quiet(&mut second).await;
   drop(second);
   let mut second = open_tab(port).await;
   assert_eq!(scenario_resumed(&mut second).await.as_deref(), Some("test_scenario"));
@@ -2962,6 +2964,40 @@ async fn integration_exiting_in_one_tab_keeps_the_place_of_the_other() {
   let mut third = open_tab(port).await;
   assert_eq!(scenario_resumed(&mut third).await, None);
   send_quit(&mut third).await;
+}
+
+/// An old connection whose network has gone is not another tab: its player's
+/// exit gives their place up, though the server still holds the connection.
+#[cfg(feature = "no_tls_upgrade")]
+#[test_log::test(tokio::test)]
+async fn integration_a_dead_connection_does_not_keep_a_place() {
+  let port = get_next_port();
+  let _server = spawn_test_server(port).await;
+  // Never read from again, so it answers no ping.
+  let mut dead = open_tab(port).await;
+  let _ = test_authenticate(&mut dead).await.unwrap();
+  test_create_scenario(&mut dead).await.unwrap();
+  let mut other = open_socket(port).await.unwrap();
+  let _ = test_authenticate(&mut other).await.unwrap();
+  test_join_scenario(&mut other).await.unwrap();
+
+  let mut back = open_tab(port).await;
+  assert_eq!(scenario_resumed(&mut back).await.as_deref(), Some("test_scenario"));
+  let _ = messages_until_quiet(&mut other).await;
+  let _ = rpc(&mut back, RequestMsg::Exit).await;
+  let players = messages_until_quiet(&mut other)
+    .await
+    .into_iter()
+    .rev()
+    .find_map(|message| match message {
+      ResponseMsg::Users(users) => Some(users.len()),
+      _ => None,
+    });
+  assert_eq!(players, Some(1));
+  let mut again = open_tab(port).await;
+  assert_eq!(scenario_resumed(&mut again).await, None);
+  drop(dead);
+  send_quit(&mut other).await;
 }
 
 /// Connect as one more tab of the same browser: with a fixed session cookie.
@@ -2989,11 +3025,13 @@ async fn scenario_resumed(stream: &mut MyWebSocket) -> Option<String> {
     .expect("a returning player is logged in")
 }
 
-/// Everything sent to `stream` until nothing has come for half a second.
+/// Every message sent to `stream`, answering any pings, until nothing has come for half a second.
 async fn messages_until_quiet(stream: &mut MyWebSocket) -> Vec<ResponseMsg> {
   let mut messages = vec![];
   while let Ok(Some(Ok(message))) = timeout(Duration::from_millis(500), stream.next()).await {
-    messages.push(serde_json::from_str(message.to_text().unwrap()).unwrap());
+    if message.is_text() {
+      messages.push(serde_json::from_str(message.to_text().unwrap()).unwrap());
+    }
   }
   messages
 }

@@ -10,8 +10,8 @@ use futures::channel::mpsc::{Receiver, UnboundedReceiver};
 use futures::select;
 use futures::{stream::FuturesUnordered, FutureExt, SinkExt, StreamExt};
 use tokio::net::TcpStream;
-use tokio_tungstenite::tungstenite::Utf8Bytes;
 use tokio_tungstenite::tungstenite::{error::Error, Message};
+use tokio_tungstenite::tungstenite::{Bytes, Utf8Bytes};
 use tokio_tungstenite::WebSocketStream;
 
 #[cfg(not(feature = "no_tls_upgrade"))]
@@ -349,9 +349,10 @@ impl Processor {
   /// Give up a player's place in a game, and send those still in it the list of
   /// players without them.
   ///
-  /// Browser tabs share one session key, and so one place. The place is kept
-  /// while another tab is in the game, so that the other tab can come back to
-  /// it after losing its connection.
+  /// Browser tabs share one session key, and so one place. Another connection
+  /// with the key may be a second tab, or an old connection whose network has
+  /// gone, and only a ping tells them apart. The place is given up either way,
+  /// and [`Self::reclaim_place`] puts it back when a tab answers.
   ///
   /// # Arguments
   /// * `server` - The game.
@@ -359,17 +360,47 @@ impl Processor {
   /// * `connections` - Every live connection. The one leaving must no longer
   ///   be in the game.
   async fn leave_game(&mut self, server: &Arc<Server>, session_key: &str, connections: &mut [Connection]) {
-    let in_game = |connection: &Connection| connection.player.server.as_ref() == Some(server);
-    let has_another_tab = connections
-      .iter()
-      .any(|c| in_game(c) && c.player.get_session_key().as_deref() == Some(session_key));
-    if has_another_tab {
-      return;
+    let mut pinged = false;
+    for connection in connections.iter_mut().filter(|c| {
+      c.player.server.as_ref() == Some(server) && c.player.get_session_key().as_deref() == Some(session_key)
+    }) {
+      pinged |= connection.stream.send(Message::Ping(Bytes::new())).await.is_ok();
     }
-    self.games.remove(server.get_id(), session_key);
+    if pinged {
+      self.games.set_aside(server.get_id(), session_key);
+    } else {
+      self.games.remove(server.get_id(), session_key);
+    }
+    self.send_users(server, connections).await;
+  }
+
+  /// A connection has answered a ping, so it is alive. Put its player back in
+  /// the place that another of their tabs gave up, if there is one.
+  ///
+  /// # Arguments
+  /// * `index` - Which of the connections answered.
+  /// * `connections` - Every live connection.
+  async fn reclaim_place(&mut self, index: usize, connections: &mut [Connection]) {
+    let Some(player) = connections.get(index).map(|connection| &connection.player) else {
+      return;
+    };
+    let (Some(server), Some(session_key)) = (player.server.clone(), player.get_session_key()) else {
+      return;
+    };
+    if self.games.reclaim(server.get_id(), &session_key) {
+      self.send_users(&server, connections).await;
+    }
+  }
+
+  /// Send everyone in a game the list of its players.
+  ///
+  /// # Arguments
+  /// * `server` - The game.
+  /// * `connections` - Every live connection.
+  async fn send_users(&self, server: &Arc<Server>, connections: &mut [Connection]) {
     let users = ResponseMsg::Users(self.games.get_user_context(server.get_id()));
-    for connection in connections.iter_mut().filter(|c| in_game(c)) {
-      send_response(&mut connection.stream, &users, "players after one left").await;
+    for connection in connections.iter_mut().filter(|c| c.player.server.as_ref() == Some(server)) {
+      send_response(&mut connection.stream, &users, "list of players").await;
     }
   }
 
@@ -532,7 +563,8 @@ impl Processor {
         match next_event {
           IdleProcessorEvent::Connection(Some(connection)) => {
             let (stream, session_key, email) = *connection;
-            let Some(connection) = self.build_connection(email.as_ref(), &session_key, stream).await else {
+            let Some(connection) = self.build_connection(email.as_ref(), &session_key, stream, &connections).await
+            else {
               continue;
             };
             connections.push(connection);
@@ -582,7 +614,7 @@ impl Processor {
       match to_do {
         ActiveProcessorEvent::Connection(Some(connection)) => {
           let (stream, session_key, email) = *connection;
-          let Some(connection) = self.build_connection(email.as_ref(), &session_key, stream).await else {
+          let Some(connection) = self.build_connection(email.as_ref(), &session_key, stream, &connections).await else {
             continue;
           };
           connections.push(connection);
@@ -738,6 +770,9 @@ impl Processor {
           self.release_unattended_ai_crews(&connections);
           debug!("(processor) Removed connection.  Now {} connections.", connections.len());
         }
+        ActiveProcessorEvent::Message(Some((index, Some(Ok(Message::Pong(_)))))) => {
+          self.reclaim_place(index, &mut connections).await;
+        }
         ActiveProcessorEvent::Message(Some((index, Some(res)))) => {
           error!("(processor) Unexpected message on connection {index}: {res:?}");
         }
@@ -862,6 +897,7 @@ impl Processor {
   #[must_use]
   async fn build_connection(
     &mut self, email: Option<&String>, session_key: &str, stream: WebSocketStream<SubStream>,
+    connections: &[Connection],
   ) -> Option<Connection> {
     let mut authenticator = clone_box(self.auth_template.as_ref());
     authenticator.set_session_key(session_key);
@@ -904,7 +940,12 @@ impl Processor {
         return Some(connection);
       }
 
-      if let Some((old_server, seat)) = self.games.find_scenario_info_by_session_key(session_key) {
+      let connected = connections
+        .iter()
+        .filter(|c| c.player.get_session_key().as_deref() == Some(session_key))
+        .filter_map(|c| c.player.server.as_deref().map(Server::get_id))
+        .collect();
+      if let Some((old_server, seat)) = self.games.find_scenario_info_by_session_key(session_key, &connected) {
         let old_email = &seat.email;
         if old_email != email {
           error!("(build_connection) Found a session key for {old_email} but got a login for {email}.  This should not happen.  Ignoring.");
@@ -1245,7 +1286,7 @@ impl Processor {
       RequestMsg::Exit => {
         info!("Received and processing Exit request.");
         // Their place in the game is given up by `leave_game`, once this returns: it
-        // depends on what other connections the player has.
+        // has to ask the player's other connections.
         let Some(server) = player.server.take() else {
           error!("(handle_request) Attempt to exit scenario  without being in a scenario.  Ignoring.");
           return vec![ResponseMsg::Error(

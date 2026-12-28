@@ -59,6 +59,9 @@ struct Game {
   /// The players, by session key. A person whose connection drops stays here,
   /// so that they can come back until the game expires.
   members: HashMap<String, MemberEntry>,
+  /// Places given up in one browser tab that another tab may still want, by
+  /// session key. They count for nothing unless [`GameTable::reclaim`]ed.
+  set_aside: HashMap<String, MemberEntry>,
   /// When a person was last known to be in the game.
   last_attended: Instant,
 }
@@ -83,6 +86,8 @@ pub(crate) struct MemberEntry {
   /// The player has asked that rounds not advance on their own: the game is
   /// over on their screen and they have not yet said what next.
   holding: bool,
+  /// When they took this place in the game. Changing station keeps it.
+  joined: Instant,
 }
 
 impl MemberEntry {
@@ -313,6 +318,7 @@ impl GameTable {
         server,
         scenario: scenario.to_string(),
         members: HashMap::new(),
+        set_aside: HashMap::new(),
         last_attended: Instant::now(),
       },
     );
@@ -364,6 +370,8 @@ impl GameTable {
     let holding = existing.is_some_and(|entry| entry.holding);
     // Nor is it giving up the other ships you answer for; `set_ships` does that.
     let ships = existing.map_or_default(|entry| entry.ships.clone());
+    let joined = existing.map_or_else(Instant::now, |entry| entry.joined);
+    game.set_aside.remove(session_key);
     game.members.insert(
       session_key.to_string(),
       MemberEntry {
@@ -373,6 +381,7 @@ impl GameTable {
         ships,
         ready,
         holding,
+        joined,
       },
     );
   }
@@ -387,16 +396,24 @@ impl GameTable {
   /// Find the game a returning player is in, so that they take up their own
   /// place in it again rather than a second one.
   ///
+  /// One browser can hold places in several games, a tab in each. The tab that
+  /// comes back is most likely the one whose game has no connection from that
+  /// browser, and after that the one that joined its game last.
+  ///
   /// # Arguments
   /// * `key` - The player's session key.
+  /// * `connected` - Ids of the games that a live connection with that key is in.
   ///
   /// # Returns
   /// The game and the player's entry in it, or `None` if they are in no game.
-  pub(crate) fn find_scenario_info_by_session_key(&self, key: &str) -> Option<(&Arc<Server>, &MemberEntry)> {
+  pub(crate) fn find_scenario_info_by_session_key(
+    &self, key: &str, connected: &HashSet<&str>,
+  ) -> Option<(&Arc<Server>, &MemberEntry)> {
     self
       .games
       .values()
-      .find_map(|game| game.members.get(key).map(|entry| (&game.server, entry)))
+      .filter_map(|game| game.members.get(key).map(|entry| (&game.server, entry)))
+      .max_by_key(|(server, entry)| (!connected.contains(server.get_id()), entry.joined))
   }
 
   /// Remove a player from a game. Does nothing if the game has expired or the
@@ -405,13 +422,49 @@ impl GameTable {
   /// # Arguments
   /// * `server_id` - The game to leave.
   /// * `session_key` - The player's session key.
-  pub fn remove(&mut self, server_id: &str, session_key: &str) {
-    let Some(game) = self.games.get_mut(server_id) else {
-      return;
-    };
-    if game.members.remove(session_key).is_some() && game.members.is_empty() {
+  ///
+  /// # Returns
+  /// The entry removed, if there was one.
+  pub(crate) fn remove(&mut self, server_id: &str, session_key: &str) -> Option<MemberEntry> {
+    let game = self.games.get_mut(server_id)?;
+    let entry = game.members.remove(session_key)?;
+    if game.members.is_empty() {
       game.last_attended = Instant::now();
     }
+    Some(entry)
+  }
+
+  /// Remove a player from a game, keeping their place aside in case another
+  /// of their tabs turns out to be in the game still.
+  ///
+  /// # Arguments
+  /// * `server_id` - The game to leave.
+  /// * `session_key` - The player's session key.
+  pub fn set_aside(&mut self, server_id: &str, session_key: &str) {
+    if let Some(entry) = self.remove(server_id, session_key) {
+      if let Some(game) = self.games.get_mut(server_id) {
+        game.set_aside.insert(session_key.to_string(), entry);
+      }
+    }
+  }
+
+  /// Put a player back in the place that [`Self::set_aside`] kept for them.
+  ///
+  /// # Arguments
+  /// * `server_id` - The game.
+  /// * `session_key` - The player's session key.
+  ///
+  /// # Returns
+  /// Whether there was a place to put them back in.
+  pub fn reclaim(&mut self, server_id: &str, session_key: &str) -> bool {
+    let Some(game) = self.games.get_mut(server_id) else {
+      return false;
+    };
+    let Some(entry) = game.set_aside.remove(session_key) else {
+      return false;
+    };
+    game.members.insert(session_key.to_string(), entry);
+    true
   }
 
   /// List the players in a game, as clients are shown them.
@@ -879,7 +932,7 @@ mod membership_tests {
 
     let nearly = cut_off + DISCONNECTED_GAME_LIFETIME;
     assert_eq!(games.remove_expired(&HashSet::new(), nearly).len(), 0);
-    let (server, entry) = games.find_scenario_info_by_session_key("key-pilot").unwrap();
+    let (server, entry) = games.find_scenario_info_by_session_key("key-pilot", &HashSet::new()).unwrap();
     assert_eq!((server.get_id(), entry.email.as_str()), ("scenario-1", "pilot@example.com"));
 
     // Coming back starts the two hours again.
@@ -887,7 +940,41 @@ mod membership_tests {
     let later = nearly + DISCONNECTED_GAME_LIFETIME;
     assert_eq!(games.remove_expired(&HashSet::new(), later).len(), 0);
     assert_eq!(games.remove_expired(&HashSet::new(), later + LONG_ENOUGH).len(), 1);
-    assert!(games.find_scenario_info_by_session_key("key-pilot").is_none());
+    assert!(games.find_scenario_info_by_session_key("key-pilot", &HashSet::new()).is_none());
+  }
+
+  /// A browser with places in two games comes back to the one it has no
+  /// connection to, or else the one it joined last.
+  #[test]
+  fn a_returning_player_goes_back_to_the_game_they_dropped_out_of() {
+    let mut games = GameTable::new();
+    for id in ["first", "second", "third"] {
+      add_game(&mut games, id, "");
+      games.update(id, "key", "a@example.com", vec![Role::General], None);
+    }
+    // Changing station is not joining again.
+    games.update("first", "key", "a@example.com", vec![Role::Pilot], None);
+    let resumed = |connected: &[&str]| {
+      let connected = connected.iter().copied().collect();
+      let (server, _) = games.find_scenario_info_by_session_key("key", &connected).unwrap();
+      server.get_id().to_string()
+    };
+    assert_eq!(resumed(&[]), "third");
+    assert_eq!(resumed(&["third"]), "second");
+    assert_eq!(resumed(&["second", "third"]), "first");
+    assert_eq!(resumed(&["first", "second", "third"]), "third");
+  }
+
+  /// A place set aside counts for nothing, and comes back as it was.
+  #[test]
+  fn a_place_set_aside_can_be_reclaimed_once() {
+    let mut games = table_with_two();
+    games.set_aside("scenario-1", "key-gm");
+    assert!(!games.has_referee("scenario-1"));
+    assert_eq!(games.get_user_context("scenario-1").len(), 1);
+    assert!(games.reclaim("scenario-1", "key-gm"));
+    assert!(games.has_referee("scenario-1"));
+    assert!(!games.reclaim("scenario-1", "key-gm"));
   }
 
   /// A live connection keeps a game that no place is held in, and the five
