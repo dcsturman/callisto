@@ -2850,6 +2850,39 @@ async fn integration_the_last_person_leaving_releases_the_ai() {
   );
 }
 
+/// The last person exiting a game releases its AI crews at once, though they
+/// stay connected, so that the game empties and can expire.
+#[test_log::test(tokio::test)]
+async fn integration_the_last_person_exiting_releases_the_ai() {
+  callisto::ship::config_test_ship_templates().await;
+  let (ai_url, mut calls_rx) = fake_ai_service().await;
+  let port = get_next_port();
+  let _server = spawn_server_full(port, true, None, None, None, true, Some(&ai_url)).await;
+  let mut stream = open_socket(port).await.unwrap();
+  let _ = test_authenticate(&mut stream).await.unwrap();
+  let _ = rpc(
+    &mut stream,
+    RequestMsg::CreateScenario(CreateScenarioMsg {
+      name: "thebus_exited".to_string(),
+      scenario: "thebus.json".to_string(),
+      ai_ships: Some(vec!["HMS Executor".to_string()]),
+    }),
+  )
+  .await;
+  let crew = next_call(&mut calls_rx).await.expect("the AI service was asked to crew");
+  assert!(crew.starts_with("/crew "), "{crew}");
+
+  let _ = rpc(&mut stream, RequestMsg::Exit).await;
+  let release = next_call(&mut calls_rx)
+    .await
+    .expect("the AI service was told to release the side");
+  assert!(
+    release.starts_with("/release ") && release.contains(r#""side":"Blue""#),
+    "{release}"
+  );
+  send_quit(&mut stream).await;
+}
+
 /// A server with no AI service offers no AI crews: the scenario list says
 /// so, and a ship chosen for the AI on the new-game screen is crewed by
 /// people instead, so cannot be handed to the AI afterwards either.

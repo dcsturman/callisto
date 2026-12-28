@@ -1,5 +1,5 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::unwrap_used, clippy::expect_used, clippy::clone_on_ref_ptr, clippy::panic)]
+#![expect(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::boxed::Box;
 use std::collections::HashMap;
@@ -27,7 +27,7 @@ use crate::payloads::{
   AuthResponse, EffectsMsg, RequestMsg, ResponseMsg, SaveScenarioMsg, ScenarioLoadErrorMsg, ScenariosMsg,
 };
 use crate::player::PlayerManager;
-use crate::server::{Server, ServerMembersTable};
+use crate::server::{GameTable, Server};
 use crate::service_auth::ServiceAuth;
 use crate::ship::Controller;
 use crate::{
@@ -50,8 +50,8 @@ pub struct Processor {
   reload_receiver: UnboundedReceiver<ReloadNotification>,
   auth_template: Box<dyn Authenticator>,
   session_keys: Arc<Mutex<HashMap<String, Option<String>>>>,
-  servers: HashMap<String, Arc<Server>>,
-  members: ServerMembersTable,
+  /// Every running game and who is in it.
+  games: GameTable,
 
   // Unchanging value with directory for all scenarios.
   scenario_dir: String,
@@ -268,8 +268,7 @@ impl Processor {
       reload_receiver,
       auth_template,
       session_keys,
-      servers: HashMap::new(),
-      members: ServerMembersTable::new(),
+      games: GameTable::new(),
       scenario_dir,
       directory_handle,
       test_mode,
@@ -328,8 +327,8 @@ impl Processor {
     let (Some(server), Some(session_key)) = (leaving.player.server.clone(), leaving.player.get_session_key()) else {
       return;
     };
-    self.members.remove(server.get_id(), &session_key);
-    let users = ResponseMsg::Users(self.members.get_user_context(server.get_id()));
+    self.games.remove(server.get_id(), &session_key);
+    let users = ResponseMsg::Users(self.games.get_user_context(server.get_id()));
     let text: Utf8Bytes = serde_json::to_string(&users).expect("Failed to serialize users").into();
     for connection in connections.iter_mut() {
       if connection.player.server.as_ref() == Some(&server) {
@@ -348,7 +347,7 @@ impl Processor {
     };
     let (own_roles, _) = player.get_roles();
     let refereeing = crate::payloads::is_referee(&own_roles, player.holds_ships());
-    (!refereeing && self.members.has_referee(server.get_id())).then(|| error_msg(format!("Only the GM can {what}.")))
+    (!refereeing && self.games.has_referee(server.get_id())).then(|| error_msg(format!("Only the GM can {what}.")))
   }
 
   fn reconcile_ai_crews(&mut self, server: Option<&Arc<Server>>) {
@@ -383,16 +382,37 @@ impl Processor {
     }
   }
 
-  /// A scenario nobody is in any more has nothing left to crew.
-  fn release_expired_ai_crews(&mut self) {
-    let live: std::collections::HashSet<String> =
-      self.members.current_scenario_list().into_iter().map(|(id, _)| id).collect();
-    let expired: Vec<String> = self.ai_sides.keys().filter(|id| !live.contains(*id)).cloned().collect();
-    for scenario_id in expired {
-      if let (Some(client), Some(before)) = (&self.ai_service, self.ai_sides.remove(&scenario_id)) {
-        for call in plan_calls(&scenario_id, &before, &Sides::new()) {
-          client.send(call);
-        }
+  /// Remove the games nobody has been in for a while, let their AI crews go,
+  /// and send everyone logged in the shorter list of games.
+  ///
+  /// # Arguments
+  /// * `connections` - Every live connection.
+  async fn remove_expired_games(&mut self, connections: &mut [Connection]) {
+    let connected = connections
+      .iter()
+      .filter_map(|connection| connection.player.server.as_deref().map(Server::get_id))
+      .collect();
+    let expired = self.games.remove_expired(&connected, Instant::now());
+    if expired.is_empty() {
+      return;
+    }
+    for scenario_id in &expired {
+      self.release_ai_crews(scenario_id);
+    }
+    let scenarios = ResponseMsg::Scenarios(self.build_scenarios_msg());
+    for connection in connections.iter_mut().filter(|c| c.player.validated_user()) {
+      send_response(&mut connection.stream, &scenarios, "list without expired games").await;
+    }
+  }
+
+  /// Tell the AI service to let go of every side it is crewing in a game.
+  ///
+  /// # Arguments
+  /// * `scenario_id` - The game's id.
+  fn release_ai_crews(&mut self, scenario_id: &str) {
+    if let (Some(client), Some(before)) = (&self.ai_service, self.ai_sides.remove(scenario_id)) {
+      for call in plan_calls(scenario_id, &before, &Sides::new()) {
+        client.send(call);
       }
     }
   }
@@ -415,12 +435,8 @@ impl Processor {
       .cloned()
       .collect();
     for scenario_id in unattended {
-      if let (Some(client), Some(before)) = (&self.ai_service, self.ai_sides.remove(&scenario_id)) {
-        info!("(processor) Nobody is playing {scenario_id}; releasing its AI crews.");
-        for call in plan_calls(&scenario_id, &before, &Sides::new()) {
-          client.send(call);
-        }
-      }
+      info!("(processor) Nobody is playing {scenario_id}; releasing its AI crews.");
+      self.release_ai_crews(&scenario_id);
     }
   }
 
@@ -457,11 +473,7 @@ impl Processor {
     idle_check.tick().await;
 
     loop {
-      // In here, clean up old scenarios that haven't had anyone in them for 5 minutes.
-      let removed_scenario = self.members.clean_expired_scenarios();
-      if removed_scenario {
-        self.release_expired_ai_crews();
-      }
+      self.remove_expired_games(&mut connections).await;
 
       // If there are no connections, then we wait for one to come in.
       // Special case as waiting on an empty FuturesUnordered will not wait - just returns None.
@@ -571,7 +583,7 @@ impl Processor {
 
           // Process the message and return a list of response messages. Also return the server for this player when complete.
           // The returned server is used to limit broadcast messages to only those in the server.
-          let (mut response, incoming_server) = match serde_json::from_str::<RequestMsg>(&text) {
+          let (response, incoming_server) = match serde_json::from_str::<RequestMsg>(&text) {
             Ok(parsed_message) => {
               // Grab this here as the ordering of the connections vector may change while we yield the thread!
               let num_connections = connections.len();
@@ -587,6 +599,7 @@ impl Processor {
                 current_connection.last_active = Instant::now();
               }
 
+              let previous_server = current_connection.player.server.clone();
               let response = self.handle_request(parsed_message, &mut current_connection.player).await;
               let server = current_connection.player.server.clone();
               self.reconcile_ai_crews(server.as_ref());
@@ -604,14 +617,18 @@ impl Processor {
                   error!("(handle_connection) Failed to close connection as directed by logout: {e:?}");
                 });
               }
+              // Whoever left a game may have been the last person playing it.
+              if previous_server.is_some() && previous_server != server {
+                self.release_unattended_ai_crews(&connections);
+              }
               (
                 response
                   .into_iter()
                   .filter(|msg| !matches!(msg, ResponseMsg::LogoutResponse))
                   .collect(),
-                // Its important to get the server here at the end as it might have changed during processing of the message
+                // The server as it is after the message, which may have changed it
                 // (e.g. with CreateScenario or JoinScenario)
-                current_connection.player.server.clone(),
+                server,
               )
             }
             Err(e) => {
@@ -620,12 +637,6 @@ impl Processor {
             }
           };
           debug!("(handle_connection) Response(s): {response:?}");
-
-          // If we removed a scenario at the start of this loop, then add a Scenarios message to the response.
-          // However, we do not need or want to send two so if we already have one, we don't add another.
-          if removed_scenario && !response.iter().any(|msg| matches!(msg, ResponseMsg::Scenarios(_))) {
-            response.push(ResponseMsg::Scenarios(self.build_scenarios_msg()));
-          }
 
           // Send the response
           for message in response {
@@ -850,17 +861,14 @@ impl Processor {
         return Some(connection);
       }
 
-      if let Some((old_server, old_email, old_role, old_ship)) =
-        self.members.find_scenario_info_by_session_key(session_key)
-      {
-        if old_email != *email {
+      if let Some((old_server, seat)) = self.games.find_scenario_info_by_session_key(session_key) {
+        let old_email = &seat.email;
+        if old_email != email {
           error!("(build_connection) Found a session key for {old_email} but got a login for {email}.  This should not happen.  Ignoring.");
           return None;
         }
-        if let Some(server) = self.servers.get(&old_server) {
-          connection.player.set_server(server.clone());
-          connection.player.set_role_ship(old_role, old_ship);
-        }
+        connection.player.set_server(Arc::clone(old_server));
+        connection.player.set_role_ship(seat.roles.clone(), seat.ship.clone());
       }
 
       let (role, ship) = connection.player.get_roles();
@@ -920,7 +928,7 @@ impl Processor {
       Err(e) => return error_msg(e),
     };
     if let Some(server_id) = server_id {
-      self.members.clear_ready(server_id);
+      self.games.clear_ready(server_id);
     }
     match player.clone_entities() {
       Ok(entities) => {
@@ -939,7 +947,7 @@ impl Processor {
           ResponseMsg::EntityResponse(Box::new(entities)),
         ];
         if let Some(server_id) = server_id {
-          msgs.push(ResponseMsg::Users(self.members.get_user_context(server_id)));
+          msgs.push(ResponseMsg::Users(self.games.get_user_context(server_id)));
         }
         msgs
       }
@@ -1099,15 +1107,15 @@ impl Processor {
                 error!("(handle_request) Attempt to set role without a session key.  Ignoring.");
                 return error_msg("Cannot set role without a session key.".to_string());
               };
-              self.members.update(
+              self.games.update(
                 server.get_id(),
                 &session_key,
                 &player.get_email().unwrap(),
                 role.roles.clone(),
                 role.ship,
               );
-              self.members.set_ships(server.get_id(), &session_key, role.ships);
-              vec![ResponseMsg::Users(self.members.get_user_context(server.get_id()))]
+              self.games.set_ships(server.get_id(), &session_key, role.ships);
+              vec![ResponseMsg::Users(self.games.get_user_context(server.get_id()))]
             },
           ));
           msgs
@@ -1140,29 +1148,29 @@ impl Processor {
           error!("(handle_request) Attempt to set ready outside a scenario.  Ignoring.");
           return error_msg("Cannot say you are ready before joining a scenario.".to_string());
         };
-        if !self.members.set_ready(&server_id, &session_key, ready) {
+        if !self.games.set_ready(&server_id, &session_key, ready) {
           return error_msg("Cannot say you are ready: you are not in this scenario.".to_string());
         }
         // With nobody refereeing, the last player to say Ready presses Next
         // Round for the table -- what a referee would do on seeing the list
         // fill. An AI crew is one more player saying Ready; nobody waits on it
         // specially, and nobody can run the round out from under it.
-        if ready && self.members.everyone_ready(&server_id) {
+        if ready && self.games.everyone_ready(&server_id) {
           info!("(handle_request) Everyone in {server_id} is ready; advancing the round.");
           self.advance_round(player, Some(&server_id))
         } else {
-          vec![ResponseMsg::Users(self.members.get_user_context(&server_id))]
+          vec![ResponseMsg::Users(self.games.get_user_context(&server_id))]
         }
       }
       RequestMsg::HoldRounds(holding) => {
         let Some((server_id, session_key)) = player.server_and_session() else {
           return error_msg("Cannot hold the rounds before joining a scenario.".to_string());
         };
-        if !self.members.set_holding(&server_id, &session_key, holding) {
+        if !self.games.set_holding(&server_id, &session_key, holding) {
           return error_msg("Cannot hold the rounds: you are not in this scenario.".to_string());
         }
         // Let go with everyone already Ready: the round they were waiting on.
-        if !holding && self.members.everyone_ready(&server_id) {
+        if !holding && self.games.everyone_ready(&server_id) {
           self.advance_round(player, Some(&server_id))
         } else {
           vec![ResponseMsg::SimpleMsg(format!(
@@ -1182,7 +1190,7 @@ impl Processor {
         // to simplify their screen still runs the round.
         let refereeing = crate::payloads::is_referee(&own_roles, player.holds_ships());
         let server_id = player.server.as_ref().map(|server| server.get_id().to_string());
-        if !refereeing && server_id.as_ref().is_some_and(|id| self.members.has_referee(id)) {
+        if !refereeing && server_id.as_ref().is_some_and(|id| self.games.has_referee(id)) {
           return error_msg("Only the GM can advance the round.".to_string());
         }
 
@@ -1210,7 +1218,7 @@ impl Processor {
             "Attempt to exit scenario without a session key.  Ignoring.".to_string(),
           )];
         };
-        self.members.remove(server_id, &session_key);
+        self.games.remove(server_id, &session_key);
         event!(
           target: LOG_SCENARIO_ACTIVITY,
           Level::INFO,
@@ -1220,7 +1228,7 @@ impl Processor {
         );
         player.set_role_ship(vec![crate::payloads::Role::General], None);
 
-        vec![ResponseMsg::Users(self.members.get_user_context(server_id))]
+        vec![ResponseMsg::Users(self.games.get_user_context(server_id))]
       }
       RequestMsg::Logout => {
         info!("Received and processing logout request.");
@@ -1278,8 +1286,8 @@ impl Processor {
         }
       }
       RequestMsg::JoinScenario(join_scenario) => {
-        if let Some(server) = self.servers.get(&join_scenario.scenario_name) {
-          player.set_server(server.clone());
+        if let Some(server) = self.games.get(&join_scenario.scenario_name).map(Arc::clone) {
+          player.set_server(Arc::clone(&server));
           event!(
             target: LOG_SCENARIO_ACTIVITY,
             Level::INFO,
@@ -1293,7 +1301,7 @@ impl Processor {
               "Attempt to join scenario without a session key.  Ignoring.".to_string(),
             )];
           };
-          self.members.update(
+          self.games.update(
             server.get_id(),
             &session_key,
             &player.get_email().unwrap(),
@@ -1309,7 +1317,7 @@ impl Processor {
       }
       RequestMsg::CreateScenario(create_scenario) => {
         debug!("(Processor.handle_request) Creating scenario {}", create_scenario.name);
-        if self.servers.contains_key(&create_scenario.name) {
+        if self.games.get(&create_scenario.name).is_some() {
           return vec![ResponseMsg::Error("Scenario name already exists.".to_string())];
         }
 
@@ -1334,7 +1342,7 @@ impl Processor {
         if let (true, Some(ai_ships)) = (ai, &create_scenario.ai_ships) {
           server = server.with_ai_ships(ai_ships);
         }
-        // Create the new server, register it in the servers tables, in the membership table, and with the player structure.
+        // Create the new server, add it to the table of games, and put the player in it.
         let server = Arc::new(server);
         // Every game is recorded; a scenario being built is not a game.
         if let Some(dir) = &self.game_log_dir {
@@ -1342,7 +1350,7 @@ impl Processor {
             server.start_log(dir, &create_scenario.scenario);
           }
         }
-        self.servers.insert(create_scenario.name.clone(), server.clone());
+        self.games.insert(Arc::clone(&server), &create_scenario.scenario);
         event!(
           target: LOG_SCENARIO_ACTIVITY,
           Level::INFO,
@@ -1350,15 +1358,13 @@ impl Processor {
           scenario = create_scenario.name,
           action = "create"
         );
-        // TODO: Violating DRY here.
-        self.members.register(&create_scenario.name, &create_scenario.scenario);
         let Some(session_key) = player.get_session_key() else {
           error!("(handle_request) Attempt to create scenario without a session key.  Ignoring.");
           return vec![ResponseMsg::Error(
             "Attempt to create scenario without a session key.  Ignoring.".to_string(),
           )];
         };
-        self.members.update(
+        self.games.update(
           server.get_id(),
           &session_key,
           &player.get_email().unwrap(),
@@ -1442,7 +1448,7 @@ impl Processor {
   #[must_use]
   pub fn build_scenarios_msg(&self) -> ScenariosMsg {
     ScenariosMsg {
-      current_scenarios: self.members.current_scenario_list(),
+      current_scenarios: self.games.current_scenario_list(),
       templates: get_scenarios_snapshot().as_ref().clone(),
       ai_crews: self.ai_service.is_some(),
     }
@@ -1467,7 +1473,7 @@ impl Processor {
       Ok(entities) => msgs.push(ResponseMsg::EntityResponse(Box::new(entities))),
       Err(e) => msgs.append(&mut entity_clone_failure_response(&e)),
     }
-    msgs.push(ResponseMsg::Users(self.members.get_user_context(server.get_id())));
+    msgs.push(ResponseMsg::Users(self.games.get_user_context(server.get_id())));
     msgs
   }
 
@@ -1900,9 +1906,9 @@ mod request_tests {
     }
   }
 
-  /// A player whose game is no longer in the members table is still answered.
+  /// A player whose game is no longer in the table of games is still answered.
   #[tokio::test]
-  async fn requests_are_answered_without_a_members_entry() {
+  async fn requests_are_answered_when_the_game_is_not_in_the_table() {
     crate::ship::config_test_ship_templates().await;
     for json in [r#""Exit""#, r#""Update""#, r#"{"SetRole": {"roles": ["Pilot"]}}"#] {
       let mut processor = processor(false);
@@ -1936,7 +1942,7 @@ mod request_tests {
     assert!(panicked.is_err());
 
     let mut processor = processor(false);
-    processor.servers.insert("game".to_string(), server);
+    processor.games.insert(server, "");
     let mut authenticator = MockAuthenticator::new("http://localhost");
     authenticator.set_email(Some(&"player@example.com".to_string()));
     authenticator.set_session_key("key");
