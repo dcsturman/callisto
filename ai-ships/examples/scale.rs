@@ -17,17 +17,11 @@
 //! 12 would; `SCALE_WRITE=<file.json>` also writes that world out as a
 //! scenario, to load in the browser.
 
-// Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::clone_on_ref_ptr)]
-
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use callisto::authentication::MockAuthenticator;
 use callisto::payloads::{EffectsMsg, ResponseMsg};
-use callisto::player::PlayerManager;
-use callisto::server::Server;
+use callisto::server::{Dice, Server};
 use callisto::ship::{load_ship_templates_from_dir, replace_ship_templates, Team, Weapon, WeaponMount, WeaponType};
 use callisto::tactics;
 
@@ -80,8 +74,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
   replace_ship_templates(load_ship_templates_from_dir("../callisto/ship_templates").await?);
 
   let started = Instant::now();
-  let server = Arc::new(Server::new("scale", scenario).await);
-  let player = PlayerManager::new(Some(server.clone()), Box::new(MockAuthenticator::new("")), true).with_seed(1);
+  let server = Server::new("scale", scenario).await.with_dice(Dice::Seeded(1));
   if let Some(count) = std::env::var("SCALE_MISSILES").ok().and_then(|n| n.parse::<usize>().ok()) {
     let salvo = std::env::var("SCALE_SALVO")
       .ok()
@@ -89,7 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
       .unwrap_or(1);
     launch_salvos(&server, count, salvo)?;
   }
-  let start = player.get_entities().map_err(|e| format!("{e:?}"))?;
+  let start = server.clone_entities().map_err(|e| format!("{e:?}"))?;
   println!("loaded {} ships in {:.0} ms", start.ships.len(), ms(started.elapsed()));
   let rosters = sides(&start);
   let mut commanders = BTreeMap::new();
@@ -104,7 +97,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     "round  ships  missiles (salvoes)  update-bytes  serialize-ms  observe-ms  decide-ms (per side)  apply-ms  resolve-ms"
   );
   for _ in 0..rounds {
-    let world = player.get_entities().map_err(|e| format!("{e:?}"))?;
+    let world = server.clone_entities().map_err(|e| format!("{e:?}"))?;
     let ship_count = world.ships.len();
     let salvo_count = world.missiles.len();
     let missile_count: usize = world.missiles.values().map(|m| usize::from(m.count)).sum();
@@ -135,14 +128,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
       let timer = Instant::now();
       for (ship, intent) in intents.iter().filter(|(ship, _)| ships.contains(ship)) {
         for request in tactics::orders(&world, ship, intent).unwrap_or_default() {
-          apply(&player, request);
+          apply(&server, request);
         }
       }
       applying += timer.elapsed();
     }
 
     let timer = Instant::now();
-    let effects = player.update()?;
+    let effects = server.update()?;
     let resolve = timer.elapsed();
     let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
     for effect in &effects {

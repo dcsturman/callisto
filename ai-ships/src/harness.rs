@@ -21,13 +21,10 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::sync::Arc;
 
-use callisto::authentication::MockAuthenticator;
 use callisto::entity::{Entities, Entity, Vec3};
 use callisto::payloads::RequestMsg;
-use callisto::player::PlayerManager;
-use callisto::server::Server;
+use callisto::server::{Dice, Server};
 use callisto::ship::{Goal, DEFAULT_POST_RADIUS_KM};
 use callisto::tactics::{self, Intent};
 use serde::{Deserialize, Serialize};
@@ -335,16 +332,37 @@ pub fn ship_states(world: &Entities) -> Vec<ShipState> {
   states
 }
 
-/// Apply a console's request the way the backend's processor would.
-pub fn apply(player: &PlayerManager, request: RequestMsg) {
-  let result = match request {
-    RequestMsg::SetPlan(plan) => player.set_plan(&plan).map(|_| ()),
-    RequestMsg::ModifyActions(actions) => player.merge_actions(actions).map(|_| ()),
-    RequestMsg::SetShipEmissions(emissions) => player.set_ship_emissions(&emissions).map(|_| ()),
-    RequestMsg::SetPilotActions(pilot) => player.set_pilot_actions(&pilot).map(|_| ()),
-    RequestMsg::SetSoftwareRunning(software) => player.set_software_running(&software).map(|_| ()),
-    RequestMsg::CaptainAction(captain) => player.captain_action(&captain).map(|_| ()),
+/// Gives a ship the orders in a console's request.
+///
+/// # Arguments
+/// * `world` - The game's world.
+/// * `request` - The request.
+///
+/// # Errors
+/// Returns an error if the orders are refused, or the request is one that no
+/// commander makes.
+fn give_orders(world: &mut Entities, request: RequestMsg) -> Result<(), String> {
+  match request {
+    RequestMsg::SetPlan(plan) => world.set_plan(&plan),
+    RequestMsg::ModifyActions(actions) => world.merge_actions(actions),
+    RequestMsg::SetShipEmissions(emissions) => world.set_ship_emissions(&emissions),
+    RequestMsg::SetPilotActions(pilot) => world.set_pilot_actions(&pilot),
+    RequestMsg::SetSoftwareRunning(software) => world.set_software_running(&software),
     other => Err(format!("the harness does not apply {other:?}")),
+  }
+  .map(|_| ())
+}
+
+/// Apply a console's request the way the backend's processor would. One that
+/// is refused changes nothing, and is only logged.
+///
+/// # Arguments
+/// * `server` - The game.
+/// * `request` - The request, which must be one that gives a ship orders.
+pub fn apply(server: &Server, request: RequestMsg) {
+  let result = match request {
+    RequestMsg::CaptainAction(captain) => server.captain_action(&captain).map(|_| ()),
+    other => server.world().and_then(|mut world| give_orders(&mut world, other)),
   };
   if let Err(e) = result {
     tracing::debug!("(harness) Refused: {e}");
@@ -360,9 +378,8 @@ pub fn apply(player: &PlayerManager, request: RequestMsg) {
 /// # Panics
 /// Panics if the scenario cannot be loaded, as the backend does.
 pub async fn opening_view(scenario: &str, side: &str) -> Result<crate::observation::Observation, String> {
-  let server = Arc::new(Server::new("harness-view", scenario).await);
-  let player = PlayerManager::new(Some(server), Box::new(MockAuthenticator::new("")), true).with_seed(1);
-  let world = player.get_entities().map_err(|e| format!("{e:?}"))?;
+  let server = Server::new("harness-view", scenario).await.with_dice(Dice::Seeded(1));
+  let world = server.clone_entities().map_err(|e| format!("{e:?}"))?;
   let ships = sides(&world)
     .remove(side)
     .ok_or_else(|| format!("no side {side} in {scenario}"))?;
@@ -375,9 +392,8 @@ pub async fn opening_view(scenario: &str, side: &str) -> Result<crate::observati
 /// # Errors
 /// Returns an error if the side is not in the scenario.
 pub async fn engaged_view(scenario: &str, side: &str) -> Result<crate::observation::Observation, String> {
-  let server = Arc::new(Server::new("harness-view", scenario).await);
-  let player = PlayerManager::new(Some(server), Box::new(MockAuthenticator::new("")), true).with_seed(1);
-  let mut world = player.get_entities().map_err(|e| format!("{e:?}"))?;
+  let server = Server::new("harness-view", scenario).await.with_dice(Dice::Seeded(1));
+  let mut world = server.clone_entities().map_err(|e| format!("{e:?}"))?;
   world.establish_initial_contacts();
   let ships = sides(&world)
     .remove(side)
@@ -422,10 +438,11 @@ pub async fn play_recorded(
   scenario: &str, commanders: &CommanderPicker<'_>, max_rounds: u32, seed: u64, mut log: Option<&mut dyn Write>,
   mut events: Option<&mut dyn Write>,
 ) -> Result<Outcome, String> {
-  let server = Arc::new(Server::new(&format!("harness-{seed}"), scenario).await);
-  let player = PlayerManager::new(Some(server), Box::new(MockAuthenticator::new("")), true).with_seed(seed);
+  let server = Server::new(&format!("harness-{seed}"), scenario)
+    .await
+    .with_dice(Dice::Seeded(seed));
 
-  let start = player.get_entities().map_err(|e| format!("{e:?}"))?;
+  let start = server.clone_entities().map_err(|e| format!("{e:?}"))?;
   let rosters = sides(&start);
   let mut deciders = BTreeMap::new();
   for side in rosters.keys() {
@@ -438,7 +455,7 @@ pub async fn play_recorded(
   let mut fled: Vec<String> = Vec::new();
   let mut disengaged = false;
   loop {
-    let world = player.get_entities().map_err(|e| format!("{e:?}"))?;
+    let world = server.clone_entities().map_err(|e| format!("{e:?}"))?;
     for side in retreats.update(&world, &rosters) {
       if !fled.contains(&side) {
         fled.push(side);
@@ -480,12 +497,12 @@ pub async fn play_recorded(
       }
       for (ship, intent) in intents.iter().filter(|(ship, _)| ships.contains(ship)) {
         for request in tactics::orders(&world, ship, intent).unwrap_or_default() {
-          apply(&player, request);
+          apply(&server, request);
         }
       }
     }
-    let round = player.get_entities().map_or_default(|world| world.round);
-    let (effects, summary) = player.play_round()?;
+    let round = server.clone_entities().map_or_default(|world| world.round);
+    let (effects, summary) = server.play_round()?;
     if let Some(events) = events.as_mut() {
       let line = serde_json::to_string(&RoundEvents {
         seed,
@@ -499,7 +516,7 @@ pub async fn play_recorded(
     rounds += 1;
   }
 
-  let end = player.get_entities().map_err(|e| format!("{e:?}"))?;
+  let end = server.clone_entities().map_err(|e| format!("{e:?}"))?;
   Ok(judge(
     &start, &end, &rosters, &deciders, seed, rounds, max_rounds, fled, disengaged,
   ))
@@ -555,6 +572,7 @@ mod limit_tests {
   use super::*;
   use callisto::ship::{FeatureKind, Post, ShipDesignTemplate, ShipFeature, Team};
   use cgmath::Zero;
+  use std::sync::Arc;
 
   fn design(name: &str, displacement: u32, hull: u32, features: Vec<ShipFeature>) -> Arc<ShipDesignTemplate> {
     Arc::new(ShipDesignTemplate {

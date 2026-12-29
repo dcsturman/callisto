@@ -11,7 +11,10 @@
 use cgmath::{InnerSpace, Vector3};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::payloads::{EffectMsg, EngineerActionResult, MessageCategory, OrdersScope};
+use crate::payloads::{
+  EffectMsg, EngineerActionResult, MessageCategory, OrdersScope, SetPilotActions, SetPlanMsg, SetShipEmissions,
+  SetSoftwareRunning, ShipActionMsg,
+};
 use rand::RngCore;
 
 use serde_with::serde_as;
@@ -19,10 +22,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Debug;
 use std::sync::Arc;
 use tracing::{event, Level};
+use ts_rs::TS;
 
 use crate::action::{
-  boost_for_detection, boost_for_engineer, boost_for_sensor, engineer_of, sensor_operator_of, BoostMap, BoostTarget,
-  ShipAction, ShipActionList,
+  boost_for_detection, boost_for_engineer, boost_for_sensor, check_action_count, engineer_of, merge,
+  sensor_operator_of, BoostMap, BoostTarget, ShipAction, ShipActionList,
 };
 use crate::combat::{
   aim_fire_actions, apply_crit, build_point_defense_tallies, create_sand_counts, find_range_band, land_fire,
@@ -34,6 +38,7 @@ use crate::crew::Crew;
 use crate::gravity::{
   self, avoid_within, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
+use crate::limits::MAX_PLAN_OPERATIONS;
 use crate::missile::{launch_note, Missile};
 use crate::planet::{GravityWells, Planet, PlanetVisualEffect};
 use crate::read_local_or_cloud_file;
@@ -75,7 +80,7 @@ pub const JUMP_SHADOW_MARGIN: f64 = 1.02;
 
 /// A ship's speed relative to the nearest star, and the DM it puts on her
 /// jump check (house rule: speed spoils a jump).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct JumpSpeed {
   /// The star she is measured against.
   pub star: String,
@@ -115,7 +120,8 @@ pub enum UpdateAction {
 }
 
 #[serde_as]
-#[derive(Default)]
+#[derive(Default, TS)]
+#[ts(as = "WireEntities<'static>")]
 pub struct Entities {
   pub ships: BTreeMap<String, Ship>,
   pub missiles: BTreeMap<String, Missile>,
@@ -211,7 +217,8 @@ impl Launcher {
 }
 
 /// A ship that jumped out of the scenario.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, TS)]
+#[ts(optional_fields)]
 pub struct Departure {
   pub name: String,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -221,7 +228,7 @@ pub struct Departure {
   pub safe: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, TS)]
 pub struct MetaData {
   // All fields default to empty so legacy scenario files (e.g. ones written
   // before `owner` existed) still deserialize. Without these defaults a single
@@ -238,11 +245,13 @@ pub struct MetaData {
   /// side is gone. Only for Hold scenarios: in any other, a losing side
   /// could run out the clock.
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional)]
   pub rounds: Option<u32>,
   /// How many of an Escape side's ships must jump out safely for it to have
   /// escaped. Absent, more than two-thirds of them. The victory screen
   /// judges it; training scores the share that got away.
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional)]
   pub escape_needed: Option<u32>,
   /// The scenario's sides and their ships, for the new-game screen to offer
   /// each side to people or the AI. Filled in when the scenario list is
@@ -252,12 +261,13 @@ pub struct MetaData {
   /// Where the camera starts when the scenario is opened: the shot its author
   /// set up, rather than the system's origin. Absent, the default view.
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional)]
   pub camera: Option<OpeningView>,
 }
 
 /// A camera placement: where it is, in metres, and which way it faces, as the
 /// client's quaternion `[x, y, z, w]`.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, TS)]
 pub struct OpeningView {
   pub position: [f64; 3],
   pub quaternion: [f64; 4],
@@ -265,7 +275,7 @@ pub struct OpeningView {
 
 /// One side of a scenario as the new-game screen shows it: its team's name
 /// (`Unaligned` for ships on none) and its ships.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, TS)]
 pub struct ScenarioSide {
   pub team: String,
   pub ships: Vec<ScenarioShip>,
@@ -273,7 +283,7 @@ pub struct ScenarioSide {
 
 /// A ship on a [`ScenarioSide`], and whether the scenario file has the AI
 /// crew her.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, TS)]
 pub struct ScenarioShip {
   pub name: String,
   pub ai: bool,
@@ -1181,6 +1191,163 @@ impl Entities {
     debug!("(Entities.launch_missile) Added missile {}", &name);
     self.missiles.insert(name, entity);
     Ok(())
+  }
+
+  /// Give a ship the flight plan a player asks for, once it is checked.
+  ///
+  /// # Arguments
+  /// * `plan_msg` - The ship and the plan.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the plan is one the ship can't fly (its acceleration
+  /// is too high, for instance), has too many operations, is not safe, or lands
+  /// where she can't.
+  pub fn set_plan(&mut self, plan_msg: &SetPlanMsg) -> Result<String, String> {
+    if plan_msg.plan.operations().len() > MAX_PLAN_OPERATIONS {
+      return Err(format!(
+        "A flight plan can't have more than {MAX_PLAN_OPERATIONS} burns and falls."
+      ));
+    }
+    // A plan that sets her down must be one she can make: only some ships
+    // can land, and only on a planet.
+    if let Some(body) = plan_msg.plan.lands_on() {
+      self.check_can_land(&plan_msg.name, body)?;
+    }
+    self.check_plan_is_safe(&plan_msg.name, &plan_msg.plan)?;
+    self.set_flight_plan(&plan_msg.name, &plan_msg.plan)?;
+    Ok("Set acceleration action executed".to_string())
+  }
+
+  /// Queue orders for the coming round. Orders for one ship may come from
+  /// several players, so they join what is queued already.
+  ///
+  /// # Arguments
+  /// * `actions` - The new orders, listed by ship.
+  ///
+  /// # Returns
+  /// A message for the player who sent the orders.
+  ///
+  /// # Errors
+  /// Returns an error, having added none of them, if there are more than
+  /// [`crate::limits`] allows.
+  pub fn merge_actions(&mut self, actions: ShipActionMsg) -> Result<String, String> {
+    debug!("(Entities.merge_actions) Merging actions: {:?}", actions);
+    check_action_count(&self.actions, &actions)?;
+    merge(self, actions);
+    debug!("(Entities.merge_actions) Resulting actions after merge: {:?}", self.actions);
+    Ok("Actions added.".to_string())
+  }
+
+  /// Start or stop one of a ship's software packages.
+  ///
+  /// Free, and effective at once: the rules put no combat cost on what the
+  /// computer chooses to run. Bandwidth is the only thing that can refuse it.
+  ///
+  /// # Arguments
+  /// * `msg` - The ship, the package, and whether to run it.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the ship is unknown, the package is not installed,
+  /// or there is not enough Bandwidth left to run it.
+  pub fn set_software_running(&mut self, msg: &SetSoftwareRunning) -> Result<String, String> {
+    let ship = self
+      .ships
+      .get_mut(&msg.ship_name)
+      .ok_or_else(|| format!("Cannot set software on unknown ship named '{}'", msg.ship_name))?;
+    if ship.set_software_running(msg.software, msg.running) {
+      Ok(format!(
+        "{} {} {}.",
+        msg.ship_name,
+        if msg.running { "runs" } else { "stops" },
+        msg.software
+      ))
+    } else if msg.running {
+      Err(format!(
+        "{} cannot run {}: {} of {} Bandwidth already in use.",
+        msg.ship_name,
+        msg.software,
+        ship.bandwidth_used(),
+        ship.processing()
+      ))
+    } else {
+      Err(format!("{} does not have {} installed.", msg.ship_name, msg.software))
+    }
+  }
+
+  /// Set what a ship's pilot does besides flying: dodging, assisting the
+  /// gunners, and switching off the safeties.
+  ///
+  /// # Arguments
+  /// * `request` - The ship and what to change. What it leaves out stays.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the ship cannot be found or has not the thrust.
+  pub fn set_pilot_actions(&mut self, request: &SetPilotActions) -> Result<String, String> {
+    let ship = self
+      .ships
+      .get_mut(&request.ship_name)
+      .ok_or("Unable to find ship to set agility for.".to_string())?;
+
+    if request.dodge_thrust.is_some() || request.assist_gunners.is_some() {
+      ship
+        .set_pilot_actions(request.dodge_thrust, request.assist_gunners)
+        .map_err(|e| e.get_msg())?;
+    }
+    if let Some(off) = request.safeties_off {
+      ship.safeties_off = off;
+    }
+
+    Ok("Set crew action executed".to_string())
+  }
+
+  /// Set whether a ship runs its active sensors, transmits, and hands off
+  /// what it detects.
+  ///
+  /// # Arguments
+  /// * `request` - The ship and what to change. What it leaves out stays.
+  ///
+  /// # Returns
+  /// A message for the player, which warns them if the ship's sensor locks
+  /// will drop.
+  ///
+  /// # Errors
+  /// Returns an error if the ship cannot be found.
+  pub fn set_ship_emissions(&mut self, request: &SetShipEmissions) -> Result<String, String> {
+    let ship = self
+      .ships
+      .get_mut(&request.ship_name)
+      .ok_or_else(|| format!("Unable to find ship {} to set emissions for.", request.ship_name))?;
+
+    // Hand-off first: it can force transmitting on, and set_emissions honours
+    // that, so applying them the other way round would let a request turn
+    // hand-off on and transmitting off in the same breath.
+    if let Some(handoff) = request.handoff_sensors {
+      ship.set_handoff_sensors(handoff);
+    }
+    let locks_dropped = ship.set_emissions(request.active_sensors, request.transmitting);
+
+    info!(
+      "(Entities.set_ship_emissions) {} now has active sensors {}, transmitting {}, hand-off {}.",
+      request.ship_name, ship.active_sensors, ship.transmitting, ship.handoff_sensors
+    );
+
+    if locks_dropped {
+      Ok(format!(
+        "{} went dark; its sensor locks drop when the round runs, unless its sensors are back on by then.",
+        request.ship_name
+      ))
+    } else {
+      Ok("Set ship emissions executed".to_string())
+    }
   }
 
   /// Set the flight plan.
@@ -4589,56 +4756,65 @@ impl Clone for Entities {
   }
 }
 
+/// The world as clients are sent it: what [`Entities`] holds, with what the
+/// server works out for display added.
+#[derive(Serialize, TS)]
+struct WireEntities<'a> {
+  metadata: &'a MetaData,
+  filename: &'a str,
+  round: u32,
+  ships: Vec<Ship>,
+  missiles: Vec<Missile>,
+  planets: Vec<WirePlanet>,
+  actions: ShipActionList,
+  #[serde(skip_serializing_if = "<[Departure]>::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  departed: &'a [Departure],
+  /// Ships held back from play. Only a referee is sent them.
+  #[serde(skip_serializing_if = "<[Ship]>::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  reserves: &'a [Ship],
+  /// What gravity is doing to each ship near a body, by her name.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  gravity: BTreeMap<String, GravityReport>,
+  /// Where each ship will be at the end of next turn, by her name.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  next_turn: BTreeMap<String, NextTurn>,
+  /// Each ship whose plan runs her into a body in the next few turns.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  collisions: BTreeMap<String, CollisionWarning>,
+  /// Each jump-capable ship's speed relative to the nearest star, and
+  /// the jump DM it gives.
+  #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+  #[ts(optional, as = "Option<_>")]
+  jump_speed: BTreeMap<String, JumpSpeed>,
+}
+
+/// A planet with the rings a client draws round it, which are worked out
+/// from its mass as it is sent rather than kept with it.
+#[derive(Serialize, TS)]
+#[ts(rename = "Planet")]
+struct WirePlanet {
+  #[serde(flatten)]
+  planet: Planet,
+  #[serde(flatten)]
+  wells: GravityWells,
+}
+
 impl Serialize for Entities {
   fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
   where
     S: Serializer,
   {
-    #[derive(Serialize)]
-    struct Entities<'a> {
-      metadata: &'a MetaData,
-      filename: &'a str,
-      round: u32,
-      ships: Vec<Ship>,
-      missiles: Vec<Missile>,
-      planets: Vec<WirePlanet>,
-      actions: ShipActionList,
-      #[serde(skip_serializing_if = "<[Departure]>::is_empty")]
-      departed: &'a [Departure],
-      #[serde(skip_serializing_if = "<[Ship]>::is_empty")]
-      reserves: &'a [Ship],
-      /// What gravity is doing to each ship near a body, by her name.
-      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-      gravity: std::collections::BTreeMap<String, GravityReport>,
-
-      /// Where each ship will be at the end of next turn, by her name.
-      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-      next_turn: std::collections::BTreeMap<String, NextTurn>,
-      /// Each ship whose plan runs her into a body in the next few turns.
-      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-      collisions: std::collections::BTreeMap<String, CollisionWarning>,
-      /// Each jump-capable ship's speed relative to the nearest star, and
-      /// the jump DM it gives.
-      #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-      jump_speed: std::collections::BTreeMap<String, JumpSpeed>,
-    }
-
-    /// A planet with the rings a client draws round it, which are worked out
-    /// here from its mass rather than kept with it.
-    #[derive(Serialize)]
-    struct WirePlanet {
-      #[serde(flatten)]
-      planet: Planet,
-      #[serde(flatten)]
-      wells: GravityWells,
-    }
-
     let bodies = self.bodies_now();
     let gravity = self.gravity_reports(&bodies);
     let next_turn = self.next_turns(&bodies);
     let collisions = self.collision_warnings(&bodies);
 
-    let mut entities = Entities {
+    let mut entities = WireEntities {
       metadata: &self.metadata,
       filename: &self.filename,
       round: self.round,

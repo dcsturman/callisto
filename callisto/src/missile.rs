@@ -2,6 +2,7 @@ use cgmath::{InnerSpace, Zero};
 use derivative::Derivative;
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
+use ts_rs::TS;
 
 use crate::computer::{lead_burn, TargetParams};
 use crate::entity::{Entity, UpdateAction, Vec3, DELTA_TIME, DELTA_TIME_F64, G};
@@ -17,17 +18,20 @@ pub const IMPACT_DISTANCE: f64 = 250_000.0;
 #[derive(Derivative)]
 #[derivative(PartialEq)]
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, TS)]
 #[skip_serializing_none]
 pub struct Missile {
   name: String,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   position: Vec3,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   velocity: Vec3,
   pub source: String,
   pub target: String,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub acceleration: Vec3,
   pub burns: i32,
   /// The launching mount with only the guns that fired, all of one type.

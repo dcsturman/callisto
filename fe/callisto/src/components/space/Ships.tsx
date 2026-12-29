@@ -10,7 +10,7 @@ import {
   Vector3,
 } from "@react-three/fiber";
 import type { ThreeElement } from "@react-three/fiber";
-import { TextGeometry, TextGeometryParameters } from "three/examples/jsm/geometries/TextGeometry";
+import { TextGeometry, TextGeometryParameters } from "three/addons/geometries/TextGeometry.js";
 
 import { Text } from "@react-three/drei";
 import { Line } from "lib/Util";

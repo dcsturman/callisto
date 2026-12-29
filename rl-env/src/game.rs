@@ -24,11 +24,9 @@ use std::sync::Arc;
 use ai_ships::commander::Commander;
 use ai_ships::harness::{apply, hull_of, sides, Retreats};
 use ai_ships::observation::{observe, Observation};
-use callisto::authentication::MockAuthenticator;
 use callisto::entity::{Entities, Entity, Vec3};
 use callisto::payloads::EffectMsg;
-use callisto::player::PlayerManager;
-use callisto::server::Server;
+use callisto::server::{Dice, Server};
 use callisto::ship::{Goal, Post, Ship};
 use callisto::tactics::{self, EngineerVerb, Intent};
 use cgmath::InnerSpace;
@@ -410,7 +408,7 @@ impl Slot {
 /// One game in progress.
 pub struct Game {
   scenario: Arc<Scenario>,
-  player: PlayerManager,
+  server: Server,
   sides: [Side; 2],
   slots: Vec<Slot>,
   /// Ships that jumped out, and the hull they left with.
@@ -441,10 +439,18 @@ pub struct Game {
   pub crashes: u32,
 }
 
-fn player_for(scenario: &Scenario, seed: u64, variation: f64) -> PlayerManager {
+/// Opens a game of `scenario`.
+///
+/// # Arguments
+/// * `scenario` - The fight.
+/// * `seed` - The game's seed, for its opening and its dice.
+/// * `variation` - How much to vary the opening: see [`varied`].
+///
+/// # Returns
+/// The game, before its first round.
+fn server_for(scenario: &Scenario, seed: u64, variation: f64) -> Server {
   let opening = varied(scenario, variation, seed);
-  let server = Arc::new(Server::from_scenario(&format!("rl-{seed}"), &opening));
-  PlayerManager::new(Some(server), Box::new(MockAuthenticator::new("")), true).with_seed(seed)
+  Server::from_scenario(&format!("rl-{seed}"), &opening).with_dice(Dice::Seeded(seed))
 }
 
 /// Fastest drift a varied opening gives a fleet, metres a second, at full
@@ -523,8 +529,8 @@ fn varied_fleets(scenario: &Scenario, amount: f64, seed: u64) -> Entities {
   opening
 }
 
-fn entities(player: &PlayerManager) -> Entities {
-  player.get_entities().expect("the game's world can be read")
+fn entities(server: &Server) -> Entities {
+  server.clone_entities().expect("the game's world can be read")
 }
 
 /// Whether `name` is in a berth of one of the world's carriers: off the
@@ -563,8 +569,8 @@ impl Game {
       .metadata
       .rounds
       .map_or(max_rounds, |rounds| rounds.min(max_rounds));
-    let player = player_for(&scenario, seed, variation);
-    let world = entities(&player);
+    let server = server_for(&scenario, seed, variation);
+    let world = entities(&server);
     let fleets: [Vec<Ship>; 2] = [0, 1].map(|index| {
       scenario.sides[index]
         .1
@@ -628,7 +634,7 @@ impl Game {
     let scenario_rosters: BTreeMap<String, Vec<String>> = scenario.sides.iter().cloned().collect();
     Game {
       scenario,
-      player,
+      server,
       sides,
       slots,
       departed: HashMap::new(),
@@ -1007,7 +1013,7 @@ impl Game {
   fn play(&mut self, orders: &[(String, Intent)]) -> Step {
     for (ship, intent) in orders {
       for request in tactics::orders(&self.world, ship, intent).unwrap_or_default() {
-        apply(&self.player, request);
+        apply(&self.server, request);
       }
     }
     let jumping: Vec<&str> = orders
@@ -1016,17 +1022,17 @@ impl Game {
       .map(|(ship, _)| ship.as_str())
       .collect();
     let before = std::mem::take(&mut self.world);
-    // The game was given its server when it was made and shares it with nobody,
-    // so only a panic in an earlier round could stop this one.
+    // The game shares its server with nobody, so only a panic in an earlier
+    // round could stop this one.
     #[allow(clippy::expect_used)]
-    let effects = self.player.update().expect("the round can be played");
+    let effects = self.server.update().expect("the round can be played");
     let crashed = effects
       .iter()
       .filter(|effect| matches!(effect, EffectMsg::Message { content, .. } if content.contains("crashed into")))
       .count();
     self.crashes += u32::try_from(crashed).unwrap_or(u32::MAX);
     self.rounds += 1;
-    self.world = entities(&self.player);
+    self.world = entities(&self.server);
     for ship in jumping {
       if !self.world.ships.contains_key(ship) {
         let hull = before.ships.get(ship).map_or(0, |ship| ship.current_hull);

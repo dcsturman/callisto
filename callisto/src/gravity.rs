@@ -28,6 +28,7 @@
 use cgmath::{InnerSpace, Zero};
 use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
+use ts_rs::TS;
 
 use crate::computer::{path_pieces, plot_course, FlightPathResult, PathMode};
 use crate::entity::{Entity, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
@@ -178,7 +179,8 @@ pub fn within_reach(bodies: &[Body], position: Vec3, speed: f64, accel: f64, tim
 
 /// What gravity is doing to a ship where she is now, for her crew to see.
 /// Worked out as the world is sent to clients and never stored.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(optional_fields)]
 pub struct GravityReport {
   /// The body pulling hardest on her.
   pub body: String,
@@ -206,7 +208,8 @@ pub struct GravityReport {
 
 /// The path a ship falls along round a body, drive idle: how near its
 /// surface she comes and how far from it she goes, in metres.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(optional_fields)]
 pub struct FallPath {
   /// Her height above the surface at the lowest point: below zero where the
   /// path meets the ground.
@@ -237,7 +240,7 @@ impl FallPath {
 }
 
 /// A ship whose plan, flown on, runs her into a body, for her crew to see.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct CollisionWarning {
   /// The body she will hit.
   pub body: String,
@@ -284,17 +287,21 @@ impl GravityReport {
 /// drawing: each point is relative to where she is now, in metres. Worked out
 /// by flying the turn on a copy of her, so it is what the turn will do.
 #[serde_as]
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(optional_fields)]
 pub struct NextTurn {
   /// Where she would be coasting, her drive and the bodies left out.
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub coast: Vec3,
   /// Where her plan takes her with the bodies left out.
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub planned: Vec3,
   /// Where she will really be: her plan flown among the bodies. The same as
   /// `planned` where her drive holds her course against every pull.
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub flown: Vec3,
   /// The body she will crash into on the way, if any: `flown` is then the
   /// point of impact.
@@ -540,7 +547,8 @@ fn fly_each(bodies: &[Body], position: Vec3, velocity: Vec3, legs: &[(Vec3, f64,
 }
 
 /// What gravity did to a plotted course, for the pilot to see.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(optional_fields)]
 pub struct CourseGravity {
   /// The strongest pull, in G, the course flies through.
   pub strongest_pull: f64,
@@ -1320,10 +1328,11 @@ const ON_THE_GROUND: f64 = 100.0;
 /// Where a landed ship rests: on `body`, `at` from its centre. She moves
 /// with it until her pilot lifts off.
 #[serde_as]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct Landed {
   pub body: String,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub at: Vec3,
 }
 

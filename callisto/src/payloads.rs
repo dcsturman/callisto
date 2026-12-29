@@ -20,6 +20,7 @@ use std::fmt::Display;
 use super::entity::Vec3;
 use super::ship::FlightPlan;
 use strum_macros::IntoStaticStr;
+use ts_rs::TS;
 
 /// Reads a number written either as a JSON number or as a string, such as `"5.97e24"`.
 ///
@@ -49,14 +50,14 @@ where
 }
 
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, TS)]
 pub struct LoginMsg {
   pub code: String,
 }
 
 /// A service logging in: the AI service, with a Google identity token on
 /// Cloud Run or the shared secret locally. See `service_auth`.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, TS)]
 pub struct ServiceLoginMsg {
   pub token: String,
 }
@@ -77,7 +78,8 @@ impl Debug for LoginMsg {
 
 #[serde_as]
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, TS)]
+#[ts(optional_fields)]
 pub struct AuthResponse {
   pub email: String,
   pub scenario: Option<String>,
@@ -91,12 +93,15 @@ pub struct AuthResponse {
 
 #[serde_as]
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
+#[ts(optional_fields)]
 pub struct AddShipMsg {
   pub name: String,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub position: Vec3,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub velocity: Vec3,
   pub design: String,
   pub crew: Option<Crew>,
@@ -156,7 +161,7 @@ pub struct AddShipMsg {
 /// Not an action: the rules put no combat cost on choosing what the computer
 /// runs, and the engineer already has one order a round to spend. It takes
 /// effect for the round being given.
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
 pub struct SetSoftwareRunning {
   pub ship_name: String,
   pub software: Software,
@@ -164,7 +169,8 @@ pub struct SetSoftwareRunning {
 }
 
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
+#[ts(optional_fields)]
 pub struct SetPilotActions {
   pub ship_name: String,
   pub dodge_thrust: Option<u8>,
@@ -190,7 +196,8 @@ impl SetPilotActions {
 
 /// Set which side a ship is on. `None` makes it unaligned.
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
+#[ts(optional_fields)]
 pub struct SetShipTeam {
   pub ship_name: String,
   pub team: Option<Team>,
@@ -201,7 +208,8 @@ pub struct SetShipTeam {
 /// [`MAX_SQUADRON`](crate::ship::MAX_SQUADRON) ships afterwards. A new name
 /// makes a new squadron; taking every ship out of one dissolves it.
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
+#[ts(optional_fields)]
 pub struct SetSquadron {
   pub ships: Vec<String>,
   pub squadron: Option<String>,
@@ -209,7 +217,8 @@ pub struct SetSquadron {
 
 /// Rename a team's squadron.
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
+#[ts(optional_fields)]
 pub struct RenameSquadron {
   pub team: Option<Team>,
   pub from: String,
@@ -217,7 +226,7 @@ pub struct RenameSquadron {
 }
 
 /// Hand a ship to the AI service, or take it back.
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
 pub struct SetShipController {
   pub ship_name: String,
   pub controller: Controller,
@@ -225,7 +234,8 @@ pub struct SetShipController {
 
 /// The AI service's report on a ship's round. `None` clears it.
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
+#[ts(optional_fields)]
 pub struct SetAiReport {
   pub ship_name: String,
   #[serde(default)]
@@ -236,17 +246,18 @@ pub struct SetAiReport {
 /// says whose: this ship's own (the default), her squadron's, or her team's
 /// whole fleet's -- each ship of which carries a copy.
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
 pub struct SetOrders {
   pub ship_name: String,
   #[serde(default)]
+  #[ts(optional)]
   pub orders: Option<String>,
   #[serde(default, skip_serializing_if = "OrdersScope::is_ship")]
   pub scope: OrdersScope,
 }
 
 /// Whose orders a [`SetOrders`] gives.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default, TS)]
 pub enum OrdersScope {
   #[default]
   Ship,
@@ -266,7 +277,8 @@ impl OrdersScope {
 ///
 /// Both are `Option` so a client can change one without restating the other.
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
+#[ts(optional_fields)]
 pub struct SetShipEmissions {
   pub ship_name: String,
   #[serde(default)]
@@ -296,10 +308,11 @@ pub struct LaunchMissileMsg {
 }
 
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
 pub struct AddPlanetMsg {
   pub name: String,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub position: Vec3,
   pub color: String,
   pub primary: Option<String>,
@@ -313,13 +326,13 @@ pub struct AddPlanetMsg {
 
 pub type RemoveEntityMsg = String;
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
 pub struct RenameEntityMsg {
   pub current: String,
   pub new_name: String,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
 pub struct SetPlanMsg {
   pub name: String,
   pub plan: FlightPlan,
@@ -327,13 +340,17 @@ pub struct SetPlanMsg {
 
 /// What a course is plotted to.
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
 pub enum CourseTarget {
   /// A ship or planet, by name: the server knows where it is, how it is
   /// moving, and what the pilot's sensors can tell of it.
   Entity(String),
   /// A point in space, in metres. A point does not move.
-  Point(#[serde_as(as = "Vec3asVec")] Vec3),
+  Point(
+    #[serde_as(as = "Vec3asVec")]
+    #[ts(as = "[f64; 3]")]
+    Vec3,
+  ),
   /// The jump shadow's edge: the nearest point to her clear of every body's
   /// 100-diameter limit, at rest relative to the system's star (see
   /// [`crate::entity::Entities::jump_shadow`]).
@@ -343,19 +360,22 @@ pub enum CourseTarget {
 /// The pilot's changes to the target as the computer filled it in: each one
 /// given replaces what the computer would use.
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, TS)]
+#[ts(optional_fields)]
 pub struct TargetOverrides {
   #[serde(
     default,
     skip_serializing_if = "Option::is_none",
     with = "::serde_with:: As :: < Option < Vec3asVec > >"
   )]
+  #[ts(as = "Option<[f64; 3]>")]
   pub position: Option<Vec3>,
   #[serde(
     default,
     skip_serializing_if = "Option::is_none",
     with = "::serde_with:: As :: < Option < Vec3asVec > >"
   )]
+  #[ts(as = "Option<[f64; 3]>")]
   pub velocity: Option<Vec3>,
   /// In m/s^2.
   #[serde(
@@ -363,13 +383,15 @@ pub struct TargetOverrides {
     skip_serializing_if = "Option::is_none",
     with = "::serde_with:: As :: < Option < Vec3asVec > >"
   )]
+  #[ts(as = "Option<[f64; 3]>")]
   pub acceleration: Option<Vec3>,
 }
 
 /// What the pilot asks of the navigation computer, as the helm's mode slider
 /// offers it.
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
+#[ts(optional_fields)]
 pub enum CourseOrder {
   /// Meet the target and match its velocity, stopping `standoff` metres short
   /// of it. A standoff of `None` is the computer's default for the target.
@@ -377,6 +399,7 @@ pub enum CourseOrder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     standoff: Option<f64>,
     #[serde(default)]
+    #[ts(optional, as = "Option<_>")]
     overrides: TargetOverrides,
   },
   /// Burn straight at the target as it is now, and hold the burn. `thrust`
@@ -405,16 +428,18 @@ pub enum CourseOrder {
   /// Burn as given, in m/s^2, and hold the burn. Needs no target.
   Manual {
     #[serde_as(as = "Vec3asVec")]
+    #[ts(as = "[f64; 3]")]
     acceleration: Vec3,
   },
 }
 
 /// Ask the navigation computer for a course. Nothing is flown until the
 /// course's plan is assigned with [`SetPlanMsg`].
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
 pub struct PlotCourseMsg {
   pub ship: String,
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional)]
   pub target: Option<CourseTarget>,
   /// Fly the course with grav-comp off: her drive adds the course's burns and
   /// no more, and the pull bends her path, as a slingshot round a planet
@@ -428,11 +453,14 @@ pub struct PlotCourseMsg {
 /// The target as the navigation computer took it for a Navigate order, for the
 /// pilot to see and change.
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
+#[ts(optional_fields)]
 pub struct CourseTargetState {
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub position: Vec3,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub velocity: Vec3,
   /// In m/s^2. Absent where the pilot's sensors cannot tell it: a ship she has
   /// no contact on, whose course is assumed steady.
@@ -441,6 +469,7 @@ pub struct CourseTargetState {
     skip_serializing_if = "Option::is_none",
     with = "::serde_with:: As :: < Option < Vec3asVec > >"
   )]
+  #[ts(as = "Option<[f64; 3]>")]
   pub acceleration: Option<Vec3>,
   /// How far short of the target the course ends, in metres.
   pub standoff: f64,
@@ -448,7 +477,8 @@ pub struct CourseTargetState {
 
 /// A plotted course: the plan to assign, the route it flies, and what gravity
 /// does to it.
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, TS)]
+#[ts(optional_fields)]
 pub struct CourseMsg {
   pub ship: String,
   #[serde(flatten)]
@@ -479,8 +509,9 @@ pub const EMPTY_FIRE_ACTIONS_MSG: ShipActionMsg = vec![];
 // pub type ListEntitiesMsg = Entities;
 
 #[serde_as]
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, TS)]
 #[serde(tag = "kind")]
+#[ts(optional_fields)]
 pub enum EffectMsg {
   ShipImpact {
     // Use the name of the target impacted so that the UI can
@@ -489,20 +520,25 @@ pub enum EffectMsg {
     // `position` is used as a backup in case the target isn't found
     // e.g. if it was destroyed and thus isn't at the entities for the client.
     #[serde_as(as = "Vec3asVec")]
+    #[ts(as = "[f64; 3]")]
     position: Vec3,
   },
   ExhaustedMissile {
     #[serde_as(as = "Vec3asVec")]
+    #[ts(as = "[f64; 3]")]
     position: Vec3,
   },
   ShipDestroyed {
     #[serde_as(as = "Vec3asVec")]
+    #[ts(as = "[f64; 3]")]
     position: Vec3,
   },
   BeamHit {
     #[serde_as(as = "Vec3asVec")]
+    #[ts(as = "[f64; 3]")]
     origin: Vec3,
     #[serde_as(as = "Vec3asVec")]
+    #[ts(as = "[f64; 3]")]
     position: Vec3,
   },
   Message {
@@ -558,7 +594,7 @@ pub enum EffectMsg {
 /// it the only thing tying results to a round was arriving just before the
 /// `EntityResponse` that opened the next one, which a client reading them to
 /// decide the next round must not depend on.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
 pub struct EffectsMsg {
   /// The round these results resolved.
   pub round: u32,
@@ -570,7 +606,7 @@ pub struct EffectsMsg {
 }
 
 /// A round's results added up, for a fight too big to read line by line.
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, TS)]
 pub struct RoundSummary {
   /// Ships destroyed this round, and craft lost in their carriers' berths.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -597,7 +633,8 @@ impl RoundSummary {
 
 /// A ship lost this round.
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, TS)]
+#[ts(optional_fields)]
 pub struct Loss {
   pub ship: ShipRef,
   /// Who destroyed her: whoever took the most hull off her this round. For
@@ -612,7 +649,8 @@ pub struct Loss {
 
 /// A ship that lost hull or took criticals this round and was not destroyed.
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, TS)]
+#[ts(optional_fields)]
 pub struct Damaged {
   pub ship: ShipRef,
   /// Hull lost this round.
@@ -629,7 +667,7 @@ pub struct Damaged {
 
 /// One ship's missiles or torpedoes at another, all launched in one round, and
 /// what became of them in the round just played.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, TS)]
 pub struct MissileFire {
   pub by: ShipRef,
   pub at: ShipRef,
@@ -644,7 +682,8 @@ pub struct MissileFire {
 
 /// One side's fire in a round.
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, TS)]
+#[ts(optional_fields)]
 pub struct SideFire {
   /// `None` for ships on no side.
   pub team: Option<Team>,
@@ -666,7 +705,8 @@ pub struct SideFire {
 /// line is drawn, because a ship destroyed this round is gone from the entity
 /// list by the time its results are read -- and those are the lines that
 /// matter most. A result carries its own colours.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, TS)]
+#[ts(optional_fields)]
 pub struct ShipRef {
   pub name: String,
   /// `None` for a ship on no side, which draws grey.
@@ -692,7 +732,7 @@ impl ShipRef {
 /// Deliberately coarse: this exists so the results log can be coloured and
 /// scanned, not so the client can reason about game state. Anything that needs
 /// real structure gets its own `EffectMsg` variant instead.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default, TS)]
 pub enum MessageCategory {
   /// An attack roll resolving, hit or miss, before damage is worked out.
   Attack,
@@ -871,21 +911,21 @@ pub struct EngineerActionResult {
 /// Captain hits the "Captain Action" button → server rolls the leadership
 /// check immediately and stores the resulting points on the ship until end
 /// of turn.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
 pub struct CaptainActionMsg {
   pub ship_name: String,
 }
 
 /// Result of a `CaptainAction` request: the rolled effect (2d6 + leadership − 8).
 /// `points <= 0` means the captain cannot inspire any tasks this turn.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
 pub struct CaptainActionResult {
   pub ship_name: String,
   pub points: i16,
   pub message: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash, TS)]
 pub enum Role {
   General = 0,
   Pilot,
@@ -918,7 +958,7 @@ pub fn is_referee(roles: &[Role], holds_ships: bool) -> bool {
 
 #[serde_as]
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, TS)]
 pub struct UserData {
   pub display_name: String,
   /// Whether this player has said they are done for the round. Cleared for
@@ -930,6 +970,7 @@ pub struct UserData {
   /// several for a player covering more than one seat on a small crew, and
   /// `General` for all of them.
   pub roles: Vec<Role>,
+  #[ts(optional)]
   pub ship: Option<String>,
   /// Further ships this player answers for, beyond `ship`. Absent for a
   /// player at one console.
@@ -947,7 +988,7 @@ pub fn email_to_display_name(email: &str) -> String {
 
 #[serde_as]
 #[skip_serializing_none]
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, TS)]
 pub struct ChangeRole {
   /// The stations to take. Accepted as either a list under `roles` or, from a
   /// client written before roles were a set, a single name under `role`, so
@@ -955,6 +996,7 @@ pub struct ChangeRole {
   #[serde(alias = "role", deserialize_with = "one_or_many_roles")]
   pub roles: Vec<Role>,
   /// The ship whose console this player is at.
+  #[ts(optional)]
   pub ship: Option<String>,
   /// Every further ship this connection answers for: a team's commander, or
   /// the AI service crewing a whole side on one connection. One ready flag
@@ -981,12 +1023,12 @@ where
 }
 
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, TS)]
 pub struct JoinScenarioMsg {
   pub scenario_name: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, TS)]
 pub struct ScenariosMsg {
   /// List of current scenarios by unique id (string) and the template name (as appears in the templates field)
   pub current_scenarios: Vec<(String, String)>,
@@ -1000,13 +1042,14 @@ pub struct ScenariosMsg {
   pub ai_crews: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, TS)]
 pub struct CreateScenarioMsg {
   pub name: String,
   pub scenario: String,
   /// The ships the AI crews, chosen on the new-game screen; every other ship
   /// is crewed by people. Absent, the scenario file's choice stands.
   #[serde(default)]
+  #[ts(optional = nullable)]
   pub ai_ships: Option<Vec<String>>,
 }
 
@@ -1018,7 +1061,7 @@ pub struct CreateScenarioMsg {
 /// ownership of any existing scenario at that path, and refuses to clobber
 /// without `force_overwrite`. See `Error("SCENARIO_EXISTS")` and
 /// `Error("NOT_OWNER:<email>")` for the discriminable failure responses.
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, TS)]
 pub struct SaveScenarioMsg {
   pub name: String,
   pub display_name: String,
@@ -1046,7 +1089,7 @@ serde_with::serde_conv!(
 // Read once off the wire and matched on, so the biggest variant's size is of
 // no account.
 #[allow(clippy::large_enum_variant)]
-#[derive(Serialize, Deserialize, Debug, IntoStaticStr)]
+#[derive(Serialize, Deserialize, Debug, IntoStaticStr, TS)]
 pub enum RequestMsg {
   Login(LoginMsg),
   ServiceLogin(ServiceLoginMsg),
@@ -1143,13 +1186,13 @@ impl RequestMsg {
   }
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq, TS)]
 pub struct ScenarioLoadErrorMsg {
   pub filename: String,
   pub error: String,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, TS)]
 pub enum ResponseMsg {
   AuthResponse(AuthResponse),
   DesignTemplateResponse(ShipDesignTemplateMsg),
@@ -1174,6 +1217,7 @@ pub enum ResponseMsg {
   // LogoutResponse is a faux message never sent back.  However,
   // it allows us to signal between the message handling layer and the connection
   // layer that we just dropped this connection.
+  #[ts(skip)]
   LogoutResponse,
   PleaseLogin,
   Pong,

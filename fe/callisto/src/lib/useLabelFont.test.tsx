@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const loader = vi.hoisted(() => ({ finish: null as ((font: unknown) => void) | null }));
-vi.mock("three/examples/jsm/loaders/FontLoader", () => ({
+vi.mock("three/addons/loaders/FontLoader.js", () => ({
   FontLoader: class {
     load(_url: string, onLoad: (font: unknown) => void) {
       loader.finish = onLoad;

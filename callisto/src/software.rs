@@ -16,9 +16,10 @@
 
 use serde::{Deserialize, Serialize};
 use strum_macros::EnumIter;
+use ts_rs::TS;
 
 /// A kind of ship software, without its level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, EnumIter)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, EnumIter, TS)]
 pub enum SoftwareKind {
   // Core Rulebook p. 161.
   /// Basic control of the ship. Every ship runs it, and it costs nothing.
@@ -132,7 +133,7 @@ impl SoftwareKind {
 }
 
 /// One installed package: a kind at a level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, TS)]
 pub struct Software {
   pub kind: SoftwareKind,
   /// 0 for a package that has no levels, such as Library.
