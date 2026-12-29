@@ -4687,7 +4687,7 @@ fn first_round() -> u32 {
   1
 }
 
-/* Deserialize for Entities in the server is only ever used for writing unit tests. */
+// Reads a scenario file, and the world as the server sends it: the AI service reads that.
 impl<'de> Deserialize<'de> for Entities {
   fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
   where

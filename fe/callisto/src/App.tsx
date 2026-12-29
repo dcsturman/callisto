@@ -413,6 +413,10 @@ function Simulator() {
                   white discs.  The classic kernel blur below works.  If three
                   or postprocessing is upgraded, mipmapBlur is worth retrying:
                   it is cheaper than a HUGE kernel. */}
+              {/* package.json holds postprocessing at exactly 6.38.1.  From 6.38.3
+                  the same settings glow much more strongly and brighten the
+                  stars and grid lines, so moving past it means tuning these
+                  values again. */}
               {/* The threshold is high enough that lit planet surfaces stay
                   out of it, while the ships — HDR well above 1.0 — still
                   bloom.  Tuned against jupiter.json, where a planet filling

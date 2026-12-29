@@ -428,3 +428,22 @@ describe("round results", () => {
     expect(events.every((event) => event.round === 4)).toBe(true);
   });
 });
+
+describe("reconnecting", () => {
+  it.each([
+    ["stays in a game the server still has", "game-1", "game-1"],
+    ["goes back to the lobby when the game has ended", null, null],
+  ])("%s", async (_name, scenario, expected) => {
+    const { store } = await import("state/store");
+    const { setJoinedScenario } = await import("state/userSlice");
+    store.dispatch(setJoinedScenario("game-1"));
+    mockSocket.onmessage!(
+      new MessageEvent("message", {
+        data: JSON.stringify({
+          AuthResponse: { email: "a@example.com", scenario, roles: ["General"], ship: null },
+        }),
+      }),
+    );
+    expect(store.getState().user.joinedScenario).toBe(expected);
+  });
+});

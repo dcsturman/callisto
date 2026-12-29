@@ -1,8 +1,8 @@
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(clippy::unwrap_used, clippy::expect_used, clippy::clone_on_ref_ptr, clippy::panic)]
+#![expect(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::boxed::Box;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -10,8 +10,8 @@ use futures::channel::mpsc::{Receiver, UnboundedReceiver};
 use futures::select;
 use futures::{stream::FuturesUnordered, FutureExt, SinkExt, StreamExt};
 use tokio::net::TcpStream;
-use tokio_tungstenite::tungstenite::Utf8Bytes;
 use tokio_tungstenite::tungstenite::{error::Error, Message};
+use tokio_tungstenite::tungstenite::{Bytes, Utf8Bytes};
 use tokio_tungstenite::WebSocketStream;
 
 #[cfg(not(feature = "no_tls_upgrade"))]
@@ -27,7 +27,7 @@ use crate::payloads::{
   AuthResponse, EffectsMsg, RequestMsg, ResponseMsg, SaveScenarioMsg, ScenarioLoadErrorMsg, ScenariosMsg,
 };
 use crate::player::PlayerManager;
-use crate::server::{Server, ServerMembersTable};
+use crate::server::{GameTable, Server};
 use crate::service_auth::ServiceAuth;
 use crate::ship::Controller;
 use crate::{
@@ -50,8 +50,8 @@ pub struct Processor {
   reload_receiver: UnboundedReceiver<ReloadNotification>,
   auth_template: Box<dyn Authenticator>,
   session_keys: Arc<Mutex<HashMap<String, Option<String>>>>,
-  servers: HashMap<String, Arc<Server>>,
-  members: ServerMembersTable,
+  /// Every running game and who is in it.
+  games: GameTable,
 
   // Unchanging value with directory for all scenarios.
   scenario_dir: String,
@@ -60,12 +60,6 @@ pub struct Processor {
   /// kick-on-reload can read the latest blacklist without going through an
   /// authenticator clone.
   directory_handle: Arc<RwLock<Arc<UserDirectory>>>,
-  /// Last directory snapshot we processed. Future use: compute the new
-  /// blacklist delta on `ReloadNotification::AuthorizedUsers` to avoid
-  /// re-walking every connection. For now we just track it so subsequent
-  /// reload-notification handlers can diff.
-  #[allow(dead_code)]
-  last_directory_seen: Arc<UserDirectory>,
 
   // Test mode is here as its an aspect of the entire server (mostly how we authenticate)
   // not a particular scenario.
@@ -153,8 +147,7 @@ fn is_world_update(message: &Message) -> bool {
 }
 
 struct Connection {
-  /// player is an [`Arc`] because its [`Server`] will have a [`std::sync::Weak`] reference back to it.
-  /// It is not otherwise shared.
+  /// Who is on this connection, and the game they are in.
   player: PlayerManager,
   stream: Link,
   /// When this connection last did something that was not a keepalive.
@@ -185,6 +178,22 @@ const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 /// will scale down on its own.
 fn all_connections_idle(last_active: &[Instant], now: Instant, timeout: Duration) -> bool {
   !last_active.is_empty() && last_active.iter().all(|t| now.duration_since(*t) >= timeout)
+}
+
+/// List the games that a person is connected to. The AI service's crews are
+/// not people: a game left to them is not being played.
+///
+/// # Arguments
+/// * `connections` - Every live connection.
+///
+/// # Returns
+/// The ids of the games.
+fn attended_games(connections: &[Connection]) -> HashSet<&str> {
+  connections
+    .iter()
+    .filter(|connection| !connection.player.is_service())
+    .filter_map(|connection| connection.player.server.as_deref().map(Server::get_id))
+    .collect()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -260,10 +269,6 @@ async fn refuse_to_overwrite(full_path: &str, user_email: &str, force_overwrite:
 
 impl Processor {
   /// Build a new processor.
-  ///
-  /// # Panics
-  /// Panics if the `directory_handle` `RwLock` is poisoned at construction
-  /// (process startup; never expected in normal operation).
   #[must_use]
   pub fn new(
     connection_receiver: Receiver<(WebSocketStream<SubStream>, String, Option<String>)>,
@@ -274,21 +279,14 @@ impl Processor {
     // Clean up scenario_dir so that it does not have a trailing slash.
     let scenario_dir = scenario_dir.trim_end_matches('/').to_string();
 
-    let last_directory_seen = directory_handle
-      .read()
-      .expect("(Processor.new) directory_handle lock poisoned")
-      .clone();
-
     Processor {
       connection_receiver,
       reload_receiver,
       auth_template,
       session_keys,
-      servers: HashMap::new(),
-      members: ServerMembersTable::new(),
+      games: GameTable::new(),
       scenario_dir,
       directory_handle,
-      last_directory_seen,
       test_mode,
       reload_notifications_enabled: true,
       service_auth: ServiceAuth::default(),
@@ -332,28 +330,77 @@ impl Processor {
       .may_use_ai(email)
   }
 
-  /// Tell the AI service about any change to which ships in this scenario it
-  /// should be crewing. Cheap when nothing changed: one pass over the ships.
   /// A connection has gone. A person's seat waits for them to reconnect, but
   /// a service's never does: the AI service does not come back for a crew it
-  /// has released. So a service leaves its game, and the game's other players
-  /// are sent the Users list without it, rather than seeing it there for good.
+  /// has released. So a service leaves its game.
+  ///
+  /// # Arguments
+  /// * `leaving` - The connection that has gone.
+  /// * `connections` - Every connection that is left.
   async fn leave_if_service(&mut self, leaving: &Connection, connections: &mut [Connection]) {
     if !leaving.player.is_service() {
       return;
     }
-    let (Some(server), Some(session_key)) = (leaving.player.server.clone(), leaving.player.get_session_key()) else {
+    if let (Some(server), Some(session_key)) = (&leaving.player.server, leaving.player.get_session_key()) {
+      self.leave_game(server, &session_key, connections).await;
+    }
+  }
+
+  /// Give up a player's place in a game, and send those still in it the list of
+  /// players without them.
+  ///
+  /// Browser tabs share one session key, and so one place. Another connection
+  /// with the key may be a second tab, or an old connection whose network has
+  /// gone, and only a ping tells them apart. The place is given up either way,
+  /// and [`Self::reclaim_place`] puts it back when a tab answers.
+  ///
+  /// # Arguments
+  /// * `server` - The game.
+  /// * `session_key` - The session key of the player leaving.
+  /// * `connections` - Every live connection. The one leaving must no longer
+  ///   be in the game.
+  async fn leave_game(&mut self, server: &Arc<Server>, session_key: &str, connections: &mut [Connection]) {
+    let mut pinged = false;
+    for connection in connections.iter_mut().filter(|c| {
+      c.player.server.as_ref() == Some(server) && c.player.get_session_key().as_deref() == Some(session_key)
+    }) {
+      pinged |= connection.stream.send(Message::Ping(Bytes::new())).await.is_ok();
+    }
+    if pinged {
+      self.games.set_aside(server.get_id(), session_key);
+    } else {
+      self.games.remove(server.get_id(), session_key);
+    }
+    self.send_users(server, connections).await;
+  }
+
+  /// A connection has answered a ping, so it is alive. Put its player back in
+  /// the place that another of their tabs gave up, if there is one.
+  ///
+  /// # Arguments
+  /// * `index` - Which of the connections answered.
+  /// * `connections` - Every live connection.
+  async fn reclaim_place(&mut self, index: usize, connections: &mut [Connection]) {
+    let Some(player) = connections.get(index).map(|connection| &connection.player) else {
       return;
     };
-    self.members.remove(server.get_id(), &session_key);
-    let users = ResponseMsg::Users(self.members.get_user_context(server.get_id()));
-    let text: Utf8Bytes = serde_json::to_string(&users).expect("Failed to serialize users").into();
-    for connection in connections.iter_mut() {
-      if connection.player.server.as_ref() == Some(&server) {
-        connection.stream.send(Message::Text(text.clone())).await.unwrap_or_else(|e| {
-          error!("(leave_if_service) Failed to send users: {e:?}");
-        });
-      }
+    let (Some(server), Some(session_key)) = (player.server.clone(), player.get_session_key()) else {
+      return;
+    };
+    if self.games.reclaim(server.get_id(), &session_key) {
+      self.send_users(&server, connections).await;
+    }
+  }
+
+  /// Send everyone in a game the list of its players.
+  ///
+  /// # Arguments
+  /// * `server` - The game.
+  /// * `connections` - Every live connection.
+  async fn send_users(&self, server: &Arc<Server>, connections: &mut [Connection]) {
+    let users = ResponseMsg::Users(self.games.get_user_context(server.get_id()));
+    for connection in connections.iter_mut().filter(|c| c.player.server.as_ref() == Some(server)) {
+      send_response(&mut connection.stream, &users, "list of players").await;
     }
   }
 
@@ -365,13 +412,26 @@ impl Processor {
     };
     let (own_roles, _) = player.get_roles();
     let refereeing = crate::payloads::is_referee(&own_roles, player.holds_ships());
-    (!refereeing && self.members.has_referee(server.get_id())).then(|| error_msg(format!("Only the GM can {what}.")))
+    (!refereeing && self.games.has_referee(server.get_id())).then(|| error_msg(format!("Only the GM can {what}.")))
   }
 
-  fn reconcile_ai_crews(&mut self, server: Option<&Arc<Server>>) {
+  /// Tell the AI service about any change to which ships in this scenario it
+  /// should be crewing. Cheap when nothing changed: one pass over the ships.
+  ///
+  /// Does nothing unless a person is connected to the game. An AI crew's last
+  /// orders can arrive after the last person has gone, and must not bring back
+  /// the crews that [`Self::release_unattended_ai_crews`] has let go.
+  ///
+  /// # Arguments
+  /// * `server` - The game, or `None` to do nothing.
+  /// * `connections` - Every live connection.
+  fn reconcile_ai_crews(&mut self, server: Option<&Arc<Server>>, connections: &[Connection]) {
     let (Some(client), Some(server)) = (&self.ai_service, server) else {
       return;
     };
+    if !attended_games(connections).contains(server.get_id()) {
+      return;
+    }
     // A game started without AI crews never asks for any, whatever its ships
     // say: this is the one place the AI service is told to crew a ship.
     if !server.ai_enabled() {
@@ -400,16 +460,33 @@ impl Processor {
     }
   }
 
-  /// A scenario nobody is in any more has nothing left to crew.
-  fn release_expired_ai_crews(&mut self) {
-    let live: std::collections::HashSet<String> =
-      self.members.current_scenario_list().into_iter().map(|(id, _)| id).collect();
-    let expired: Vec<String> = self.ai_sides.keys().filter(|id| !live.contains(*id)).cloned().collect();
-    for scenario_id in expired {
-      if let (Some(client), Some(before)) = (&self.ai_service, self.ai_sides.remove(&scenario_id)) {
-        for call in plan_calls(&scenario_id, &before, &Sides::new()) {
-          client.send(call);
-        }
+  /// Remove the games nobody is coming back to, let their AI crews go,
+  /// and send everyone logged in the shorter list of games.
+  ///
+  /// # Arguments
+  /// * `connections` - Every live connection.
+  async fn remove_expired_games(&mut self, connections: &mut [Connection]) {
+    let expired = self.games.remove_expired(&attended_games(connections), Instant::now());
+    if expired.is_empty() {
+      return;
+    }
+    for scenario_id in &expired {
+      self.release_ai_crews(scenario_id);
+    }
+    let scenarios = ResponseMsg::Scenarios(self.build_scenarios_msg());
+    for connection in connections.iter_mut().filter(|c| c.player.validated_user()) {
+      send_response(&mut connection.stream, &scenarios, "list without expired games").await;
+    }
+  }
+
+  /// Tell the AI service to let go of every side it is crewing in a game.
+  ///
+  /// # Arguments
+  /// * `scenario_id` - The game's id.
+  fn release_ai_crews(&mut self, scenario_id: &str) {
+    if let (Some(client), Some(before)) = (&self.ai_service, self.ai_sides.remove(scenario_id)) {
+      for call in plan_calls(scenario_id, &before, &Sides::new()) {
+        client.send(call);
       }
     }
   }
@@ -420,11 +497,7 @@ impl Processor {
   /// on for ever. Anyone coming back brings them back with their next
   /// message, through [`Self::reconcile_ai_crews`].
   fn release_unattended_ai_crews(&mut self, connections: &[Connection]) {
-    let attended: std::collections::HashSet<&str> = connections
-      .iter()
-      .filter(|connection| !connection.player.is_service())
-      .filter_map(|connection| connection.player.server.as_deref().map(Server::get_id))
-      .collect();
+    let attended = attended_games(connections);
     let unattended: Vec<String> = self
       .ai_sides
       .keys()
@@ -432,12 +505,8 @@ impl Processor {
       .cloned()
       .collect();
     for scenario_id in unattended {
-      if let (Some(client), Some(before)) = (&self.ai_service, self.ai_sides.remove(&scenario_id)) {
-        info!("(processor) Nobody is playing {scenario_id}; releasing its AI crews.");
-        for call in plan_calls(&scenario_id, &before, &Sides::new()) {
-          client.send(call);
-        }
-      }
+      info!("(processor) Nobody is playing {scenario_id}; releasing its AI crews.");
+      self.release_ai_crews(&scenario_id);
     }
   }
 
@@ -474,11 +543,7 @@ impl Processor {
     idle_check.tick().await;
 
     loop {
-      // In here, clean up old scenarios that haven't had anyone in them for 5 minutes.
-      let removed_scenario = self.members.clean_expired_scenarios();
-      if removed_scenario {
-        self.release_expired_ai_crews();
-      }
+      self.remove_expired_games(&mut connections).await;
 
       // If there are no connections, then we wait for one to come in.
       // Special case as waiting on an empty FuturesUnordered will not wait - just returns None.
@@ -498,7 +563,8 @@ impl Processor {
         match next_event {
           IdleProcessorEvent::Connection(Some(connection)) => {
             let (stream, session_key, email) = *connection;
-            let Some(connection) = self.build_connection(email.as_ref(), &session_key, stream).await else {
+            let Some(connection) = self.build_connection(email.as_ref(), &session_key, stream, &connections).await
+            else {
               continue;
             };
             connections.push(connection);
@@ -548,7 +614,7 @@ impl Processor {
       match to_do {
         ActiveProcessorEvent::Connection(Some(connection)) => {
           let (stream, session_key, email) = *connection;
-          let Some(connection) = self.build_connection(email.as_ref(), &session_key, stream).await else {
+          let Some(connection) = self.build_connection(email.as_ref(), &session_key, stream, &connections).await else {
             continue;
           };
           connections.push(connection);
@@ -588,7 +654,7 @@ impl Processor {
 
           // Process the message and return a list of response messages. Also return the server for this player when complete.
           // The returned server is used to limit broadcast messages to only those in the server.
-          let (mut response, incoming_server) = match serde_json::from_str::<RequestMsg>(&text) {
+          let (response, incoming_server) = match serde_json::from_str::<RequestMsg>(&text) {
             Ok(parsed_message) => {
               // Grab this here as the ordering of the connections vector may change while we yield the thread!
               let num_connections = connections.len();
@@ -604,9 +670,9 @@ impl Processor {
                 current_connection.last_active = Instant::now();
               }
 
+              let previous_server = current_connection.player.server.clone();
               let response = self.handle_request(parsed_message, &mut current_connection.player).await;
               let server = current_connection.player.server.clone();
-              self.reconcile_ai_crews(server.as_ref());
               // This is a bit of a hack. We use `LogoutResponse` to signal that we should close the connection.
               // but do not actually ever send it to the client (who has logged out!)
               if response.iter().filter(|msg| matches!(msg, ResponseMsg::LogoutResponse)).count() > 0 {
@@ -621,14 +687,23 @@ impl Processor {
                   error!("(handle_connection) Failed to close connection as directed by logout: {e:?}");
                 });
               }
+              let session_key = current_connection.player.get_session_key();
+              if let (Some(left), None, Some(session_key)) = (&previous_server, &server, session_key) {
+                self.leave_game(left, &session_key, &mut connections).await;
+              }
+              self.reconcile_ai_crews(server.as_ref(), &connections);
+              // Whoever left a game may have been the last person playing it.
+              if previous_server.is_some() && previous_server != server {
+                self.release_unattended_ai_crews(&connections);
+              }
               (
                 response
                   .into_iter()
                   .filter(|msg| !matches!(msg, ResponseMsg::LogoutResponse))
                   .collect(),
-                // Its important to get the server here at the end as it might have changed during processing of the message
+                // The server as it is after the message, which may have changed it
                 // (e.g. with CreateScenario or JoinScenario)
-                current_connection.player.server.clone(),
+                server,
               )
             }
             Err(e) => {
@@ -637,12 +712,6 @@ impl Processor {
             }
           };
           debug!("(handle_connection) Response(s): {response:?}");
-
-          // If we removed a scenario at the start of this loop, then add a Scenarios message to the response.
-          // However, we do not need or want to send two so if we already have one, we don't add another.
-          if removed_scenario && !response.iter().any(|msg| matches!(msg, ResponseMsg::Scenarios(_))) {
-            response.push(ResponseMsg::Scenarios(self.build_scenarios_msg()));
-          }
 
           // Send the response
           for message in response {
@@ -700,6 +769,9 @@ impl Processor {
           self.leave_if_service(&leaving, &mut connections).await;
           self.release_unattended_ai_crews(&connections);
           debug!("(processor) Removed connection.  Now {} connections.", connections.len());
+        }
+        ActiveProcessorEvent::Message(Some((index, Some(Ok(Message::Pong(_)))))) => {
+          self.reclaim_place(index, &mut connections).await;
         }
         ActiveProcessorEvent::Message(Some((index, Some(res)))) => {
           error!("(processor) Unexpected message on connection {index}: {res:?}");
@@ -818,17 +890,14 @@ impl Processor {
             action = "purged: blacklisted offline session_keys"
           );
         }
-
-        self.last_directory_seen = new_dir;
       }
     }
   }
 
-  #[allow(clippy::borrowed_box)]
-  #[allow(clippy::too_many_arguments)]
   #[must_use]
   async fn build_connection(
     &mut self, email: Option<&String>, session_key: &str, stream: WebSocketStream<SubStream>,
+    connections: &[Connection],
   ) -> Option<Connection> {
     let mut authenticator = clone_box(self.auth_template.as_ref());
     authenticator.set_session_key(session_key);
@@ -871,17 +940,19 @@ impl Processor {
         return Some(connection);
       }
 
-      if let Some((old_server, old_email, old_role, old_ship)) =
-        self.members.find_scenario_info_by_session_key(session_key)
-      {
-        if old_email != *email {
-          error!("(build_connection) Found a session key for {old_email} but got a login for {old_email} instead of {email}.  This should not happen.  Ignoring.");
+      let connected = connections
+        .iter()
+        .filter(|c| c.player.get_session_key().as_deref() == Some(session_key))
+        .filter_map(|c| c.player.server.as_deref().map(Server::get_id))
+        .collect();
+      if let Some((old_server, seat)) = self.games.find_scenario_info_by_session_key(session_key, &connected) {
+        let old_email = &seat.email;
+        if old_email != email {
+          error!("(build_connection) Found a session key for {old_email} but got a login for {email}.  This should not happen.  Ignoring.");
           return None;
         }
-        if let Some(server) = self.servers.get(&old_server) {
-          connection.player.set_server(server.clone());
-          connection.player.set_role_ship(old_role, old_ship);
-        }
+        connection.player.set_server(Arc::clone(old_server));
+        connection.player.set_role_ship(seat.roles.clone(), seat.ship.clone());
       }
 
       let (role, ship) = connection.player.get_roles();
@@ -941,7 +1012,7 @@ impl Processor {
       Err(e) => return error_msg(e),
     };
     if let Some(server_id) = server_id {
-      self.members.clear_ready(server_id);
+      self.games.clear_ready(server_id);
     }
     match player.clone_entities() {
       Ok(entities) => {
@@ -960,7 +1031,7 @@ impl Processor {
           ResponseMsg::EntityResponse(Box::new(entities)),
         ];
         if let Some(server_id) = server_id {
-          msgs.push(ResponseMsg::Users(self.members.get_user_context(server_id)));
+          msgs.push(ResponseMsg::Users(self.games.get_user_context(server_id)));
         }
         msgs
       }
@@ -968,36 +1039,25 @@ impl Processor {
     }
   }
 
-  /// This the primary server dispatch when a message arrives.  It knows nothing about threading or even how messages are received or sent.
+  /// Handles one request from a player and records it in the game's log.
   ///
-  /// The function first checks if the user is logged in.  If not
-  /// then we just send back a request for a proper login message (using Google oauth2).  Most of the logic for these should be handled by [`PlayerManager`]
-  /// so that unit testing of the logic is possible.
+  /// It knows nothing about sockets: [`Self::processor`] reads the request and
+  /// sends the answers. The work is done by [`Self::dispatch_request`], and
+  /// mostly by [`PlayerManager`], so that it can be tested without a connection.
   ///
   /// # Arguments
-  ///
-  /// * `message`: - Incoming message of type [`RequestMsg`]
-  /// * `player` - The [`PlayerManager`] struct presenting the server for this connection.
-  /// * `context` - The context of all other users.  This is needed so we can send back the list of users to the client.
-  /// * `session_keys` - The session keys for all connections.  It is needed so the login flow can update it with proper login information.  This isn't local
-  ///   to this connection per se because this could be a reconnect of a previous connection.
+  /// * `message` - The request as it arrived.
+  /// * `player` - Whoever sent it. A login or logout, joining or leaving a game, and
+  ///   taking a role all change it. Until they have logged in, the only answer
+  ///   to anything but a login is `PleaseLogin`.
   ///
   /// # Returns
-  ///
-  /// A [Vec<Response>] with a list of responses to send back to the client.  This way we avoid having the web socket or other network mechanism in this code.
-  ///
-  /// # Errors
-  ///
-  /// Will return an `Err` when login fails.
+  /// The messages to send in answer, in order. Some go to this player alone
+  /// and some to everyone in the game; the caller decides which.
   ///
   /// # Panics
-  ///
-  /// Will panic as a quick exit on a QUIT message.  Only possible when in test mode.  Also will panic whenever
-  /// it tries to get its lock on its player record and cannot.
-  ///
-  // Note the lifetimes do seem to be needed and the implicit_hasher rule has impact across
-  // a lot of the codebase.  So excluding those two clippy warnings.
-  #[allow(clippy::too_many_lines, clippy::needless_lifetimes, clippy::implicit_hasher)]
+  /// On a `Quit` request in test mode, which is how the integration tests stop
+  /// the server. Also if the session-key or user-directory lock is poisoned.
   pub async fn handle_request(&mut self, message: RequestMsg, player: &mut PlayerManager) -> Vec<ResponseMsg> {
     // An order, noted before it is handled (handling consumes it) and
     // recorded after, with whether it was taken.
@@ -1131,15 +1191,15 @@ impl Processor {
                 error!("(handle_request) Attempt to set role without a session key.  Ignoring.");
                 return error_msg("Cannot set role without a session key.".to_string());
               };
-              self.members.update(
+              self.games.update(
                 server.get_id(),
                 &session_key,
                 &player.get_email().unwrap(),
                 role.roles.clone(),
                 role.ship,
               );
-              self.members.set_ships(server.get_id(), &session_key, role.ships);
-              vec![ResponseMsg::Users(self.members.get_user_context(server.get_id()))]
+              self.games.set_ships(server.get_id(), &session_key, role.ships);
+              vec![ResponseMsg::Users(self.games.get_user_context(server.get_id()))]
             },
           ));
           msgs
@@ -1172,29 +1232,29 @@ impl Processor {
           error!("(handle_request) Attempt to set ready outside a scenario.  Ignoring.");
           return error_msg("Cannot say you are ready before joining a scenario.".to_string());
         };
-        if !self.members.set_ready(&server_id, &session_key, ready) {
+        if !self.games.set_ready(&server_id, &session_key, ready) {
           return error_msg("Cannot say you are ready: you are not in this scenario.".to_string());
         }
         // With nobody refereeing, the last player to say Ready presses Next
         // Round for the table -- what a referee would do on seeing the list
         // fill. An AI crew is one more player saying Ready; nobody waits on it
         // specially, and nobody can run the round out from under it.
-        if ready && self.members.everyone_ready(&server_id) {
+        if ready && self.games.everyone_ready(&server_id) {
           info!("(handle_request) Everyone in {server_id} is ready; advancing the round.");
           self.advance_round(player, Some(&server_id))
         } else {
-          vec![ResponseMsg::Users(self.members.get_user_context(&server_id))]
+          vec![ResponseMsg::Users(self.games.get_user_context(&server_id))]
         }
       }
       RequestMsg::HoldRounds(holding) => {
         let Some((server_id, session_key)) = player.server_and_session() else {
           return error_msg("Cannot hold the rounds before joining a scenario.".to_string());
         };
-        if !self.members.set_holding(&server_id, &session_key, holding) {
+        if !self.games.set_holding(&server_id, &session_key, holding) {
           return error_msg("Cannot hold the rounds: you are not in this scenario.".to_string());
         }
         // Let go with everyone already Ready: the round they were waiting on.
-        if !holding && self.members.everyone_ready(&server_id) {
+        if !holding && self.games.everyone_ready(&server_id) {
           self.advance_round(player, Some(&server_id))
         } else {
           vec![ResponseMsg::SimpleMsg(format!(
@@ -1214,7 +1274,7 @@ impl Processor {
         // to simplify their screen still runs the round.
         let refereeing = crate::payloads::is_referee(&own_roles, player.holds_ships());
         let server_id = player.server.as_ref().map(|server| server.get_id().to_string());
-        if !refereeing && server_id.as_ref().is_some_and(|id| self.members.has_referee(id)) {
+        if !refereeing && server_id.as_ref().is_some_and(|id| self.games.has_referee(id)) {
           return error_msg("Only the GM can advance the round.".to_string());
         }
 
@@ -1225,34 +1285,24 @@ impl Processor {
         .map_or_else(error_msg, |course| vec![ResponseMsg::Course(Box::new(course))]),
       RequestMsg::Exit => {
         info!("Received and processing Exit request.");
-        let mut old_server = None;
-        // Do the swap so that we can use the old server information to properly clean up
-        // while at the same time having the player.server value be None going forward.
-        std::mem::swap(&mut old_server, &mut player.server);
-        let Some(ref server) = &old_server else {
+        // Their place in the game is given up by `leave_game`, once this returns: it
+        // has to ask the player's other connections.
+        let Some(server) = player.server.take() else {
           error!("(handle_request) Attempt to exit scenario  without being in a scenario.  Ignoring.");
           return vec![ResponseMsg::Error(
             "Attempt to logout without being in a scenario.  Ignoring.".to_string(),
           )];
         };
-        let server_id = server.get_id();
-        let Some(session_key) = player.get_session_key() else {
-          error!("(handle_request) Attempt to exit scenario without a session key.  Ignoring.");
-          return vec![ResponseMsg::Error(
-            "Attempt to exit scenario without a session key.  Ignoring.".to_string(),
-          )];
-        };
-        self.members.remove(server_id, &session_key);
         event!(
           target: LOG_SCENARIO_ACTIVITY,
           Level::INFO,
-          email = player.get_email().unwrap(),
-          scenario = server_id,
+          email = player.get_email().unwrap_or_default(),
+          scenario = server.get_id(),
           action = "exit"
         );
         player.set_role_ship(vec![crate::payloads::Role::General], None);
 
-        vec![ResponseMsg::Users(self.members.get_user_context(server_id))]
+        vec![ResponseMsg::SimpleMsg("Left the scenario.".to_string())]
       }
       RequestMsg::Logout => {
         info!("Received and processing logout request.");
@@ -1310,8 +1360,8 @@ impl Processor {
         }
       }
       RequestMsg::JoinScenario(join_scenario) => {
-        if let Some(server) = self.servers.get(&join_scenario.scenario_name) {
-          player.set_server(server.clone());
+        if let Some(server) = self.games.get(&join_scenario.scenario_name).map(Arc::clone) {
+          player.set_server(Arc::clone(&server));
           event!(
             target: LOG_SCENARIO_ACTIVITY,
             Level::INFO,
@@ -1325,7 +1375,7 @@ impl Processor {
               "Attempt to join scenario without a session key.  Ignoring.".to_string(),
             )];
           };
-          self.members.update(
+          self.games.update(
             server.get_id(),
             &session_key,
             &player.get_email().unwrap(),
@@ -1341,7 +1391,7 @@ impl Processor {
       }
       RequestMsg::CreateScenario(create_scenario) => {
         debug!("(Processor.handle_request) Creating scenario {}", create_scenario.name);
-        if self.servers.contains_key(&create_scenario.name) {
+        if self.games.get(&create_scenario.name).is_some() {
           return vec![ResponseMsg::Error("Scenario name already exists.".to_string())];
         }
 
@@ -1366,7 +1416,7 @@ impl Processor {
         if let (true, Some(ai_ships)) = (ai, &create_scenario.ai_ships) {
           server = server.with_ai_ships(ai_ships);
         }
-        // Create the new server, register it in the servers tables, in the membership table, and with the player structure.
+        // Create the new server, add it to the table of games, and put the player in it.
         let server = Arc::new(server);
         // Every game is recorded; a scenario being built is not a game.
         if let Some(dir) = &self.game_log_dir {
@@ -1374,7 +1424,7 @@ impl Processor {
             server.start_log(dir, &create_scenario.scenario);
           }
         }
-        self.servers.insert(create_scenario.name.clone(), server.clone());
+        self.games.insert(Arc::clone(&server), &create_scenario.scenario);
         event!(
           target: LOG_SCENARIO_ACTIVITY,
           Level::INFO,
@@ -1382,15 +1432,13 @@ impl Processor {
           scenario = create_scenario.name,
           action = "create"
         );
-        // TODO: Violating DRY here.
-        self.members.register(&create_scenario.name, &create_scenario.scenario);
         let Some(session_key) = player.get_session_key() else {
           error!("(handle_request) Attempt to create scenario without a session key.  Ignoring.");
           return vec![ResponseMsg::Error(
             "Attempt to create scenario without a session key.  Ignoring.".to_string(),
           )];
         };
-        self.members.update(
+        self.games.update(
           server.get_id(),
           &session_key,
           &player.get_email().unwrap(),
@@ -1474,7 +1522,7 @@ impl Processor {
   #[must_use]
   pub fn build_scenarios_msg(&self) -> ScenariosMsg {
     ScenariosMsg {
-      current_scenarios: self.members.current_scenario_list(),
+      current_scenarios: self.games.current_scenario_list(),
       templates: get_scenarios_snapshot().as_ref().clone(),
       ai_crews: self.ai_service.is_some(),
     }
@@ -1499,7 +1547,7 @@ impl Processor {
       Ok(entities) => msgs.push(ResponseMsg::EntityResponse(Box::new(entities))),
       Err(e) => msgs.append(&mut entity_clone_failure_response(&e)),
     }
-    msgs.push(ResponseMsg::Users(self.members.get_user_context(server.get_id())));
+    msgs.push(ResponseMsg::Users(self.games.get_user_context(server.get_id())));
     msgs
   }
 
@@ -1932,11 +1980,11 @@ mod request_tests {
     }
   }
 
-  /// A player whose game is no longer in the members table is still answered.
+  /// A player whose game is no longer in the table of games is still answered.
   #[tokio::test]
-  async fn requests_are_answered_without_a_members_entry() {
+  async fn requests_are_answered_when_the_game_is_not_in_the_table() {
     crate::ship::config_test_ship_templates().await;
-    for json in [r#""Exit""#, r#""Update""#, r#"{"SetRole": {"roles": ["Pilot"]}}"#] {
+    for json in [r#""Update""#, r#"{"SetRole": {"roles": ["Pilot"]}}"#] {
       let mut processor = processor(false);
       let mut authenticator = MockAuthenticator::new("http://localhost");
       authenticator.set_email(Some(&"player@example.com".to_string()));
@@ -1968,7 +2016,7 @@ mod request_tests {
     assert!(panicked.is_err());
 
     let mut processor = processor(false);
-    processor.servers.insert("game".to_string(), server);
+    processor.games.insert(server, "");
     let mut authenticator = MockAuthenticator::new("http://localhost");
     authenticator.set_email(Some(&"player@example.com".to_string()));
     authenticator.set_session_key("key");

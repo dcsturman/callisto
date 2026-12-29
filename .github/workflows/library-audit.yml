@@ -1,0 +1,57 @@
+name: Check libraries for known security problems
+# Compares the exact library versions in the lock files with the published lists
+# of security problems. The lists grow while our lock files stand still, so a
+# weekly run looks for new entries. When one fails, `cargo update` in the crate it
+# names, or `npm audit fix` in fe/callisto, is the first thing to try.
+on:
+  workflow_dispatch:
+  schedule:
+    # Mondays at 12:00 UTC. GitHub runs schedules from the default branch only.
+    - cron: "0 12 * * 1"
+  pull_request:
+    branches:
+      - main
+      - canary
+    paths:
+      - "**/Cargo.lock"
+      - "fe/callisto/package-lock.json"
+      - ".github/workflows/library-audit.yml"
+permissions:
+  contents: read
+jobs:
+  audit-rust:
+    runs-on: ubuntu-latest
+    strategy:
+      # Report on every crate, even when the first one has a problem.
+      fail-fast: false
+      matrix:
+        crate: [callisto, ai-ships, rl-env]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      # Fails on a security problem. A library that is only unmaintained or unsound is
+      # listed without failing.
+      - name: Audit
+        working-directory: ./${{ matrix.crate }}
+        run: cargo audit
+
+  audit-npm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Reads the lock file, so nothing has to be installed.
+      - name: Audit
+        working-directory: ./fe/callisto
+        run: npm audit --package-lock-only
