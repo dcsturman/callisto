@@ -1,6 +1,5 @@
 {
   "compilerOptions": {
-    "baseUrl": "./src",
     "target": "es2015",
     "lib": [
       "dom",
@@ -9,14 +8,12 @@
     ],
     "types": ["react/jsx-runtime", "node"],
     "paths": {
-      "components/*": ["components/*"],
-      "lib/*": ["lib/*"],
-      "state/*": ["state/*"],
-      "assets/*": ["assets/*"],
-      "three/addons/controls/*": ["node_modules/@types/three/examples/jsm/controls/*"],
-      "three/addons/loaders/*": ["node_modules/@types/three/examples/jsm/loaders/*"],
+      "components/*": ["./src/components/*"],
+      "lib/*": ["./src/lib/*"],
+      "state/*": ["./src/state/*"],
+      "assets/*": ["./src/assets/*"]
     },
-     "allowJs": true,
+    "allowJs": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
@@ -24,7 +21,7 @@
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
     "module": "esnext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,

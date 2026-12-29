@@ -1,7 +1,7 @@
 import React, { useRef, useMemo } from "react";
 import * as THREE from "three";
 
-import { TextureLoader } from "three/src/loaders/TextureLoader";
+import { TextureLoader } from "three";
 import { useFrame } from "@react-three/fiber";
 
 import { scaleVector } from "lib/Util";

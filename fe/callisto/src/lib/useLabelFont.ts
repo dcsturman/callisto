@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { FontLoader, Font } from "three/examples/jsm/loaders/FontLoader";
+import { FontLoader, Font } from "three/addons/loaders/FontLoader.js";
 
 let labelFont: Font | null = null;
 const listeners = new Set<() => void>();
