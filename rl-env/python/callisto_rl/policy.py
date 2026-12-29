@@ -64,27 +64,11 @@ class Heads:
         return torch.log_softmax(scores, dim=-1), open_
 
     @staticmethod
-    def noise(*shape: int, device=None) -> torch.Tensor:
-        """Gumbel noise of `shape`: a head's log-probabilities plus this, at
-        their largest, is a sample from that head."""
-        return -torch.log(-torch.log(torch.rand(*shape, device=device).clamp_min(1e-20)))
-
-    @staticmethod
-    def sample(
-        log_probs: torch.Tensor, open_: torch.Tensor, deterministic: bool = False, noise: torch.Tensor | None = None
-    ) -> torch.Tensor:
-        """One choice per head: the likeliest if `deterministic`, else a
-        sample.
-
-        `noise`, shaped like `log_probs` (see :meth:`noise`), is what the
-        sample is drawn with; left out, it is drawn afresh. The same noise
-        again gives the same choice wherever the log-probabilities have not
-        moved past it, which is how a game's exploration is held steady.
-        """
+    def sample(log_probs: torch.Tensor, open_: torch.Tensor, deterministic: bool = False) -> torch.Tensor:
         if deterministic:
             return log_probs.argmax(-1)
-        if noise is None:
-            noise = Heads.noise(*log_probs.shape, device=log_probs.device)
+        # Gumbel: the argmax of log-probability plus Gumbel noise is a sample.
+        noise = -torch.log(-torch.log(torch.rand_like(log_probs).clamp_min(1e-20)))
         return (log_probs + noise).masked_fill(~open_, NEG).argmax(-1)
 
     @staticmethod
