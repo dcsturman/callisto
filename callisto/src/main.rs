@@ -99,12 +99,10 @@ const STARTUP_LOAD_BACKOFF: Duration = Duration::from_millis(250);
 /// Cap on a single startup-load attempt.
 ///
 /// The failure this retries is not always a fast refusal: a cold-start GCS read
-/// can hang. Canary was observed taking about four minutes per attempt, which
-/// would let five attempts stall startup for twenty minutes. That matters
-/// because the listener is bound before these loads run but does not accept
-/// until after them, so Cloud Run routes traffic to an instance that answers
-/// nothing. Timing out each attempt bounds the whole sequence to roughly a
-/// minute, after which the caller's soft-fail path starts serving.
+/// can hang. The port only opens once these loads are done, and Cloud Run gives
+/// up on an instance whose port hasn't opened after four minutes. Timing out
+/// each attempt bounds one load to roughly a minute, after which the caller's
+/// soft-fail path goes on without it.
 const STARTUP_LOAD_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Server to implement physically pseudo-realistic spaceflight and possibly combat.
@@ -329,9 +327,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
     .next()
     .expect("DNS resolution returned no IP addresses");
   info!(
-    "START CALLISTO server listening on address: {}:{} {}",
+    "Loading Callisto server for address: {}{}",
     addr,
-    port,
     if args.test { " (in TEST mode)" } else { "" }
   );
 
@@ -456,31 +453,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
   // fingerprint as empty when the initial load failed, so the next poll
   // triggers a retry. This is the self-healing path.
   //
-  // Per-file parse errors are NOT a load failure — the directory was readable,
+  // Files that couldn't be read are retried in the same way, but the scenarios
+  // that were read the last time are published meanwhile.
+  //
+  // Per-file parse errors are NOT a load failure — the file was readable,
   // so we publish the scenarios that did load and record the failed ones in
   // the failure registry. The reload watcher advances its fingerprint and only
   // retries when the bucket changes. Owners of broken files see a notice on
   // their next login.
-  let initial_scenario_load_ok = match retry_startup_load("scenarios", || {
-    Box::pin(load_scenarios_and_metadata(&args.scenario_dir))
-  })
-  .await
-  {
-    Ok(results) => {
-      replace_scenarios(results.scenarios);
-      replace_scenario_failures(results.failures);
-      true
-    }
-    Err(e) => {
-      warn!(
-        "(main) Initial scenario load from {} failed: {e}. Starting with empty list; the reload watcher will retry every {}s.",
-        args.scenario_dir, RELOAD_POLL_INTERVAL.as_secs()
-      );
-      replace_scenarios(Vec::new());
-      replace_scenario_failures(Vec::new());
-      false
-    }
-  };
+  let (initial_scenarios, initial_scenario_load_ok) = load_initial_scenarios(&args.scenario_dir).await;
+  replace_scenarios(initial_scenarios.scenarios);
+  replace_scenario_failures(initial_scenarios.failures);
   let (reload_sender, reload_receiver) = unbounded();
   // Clone for the users-file watcher we spawn below; the scenario/design
   // watcher takes the original.
@@ -752,6 +735,13 @@ async fn watch_reloadable_data(
 
     if let Some(fingerprint) = scenario_reload {
       match load_scenarios_and_metadata(&scenario_dir).await {
+        // Keep the scenarios we have, and load them all again at the next poll.
+        Ok(results) if !results.unreadable.is_empty() => {
+          warn!(
+            "(main) Unable to reload scenarios from {scenario_dir}: {}",
+            results.unreadable.join("; ")
+          );
+        }
         Ok(results) => {
           replace_scenarios(results.scenarios);
           replace_scenario_failures(results.failures);
@@ -825,15 +815,18 @@ fn join_dir_entry_path(dir: &str, entry: &str) -> String {
 
 /// Result of loading all scenarios in a directory.
 ///
-/// Listing the directory or reading a file can fail the whole call, because
-/// GCS being out of reach for a moment looks like that: the caller keeps the
-/// scenarios it has and tries again. Per-file parse errors are NOT fatal:
-/// they're collected into `failures` so the caller can publish the successful
-/// scenarios immediately and surface the broken ones to their owners. A
-/// single bad scenario must never poison the entire catalog.
+/// Listing the directory is the only operation that can fail the whole call
+/// — a transient GCS metadata-server flake there means we can't see any
+/// files and must retry. Per-file errors are NOT fatal, so that a single bad
+/// scenario never poisons the entire catalog.
+#[derive(Default)]
 struct ScenarioLoadResults {
+  /// The scenarios that loaded.
   scenarios: callisto::ScenarioMetadataList,
+  /// The files that don't parse, for their owners to hear about. Only a change to the file can help.
   failures: Vec<ScenarioFailure>,
+  /// What went wrong with each file that couldn't be read. Loading again may help.
+  unreadable: Vec<String>,
 }
 
 /// Boxed future returned by a startup loader. Boxing keeps
@@ -895,16 +888,52 @@ async fn retry_startup_load<'a, T>(
   Err(last_err.unwrap_or_else(|| "no attempts made".into()))
 }
 
+/// Load the scenarios at startup, trying again while the directory or any file in it can't be read.
+///
+/// # Arguments
+/// * `scenario_dir` - A local directory or a `gs://` bucket.
+///
+/// # Returns
+/// What the last attempt that could list the directory loaded, or nothing if none could, and whether everything was
+/// read. If not, the reload watcher should load them all again.
+async fn load_initial_scenarios(scenario_dir: &str) -> (ScenarioLoadResults, bool) {
+  let incomplete = std::cell::RefCell::new(ScenarioLoadResults::default());
+  let loaded = retry_startup_load("scenarios", || {
+    Box::pin(async {
+      let results = load_scenarios_and_metadata(scenario_dir).await?;
+      if results.unreadable.is_empty() {
+        return Ok(results);
+      }
+      let problems = results.unreadable.join("; ");
+      incomplete.replace(results);
+      Err(problems.into())
+    })
+  })
+  .await;
+  match loaded {
+    Ok(results) => (results, true),
+    Err(e) => {
+      let results = incomplete.into_inner();
+      warn!(
+        "(main) Initial scenario load from {scenario_dir} failed: {e}. Starting with {} scenario(s); the reload watcher will retry every {}s.",
+        results.scenarios.len(),
+        RELOAD_POLL_INTERVAL.as_secs()
+      );
+      (results, false)
+    }
+  }
+}
+
 /// Load every scenario in a directory.
 ///
 /// # Arguments
 /// * `scenario_dir` - A local directory or a `gs://` bucket.
 ///
 /// # Returns
-/// The scenarios that parsed, and the files that didn't.
+/// The scenarios that loaded, and the files that couldn't be read or parsed.
 ///
 /// # Errors
-/// Returns an error if the directory can't be listed or any file in it can't be read. Loading it again may then work.
+/// Returns an error if the directory can't be listed.
 async fn load_scenarios_and_metadata(scenario_dir: &str) -> Result<ScenarioLoadResults, Box<dyn std::error::Error>> {
   let scenarios_list = callisto::list_local_or_cloud_dir(scenario_dir).await?;
 
@@ -959,10 +988,12 @@ async fn load_scenarios_and_metadata(scenario_dir: &str) -> Result<ScenarioLoadR
 
   let mut scenarios = callisto::ScenarioMetadataList::with_capacity(results.len());
   let mut failures = Vec::new();
+  let mut unreadable = Vec::new();
   for r in results {
-    match r? {
-      Ok(s) => scenarios.push(s),
-      Err(f) => failures.push(f),
+    match r {
+      Ok(Ok(s)) => scenarios.push(s),
+      Ok(Err(f)) => failures.push(f),
+      Err(problem) => unreadable.push(problem),
     }
   }
 
@@ -975,33 +1006,44 @@ async fn load_scenarios_and_metadata(scenario_dir: &str) -> Result<ScenarioLoadR
     );
   }
 
-  Ok(ScenarioLoadResults { scenarios, failures })
+  Ok(ScenarioLoadResults {
+    scenarios,
+    failures,
+    unreadable,
+  })
 }
 
 #[cfg(all(test, target_os = "linux"))]
 mod scenario_load_tests {
-  use super::{load_scenarios_and_metadata, merge_ship_templates, HashMap};
+  use super::{load_initial_scenarios, merge_ship_templates, HashMap};
 
-  /// A file that can't be read must fail the load, so that the watcher keeps the scenarios it has and tries again.
-  /// One that can't be parsed only counts as a failure of its own.
-  #[tokio::test]
-  async fn an_unreadable_scenario_fails_the_load_but_a_broken_one_does_not() {
+  /// A file that can't be read must be loaded again, but must not keep the others from being published. One that can't
+  /// be parsed only counts as a failure of its own.
+  #[tokio::test(start_paused = true)]
+  async fn an_unreadable_scenario_is_retried_without_losing_the_others() {
     let dir = std::env::temp_dir().join(format!("callisto-scenario-load-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     merge_ship_templates(HashMap::new());
     std::fs::write(dir.join("broken.json"), "not json").unwrap();
-    let loaded = load_scenarios_and_metadata(dir.to_str().unwrap()).await;
+    std::fs::write(dir.join("empty.json"), r#"{"ships": [], "missiles": [], "planets": []}"#).unwrap();
+    let (complete, complete_ok) = load_initial_scenarios(dir.to_str().unwrap()).await;
 
     // This counts as a file, but reading it from the start always fails, even for root.
     std::os::unix::fs::symlink("/proc/self/mem", dir.join("unreadable.json")).unwrap();
-    let not_loaded = load_scenarios_and_metadata(dir.to_str().unwrap()).await;
+    let (incomplete, incomplete_ok) = load_initial_scenarios(dir.to_str().unwrap()).await;
     std::fs::remove_dir_all(&dir).unwrap();
+    let (nothing, nothing_ok) = load_initial_scenarios(dir.to_str().unwrap()).await;
 
-    let loaded = loaded.unwrap();
-    assert_eq!(loaded.scenarios.len(), 0);
-    assert_eq!(loaded.failures[0].filename, "broken.json");
-    let error = not_loaded.err().unwrap().to_string();
-    assert!(error.contains("unreadable.json"), "{error}");
+    assert!(complete_ok && !incomplete_ok && !nothing_ok);
+    for results in [&complete, &incomplete] {
+      assert_eq!(results.scenarios.len(), 1);
+      assert_eq!(results.scenarios[0].0, "empty.json");
+      assert_eq!(results.failures.len(), 1);
+      assert_eq!(results.failures[0].filename, "broken.json");
+    }
+    assert_eq!(complete.unreadable.len(), 0);
+    assert!(incomplete.unreadable[0].contains("unreadable.json"));
+    assert_eq!(nothing.scenarios.len(), 0);
   }
 }
 
