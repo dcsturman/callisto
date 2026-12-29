@@ -2,6 +2,7 @@
 #![expect(clippy::panic)]
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Skills {
@@ -29,7 +30,7 @@ fn is_zero(value: &u8) -> bool {
 ///
 /// A ship can carry several, and each works their own job in a round, so they
 /// are listed rather than flattened into one set of numbers.
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, TS)]
 pub struct Engineer {
   #[serde(default, skip_serializing_if = "is_zero")]
   pub jump: u8,
@@ -67,8 +68,9 @@ impl Engineer {
 /// Sensor operators and engineers are lists because a ship can carry several
 /// of each and they are not interchangeable -- a second engineer is another
 /// pair of hands with their own skills, not a bonus on the first one's.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(from = "CrewWire", into = "CrewWire")]
+#[ts(as = "CrewWire")]
 pub struct Crew {
   pilot: u8,
   /// The pilot's own Gunner skill, for a mount fired from the helm.
@@ -90,25 +92,31 @@ pub struct Crew {
 /// `engineering_jump: 3` that scenarios were written with before a ship could
 /// carry more than one of each, and the lists written since. Everything is
 /// written back out in the newer shape.
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, TS)]
 pub struct CrewWire {
   #[serde(default)]
   pilot: u8,
   #[serde(default, skip_serializing_if = "is_zero")]
   pilot_gunnery: u8,
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional = false, as = "Vec<u8>")]
   sensors: Option<SensorsField>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional = false, as = "Vec<Engineer>")]
   engineers: Option<Vec<Engineer>>,
   // The older flat engineering skills: read when `engineers` is absent, never
   // written.
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(skip)]
   engineering_jump: Option<u8>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(skip)]
   engineering_power: Option<u8>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(skip)]
   engineering_maneuver: Option<u8>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(skip)]
   mechanic: Option<u8>,
   #[serde(default = "default_gunnery")]
   gunnery: Vec<u8>,

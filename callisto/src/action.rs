@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::combat::roll_dice;
 use crate::debug;
@@ -21,7 +22,7 @@ use crate::ship::{PowerSystem, Ship, ShipSystem, WeaponType};
 /// Jump is intentionally *not* a separate variant: as of the engineer-class
 /// merge, Jump is one of the engineer actions and is boosted via
 /// `BoostTarget::Engineer`.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash, TS)]
 pub enum BoostTarget {
   Fire {
     ship: String,
@@ -399,7 +400,7 @@ fn is_zero_u8(value: &u8) -> bool {
   *value == 0
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
 pub enum ShipAction {
   FireAction {
     weapon_id: usize,
@@ -409,6 +410,7 @@ pub enum ShipAction {
       skip_serializing_if = "Option::is_none",
       //with = "::serde_with::rust::unwrap_or_skip"
   )]
+    #[ts(optional)]
     called_shot_system: Option<ShipSystem>,
     /// Which weapon type in the mount is firing.
     ///
@@ -417,6 +419,7 @@ pub enum ShipAction {
     /// mount, which has no choice to make -- and for every action written
     /// before mixed turrets existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     firing_kind: Option<WeaponType>,
 
     /// How many missiles or torpedoes to launch, when fewer than the mount
@@ -424,6 +427,7 @@ pub enum ShipAction {
     /// the full salvo, which is what every action written before this said.
     /// Ignored by anything that is not a launcher.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     salvo_size: Option<u16>,
 
     /// Fire Control points spent on this attack as a DM.
@@ -452,6 +456,7 @@ pub enum ShipAction {
     /// to Short" (High Guard p. 75). Absent means the usual thing: shooting
     /// down what is coming at you.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     protecting: Option<String>,
   },
   DeleteFireAction {

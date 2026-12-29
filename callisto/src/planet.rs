@@ -2,6 +2,7 @@ use cgmath::{ElementWise, InnerSpace, Zero};
 use derivative::Derivative;
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
+use ts_rs::TS;
 
 use crate::debug;
 use crate::entity::{Entity, Vec3, DELTA_TIME, G};
@@ -9,7 +10,7 @@ use crate::gravity::G_CONST;
 use crate::payloads::{deserialize_f64_flexible, Vec3asVec};
 
 // Visual effects enum for planet rendering
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 pub enum PlanetVisualEffect {
   PhongLighting,
   NoiseTexture,
@@ -25,13 +26,15 @@ pub enum PlanetVisualEffect {
 #[derivative(PartialEq)]
 #[skip_serializing_none]
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug, Clone)]
-
+#[derive(Serialize, Deserialize, Debug, Clone, TS)]
+#[ts(optional_fields)]
 pub struct Planet {
   name: String,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   position: Vec3,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   velocity: Vec3,
   // Any valid color string OR a string starting with "!" then referring to a special template
   pub color: String,
@@ -49,7 +52,8 @@ pub struct Planet {
 /// How far from a planet's centre it pulls at 2, 1, 1/2 and 1/4 G: the rings
 /// a client draws round it. `None` where that is under the surface.
 #[skip_serializing_none]
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[ts(optional_fields)]
 pub struct GravityWells {
   pub gravity_radius_2: Option<f64>,
   pub gravity_radius_1: Option<f64>,
