@@ -12,8 +12,8 @@ use cgmath::{InnerSpace, Vector3};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::payloads::{
-  EffectMsg, EngineerActionResult, MessageCategory, OrdersScope, SetPilotActions, SetPlanMsg, SetShipEmissions,
-  SetSoftwareRunning, ShipActionMsg,
+  AddPlanetMsg, AddShipMsg, EffectMsg, EngineerActionResult, MessageCategory, OrdersScope, SetAiReport,
+  SetPilotActions, SetPlanMsg, SetShipController, SetShipEmissions, SetShipTeam, SetSoftwareRunning, ShipActionMsg,
 };
 use rand::RngCore;
 
@@ -38,7 +38,10 @@ use crate::crew::Crew;
 use crate::gravity::{
   self, avoid_within, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
-use crate::limits::MAX_PLAN_OPERATIONS;
+use crate::limits::{
+  check_mounts, check_value, check_vector, check_weapons, MAX_DISTANCE, MAX_PLANETS, MAX_PLANET_MASS,
+  MAX_PLANET_RADIUS, MAX_PLAN_OPERATIONS, MAX_SPEED,
+};
 use crate::missile::{launch_note, Missile};
 use crate::planet::{GravityWells, Planet, PlanetVisualEffect};
 use crate::read_local_or_cloud_file;
@@ -48,8 +51,8 @@ use crate::rules_tables::{
 use crate::ship::get_ship_templates_snapshot;
 use crate::ship::Weapon;
 use crate::ship::{
-  with_ship_templates_for_deserialization, BridgeStation, Controller, FlightPlan, Post, PowerSystem, Range, Ship,
-  ShipDesignTemplate, ShipSystem, Team, MAX_SQUADRON,
+  spinal_problems, with_ship_templates_for_deserialization, BridgeStation, Controller, FlightPlan, Post, PowerSystem,
+  Range, Ship, ShipDesignTemplate, ShipSystem, Team, MAX_SQUADRON,
 };
 use crate::software::SoftwareKind;
 
@@ -591,7 +594,7 @@ impl Entities {
   /// Returns an error if [`check_references`](Self::check_references) fails on
   /// the copy because a missile target or planet primary references a name
   /// that no longer exists in the source. This signals an inconsistent
-  /// `Entities` state — `Player::remove` is responsible for keeping these
+  /// `Entities` state — [`Self::remove`] is responsible for keeping these
   /// references intact when removing ships or planets.
   pub fn deep_copy(&self) -> Result<Self, String> {
     let mut entities = Entities::new();
@@ -1191,6 +1194,307 @@ impl Entities {
     debug!("(Entities.launch_missile) Added missile {}", &name);
     self.missiles.insert(name, entity);
     Ok(())
+  }
+
+  /// Add a ship as a player asks, or change one that is there already, in play
+  /// or held in reserve.
+  ///
+  /// # Arguments
+  /// * `ship` - The ship. What it leaves out stays as it is, or as a new ship
+  ///   of its design has it.
+  /// * `design` - The design it names.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the ship is past the limits in [`crate::limits`], its
+  /// armament is illegal, or it can't go aboard the carrier or into reserve.
+  pub fn place_ship(&mut self, ship: AddShipMsg, design: &Arc<ShipDesignTemplate>) -> Result<String, String> {
+    check_vector("The ship's distance from the origin", ship.position, MAX_DISTANCE)?;
+    check_vector("The ship's speed", ship.velocity, MAX_SPEED)?;
+    if let Some(weapons) = &ship.weapons {
+      check_weapons(weapons)?;
+      check_mounts(weapons)?;
+      // A spinal is sized against the hull it is fitted to.
+      if let Some(problem) = spinal_problems(weapons, design.displacement, design.tl).first() {
+        return Err(problem.clone());
+      }
+    }
+
+    if ship.reserve == Some(true) && ship.aboard.is_some() {
+      return Err(format!("{} cannot be both held in reserve and aboard a carrier.", ship.name));
+    }
+
+    let name = ship.name.clone();
+    // A reserve being edited comes onto the plot for the edit, so every change
+    // below applies to her as to any ship, and goes back unless told otherwise.
+    let was_reserve = match self.reserves.iter().position(|held| held.get_name() == name) {
+      Some(index) => {
+        let mut held = self.reserves.remove(index);
+        held.reserve = false;
+        self.ships.insert(name.clone(), held);
+        true
+      }
+      None => false,
+    };
+    // A berth is checked before the ship exists, so a refusal leaves nothing
+    // behind on the plot.
+    if let Some(carrier) = &ship.aboard {
+      self.berth_check(&name, carrier, design.displacement)?;
+    }
+    self.add_ship(ship.name, ship.position, ship.velocity, design, ship.crew, ship.weapons);
+
+    // Applied after creation, as `add_ship` already takes six arguments. Absent leaves the normal running state a
+    // new ship is built with.
+    if ship.active_sensors.is_some()
+      || ship.transmitting.is_some()
+      || ship.team.is_some()
+      || ship.contacts.is_some()
+      || ship.features_on.is_some()
+      || ship.software.is_some()
+      || ship.controller.is_some()
+      || ship.orders.is_some()
+    {
+      if let Some(added) = self.ships.get_mut(&name) {
+        added.set_emissions(ship.active_sensors, ship.transmitting);
+        if ship.team.is_some() {
+          if added.team != ship.team {
+            // A squadron belongs to its team.
+            added.squadron = None;
+            added.squadron_orders = None;
+            added.fleet_orders = None;
+          }
+          added.team = ship.team;
+        }
+        if let Some(controller) = ship.controller {
+          added.controller = controller;
+        }
+        if ship.orders.is_some() {
+          added.orders = ship.orders.filter(|orders| !orders.trim().is_empty());
+        }
+        if let Some(contacts) = ship.contacts {
+          added.contacts = contacts;
+          added.contacts.sort();
+        }
+        if let Some(software) = ship.software {
+          added.software = software;
+          // Keep running only what is still aboard and still fits.
+          let installed = added.software.clone();
+          added.software_running.retain(|package| installed.contains(package));
+          for package in &installed {
+            if package.always_running() && !added.software_running.contains(package) {
+              added.software_running.push(*package);
+            }
+          }
+        }
+        if let Some(running) = ship.features_on {
+          for index in 0..added.design.features.len() {
+            added.set_online(PowerSystem::Feature(index), running.contains(&index));
+          }
+        }
+      }
+    }
+
+    // A ship joining a team takes up its fleet's orders.
+    if ship.team.is_some() {
+      self.take_up_fleet_orders(&name);
+    }
+
+    // Last, so she goes aboard with everything above already set.
+    if let Some(carrier) = &ship.aboard {
+      self.embark_ship(&name, carrier)?;
+    }
+
+    if ship.reserve.unwrap_or(was_reserve) {
+      self.hold_in_reserve(&name)?;
+    }
+
+    Ok("Add ship action executed".to_string())
+  }
+
+  /// Add a planet as a player asks, or change one that is there already.
+  ///
+  /// # Arguments
+  /// * `planet` - The planet.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the planet it orbits cannot be found, if it is past
+  /// the limits in [`crate::limits`], or if its radius or mass makes no sense.
+  pub fn place_planet(&mut self, planet: AddPlanetMsg) -> Result<String, String> {
+    check_vector("The planet's distance from the origin", planet.position, MAX_DISTANCE)?;
+    check_value("The planet's radius", planet.radius, MAX_PLANET_RADIUS)?;
+    check_value("The planet's mass", planet.mass, MAX_PLANET_MASS)?;
+    if planet.radius <= 0.0 || planet.mass < 0.0 {
+      return Err("A planet needs a radius above zero, and its mass can't be below zero.".to_string());
+    }
+    if self.planets.len() >= MAX_PLANETS && !self.planets.contains_key(&planet.name) {
+      return Err(format!("A game can't have more than {MAX_PLANETS} planets."));
+    }
+    self.add_planet(
+      planet.name,
+      planet.position,
+      planet.color,
+      planet.primary,
+      planet.radius,
+      planet.mass,
+      planet.visual_effects,
+    )?;
+
+    Ok("Add planet action executed".to_string())
+  }
+
+  /// Remove a ship, planet or missile, in play or held in reserve, with
+  /// whatever would be left naming it.
+  ///
+  /// Removing a ship also drops any missile flying at her, and any contact or
+  /// lock on her: they would name a ship that is gone, which makes every later
+  /// copy of the world fail.
+  ///
+  /// # Arguments
+  /// * `name` - What to remove.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if nothing has that name, or it is a planet that another
+  /// one orbits. The player must first remove that one or give it a new
+  /// primary, as taking its primary away unasked would leave a moon adrift.
+  pub fn remove(&mut self, name: &str) -> Result<String, String> {
+    let removed = if self.planets.contains_key(name) {
+      let child = self
+        .planets
+        .iter()
+        .find(|(other, planet)| other.as_str() != name && planet.primary.as_deref() == Some(name));
+      if let Some((child, _)) = child {
+        let refusal =
+          format!("Cannot remove planet {name}: {child} orbits it as primary. Re-parent or remove children first.");
+        warn!("{refusal}");
+        return Err(refusal);
+      }
+      self.planets.remove(name).is_some()
+    } else if self.ships.remove(name).is_some() {
+      self.prune_orphaned_missiles();
+      self.prune_ship_references();
+      true
+    } else if self.missiles.remove(name).is_some() {
+      true
+    } else if let Some(index) = self.reserves.iter().position(|ship| ship.get_name() == name) {
+      self.reserves.remove(index);
+      true
+    } else {
+      false
+    };
+
+    if removed {
+      Ok("Remove action executed".to_string())
+    } else {
+      warn!("Unable to find entity named {} to remove", name);
+      Err(format!("Unable to find entity named {name} to remove"))
+    }
+  }
+
+  /// Set or clear where the camera starts when the scenario is opened.
+  ///
+  /// # Arguments
+  /// * `view` - Where the camera starts, or `None` to clear it.
+  ///
+  /// # Returns
+  /// A message for the player that says whether the view was set or cleared.
+  pub fn set_opening_view(&mut self, view: Option<OpeningView>) -> String {
+    self.metadata.camera = view;
+    if view.is_some() {
+      "Opening view set.".to_string()
+    } else {
+      "Opening view cleared.".to_string()
+    }
+  }
+
+  /// Set which side a ship is on. A squadron belongs to its team, so she
+  /// leaves hers if the side changes, and takes up her new fleet's orders.
+  ///
+  /// # Arguments
+  /// * `request` - The ship and her team, or no team.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the ship cannot be found.
+  pub fn set_ship_team(&mut self, request: &SetShipTeam) -> Result<String, String> {
+    let ship = self
+      .ships
+      .get_mut(&request.ship_name)
+      .ok_or_else(|| format!("Unable to find ship {} to set team for.", request.ship_name))?;
+
+    let changed = ship.team != request.team;
+    if changed {
+      ship.squadron = None;
+      ship.squadron_orders = None;
+    }
+    ship.team = request.team;
+    if changed {
+      self.take_up_fleet_orders(&request.ship_name);
+    }
+    info!(
+      "(Entities.set_ship_team) {} is now on team {:?}.",
+      request.ship_name, request.team
+    );
+    Ok("Set ship team executed".to_string())
+  }
+
+  /// Hand a ship to the AI service, or take it back.
+  ///
+  /// # Arguments
+  /// * `request` - The ship and who is to crew her.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the ship cannot be found.
+  pub fn set_ship_controller(&mut self, request: &SetShipController) -> Result<String, String> {
+    let ship = self
+      .ships
+      .get_mut(&request.ship_name)
+      .ok_or_else(|| format!("Unable to find ship {} to hand over.", request.ship_name))?;
+
+    ship.controller = request.controller;
+    if ship.controller.is_human() {
+      ship.ai_report = None;
+    }
+    info!(
+      "(Entities.set_ship_controller) {} is now controlled by {:?}.",
+      request.ship_name, request.controller
+    );
+    Ok("Set ship controller executed".to_string())
+  }
+
+  /// Record what the AI crewing a ship reports. Only an AI-crewed ship has a
+  /// report to give: one for a human ship is refused.
+  ///
+  /// # Arguments
+  /// * `request` - The ship and the report, or `None` to clear it.
+  ///
+  /// # Returns
+  /// A message for whoever sent the report.
+  ///
+  /// # Errors
+  /// Returns an error if the ship does not exist or is not AI-crewed.
+  pub fn set_ai_report(&mut self, request: &SetAiReport) -> Result<String, String> {
+    let ship = self
+      .ships
+      .get_mut(&request.ship_name)
+      .ok_or_else(|| format!("Unable to find ship {} to report on.", request.ship_name))?;
+    if ship.controller.is_human() && request.report.is_some() {
+      return Err(format!("{} is not AI-crewed.", request.ship_name));
+    }
+    ship.ai_report.clone_from(&request.report);
+    Ok("AI report recorded".to_string())
   }
 
   /// Give a ship the flight plan a player asks for, once it is checked.

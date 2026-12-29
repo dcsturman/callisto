@@ -32,7 +32,7 @@ use ai_ships::observation::observe;
 /// turn fires a salvo of `salvo` at an enemy, the targets spread across the
 /// enemy fleet.
 fn launch_salvos(server: &Server, count: usize, salvo: usize) -> Result<(), String> {
-  let mut world = server.get_unlocked_entities().map_err(|e| e.to_string())?;
+  let mut world = server.world()?;
   let mut ships: Vec<(String, Option<Team>)> =
     world.ships.iter().map(|(name, ship)| (name.clone(), ship.team)).collect();
   ships.sort_by(|a, b| a.0.cmp(&b.0));

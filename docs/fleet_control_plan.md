@@ -342,7 +342,7 @@ Branch `fleet-ux`, off `epic-fleet-control`.
 | … of which `contacts` | 178 KB of 393 KB: every ship lists every contact by name |
 | Round results (`Effects`), before the fix | 0.9, 2.8, 2.2 and 1.6 MB in rounds 3–6: up to 9,857 lines, about 95% of them detection lines |
 | Round results, after | 0.2, 0.3, 0.5 and 0.7 MB: 315 to 2,478 lines, now mostly combat |
-| Resolving the round (`PlayerManager::update`) | 16–38 ms |
+| Resolving the round (`Entities::play_round`) | 16–38 ms |
 | AI decision, per side | 150–230 ms: about 25 ms per squadron pass, times six. A single pass of the plain network takes 25 ms. |
 | AI observation, per side | 0.3 ms before contact, then 27–52 ms |
 

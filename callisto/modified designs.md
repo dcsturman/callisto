@@ -154,7 +154,7 @@ allowance, with gunner skill on each row. Re-arming a ship clears its stale queu
 orders, since `weapon_id` is an index into the list.
 
 The allowance is advisory throughout — the engine never validates armament, so a referee can
-still exceed it deliberately. `player.rs` rejects only what would panic later: turret sizes
+still exceed it deliberately. `limits.rs` rejects only what would panic later: turret sizes
 outside 1-3, and more than `MAX_SHIP_WEAPONS` (see TODO 5).
 
 The list below stays as reference: these are the designs the book leaves unarmed, and they
