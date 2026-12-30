@@ -2,7 +2,20 @@
   "metadata": {
     "name": "Salif: The Limit",
     "owner": "dcsturman@gmail.com",
-    "description": "HMS Executor is an hour from stopping at the jump line past Salif II, braking hard. A Directorate patrol boat waits at her stopping point with an ion barbette and orders to board. Something else is sitting cold just inside the line, and it wants her too."
+    "description": "HMS Executor is an hour from stopping at the jump line past Salif II, braking hard. A Directorate patrol boat waits at her stopping point with an ion barbette and orders to board. Something else is sitting cold just inside the line, and it wants her too.",
+    "camera": {
+      "position": [
+        1024115000000.0,
+        6000000.0,
+        32000000.0
+      ],
+      "quaternion": [
+        0.027732,
+        0.799925,
+        -0.037077,
+        0.598311
+      ]
+    }
   },
   "planets": [
     {
@@ -29,11 +42,12 @@
         288000000000.0
       ],
       "velocity": [
-        0.0,
+        -30359.646,
         0.0,
         0.0
       ],
       "color": "#ffb36b",
+      "primary": "Salif Primary",
       "radius": 420000000.0,
       "mass": 1e+30
     },
@@ -47,9 +61,10 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        14043.34
       ],
       "color": "!mars",
+      "primary": "Salif Primary",
       "radius": 4800000.0,
       "mass": 2.5e+24
     },
@@ -63,11 +78,29 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        10733.756
       ],
       "color": "!moon",
+      "primary": "Salif Primary",
       "radius": 800000.0,
       "mass": 7e+21
+    },
+    {
+      "name": "Salif III",
+      "position": [
+        -925000000000.0,
+        0.0,
+        -4010000000000.0
+      ],
+      "velocity": [
+        8069.566,
+        0.0,
+        847.204
+      ],
+      "color": "!neptune",
+      "primary": "Salif Primary",
+      "radius": 24600000.0,
+      "mass": 1e+26
     }
   ],
   "ships": [
