@@ -912,19 +912,22 @@ export function MunitionsEditor(args: {
 }) {
   const kinds = new Set(args.weapons.flatMap(weaponKinds));
   const stock = { ...args.carried, ...args.changes };
-  const rows = [
+  const groups = [
     ...(["Missile", "Torpedo"] as const)
       .filter((kind) => kinds.has(kind))
-      .flatMap((kind) =>
-        warheadsOf(kind).map((warhead) => ({
+      .map((kind) => ({
+        name: kind === "Missile" ? "Missiles" : "Torpedoes",
+        rows: warheadsOf(kind).map((warhead) => ({
           key: typeKey(kind, warhead),
-          label: `${warheadLabel(warhead)} ${kind === "Missile" ? "missiles" : "torpedoes"}`,
+          label: warheadLabel(warhead),
           tip: describeWarhead(kind, warhead),
         })),
-      ),
-    ...(kinds.has("Sand") ? [{ key: "sand" as const, label: "sand canisters", tip: "One to a cloud of sand." }] : []),
+      })),
+    ...(kinds.has("Sand")
+      ? [{ name: "Sand", rows: [{ key: "sand" as const, label: "canisters", tip: "One to a cloud of sand." }] }]
+      : []),
   ];
-  if (rows.length === 0) {
+  if (groups.length === 0) {
     return null;
   }
   const setCount = (key: keyof Magazine, value: string) => {
@@ -940,24 +943,27 @@ export function MunitionsEditor(args: {
       <summary title="Everything aboard, in her mounts and stores together. Open to set how many of each type.">
         Munitions: {describeStock(stock) || "none"}
       </summary>
-      <div className="munitions-grid">
-        {rows.map(({ key, label, tip }) =>
-          key == null ? null : (
-            <label key={key} title={tip}>
-              <input
-                className="control-input munitions-count"
-                name={`munitions-${key}`}
-                type="number"
-                min={0}
-                max={MAX_MUNITIONS}
-                value={stock[key] ?? 0}
-                onChange={(event) => setCount(key, event.target.value)}
-              />
-              {label}
-            </label>
-          ),
-        )}
-      </div>
+      {groups.map(({ name, rows }) => (
+        <fieldset key={name} className="munitions-grid">
+          <legend>{name}</legend>
+          {rows.map(({ key, label, tip }) =>
+            key == null ? null : (
+              <label key={key} title={tip}>
+                <input
+                  className="control-input munitions-count"
+                  name={`munitions-${key}`}
+                  type="number"
+                  min={0}
+                  max={MAX_MUNITIONS}
+                  value={stock[key] ?? 0}
+                  onChange={(event) => setCount(key, event.target.value)}
+                />
+                {label}
+              </label>
+            ),
+          )}
+        </fieldset>
+      ))}
     </details>
   );
 }

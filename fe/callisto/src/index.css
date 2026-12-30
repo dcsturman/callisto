@@ -3821,7 +3821,9 @@ h3.control-form {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 4px 8px;
-    margin-top: 6px;
+    margin: 6px 0 0;
+    padding: 0;
+    border: none;
 }
 
 .munitions-grid label {
