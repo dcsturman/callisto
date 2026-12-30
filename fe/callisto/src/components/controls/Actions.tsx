@@ -28,7 +28,7 @@ export type ActionType = {
     // Captain leadership state. `null` means no LeadershipCheck queued for this
     // ship. When non-null, `boosts` is the set of action targets to boost.
     // The actual roll happens server-side when the captain hits the "Captain
-    // Action" button (cached on `ship.leadership_points`); end-of-turn Phase 0
+    // Action" button (cached on `ship.leadership_points`); the round
     // truncates this list to the rolled N.
     leadershipCheck: { boosts: BoostTarget[] } | null;
     /**
