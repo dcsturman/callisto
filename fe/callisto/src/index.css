@@ -3806,9 +3806,59 @@ h3.control-form {
     opacity: 0.45;
 }
 
+/* What a new ship carries: one line until it is opened. */
+.munitions-editor {
+    margin: 6px 0;
+    font-size: var(--font-sm);
+    text-align: left;
+}
+
+.munitions-editor summary {
+    cursor: pointer;
+}
+
+.munitions-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 8px;
+    margin-top: 6px;
+}
+
+.munitions-grid label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.munitions-count {
+    width: 5em;
+}
+
+/* The type of a missile or torpedo, where it is not the usual one. */
+.warhead-type {
+    color: #ffc857;
+    white-space: nowrap;
+}
+
+.warhead-select {
+    color: #ffc857;
+    border-color: #ffc857;
+}
+
+/* Every ship is on the lookout for these. */
+.warhead-nuclear {
+    color: #ff6b6b;
+    border: 1px solid #ff3b3b;
+    border-radius: 3px;
+    padding: 0 4px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
 .magazine-rows {
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 2px 10px;
     margin-top: 4px;
 }
 

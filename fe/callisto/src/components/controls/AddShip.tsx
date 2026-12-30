@@ -17,6 +17,7 @@ import {
   Weapon,
   batteryLimit,
   canBeBattery,
+  weaponKinds,
   weaponToString,
   mountToString,
   WEAPON_MODIFIERS,
@@ -45,6 +46,15 @@ import {
   mountOptionsFor,
   setAllGunnery,
 } from "lib/hardpoints";
+import {
+  EMPTY_MAGAZINE,
+  Magazine,
+  describeStock,
+  fullStock,
+  plus,
+  typeKey,
+} from "lib/magazine";
+import { describeWarhead, warheadLabel, warheadsOf } from "lib/warheads";
 import { Accordion } from "lib/Accordion";
 import { Tooltip } from "react-tooltip";
 import { CiCircleQuestion } from "react-icons/ci";
@@ -276,6 +286,9 @@ export const AddShip: React.FC<AddShipProps> = () => {
       // Held back, out of play and unseen by the players, until the referee
       // releases her.
       reserve: false,
+      // The counts of munitions the referee has changed. The rest are what
+      // she has, or what her design carries.
+      munitions: {} as Partial<Magazine>,
     };
   }, [shipDesignTemplates, entities, buildWeaponRows, crewForDesign]);
 
@@ -329,6 +342,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
         // A ship on the plot is in space; one in a berth is not on the list.
         aboard: null,
         reserve: current.reserve === true,
+        munitions: {},
       };
       setAddShipData(template);
     }
@@ -371,6 +385,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
               featuresOn: featuresOnFor(ship, shipDesignTemplates[ship.design]),
               aboard: null,
               reserve: ship.reserve === true,
+              munitions: {},
             });
           }
         }
@@ -390,6 +405,22 @@ export const AddShip: React.FC<AddShipProps> = () => {
       shipDesignTemplates,
     ],
   );
+
+  // What she would carry if the referee changed nothing: what she has now or,
+  // for a new or refitted ship, what her design gives her.
+  const { armedWith, carried } = useMemo(() => {
+    const design = shipDesignTemplates[addShipData.design];
+    if (design == null) {
+      return { armedWith: [] as Weapon[], carried: EMPTY_MAGAZINE };
+    }
+    const { weapons } = expandGroups(addShipData.armament, design.displacement);
+    const ship = placed.find((held) => held.name === addShipData.name);
+    if (ship != null && ship.design === design.name && sameWeapons(weapons, shipWeapons(ship, shipDesignTemplates))) {
+      return { armedWith: weapons, carried: (ship.loaded ?? []).reduce(plus, ship.magazine ?? EMPTY_MAGAZINE) };
+    }
+    const refit = sameWeapons(weapons, design.weapons) ? undefined : weapons;
+    return { armedWith: weapons, carried: fullStock(design, refit) };
+  }, [addShipData.design, addShipData.armament, addShipData.name, placed, shipDesignTemplates]);
 
   const handleSubmit = useCallback(
     (event: React.FormEvent<HTMLFormElement>) => {
@@ -451,6 +482,11 @@ export const AddShip: React.FC<AddShipProps> = () => {
         // `aboard`. Only for a new ship; one on the plot stays there.
         aboard: shipNames.includes(name) ? undefined : (addShipData.aboard ?? undefined),
         reserve: addShipData.reserve,
+        // Everything she is to carry, in her mounts and stores together. Left
+        // out, she keeps what she has or, if new or refitted, takes what her
+        // design carries.
+        magazine:
+          Object.keys(addShipData.munitions).length === 0 ? undefined : { ...carried, ...addShipData.munitions },
       };
 
       setBatchProblem(null);
@@ -486,7 +522,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
       setBatch({ ...batch, count: "1" });
       shipNameRef.current!.style.color = "black";
     },
-    [addShipData, entities, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers, aiCrews, squadronsShown],
+    [addShipData, entities, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers, aiCrews, squadronsShown, carried],
   );
 
   // Changing the design changes the allowance, the default armament and, for a
@@ -502,6 +538,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
         armament: buildWeaponRows(design, undefined, crew.gunnery),
         software: shipDesignTemplates[design]?.software ?? [],
         featuresOn: defaultFeaturesOn(shipDesignTemplates[design]),
+        munitions: {},
       });
     },
     [addShipData, setAddShipData, buildWeaponRows, crewForDesign, shipDesignTemplates],
@@ -836,6 +873,12 @@ export const AddShip: React.FC<AddShipProps> = () => {
           groups={addShipData.armament}
           setGroups={handleWeaponsChange}
         />
+        <MunitionsEditor
+          weapons={armedWith}
+          carried={carried}
+          changes={addShipData.munitions}
+          setChanges={(munitions) => setAddShipData({ ...addShipData, munitions })}
+        />
         <hr />
         <CrewBuilder
           shipName={addShipData.name}
@@ -854,6 +897,73 @@ export const AddShip: React.FC<AddShipProps> = () => {
     </Accordion>
   );
 };
+
+/** The most of any one type of munition the server accepts (`MAX_MUNITIONS`). */
+const MAX_MUNITIONS = 1_000_000;
+
+/**
+ * What a ship carries to shoot, and how many of each type: a line that says
+ * so, which opens on a count to set for each. Nothing for a ship with no
+ * launcher or sandcaster.
+ */
+export function MunitionsEditor(args: {
+  weapons: Weapon[];
+  /** What she carries with nothing changed. */
+  carried: Magazine;
+  changes: Partial<Magazine>;
+  setChanges: (changes: Partial<Magazine>) => void;
+}) {
+  const kinds = new Set(args.weapons.flatMap(weaponKinds));
+  const stock = { ...args.carried, ...args.changes };
+  const rows = [
+    ...(["Missile", "Torpedo"] as const)
+      .filter((kind) => kinds.has(kind))
+      .flatMap((kind) =>
+        warheadsOf(kind).map((warhead) => ({
+          key: typeKey(kind, warhead),
+          label: `${warheadLabel(warhead)} ${kind === "Missile" ? "missiles" : "torpedoes"}`,
+          tip: describeWarhead(kind, warhead),
+        })),
+      ),
+    ...(kinds.has("Sand") ? [{ key: "sand" as const, label: "sand canisters", tip: "One to a cloud of sand." }] : []),
+  ];
+  if (rows.length === 0) {
+    return null;
+  }
+  const setCount = (key: keyof Magazine, value: string) => {
+    const count = Math.min(MAX_MUNITIONS, Math.max(0, Math.floor(Number(value) || 0)));
+    const changes = { ...args.changes, [key]: count };
+    if (count === (args.carried[key] ?? 0)) {
+      delete changes[key];
+    }
+    args.setChanges(changes);
+  };
+  return (
+    <details className="munitions-editor">
+      <summary title="Everything aboard, in her mounts and stores together. Open to set how many of each type.">
+        Munitions: {describeStock(stock) || "none"}
+      </summary>
+      <div className="munitions-grid">
+        {rows.map(({ key, label, tip }) =>
+          key == null ? null : (
+            <label key={key} title={tip}>
+              <input
+                className="control-input munitions-count"
+                name={`munitions-${key}`}
+                type="number"
+                min={0}
+                max={MAX_MUNITIONS}
+                value={stock[key] ?? 0}
+                onChange={(event) => setCount(key, event.target.value)}
+              />
+              {label}
+            </label>
+          ),
+        )}
+      </div>
+    </details>
+  );
+}
 
 /**
  * What each side has spent, by its designs' prices: the yardstick for an even
@@ -1481,6 +1591,8 @@ const ShipDesignDetails = (render: {
     }
   }, [compressed, describeWeapon]);
 
+  const munitions = design == null ? "" : describeStock(fullStock(design));
+
   if (render.content == null) {
     return <></>;
   }
@@ -1499,6 +1611,7 @@ const ShipDesignDetails = (render: {
         and {design.armor} armor.&nbsp;
         {design.power} power back {design.maneuver}G thrust and jump{" "}
         {design.jump}. {weaponDesc}.
+        {munitions !== "" ? ` Carries ${munitions}.` : ""}
         {describeFacilities(design) !== "" ? ` Carries craft: ${describeFacilities(design)}.` : ""}
         {design.cost_mcr != null ? ` Price ${formatMcr(design.cost_mcr)}.` : " Price not recorded."}
       </div>

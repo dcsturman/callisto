@@ -29,9 +29,9 @@ use crate::action::{
   sensor_operator_of, BoostMap, BoostTarget, ShipAction, ShipActionList,
 };
 use crate::combat::{
-  aim_fire_actions, apply_crit, build_point_defense_tallies, create_sand_counts, find_range_band, land_fire,
-  point_defense_messages, roll_battery_pool, roll_dice, roll_point_defense_checks, roll_screen_pool, volley, Fire,
-  HitMods, InterceptPools, STANDARD_ROLL_THRESHOLD,
+  aim_fire_actions, apply_crit, bomb_pumped_penalty, build_point_defense_tallies, create_sand_counts, find_range_band,
+  land_fire, meet_with_sand, point_defense_messages, roll_battery_pool, roll_dice, roll_point_defense_checks,
+  roll_screen_pool, volley, Fire, HitMods, InterceptPools, STANDARD_ROLL_THRESHOLD,
 };
 use crate::cover;
 use crate::crew::Crew;
@@ -39,7 +39,7 @@ use crate::gravity::{
   self, avoid_within, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
 use crate::limits::{
-  check_mounts, check_value, check_vector, check_weapons, MAX_DISTANCE, MAX_PLANETS, MAX_PLANET_MASS,
+  check_magazine, check_mounts, check_value, check_vector, check_weapons, MAX_DISTANCE, MAX_PLANETS, MAX_PLANET_MASS,
   MAX_PLANET_RADIUS, MAX_PLAN_OPERATIONS, MAX_SPEED,
 };
 use crate::missile::{launch_note, Missile};
@@ -51,10 +51,11 @@ use crate::rules_tables::{
 use crate::ship::get_ship_templates_snapshot;
 use crate::ship::Weapon;
 use crate::ship::{
-  spinal_problems, with_ship_templates_for_deserialization, BridgeStation, Controller, FlightPlan, Post, PowerSystem,
-  Range, Ship, ShipDesignTemplate, ShipSystem, Team, MAX_SQUADRON,
+  spinal_problems, with_ship_templates_for_deserialization, BridgeStation, Controller, Firing, FlightPlan, Post,
+  PowerSystem, Range, Ship, ShipDesignTemplate, ShipSystem, Team, MAX_SQUADRON,
 };
 use crate::software::SoftwareKind;
+use crate::warhead::Warhead;
 
 #[allow(unused_imports)]
 use crate::{debug, error, info, warn, LOG_FILE_USE};
@@ -914,7 +915,7 @@ impl Entities {
         ShipAction::FireAction { weapon_id, .. }
         | ShipAction::PointDefenseAction { weapon_id, .. }
         | ShipAction::DeleteFireAction { weapon_id }
-        | ShipAction::ReloadAction { weapon_id }
+        | ShipAction::ReloadAction { weapon_id, .. }
         | ShipAction::DeleteReloadAction { weapon_id } => *weapon_id < mounts,
         ShipAction::JamMissiles { .. }
         | ShipAction::BreakSensorLock { .. }
@@ -1146,6 +1147,21 @@ impl Entities {
     Ok(format!("{name} is held in reserve."))
   }
 
+  /// Launch a salvo of `count` standard missiles from a ship at a ship: see
+  /// [`Entities::launch_salvo`].
+  ///
+  /// # Arguments
+  /// * `source` - The ship that is launching the missile.
+  /// * `target` - The ship that is the target of the missile.
+  /// * `weapon` - The launching mount, with only the guns that fired.
+  /// * `count` - How many missiles fly in the salvo.
+  ///
+  /// # Errors
+  /// Returns an error if either ship is not found.
+  pub fn launch_missile(&mut self, source: &str, target: &str, weapon: Weapon, count: u16) -> Result<(), String> {
+    self.launch_salvo(source, target, weapon, count, Warhead::Standard)
+  }
+
   /// Launch a salvo of `count` missiles from a ship at a ship.
   ///
   /// The salvo is one entity: it flies one path and is resolved missile by
@@ -1154,12 +1170,16 @@ impl Entities {
   /// # Arguments
   /// * `source` - The ship that is launching the missile.
   /// * `target` - The ship that is the target of the missile.
+  /// * `weapon` - The launching mount, with only the guns that fired.
   /// * `count` - How many missiles fly in the salvo.
+  /// * `warhead` - The type of missile or torpedo they are.
   ///
   /// # Errors
   /// Returns an error if the source ship is not found.
   /// Returns an error if the target ship is not found.
-  pub fn launch_missile(&mut self, source: &str, target: &str, weapon: Weapon, count: u16) -> Result<(), String> {
+  pub fn launch_salvo(
+    &mut self, source: &str, target: &str, weapon: Weapon, count: u16, warhead: Warhead,
+  ) -> Result<(), String> {
     // Could use a random number generator here for the name but that makes tests flakey (random)
     // So this counter used to distinguish missiles between the same source and target
     let id = self.next_missile_id;
@@ -1189,6 +1209,7 @@ impl Entities {
       crate::missile::DEFAULT_BURN,
       weapon,
       count,
+      warhead,
     );
 
     debug!("(Entities.launch_missile) Added missile {}", &name);
@@ -1222,6 +1243,10 @@ impl Entities {
       }
     }
 
+    if let Some(magazine) = &ship.magazine {
+      check_magazine(magazine)?;
+    }
+
     if ship.reserve == Some(true) && ship.aboard.is_some() {
       return Err(format!("{} cannot be both held in reserve and aboard a carrier.", ship.name));
     }
@@ -1244,6 +1269,9 @@ impl Entities {
       self.berth_check(&name, carrier, design.displacement)?;
     }
     self.add_ship(ship.name, ship.position, ship.velocity, design, ship.crew, ship.weapons);
+    if let (Some(magazine), Some(added)) = (ship.magazine, self.ships.get_mut(&name)) {
+      added.stock(magazine);
+    }
 
     // Applied after creation, as `add_ship` already takes six arguments. Absent leaves the normal running state a
     // new ship is built with.
@@ -1746,6 +1774,7 @@ impl Entities {
       // A set rather than an add: this pass runs first, covers every ship, and
       // so is also what clears any value left over from the previous round.
       ship.set_point_defense_pool(pools.batteries);
+      ship.bomb_pumped_penalty = pools.bomb_pumped_penalty;
       ship.set_repulsor_pool(pools.repulsors);
       let pool = pools.total();
       if pool > 0 {
@@ -1800,6 +1829,7 @@ impl Entities {
       battery_effects.extend(point_defense_messages(&checks, defender, None));
       debug!("(Entities.fire_actions) {defender}'s gunners contribute {pool} point(s) of point defence this round.");
       ship.add_point_defense_pool(pool);
+      ship.bomb_pumped_penalty += bomb_pumped_penalty(&checks);
       ship.set_point_defense_list(tallies);
 
       // Everything aimed at protecting a neighbour, grouped so each escort
@@ -1855,6 +1885,7 @@ impl Entities {
         if pool > 0 {
           if let Some(ward_ship) = self.ships.get_mut(&ward) {
             ward_ship.add_point_defense_pool(pool);
+            ward_ship.bomb_pumped_penalty += bomb_pumped_penalty(&checks);
           }
           battery_effects.push(EffectMsg::about(
             defender,
@@ -1887,23 +1918,37 @@ impl Entities {
             } else {
               crate::ship::WeaponType::Missile
             };
-            if let Some(load) = ship.loaded.get_mut(missile.mount).and_then(|load| load.of_mut(kind)) {
+            if let Some(load) = ship
+              .loaded
+              .get_mut(missile.mount)
+              .and_then(|load| load.count_mut(kind, missile.warhead))
+            {
               *load = load.saturating_sub(u32::from(missile.count));
             }
           }
         }
         for missile in missiles {
           let kind = missile.weapon.primary_kind();
-          if let Err(msg) = self.launch_missile(&missile.source, &missile.target, missile.weapon, missile.count) {
+          let launched =
+            self.launch_salvo(&missile.source, &missile.target, missile.weapon, missile.count, missile.warhead);
+          if let Err(msg) = launched {
             warn!("Could not launch missile: {}", msg);
           } else if let Some(target) = self.ships.get_mut(&missile.target) {
-            target.missile_tally(&missile.source, kind, 0).launched += u32::from(missile.count);
+            target.missile_tally(&missile.source, kind, missile.warhead, 0).launched += u32::from(missile.count);
           }
         }
         fire
       })
       .collect::<Vec<Fire>>();
     battery_effects.extend(land_fire(fire, &mut self.ships, rng));
+
+    // What sand the direct fire left can meet the bomb-pumped torpedoes that
+    // arrive this round, if its mount is still up.
+    for (name, ship) in &mut self.ships {
+      let mut clouds = sand_counts.remove(name).unwrap_or_default();
+      clouds.retain(|cloud| ship.active_weapons.get(cloud.mount).copied().unwrap_or(false));
+      ship.sand_left = clouds;
+    }
     battery_effects
   }
 
@@ -2037,11 +2082,7 @@ impl Entities {
         };
         if let Some((body, at)) = cover::hits_on_the_way(&bodies, from, headed, DELTA_TIME_F64) {
           cleanup_missile_list.push(missile.get_name().to_string());
-          let what = if missile.weapon.has_kind(crate::ship::WeaponType::Torpedo) {
-            "torpedo"
-          } else {
-            "missile"
-          };
+          let what = missile.kind_name();
           return Some(vec![
             EffectMsg::ExhaustedMissile { position: at },
             EffectMsg::about(
@@ -2078,9 +2119,9 @@ impl Entities {
                 stand_in = Launcher::stand_in(self.launchers.get(&in_flight.source), in_flight);
                 &stand_in
               };
-              // For now assume all missiles are smart missiles.
-              let smart_missile_bonus =
-                i32::from(missile_source.design.tl.saturating_sub(target.design.tl)).clamp(1, 6);
+              let kind = launcher.primary_kind();
+              let warhead = in_flight.warhead;
+              let smart_missile_bonus = warhead.smart_dm(kind, missile_source.design.tl, target.design.tl);
 
               debug!(
                 "(Entity.update_all) Missile {} impacted target {} with smart missile bonus {} (attacker TL {}, target TL {}).",
@@ -2098,8 +2139,9 @@ impl Entities {
               // half as many of them.
               // Repulsors, which are not point defence, deflect a torpedo
               // for one point (see `Ship::take_interception`).
-              let kind = launcher.primary_kind();
-              let stopped = (0..count).take_while(|_| target.take_interception(kind)).count();
+              let stopped = (0..count)
+                .take_while(|_| target.take_interception(kind, warhead))
+                .count();
               let stopped = u16::try_from(stopped).unwrap_or(count);
               let through = count - stopped;
               cleanup_missile_list.push(missile.clone());
@@ -2110,7 +2152,7 @@ impl Entities {
                   "(Entity.update_all) {stopped} of {count} in salvo {} destroyed by point defense by {}.",
                   missile, target_name
                 );
-                let what = String::from(&launcher.primary_kind());
+                let what = in_flight.kind_name();
                 *intercepted.entry((target_name.clone(), what, rounds_ago)).or_default() += u32::from(stopped);
                 target.note_intercepted(missile_source.get_name(), u32::from(stopped));
                 effects.push(EffectMsg::ExhaustedMissile { position: target.get_position() });
@@ -2122,13 +2164,29 @@ impl Entities {
                   warn!("(Entity.update_all) Missile {missile} has no launching gun.");
                   return None;
                 };
+                let firing = Firing {
+                  warhead: Some(warhead),
+                  ..firing
+                };
+                // A bomb-pumped torpedo attacks as a laser does, so sand works
+                // against it (High Guard p. 41).
+                let sand = if warhead == Warhead::BombPumped {
+                  let mut clouds = std::mem::take(&mut target.sand_left);
+                  let (sand, mut said) =
+                    meet_with_sand(missile_source.get_name(), target, through, &mut clouds, rng);
+                  target.sand_left = clouds;
+                  effects.append(&mut said);
+                  sand
+                } else {
+                  vec![]
+                };
                 // A salvo of one reads as a lone missile always has.
                 let title = (count > 1).then(|| {
-                  let kind = String::from(&firing.kind);
+                  let what = in_flight.kind_name();
                   if stopped > 0 {
-                    format!("{kind} salvo ({count}, {stopped} shot down)")
+                    format!("{what} salvo ({count}, {stopped} shot down)")
                   } else {
-                    format!("{kind} salvo ({count})")
+                    format!("{what} salvo ({count})")
                   }
                 });
                 let hits_by =
@@ -2139,7 +2197,7 @@ impl Entities {
                     smart: smart_missile_bonus,
                     ..HitMods::default()
                   },
-                  &[],
+                  &sand,
                   missile_source,
                   target,
                   &firing,
@@ -2160,7 +2218,9 @@ impl Entities {
                 effects.append(&mut said);
                 let hits = hits_by(target) - hits_before;
                 if hits > 0 {
-                  target.missile_tally(missile_source.get_name(), kind, rounds_ago).hits += hits;
+                  target
+                    .missile_tally(missile_source.get_name(), kind, warhead, rounds_ago)
+                    .hits += hits;
                 }
               }
               Some(effects)
@@ -2745,7 +2805,7 @@ impl Entities {
       let Some(salvo) = self.missiles.get_mut(name) else {
         continue;
       };
-      let what = String::from(&salvo.weapon.primary_kind()).to_lowercase();
+      let what = salvo.kind_name();
       let rounds_ago = salvo.rounds_since_launch();
       let note = launch_note(u32::from(*count), rounds_ago);
       let line = if *count == 1 {
@@ -2761,7 +2821,7 @@ impl Entities {
       let empty = salvo.count == 0;
       if let Some(ship) = self.ships.get_mut(ship_name) {
         ship
-          .missile_tally(&salvo.source, salvo.weapon.primary_kind(), rounds_ago)
+          .missile_tally(&salvo.source, salvo.weapon.primary_kind(), salvo.warhead, rounds_ago)
           .jammed += u32::from(lost);
       }
       if empty {
@@ -9754,6 +9814,7 @@ mod tests {
           called_shot_system: None,
           firing_kind: None,
           salvo_size: None,
+          warhead: None,
           fire_control_dm: 0,
           computer_fired: false,
         }],
@@ -10596,6 +10657,7 @@ mod salvo_tests {
         called_shot_system: None,
         firing_kind: Some(WeaponType::Missile),
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       };
@@ -10778,6 +10840,7 @@ mod salvo_tests {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     };
@@ -10954,7 +11017,10 @@ mod salvo_tests {
         vec![
           defend(mounts - 1),
           defend(mounts),
-          ShipAction::ReloadAction { weapon_id: usize::MAX },
+          ShipAction::ReloadAction {
+            weapon_id: usize::MAX,
+            warhead: None,
+          },
           jam.clone(),
         ],
       ),
@@ -11046,5 +11112,324 @@ mod salvo_tests {
     assert_eq!(edit(None), 0);
     let rack = Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 2);
     assert_eq!(edit(Some(vec![laser, rack])), 12);
+  }
+}
+
+/// Missiles and torpedoes of other types than the standard one: see
+/// [`crate::warhead`].
+#[cfg(test)]
+mod warhead_tests {
+  use super::*;
+  use crate::ship::{Magazine, ScreenType, WeaponMount, WeaponType};
+  use cgmath::Zero;
+  use rand::rngs::SmallRng;
+  use rand::SeedableRng;
+
+  fn launcher(kind: WeaponType) -> Weapon {
+    if kind == WeaponType::Torpedo {
+      Weapon::single(kind, WeaponMount::Barbette)
+    } else {
+      Weapon::uniform(kind, WeaponMount::Turret, 3)
+    }
+  }
+
+  /// Two ships so close that a launch arrives in the same round. Shooter has
+  /// a missile turret and a torpedo barbette, loaded from `magazine`. Target has no
+  /// armour, two nuclear dampers and a sandcaster, and is big enough to take no
+  /// criticals from single missiles.
+  fn duel(magazine: Magazine) -> Entities {
+    let design = |weapons, magazine| {
+      Arc::new(ShipDesignTemplate {
+        name: "Hulk".to_string(),
+        displacement: 3_000,
+        hull: 100_000,
+        armor: 0,
+        power: 100_000,
+        weapons,
+        screens: vec![ScreenType::NuclearDamper; 2],
+        magazine,
+        ..ShipDesignTemplate::default()
+      })
+    };
+    let shooter = design(vec![launcher(WeaponType::Missile), launcher(WeaponType::Torpedo)], magazine);
+    let target = design(
+      vec![Weapon::uniform(WeaponType::Sand, WeaponMount::Turret, 1)],
+      Magazine::default(),
+    );
+    let mut entities = Entities::default();
+    entities.add_ship("Shooter".to_string(), Vec3::zero(), Vec3::zero(), &shooter, None, None);
+    let away = Vec3::new(100_000.0, 0.0, 0.0);
+    entities.add_ship("Target".to_string(), away, Vec3::zero(), &target, None, None);
+    entities
+  }
+
+  fn target(entities: &mut Entities) -> &mut Ship {
+    entities.ships.get_mut("Target").unwrap()
+  }
+
+  fn update(entities: &mut Entities, seed: u64) -> String {
+    let snapshot = entities.ship_deep_copy();
+    entities
+      .update_all(&snapshot, &BoostMap::default(), &mut SmallRng::seed_from_u64(seed))
+      .iter()
+      .filter(|effect| matches!(effect, EffectMsg::Message { .. }))
+      .map(EffectMsg::rendered)
+      .collect::<Vec<_>>()
+      .join("\n")
+  }
+
+  fn salvo(entities: &mut Entities, kind: WeaponType, count: u16, warhead: Warhead) {
+    entities
+      .launch_salvo("Shooter", "Target", launcher(kind), count, warhead)
+      .unwrap();
+  }
+
+  /// An ion missile takes Power and no hull, and the target is without that
+  /// Power through her next full round.
+  #[test]
+  fn ion_missiles_take_power_through_the_next_round() {
+    let mut entities = duel(Magazine::default());
+    let full = target(&mut entities).available_power();
+    salvo(&mut entities, WeaponType::Missile, 12, Warhead::Ion);
+    let said = update(&mut entities, 3);
+    assert!(said.contains("ion missile salvo (12)"), "{said}");
+    assert!(said.contains("power lost for the next"), "{said}");
+    assert_eq!(said.lines().count(), 1, "one line for the salvo: {said}");
+    let target_ship = target(&mut entities);
+    assert_eq!(target_ship.get_current_hull_points(), 100_000);
+    assert!(target_ship.available_power() < full, "still short in her next round");
+    let rounds = target_ship.ion_rounds;
+    assert!((1..=3).contains(&rounds), "{rounds}");
+    for _ in 0..rounds {
+      update(&mut entities, 3);
+    }
+    assert_eq!(target(&mut entities).available_power(), full);
+  }
+
+  /// Nuclear dampers take what they rolled off the round's nuclear missiles
+  /// as a whole, and the radiation with it.
+  #[test]
+  fn dampers_take_the_nuclear_missiles_of_a_round_as_one() {
+    let hit = |dampers: Vec<Option<u32>>| {
+      let mut entities = duel(Magazine::default());
+      target(&mut entities).set_screen_pool(dampers);
+      for _ in 0..2 {
+        salvo(&mut entities, WeaponType::Missile, 6, Warhead::Nuclear);
+      }
+      let said = update(&mut entities, 5);
+      let ship = target(&mut entities);
+      (100_000 - ship.get_current_hull_points(), ship.radiation_hull_lost, said)
+    };
+    let (open, radiation, said) = hit(vec![None, None]);
+    assert!(said.contains("nuclear missile salvo (6)"), "{said}");
+    assert!(open > 60 && open % 10 == 0, "{open}");
+    assert_eq!(radiation, open);
+    let (damped, radiation, _) = hit(vec![Some(25), Some(30)]);
+    assert_eq!((damped, radiation), (open - 55, 0));
+    let (failed, radiation, _) = hit(vec![Some(0), None]);
+    assert_eq!((failed, radiation), (open, open), "a failed check does nothing");
+  }
+
+  /// Dampers go on one at a time, no more than the damage needs, and one
+  /// already angled at a fusion gun is spent for the round.
+  #[test]
+  fn dampers_are_used_as_needed_and_once_a_round() {
+    let mut entities = duel(Magazine::default());
+    let ship = target(&mut entities);
+    ship.set_screen_pool(vec![Some(12), Some(20)]);
+    assert_eq!(ship.damp_nuclear(10).reduction, 10);
+    assert_eq!(ship.screen_pool, vec![None, Some(20)], "one was enough");
+    let second = ship.damp_nuclear(50);
+    assert_eq!((second.reduction, second.screens), (22, 1), "2 left over, and the other's 20");
+    assert_eq!(ship.damp_nuclear(50).reduction, 0);
+
+    ship.clear_point_defense();
+    ship.set_screen_pool(vec![Some(12), Some(20)]);
+    assert_eq!(ship.angle_screens(&[(WeaponType::Fusion, 100)])[0].reduction, 32);
+    let spent = ship.damp_nuclear(50);
+    assert_eq!((spent.reduction, spent.stops_radiation), (0, false));
+  }
+
+  /// Sand meets bomb-pumped torpedoes, a canister each, and no other kind.
+  #[test]
+  fn sand_meets_bomb_pumped_torpedoes() {
+    for (warhead, canisters) in [(Warhead::BombPumped, 19), (Warhead::Standard, 20)] {
+      let mut entities = duel(Magazine::default());
+      let snapshot = entities.ship_deep_copy();
+      entities.fire_actions(
+        &[],
+        &[],
+        &HashMap::new(),
+        &snapshot,
+        &BoostMap::default(),
+        &mut SmallRng::seed_from_u64(1),
+      );
+      assert_eq!(target(&mut entities).sand_left.len(), 1);
+      salvo(&mut entities, WeaponType::Torpedo, 3, warhead);
+      let said = update(&mut entities, 1);
+      assert_eq!(target(&mut entities).loaded(0).sand, canisters, "{said}");
+      assert_eq!(said.contains("sand ->"), warhead == Warhead::BombPumped, "{said}");
+    }
+  }
+
+  /// Point defence has DM-2 against a bomb-pumped torpedo, so the missiles
+  /// that much of each check would have stopped don't count against one.
+  #[test]
+  fn point_defence_stops_fewer_bomb_pumped_torpedoes() {
+    let mut entities = duel(Magazine::default());
+    let ship = target(&mut entities);
+    ship.set_point_defense_pool(7);
+    ship.bomb_pumped_penalty = 4;
+    let torpedo = WeaponType::Torpedo;
+    assert!(ship.take_interception(torpedo, Warhead::BombPumped));
+    assert!(!ship.take_interception(torpedo, Warhead::BombPumped));
+    assert!(ship.take_interception(torpedo, Warhead::Plasma), "5 points are left");
+  }
+
+  /// A plasma torpedo ignores ten points of armour.
+  #[test]
+  fn a_plasma_torpedo_ignores_ten_armour() {
+    let lost = |armour, warhead| {
+      let mut entities = duel(Magazine::default());
+      target(&mut entities).current_armor = armour;
+      salvo(&mut entities, WeaponType::Torpedo, 3, warhead);
+      update(&mut entities, 2);
+      100_000 - target(&mut entities).get_current_hull_points()
+    };
+    assert!(lost(0, Warhead::Plasma) > 0);
+    assert_eq!(lost(0, Warhead::Plasma), lost(10, Warhead::Plasma));
+    assert!(lost(10, Warhead::Plasma) > lost(11, Warhead::Plasma));
+  }
+
+  /// Each type burns at its own Thrust (High Guard pp. 38 and 41).
+  #[test]
+  fn each_type_burns_at_its_own_thrust() {
+    let mut entities = duel(Magazine::default());
+    target(&mut entities).set_position(Vec3::new(1.0e9, 0.0, 0.0));
+    for (warhead, thrust) in [
+      (Warhead::Standard, 10.0),
+      (Warhead::LongRange, 15.0),
+      (Warhead::Ion, 12.0),
+    ] {
+      salvo(&mut entities, WeaponType::Missile, 1, warhead);
+      let (name, missile) = entities.missiles.iter().next().unwrap();
+      assert!((missile.acceleration.magnitude() - thrust * G).abs() < 1e-6, "{warhead:?}");
+      let name = name.clone();
+      entities.missiles.remove(&name);
+    }
+  }
+
+  /// Fires mount 0 of Shooter at Target, asking for `warhead`.
+  fn fire(entities: &mut Entities, warhead: Option<Warhead>) -> String {
+    let order = ShipAction::FireAction {
+      weapon_id: 0,
+      target: "Target".to_string(),
+      called_shot_system: None,
+      firing_kind: None,
+      salvo_size: None,
+      warhead,
+      fire_control_dm: 0,
+      computer_fired: true,
+    };
+    for ship in entities.ships.values_mut() {
+      let other = if ship.get_name() == "Shooter" {
+        "Target"
+      } else {
+        "Shooter"
+      };
+      ship.contacts = vec![other.to_string()];
+      ship.set_crew(Crew::default());
+      ship.get_crew_mut().add_gunnery(1);
+    }
+    let snapshot = entities.ship_deep_copy();
+    entities
+      .fire_actions(
+        &[("Shooter".to_string(), vec![order])],
+        &[],
+        &HashMap::new(),
+        &snapshot,
+        &BoostMap::default(),
+        &mut SmallRng::seed_from_u64(1),
+      )
+      .iter()
+      .map(EffectMsg::rendered)
+      .collect::<Vec<_>>()
+      .join("\n")
+  }
+
+  /// A launch is of the type asked for, and comes out of that type's load.
+  /// With none asked for it is standard missiles first, then what there is.
+  #[test]
+  fn a_launch_is_of_the_type_asked_for() {
+    let mut entities = duel(Magazine {
+      missiles: 24,
+      ion_missiles: 12,
+      ..Magazine::default()
+    });
+    let held = |entities: &Entities| {
+      let load = entities.ships["Shooter"].loaded(0);
+      (load.missiles, load.ion_missiles)
+    };
+    assert_eq!(held(&entities), (9, 3), "the mix of the whole stock, in full salvos");
+    fire(&mut entities, None);
+    assert_eq!(held(&entities), (6, 3));
+    let said = fire(&mut entities, Some(Warhead::Ion));
+    assert!(said.contains("launches 3 ion missile(s)"), "{said}");
+    assert_eq!(held(&entities), (6, 0));
+    let said = fire(&mut entities, Some(Warhead::Ion));
+    assert!(said.contains("out of ion missiles; 9 in stores"), "{said}");
+    let said = fire(&mut entities, Some(Warhead::Plasma));
+    assert!(!said.contains("launches"), "no missile has a plasma warhead: {said}");
+    let ship = entities.ships.get_mut("Shooter").unwrap();
+    ship.loaded[0] = Magazine {
+      ion_missiles: 3,
+      ..Magazine::default()
+    };
+    let said = fire(&mut entities, None);
+    assert!(said.contains("launches 3 ion missile(s)"), "{said}");
+    let launched = entities.missiles.values().map(|missile| missile.warhead);
+    assert_eq!(launched.filter(|warhead| *warhead == Warhead::Ion).count(), 2);
+  }
+
+  /// A ship can be added with the munitions a player chooses, up to a limit.
+  #[test]
+  fn a_ship_is_added_with_the_munitions_asked_for() {
+    let mut entities = duel(Magazine::default());
+    let design = entities.ships["Shooter"].design.clone();
+    let mut place = |magazine: Magazine| {
+      let ship = serde_json::json!({
+        "name": "New", "position": [0, 0, 0], "velocity": [0, 0, 0], "design": "Hulk", "magazine": magazine,
+      });
+      entities.place_ship(serde_json::from_value(ship).unwrap(), &design)?;
+      Ok::<_, String>(entities.ships["New"].aboard())
+    };
+    let magazine = Magazine {
+      missiles: 6,
+      nuclear_missiles: 40,
+      ..Magazine::default()
+    };
+    assert_eq!(place(magazine), Ok(magazine));
+    let magazine = Magazine {
+      plasma_torpedoes: crate::limits::MAX_MUNITIONS + 1,
+      ..Magazine::default()
+    };
+    assert!(place(magazine).is_err());
+  }
+
+  /// The type is on the wire only when it isn't standard.
+  #[test]
+  fn only_other_types_are_written() {
+    let mut entities = duel(Magazine::default());
+    salvo(&mut entities, WeaponType::Missile, 1, Warhead::Standard);
+    salvo(&mut entities, WeaponType::Missile, 1, Warhead::BombPumped);
+    let written: Vec<String> = entities
+      .missiles
+      .values()
+      .map(|missile| serde_json::to_string(missile).unwrap())
+      .collect();
+    assert!(!written[0].contains("warhead"), "{}", written[0]);
+    assert!(written[1].contains(r#""warhead":"BombPumped""#), "{}", written[1]);
+    let read: Missile = serde_json::from_str(&written[1]).unwrap();
+    assert_eq!(read.warhead, Warhead::BombPumped);
   }
 }

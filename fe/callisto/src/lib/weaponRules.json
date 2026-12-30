@@ -109,5 +109,22 @@
     "Meson": {"tl":12,"baseTons":7500,"power":1000,"dice":6,"costMcr":2000,"maxTons":75000},
     "MassDriver": {"tl":10,"baseTons":5000,"power":250,"dice":4,"costMcr":1500,"maxTons":100000}
   },
+  "warheads": {
+    "Missile": {
+      "Standard": {"tl":7,"thrust":10,"damageDice":4,"factor":1,"ap":0,"smart":true},
+      "Advanced": {"tl":14,"thrust":15,"damageDice":5,"factor":1,"ap":0,"smart":true},
+      "LongRange": {"tl":8,"thrust":15,"damageDice":3,"factor":1,"ap":0,"smart":true},
+      "Ion": {"tl":12,"thrust":12,"damageDice":2,"factor":5,"ap":0,"smart":false},
+      "Nuclear": {"tl":6,"thrust":10,"damageDice":1,"factor":10,"ap":0,"smart":true}
+    },
+    "Torpedo": {
+      "Standard": {"tl":7,"thrust":10,"damageDice":6,"factor":1,"ap":0,"smart":true},
+      "Advanced": {"tl":14,"thrust":15,"damageDice":7,"factor":1,"ap":0,"smart":true},
+      "Ion": {"tl":9,"thrust":10,"damageDice":4,"factor":10,"ap":0,"smart":true},
+      "Nuclear": {"tl":7,"thrust":10,"damageDice":2,"factor":10,"ap":0,"smart":true},
+      "BombPumped": {"tl":9,"thrust":10,"damageDice":4,"factor":1,"ap":0,"smart":true},
+      "Plasma": {"tl":12,"thrust":10,"damageDice":1,"factor":10,"ap":10,"smart":true}
+    }
+  },
   "spinalImprovementTons": [100,90,85,80]
 }

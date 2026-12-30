@@ -23,7 +23,9 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
 
+use crate::combat::SandCloud;
 use crate::software::{Software, SoftwareKind};
+use crate::warhead::Warhead;
 use strum::IntoEnumIterator;
 use strum_macros::{EnumIter, FromRepr};
 use ts_rs::TS;
@@ -184,11 +186,12 @@ pub struct Taken {
   pub missiles: Vec<MissileTally>,
 }
 
-/// What became this round of one attacker's missiles of one kind and age, all
+/// What became this round of one attacker's missiles of one type and age, all
 /// aimed at one ship.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissileTally {
   pub kind: WeaponType,
+  pub warhead: Warhead,
   /// Rounds since they were launched: 0 for this round's.
   pub rounds_ago: u32,
   pub launched: u32,
@@ -556,6 +559,24 @@ pub struct Ship {
   /// Per-round scratch, so not persisted.
   #[serde(skip)]
   pub screen_pool: Vec<Option<u32>>,
+  /// Damage the nuclear dampers she has turned on nuclear warheads this round
+  /// can still take off them: see [`Ship::damp_nuclear`]. Per-round scratch, so
+  /// not persisted.
+  #[serde(skip)]
+  pub damper_pool: u32,
+  /// Whether a nuclear damper has worked against a nuclear warhead this round,
+  /// which stops the radiation. Per-round scratch, so not persisted.
+  #[serde(skip)]
+  pub radiation_damped: bool,
+  /// How much of `point_defense_pool` can't stop a bomb-pumped torpedo, for
+  /// the DM-2 on point defence against one (High Guard p. 41). Per-round
+  /// scratch, so not persisted.
+  #[serde(skip)]
+  pub bomb_pumped_penalty: u32,
+  /// The sand she has left this round after the direct fire, for bomb-pumped
+  /// torpedoes, the last thrown first. Per-round scratch, so not persisted.
+  #[serde(skip)]
+  pub sand_left: Vec<SandCloud>,
   /// Power currently suppressed by ion hits.
   ///
   /// Ion weapons deal no lasting harm -- the Power comes back when the effect
@@ -1011,6 +1032,9 @@ pub struct Firing<'a> {
   /// A gunner's cap on the salvo, when they chose to throw fewer than the
   /// mount holds. `None` is the whole salvo. Means nothing to direct fire.
   pub salvo_limit: Option<u16>,
+  /// The type of missile or torpedo. When launching, `None` leaves the choice
+  /// to the launcher; when attacking, it is a standard one.
+  pub warhead: Option<Warhead>,
 }
 
 /// One weapon mount and everything bolted into it.
@@ -1149,6 +1173,26 @@ impl Weapon {
       modifiers,
       count,
       salvo_limit: None,
+      warhead: None,
+    })
+  }
+
+  /// Counts what this mount launches at once, a battery's mounts together.
+  ///
+  /// # Arguments
+  /// * `kind` - Missile or torpedo.
+  ///
+  /// # Returns
+  /// The missiles or torpedoes in a full salvo, or 0 if it launches none.
+  #[must_use]
+  pub fn full_salvo(&self, kind: WeaponType) -> u32 {
+    self.firing(kind).map_or(0, |firing| {
+      let each = match crate::rules_tables::profile_for(kind, firing.mount).and_then(|profile| profile.salvo) {
+        Some(Salvo::PerGun) => u32::from(firing.count),
+        Some(Salvo::Fixed(count)) => u32::from(count),
+        None => 0,
+      };
+      each * u32::from(self.mounts())
     })
   }
 
@@ -1335,6 +1379,9 @@ pub struct WeaponProfile {
   /// Tech level of the weapon itself, which drives the Smart DM.
   pub tl: u8,
   pub damage_dice: u8,
+  /// What the damage roll is multiplied by before armour. An ion warhead's is
+  /// multiplied by the attack's Effect as well (High Guard pp. 38 and 41).
+  pub damage_factor: u32,
   pub hit_mod: i32,
   /// The longest band this reaches; `None` is the book's "Special", meaning
   /// range never rules the shot out.
@@ -1685,7 +1732,7 @@ impl ScreenType {
   pub fn defends_against(self, kind: WeaponType) -> bool {
     match self {
       ScreenType::Meson => kind == WeaponType::Meson,
-      // The book also covers nuclear warheads, which Callisto does not model.
+      // Dampers meet nuclear warheads too, in `Ship::damp_nuclear`.
       ScreenType::NuclearDamper => kind == WeaponType::Fusion,
     }
   }
@@ -1699,6 +1746,8 @@ impl ScreenType {
 pub struct Screening {
   pub reduction: u32,
   pub screens: u32,
+  /// Whether they take the Radiation trait off it too.
+  pub stops_radiation: bool,
 }
 
 impl From<ScreenType> for String {
@@ -1720,6 +1769,7 @@ impl WeaponProfile {
     Self {
       tl,
       damage_dice,
+      damage_factor: 1,
       hit_mod: 0,
       max_range: Some(max_range),
       ap: 0,
@@ -1741,6 +1791,7 @@ impl WeaponProfile {
     Self {
       tl,
       damage_dice,
+      damage_factor: 1,
       hit_mod: 0,
       max_range: None,
       ap: 0,
@@ -2222,10 +2273,16 @@ pub struct ShipFeature {
 /// missiles)", "Sandcaster Barrels x 20" -- and the tonnage is bought like
 /// any other system. A design that says nothing gets a sensible load for
 /// what it is armed with (see [`Magazine::for_design`]).
+///
+/// Every type of missile and torpedo besides the standard one (see [`Warhead`])
+/// has a count of its own, left off the wire at zero.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, TS)]
 pub struct Magazine {
+  /// Standard missiles. Where the counts are a mount's capacity, this is the
+  /// places for missiles of any type.
   #[serde(default)]
   pub missiles: u32,
+  /// Standard torpedoes, or places for torpedoes of any type.
   #[serde(default)]
   pub torpedoes: u32,
   /// Sandcaster barrels, one spent per cloud dispersed.
@@ -2238,6 +2295,24 @@ pub struct Magazine {
   /// holds any. Omitted from the wire at zero.
   #[serde(default, skip_serializing_if = "is_zero_u32")]
   pub rounds: u32,
+  #[serde(default, skip_serializing_if = "is_zero_u32")]
+  pub advanced_missiles: u32,
+  #[serde(default, skip_serializing_if = "is_zero_u32")]
+  pub long_range_missiles: u32,
+  #[serde(default, skip_serializing_if = "is_zero_u32")]
+  pub ion_missiles: u32,
+  #[serde(default, skip_serializing_if = "is_zero_u32")]
+  pub nuclear_missiles: u32,
+  #[serde(default, skip_serializing_if = "is_zero_u32")]
+  pub advanced_torpedoes: u32,
+  #[serde(default, skip_serializing_if = "is_zero_u32")]
+  pub ion_torpedoes: u32,
+  #[serde(default, skip_serializing_if = "is_zero_u32")]
+  pub nuclear_torpedoes: u32,
+  #[serde(default, skip_serializing_if = "is_zero_u32")]
+  pub bomb_pumped_torpedoes: u32,
+  #[serde(default, skip_serializing_if = "is_zero_u32")]
+  pub plasma_torpedoes: u32,
 }
 
 impl Magazine {
@@ -2263,7 +2338,7 @@ impl Magazine {
       return Magazine::for_weapons(weapons, displacement);
     }
     Magazine {
-      rounds: stated.rounds + weapons.iter().map(built_in_rounds).sum::<u32>(),
+      rounds: stated.rounds.saturating_add(weapons.iter().map(built_in_rounds).sum::<u32>()),
       ..stated
     }
   }
@@ -2289,79 +2364,271 @@ impl Magazine {
           .max(3 * u32::from(weapon.count_of(WeaponType::Torpedo)) * mounts),
         sand: capacity.sand.max(20 * u32::from(weapon.count_of(WeaponType::Sand)) * mounts),
         rounds: built_in_rounds(weapon),
+        ..Magazine::default()
       })
     })
   }
 
-  /// How many of the munition a gun of `kind` uses. Zero for a gun that uses
-  /// none.
+  /// Counts the munitions a gun can use.
+  ///
+  /// # Arguments
+  /// * `kind` - The gun.
+  ///
+  /// # Returns
+  /// How many there are, of every type together. Zero for a gun that uses none.
   #[must_use]
   pub fn of(&self, kind: WeaponType) -> u32 {
-    match kind {
-      WeaponType::Missile => self.missiles,
-      WeaponType::Torpedo => self.torpedoes,
-      WeaponType::Sand => self.sand,
-      _ => 0,
+    if kind == WeaponType::Sand {
+      return self.sand;
     }
+    Warhead::for_kind(kind)
+      .iter()
+      .fold(0, |total: u32, warhead| total.saturating_add(self.count(kind, *warhead)))
   }
 
-  /// The count for `kind`, for spending or filling. `None` for a gun that
-  /// uses no munition.
-  pub fn of_mut(&mut self, kind: WeaponType) -> Option<&mut u32> {
+  /// Counts one type of missile or torpedo.
+  ///
+  /// # Arguments
+  /// * `kind` - Missile or torpedo.
+  /// * `warhead` - The type.
+  ///
+  /// # Returns
+  /// How many there are. Zero for a type the weapon can't fire.
+  #[must_use]
+  pub fn count(mut self, kind: WeaponType, warhead: Warhead) -> u32 {
+    self.count_mut(kind, warhead).map_or(0, |count| *count)
+  }
+
+  /// The count of one type of missile or torpedo, for spending or filling.
+  ///
+  /// # Arguments
+  /// * `kind` - Missile or torpedo.
+  /// * `warhead` - The type.
+  ///
+  /// # Returns
+  /// The count, or `None` for a type the weapon can't fire.
+  pub fn count_mut(&mut self, kind: WeaponType, warhead: Warhead) -> Option<&mut u32> {
+    #[allow(clippy::wildcard_enum_match_arm)]
     match kind {
-      WeaponType::Missile => Some(&mut self.missiles),
-      WeaponType::Torpedo => Some(&mut self.torpedoes),
-      WeaponType::Sand => Some(&mut self.sand),
+      WeaponType::Missile => match warhead {
+        Warhead::Standard => Some(&mut self.missiles),
+        Warhead::Advanced => Some(&mut self.advanced_missiles),
+        Warhead::LongRange => Some(&mut self.long_range_missiles),
+        Warhead::Ion => Some(&mut self.ion_missiles),
+        Warhead::Nuclear => Some(&mut self.nuclear_missiles),
+        Warhead::BombPumped | Warhead::Plasma => None,
+      },
+      WeaponType::Torpedo => match warhead {
+        Warhead::Standard => Some(&mut self.torpedoes),
+        Warhead::Advanced => Some(&mut self.advanced_torpedoes),
+        Warhead::Ion => Some(&mut self.ion_torpedoes),
+        Warhead::Nuclear => Some(&mut self.nuclear_torpedoes),
+        Warhead::BombPumped => Some(&mut self.bomb_pumped_torpedoes),
+        Warhead::Plasma => Some(&mut self.plasma_torpedoes),
+        Warhead::LongRange => None,
+      },
       _ => None,
     }
   }
 
-  #[must_use]
-  pub fn plus(self, other: Magazine) -> Magazine {
-    Magazine {
-      missiles: self.missiles + other.missiles,
-      torpedoes: self.torpedoes + other.torpedoes,
-      sand: self.sand + other.sand,
-      rounds: self.rounds + other.rounds,
-    }
-  }
-
-  /// Each count the smaller of the two.
-  #[must_use]
-  pub fn min(self, other: Magazine) -> Magazine {
-    Magazine {
-      missiles: self.missiles.min(other.missiles),
-      torpedoes: self.torpedoes.min(other.torpedoes),
-      sand: self.sand.min(other.sand),
-      rounds: self.rounds.min(other.rounds),
-    }
-  }
-
-  /// Each count the larger of the two.
+  /// Lists the types of missile or torpedo here.
   ///
   /// # Arguments
-  /// * `other` - the counts to compare with, kind by kind.
+  /// * `kind` - Missile or torpedo.
   ///
   /// # Returns
-  /// A magazine holding at least what either one does.
+  /// Each type there are any of and how many, in the order a launcher uses them.
   #[must_use]
-  pub fn max(self, other: Magazine) -> Magazine {
+  pub fn types(self, kind: WeaponType) -> Vec<(Warhead, u32)> {
+    Warhead::for_kind(kind)
+      .iter()
+      .map(|warhead| (*warhead, self.count(kind, *warhead)))
+      .filter(|(_, count)| *count > 0)
+      .collect()
+  }
+
+  /// Describes the mix of missiles or torpedoes, for the results.
+  ///
+  /// # Arguments
+  /// * `kind` - Missile or torpedo.
+  ///
+  /// # Returns
+  /// The count of each type, "9 standard, 3 ion", or `None` if they are all
+  /// standard.
+  #[must_use]
+  pub fn mix(self, kind: WeaponType) -> Option<String> {
+    let types = self.types(kind);
+    types.iter().any(|(warhead, _)| !warhead.is_standard()).then(|| {
+      types
+        .iter()
+        .map(|(warhead, count)| format!("{count} {}", warhead.label()))
+        .collect::<Vec<_>>()
+        .join(", ")
+    })
+  }
+
+  /// Combines two magazines, count by count.
+  ///
+  /// # Arguments
+  /// * `other` - The other magazine.
+  /// * `combine` - Makes one count of this magazine's and the other's.
+  ///
+  /// # Returns
+  /// The combined magazine.
+  fn zip(self, other: Magazine, combine: impl Fn(u32, u32) -> u32) -> Magazine {
     Magazine {
-      missiles: self.missiles.max(other.missiles),
-      torpedoes: self.torpedoes.max(other.torpedoes),
-      sand: self.sand.max(other.sand),
-      rounds: self.rounds.max(other.rounds),
+      missiles: combine(self.missiles, other.missiles),
+      torpedoes: combine(self.torpedoes, other.torpedoes),
+      sand: combine(self.sand, other.sand),
+      rounds: combine(self.rounds, other.rounds),
+      advanced_missiles: combine(self.advanced_missiles, other.advanced_missiles),
+      long_range_missiles: combine(self.long_range_missiles, other.long_range_missiles),
+      ion_missiles: combine(self.ion_missiles, other.ion_missiles),
+      nuclear_missiles: combine(self.nuclear_missiles, other.nuclear_missiles),
+      advanced_torpedoes: combine(self.advanced_torpedoes, other.advanced_torpedoes),
+      ion_torpedoes: combine(self.ion_torpedoes, other.ion_torpedoes),
+      nuclear_torpedoes: combine(self.nuclear_torpedoes, other.nuclear_torpedoes),
+      bomb_pumped_torpedoes: combine(self.bomb_pumped_torpedoes, other.bomb_pumped_torpedoes),
+      plasma_torpedoes: combine(self.plasma_torpedoes, other.plasma_torpedoes),
     }
   }
 
+  /// Adds two magazines.
+  ///
+  /// # Arguments
+  /// * `other` - What to add.
+  ///
+  /// # Returns
+  /// The two together. A count stops at the largest number it can hold.
+  #[must_use]
+  pub fn plus(self, other: Magazine) -> Magazine {
+    self.zip(other, u32::saturating_add)
+  }
+
+  /// Takes one magazine from another.
+  ///
+  /// # Arguments
+  /// * `other` - What to take away.
+  ///
+  /// # Returns
+  /// What is left. No count goes below zero.
   #[must_use]
   pub fn saturating_sub(self, other: Magazine) -> Magazine {
+    self.zip(other, u32::saturating_sub)
+  }
+
+  /// Adds standard munitions until there are enough to fill some mounts.
+  ///
+  /// # Arguments
+  /// * `capacity` - What the mounts hold.
+  ///
+  /// # Returns
+  /// This magazine, with at least that many missiles, torpedoes and sand
+  /// barrels in all.
+  #[must_use]
+  fn at_least(self, capacity: Magazine) -> Magazine {
+    self.plus(capacity.room(self))
+  }
+
+  /// Works out how much more fits in a mount, taking this as its capacity.
+  ///
+  /// # Arguments
+  /// * `held` - What the mount holds now.
+  ///
+  /// # Returns
+  /// The free places, for munitions of any type.
+  #[must_use]
+  pub fn room(self, held: Magazine) -> Magazine {
     Magazine {
-      missiles: self.missiles.saturating_sub(other.missiles),
-      torpedoes: self.torpedoes.saturating_sub(other.torpedoes),
-      sand: self.sand.saturating_sub(other.sand),
-      rounds: self.rounds.saturating_sub(other.rounds),
+      missiles: self.of(WeaponType::Missile).saturating_sub(held.of(WeaponType::Missile)),
+      torpedoes: self.of(WeaponType::Torpedo).saturating_sub(held.of(WeaponType::Torpedo)),
+      sand: self.sand.saturating_sub(held.sand),
+      rounds: self.rounds.saturating_sub(held.rounds),
+      ..Magazine::default()
     }
+  }
+
+  /// Picks munitions from these stores to fill a mount's free places: standard
+  /// ones first, then the other types in the order a launcher uses them.
+  ///
+  /// # Arguments
+  /// * `room` - The free places.
+  ///
+  /// # Returns
+  /// What to take from the stores.
+  #[must_use]
+  pub fn fill(self, room: Magazine) -> Magazine {
+    let mut taken = Magazine {
+      sand: self.sand.min(room.sand),
+      rounds: self.rounds.min(room.rounds),
+      ..Magazine::default()
+    };
+    for kind in [WeaponType::Missile, WeaponType::Torpedo] {
+      let mut left = room.of(kind);
+      for (warhead, count) in self.types(kind) {
+        let take = count.min(left);
+        left -= take;
+        if let Some(taken) = taken.count_mut(kind, warhead) {
+          *taken = take;
+        }
+      }
+    }
+    taken
+  }
+
+  /// Picks the munitions a mount goes to sea with: the same mix of types as
+  /// the whole stock, in full salvos where they fit, with at least one salvo of
+  /// each type while there is room.
+  ///
+  /// # Arguments
+  /// * `weapon` - The mount.
+  /// * `capacity` - What it holds.
+  ///
+  /// # Returns
+  /// What to take from this stock.
+  #[must_use]
+  fn share(self, weapon: &Weapon, capacity: Magazine) -> Magazine {
+    let mut taken = Magazine {
+      sand: self.sand.min(capacity.sand),
+      rounds: self.rounds.min(capacity.rounds),
+      ..Magazine::default()
+    };
+    for kind in [WeaponType::Missile, WeaponType::Torpedo] {
+      let types = self.types(kind);
+      let stock = self.of(kind);
+      let wanted = capacity.of(kind).min(stock);
+      let salvo = weapon.full_salvo(kind).max(1);
+      let salvos = wanted.div_ceil(salvo);
+      let mut given = vec![0_u32; types.len()];
+      for _ in 0..salvos {
+        // Whichever type is furthest short of its share of the stock.
+        let next = types
+          .iter()
+          .zip(&given)
+          .enumerate()
+          .filter(|(_, ((_, count), given))| given.saturating_mul(salvo) < *count)
+          .max_by_key(|(index, ((_, count), given))| {
+            let short = i128::from(*count) * i128::from(salvos) - i128::from(**given) * i128::from(stock);
+            (**given == 0, short, std::cmp::Reverse(*index))
+          })
+          .map(|(index, _)| index);
+        let Some(given) = next.and_then(|index| given.get_mut(index)) else {
+          break;
+        };
+        *given += 1;
+      }
+      let mut left = wanted;
+      for ((warhead, count), given) in types.iter().zip(&given) {
+        let take = given.saturating_mul(salvo).min(*count).min(left);
+        left -= take;
+        if let Some(taken) = taken.count_mut(kind, *warhead) {
+          *taken = take;
+        }
+      }
+    }
+    // A type with less than a full salvo leaves places over.
+    let room = capacity.room(taken);
+    taken.plus(self.saturating_sub(taken).fill(room))
   }
 }
 
@@ -2426,19 +2693,17 @@ pub fn mount_capacity(weapon: &Weapon, displacement: u32) -> Magazine {
       missiles: turret_load(WeaponType::Missile, 12),
       torpedoes: 3 * u32::from(weapon.count_of(WeaponType::Torpedo)),
       sand: turret_load(WeaponType::Sand, 20),
-      rounds: 0,
+      ..Magazine::default()
     },
     WeaponMount::Barbette => Magazine {
       missiles: if weapon.has_kind(WeaponType::Missile) { 25 } else { 0 },
       torpedoes: if weapon.has_kind(WeaponType::Torpedo) { 3 } else { 0 },
-      sand: 0,
-      rounds: 0,
+      ..Magazine::default()
     },
     WeaponMount::Bay(_) => Magazine {
       missiles: salvos(WeaponType::Missile),
       torpedoes: salvos(WeaponType::Torpedo),
-      sand: 0,
-      rounds: 0,
+      ..Magazine::default()
     },
     // A spinal's rounds feed it from stores.
     WeaponMount::Battery(_) | WeaponMount::Spinal { .. } => Magazine::default(),
@@ -2448,7 +2713,7 @@ pub fn mount_capacity(weapon: &Weapon, displacement: u32) -> Magazine {
     missiles: one.missiles * mounts,
     torpedoes: one.torpedoes * mounts,
     sand: one.sand * mounts,
-    rounds: 0,
+    ..Magazine::default()
   }
 }
 
@@ -2736,6 +3001,10 @@ impl Ship {
       point_defense_pool: 0,
       repulsor_pool: 0,
       screen_pool: vec![],
+      damper_pool: 0,
+      radiation_damped: false,
+      bomb_pumped_penalty: 0,
+      sand_left: vec![],
       ion_power_loss: 0,
       ion_bandwidth_loss: 0,
       ion_rounds: 0,
@@ -2778,19 +3047,19 @@ impl Ship {
   pub fn full_stock(&self) -> Magazine {
     let displacement = self.design.displacement;
     let stock = Magazine::stated_or_usual(self.design.magazine, self.weapons(), displacement);
-    self
-      .weapons
-      .iter()
-      .flatten()
-      .fold(Magazine::default(), |loads, weapon| {
-        loads.plus(mount_capacity(weapon, displacement))
-      })
-      .max(stock)
+    let loads = self.weapons.iter().flatten().fold(Magazine::default(), |loads, weapon| {
+      loads.plus(mount_capacity(weapon, displacement))
+    });
+    stock.at_least(loads)
   }
 
-  /// Put `total` aboard: each mount filled in order, as far as it goes, and
-  /// the rest to stores. A stated magazine is the ship's whole stock, so no
-  /// design carries more or less than it says.
+  /// Puts a stock of munitions aboard: each mount is filled in order, with the
+  /// same mix of types as the stock, and the rest goes to stores. A stated
+  /// magazine is the ship's whole stock, so no design carries more or less than
+  /// it says.
+  ///
+  /// # Arguments
+  /// * `total` - Everything she is to carry.
   pub fn stock(&mut self, total: Magazine) {
     let displacement = self.design.displacement;
     let mut left = total;
@@ -2798,7 +3067,7 @@ impl Ship {
       .weapons()
       .iter()
       .map(|weapon| {
-        let load = mount_capacity(weapon, displacement).min(left);
+        let load = left.share(weapon, mount_capacity(weapon, displacement));
         left = left.saturating_sub(load);
         load
       })
@@ -2828,13 +3097,60 @@ impl Ship {
     self.loaded.iter().fold(self.magazine, |total, load| total.plus(*load))
   }
 
-  /// Whether a Reload on mount `weapon_id` would put anything in it: it has a
-  /// launcher or sandcaster below its load, and stores hold some of what it
-  /// is missing.
+  /// Whether a Reload on a mount would put anything in it.
+  ///
+  /// # Arguments
+  /// * `weapon_id` - The mount.
+  /// * `warhead` - The type of missile or torpedo to load it with, or `None`
+  ///   to fill it with whatever there is.
+  ///
+  /// # Returns
+  /// Whether stores hold something it has a place for, or could make one for.
   #[must_use]
-  pub fn can_reload(&self, weapon_id: usize) -> bool {
-    let missing = self.capacity(weapon_id).saturating_sub(self.loaded(weapon_id));
-    !missing.min(self.magazine).is_empty()
+  pub fn can_reload(&self, weapon_id: usize, warhead: Option<Warhead>) -> bool {
+    !self.reload_from(self.magazine, weapon_id, warhead).0.is_empty()
+  }
+
+  /// Works out what reloading a mount moves. It fills the mount's free places,
+  /// with standard missiles and torpedoes first. If the gunner asks for one
+  /// type, the mount takes as many of that as it can hold, and what is in the
+  /// way goes back to stores.
+  ///
+  /// # Arguments
+  /// * `stores` - Where the munitions come from: her own stores, or her
+  ///   carrier's.
+  /// * `weapon_id` - The mount.
+  /// * `warhead` - The type asked for, if any. Without any of it in stores,
+  ///   it is as if none had been asked for.
+  ///
+  /// # Returns
+  /// What the mount takes from stores, and what it puts back.
+  #[must_use]
+  pub fn reload_from(&self, stores: Magazine, weapon_id: usize, warhead: Option<Warhead>) -> (Magazine, Magazine) {
+    let capacity = self.capacity(weapon_id);
+    let held = self.loaded(weapon_id);
+    let mut taken = Magazine::default();
+    let mut returned = Magazine::default();
+    if let Some(warhead) = warhead {
+      for kind in [WeaponType::Missile, WeaponType::Torpedo] {
+        let places = capacity.of(kind).saturating_sub(held.count(kind, warhead));
+        let wanted = stores.count(kind, warhead).min(places);
+        if let Some(taken) = taken.count_mut(kind, warhead) {
+          *taken = wanted;
+        }
+        let mut in_the_way = wanted.saturating_sub(capacity.room(held).of(kind));
+        for (other, count) in held.types(kind).into_iter().filter(|(other, _)| *other != warhead) {
+          let back = count.min(in_the_way);
+          in_the_way -= back;
+          if let Some(returned) = returned.count_mut(kind, other) {
+            *returned = back;
+          }
+        }
+      }
+    }
+    let after = held.plus(taken).saturating_sub(returned);
+    let rest = stores.saturating_sub(taken).fill(capacity.room(after));
+    (taken.plus(rest), returned)
   }
 
   /// Gunners beyond the mounts: the crew's `gunnery` list is index-aligned
@@ -3526,18 +3842,22 @@ impl Ship {
   /// # Arguments
   /// * `attacker` - The ship that launched them.
   /// * `kind` - Missiles or torpedoes.
+  /// * `warhead` - Their type.
   /// * `rounds_ago` - Rounds since they were launched.
   ///
   /// # Returns
   /// The tally, to be counted up.
-  pub fn missile_tally(&mut self, attacker: &str, kind: WeaponType, rounds_ago: u32) -> &mut MissileTally {
+  pub fn missile_tally(
+    &mut self, attacker: &str, kind: WeaponType, warhead: Warhead, rounds_ago: u32,
+  ) -> &mut MissileTally {
     let tallies = &mut self.taken.entry(attacker.to_string()).or_default().missiles;
     let index = tallies
       .iter()
-      .position(|tally| tally.kind == kind && tally.rounds_ago == rounds_ago)
+      .position(|tally| tally.kind == kind && tally.warhead == warhead && tally.rounds_ago == rounds_ago)
       .unwrap_or_else(|| {
         tallies.push(MissileTally {
           kind,
+          warhead,
           rounds_ago,
           launched: 0,
           jammed: 0,
@@ -4266,14 +4586,27 @@ impl Ship {
   /// point-defence points, and to missiles only once point defence is spent.
   /// A partial pool stops nothing: one point-defence point left will not
   /// half-destroy a torpedo, and that point stays available for a missile.
-  pub fn take_interception(&mut self, kind: WeaponType) -> bool {
+  ///
+  /// # Arguments
+  /// * `kind` - Missile or torpedo.
+  /// * `warhead` - Its type. Point defence has DM-2 against a bomb-pumped
+  ///   torpedo (High Guard p. 41), so part of the pool is no use against one.
+  ///
+  /// # Returns
+  /// Whether it was stopped.
+  pub fn take_interception(&mut self, kind: WeaponType, warhead: Warhead) -> bool {
     let torpedo = kind == WeaponType::Torpedo;
     if torpedo && self.repulsor_pool > 0 {
       self.repulsor_pool -= 1;
       return true;
     }
     let cost = crate::combat::interception_cost(kind);
-    if self.point_defense_pool >= cost {
+    let no_use = if warhead == Warhead::BombPumped {
+      self.bomb_pumped_penalty
+    } else {
+      0
+    };
+    if self.point_defense_pool >= cost.saturating_add(no_use) {
       self.point_defense_pool -= cost;
       return true;
     }
@@ -4284,11 +4617,51 @@ impl Ship {
     false
   }
 
+  /// Clears the round's defences: point defence, repulsors, screens and sand.
   pub fn clear_point_defense(&mut self) {
     self.point_defense_list.clear();
     self.point_defense_pool = 0;
+    self.bomb_pumped_penalty = 0;
     self.repulsor_pool = 0;
     self.screen_pool.clear();
+    self.damper_pool = 0;
+    self.radiation_damped = false;
+    self.sand_left.clear();
+  }
+
+  /// Turns nuclear dampers on a hit by a nuclear warhead, as many as it takes.
+  ///
+  /// The nuclear warheads that hit a ship in one round are treated as one salvo
+  /// (see FAQ.md). Dampers are turned on it one at a time until they cover the
+  /// damage or there are none left, and what a hit doesn't need goes to the
+  /// next. A damper already angled at a fusion gun this round is spent.
+  ///
+  /// # Arguments
+  /// * `damage` - The hit's damage, after armour.
+  ///
+  /// # Returns
+  /// What the dampers take off the hit. Once one of them has worked, no nuclear
+  /// warhead does radiation damage for the rest of the round.
+  pub fn damp_nuclear(&mut self, damage: u32) -> Screening {
+    let mut screens = 0;
+    for (screen, pool) in self.design.screens.iter().zip(self.screen_pool.iter_mut()) {
+      if *screen != ScreenType::NuclearDamper || self.damper_pool >= damage {
+        continue;
+      }
+      let Some(reduction) = pool.take() else {
+        continue;
+      };
+      screens += 1;
+      self.damper_pool = self.damper_pool.saturating_add(reduction);
+      self.radiation_damped |= reduction > 0;
+    }
+    let reduction = self.damper_pool.min(damage);
+    self.damper_pool -= reduction;
+    Screening {
+      reduction,
+      screens,
+      stops_radiation: self.radiation_damped,
+    }
   }
 
   pub fn set_screen_pool(&mut self, pool: Vec<Option<u32>>) {
@@ -4676,8 +5049,7 @@ impl Ship {
     let craft = self.embarked.get_mut(index)?;
     let mut taken = Magazine::default();
     for weapon_id in 0..craft.weapons().len() {
-      let want = craft.capacity(weapon_id).saturating_sub(craft.loaded(weapon_id));
-      let got = want.min(self.magazine);
+      let (got, _) = craft.reload_from(self.magazine, weapon_id, None);
       if got.is_empty() {
         continue;
       }
@@ -4696,13 +5068,7 @@ impl Ship {
   #[must_use]
   pub fn craft_wants_rearming(&self, index: usize) -> bool {
     self.embarked.get(index).is_some_and(|craft| {
-      (0..craft.weapons().len()).any(|weapon_id| {
-        !craft
-          .capacity(weapon_id)
-          .saturating_sub(craft.loaded(weapon_id))
-          .min(self.magazine)
-          .is_empty()
-      })
+      (0..craft.weapons().len()).any(|weapon_id| !craft.reload_from(self.magazine, weapon_id, None).0.is_empty())
     })
   }
 }
@@ -6468,6 +6834,7 @@ mod tests {
         torpedoes: 0,
         sand: 0,
         rounds: 0,
+        ..Magazine::default()
       },
       ..ShipDesignTemplate::default()
     });
@@ -6512,6 +6879,7 @@ mod tests {
       torpedoes: 0,
       sand: 0,
       rounds: 0,
+      ..Magazine::default()
     };
     ship.fixup_current_values();
     assert_eq!(
@@ -6574,7 +6942,8 @@ mod tests {
         missiles: 12,
         torpedoes: 0,
         sand: 20,
-        rounds: 0
+        rounds: 0,
+        ..Magazine::default()
       }
     );
     assert_eq!(mount_capacity(&rack(3).times(4), 3000).missiles, 48);
@@ -6620,13 +6989,14 @@ mod tests {
         torpedoes: 0,
         sand: 0,
         rounds: 0,
+        ..Magazine::default()
       },
       ..ShipDesignTemplate::default()
     });
     let ship = Ship::new("Short".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     assert_eq!((ship.loaded(0).missiles, ship.loaded(1).missiles), (12, 4));
     assert!(ship.magazine.is_empty());
-    assert!(!ship.can_reload(1), "nothing in stores to reload with");
+    assert!(!ship.can_reload(1, None), "nothing in stores to reload with");
   }
 
   /// A design that states its magazine keeps it; one that does not gets a
@@ -6641,6 +7011,7 @@ mod tests {
         torpedoes: 0,
         sand: 0,
         rounds: 0,
+        ..Magazine::default()
       },
       ..ShipDesignTemplate::default()
     };
@@ -7745,6 +8116,7 @@ mod tests {
             torpedoes: 3 * u32::from(weapon.count_of(WeaponType::Torpedo)),
             sand: 20 * u32::from(weapon.count_of(WeaponType::Sand)),
             rounds: 0,
+            ..Magazine::default()
           })
         });
         assert_eq!(ship.aboard(), before, "{}", design.name);
@@ -8377,7 +8749,7 @@ mod spinal_tests {
     );
     assert_eq!(ship.magazine.rounds, 8, "all of them in stores");
     assert_eq!(ship.loaded(0), Magazine::default());
-    assert!(!ship.can_reload(0), "nothing to reload: they feed it from stores");
+    assert!(!ship.can_reload(0, None), "nothing to reload: they feed it from stores");
     // No rounds on the wire for a ship that has none.
     assert!(serde_json::to_value(Magazine::default()).unwrap().get("rounds").is_none());
   }

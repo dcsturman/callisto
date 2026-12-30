@@ -1,5 +1,6 @@
 import {PowerSystem} from "lib/power";
 import {ShipSystem, ShipSystemName, shipSystemToString, stringToShipSystem} from "lib/entities";
+import type {Warhead} from "lib/warheads";
 import {WeaponType} from "lib/weapon";
 import type {BoostTarget as WireBoostTarget} from "generated/BoostTarget";
 import type {ShipAction} from "generated/ShipAction";
@@ -21,6 +22,8 @@ export type ActionType = {
      * own gunner instead of firing. Absent in state written before reloads.
      */
     reload?: number[];
+    /** The type of missile or torpedo asked for in a reload, by mount. Absent for a mount that takes what there is. */
+    reloadTypes?: {[weapon_id: number]: Warhead};
     /** Reloads withdrawn and not yet seen gone from the server. Transient. */
     unreload?: number[];
     /** One slot per engineer, on the same terms. */
@@ -112,6 +115,11 @@ export type FireAction = {
    */
   salvo_size?: number;
   /**
+   * The type of missile or torpedo to launch. Omitted unless the gunner chose
+   * one, and then the mount launches the first type it holds.
+   */
+  warhead?: Warhead;
+  /**
    * Fire Control points spent on this shot as a DM.
    *
    * The program's score is a pool each round, spent either on firing a mount
@@ -196,7 +204,7 @@ export function actionPayload(actions: ActionType): [string, ShipAction[]][] {
     // Reloads in the order they were chosen, which is the order the server
     // hands out spare gunners.
     for (const weapon_id of value.reload ?? []) {
-      fire_actions.push({ReloadAction: {weapon_id}});
+      fire_actions.push({ReloadAction: {weapon_id, warhead: value.reloadTypes?.[weapon_id]}});
     }
     // Anti-actions go last, after everything they might cancel. The client
     // re-sends its whole action list each time, so a delete placed before the
@@ -383,6 +391,7 @@ function fireActionPayload(fireAction: FireAction): ShipAction {
       // throw. Both are omitted when there is no choice to record.
       firing_kind: fireAction.firing_kind,
       salvo_size: fireAction.salvo_size,
+      warhead: fireAction.warhead,
       // The computer's share of this shot: zero and false are the usual
       // case and stay off the wire.
       fire_control_dm: fireAction.fire_control_dm,
@@ -450,6 +459,8 @@ export function payloadToAction(payload: [string, ShipAction[]][]): ActionType {
       engineer(index, {kind: "SetPower", system, online}),
     );
 
+    const reloads = of(actions, "ReloadAction");
+
     // At most one of each of these per ship.
     const [leadership] = of(actions, "LeadershipCheck");
     const [revive] = of(actions, "ReviveWatch");
@@ -460,7 +471,10 @@ export function payloadToAction(payload: [string, ShipAction[]][]): ActionType {
       fire: of(actions, "FireAction").map((fire) => ({...fire, called_shot_system: fire.called_shot_system ?? null})),
       unfire: of(actions, "DeleteFireAction"),
       pointDefense: of(actions, "PointDefenseAction"),
-      reload: of(actions, "ReloadAction").map((reload) => reload.weapon_id),
+      reload: reloads.map(({weapon_id}) => weapon_id),
+      reloadTypes: Object.fromEntries(
+        reloads.flatMap(({weapon_id, warhead}) => (warhead == null ? [] : [[weapon_id, warhead]])),
+      ),
       sensors,
       engineers,
       computerRepairs: of(actions, "ComputerRepair").flatMap(({system}) => stringToShipSystem(system) ?? []),
