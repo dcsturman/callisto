@@ -40,6 +40,7 @@ use callisto::ship::{
   CounterMeasures, FeatureKind, Goal, Gun, Magazine, Post, Salvo, ShipDesignTemplate, Team, WeaponMount, WeaponType,
 };
 use callisto::software::{Software, SoftwareKind};
+use callisto::warhead::Warhead;
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 
@@ -566,12 +567,33 @@ fn armed(design: &ShipDesignTemplate) -> bool {
   })
 }
 
+/// Whether a design's magazine states missiles or torpedoes of any type but
+/// the standard one.
+///
+/// # Arguments
+/// * `design` - The design.
+///
+/// # Returns
+/// `true` if it carries at least one of another type.
+fn carries_special_munitions(design: &ShipDesignTemplate) -> bool {
+  [WeaponType::Missile, WeaponType::Torpedo].into_iter().any(|kind| {
+    Warhead::for_kind(kind)
+      .iter()
+      .any(|warhead| !warhead.is_standard() && design.magazine.count(kind, *warhead) > 0)
+  })
+}
+
 /// The designs `wanted` picks out, in name order so a seed always draws the
-/// same fight.
+/// same fight. Never one that carries special munitions: the network is not
+/// told a missile's type, so it cannot learn to use or face one.
 fn designs_where<S: std::hash::BuildHasher>(
   designs: &HashMap<String, Arc<ShipDesignTemplate>, S>, wanted: impl Fn(&ShipDesignTemplate) -> bool,
 ) -> Vec<Arc<ShipDesignTemplate>> {
-  let mut eligible: Vec<Arc<ShipDesignTemplate>> = designs.values().filter(|design| wanted(design)).cloned().collect();
+  let mut eligible: Vec<Arc<ShipDesignTemplate>> = designs
+    .values()
+    .filter(|design| !carries_special_munitions(design) && wanted(design))
+    .cloned()
+    .collect();
   eligible.sort_by(|a, b| a.name.cmp(&b.name));
   eligible
 }
@@ -1533,6 +1555,26 @@ mod tests {
       );
     });
     callisto::ship::get_ship_templates_snapshot()
+  }
+
+  /// Adding a design with special munitions leaves every pool as it was.
+  #[test]
+  fn special_munitions_stay_out_of_the_pools() {
+    let designs = designs();
+    let mut armed_specially = ShipDesignTemplate::clone(&skirmishers(&designs)[0]);
+    armed_specially.name = "A Special".to_string();
+    armed_specially.magazine.ion_missiles = 12;
+    assert!(carries_special_munitions(&armed_specially));
+    let mut with_her = HashMap::clone(&designs);
+    with_her.insert(armed_specially.name.clone(), Arc::new(armed_specially));
+    let pool = |designs: &HashMap<String, Arc<ShipDesignTemplate>>| -> Vec<String> {
+      designs_where(designs, |_| true)
+        .iter()
+        .map(|design| design.name.clone())
+        .collect()
+    };
+    assert_eq!(pool(&with_her), pool(&designs));
+    assert!(!pool(&designs).contains(&"Corsair - Nishemani (Ion Refit)".to_string()));
   }
 
   #[test]
