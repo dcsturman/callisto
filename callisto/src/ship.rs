@@ -2916,6 +2916,25 @@ fn all_stations_working(stations: &[StationStatus; BridgeStation::COUNT]) -> boo
   stations.iter().all(|status| *status == StationStatus::Working)
 }
 
+/// Lists the features a ship of this design starts with switched off, such as a
+/// hologram projector. A fitting that draws no Power, like repair drones, has
+/// no switch and is left out.
+///
+/// # Arguments
+/// * `design` - The ship's design.
+///
+/// # Returns
+/// The switched-off features, in the design's order.
+fn features_off(design: &ShipDesignTemplate) -> Vec<PowerSystem> {
+  design
+    .features
+    .iter()
+    .enumerate()
+    .filter(|(_, feature)| feature.power > 0 && !feature.default_on)
+    .map(|(index, _)| PowerSystem::Feature(index))
+    .collect()
+}
+
 impl Ship {
   #[must_use]
   pub fn new(
@@ -2964,17 +2983,7 @@ impl Ship {
       // computer can manage: a crew does not undock with the fire control
       // switched off. What will not fit is left for the engineer to sort out.
       software_running: initial_running(design),
-      // A hologram projector is not running when the ship undocks. Whatever
-      // the design says starts off, starts off -- but only things with a
-      // switch: a fitting that draws no Power, like repair drones, is simply
-      // aboard.
-      offline: design
-        .features
-        .iter()
-        .enumerate()
-        .filter(|(_, feature)| feature.power > 0 && !feature.default_on)
-        .map(|(index, _)| PowerSystem::Feature(index))
-        .collect(),
+      offline: features_off(design),
       basic_power_halved: false,
       overload_drive_attempts: 0,
       overload_plant_attempts: 0,
