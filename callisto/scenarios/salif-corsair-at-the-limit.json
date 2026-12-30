@@ -2,7 +2,20 @@
   "metadata": {
     "name": "Salif: Corsair at the Limit",
     "owner": "dcsturman@gmail.com",
-    "description": "HMS Executor is braking for a stop at the jump line past Salif II with her holographic hull up. Four small ships are close to the line: two far traders and a scout courier burning in toward Salif, and a subsidised merchant, the Fair Dealing. Any of them could be what they seem."
+    "description": "HMS Executor is braking for a stop at the jump line past Salif II with her holographic hull up. Four small ships are close to the line: two far traders and a scout courier burning in toward Salif, and a subsidised merchant, the Fair Dealing. Any of them could be what they seem.",
+    "camera": {
+      "position": [
+        1024040000000.0,
+        8000000.0,
+        1000000.0
+      ],
+      "quaternion": [
+        -0.061628,
+        0.704416,
+        0.061628,
+        0.704416
+      ]
+    }
   },
   "planets": [
     {
