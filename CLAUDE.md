@@ -44,6 +44,8 @@ Then start the frontend separately as above. The override mounts `./callisto/sce
 
 Entry flow: `main.rs` binds a `TcpListener`, optionally upgrades each connection to TLS (gated by the `no_tls_upgrade` feature), then to a WebSocket via `tokio_tungstenite::accept_hdr_async`. A `HeaderCallback` extracts the session-key cookie during the handshake. Established sockets are forwarded over an mpsc channel to a single long-running `Processor` task.
 
+The crate's `server` feature, on by default, holds what only the running server needs: `main.rs`, `processor.rs`, `player.rs`, `ai_service.rs`, `gcs.rs` (Google storage) and their libraries. `ai-ships` and `rl-env` leave it out, so that they compile only the rules of the game. Put new server-only code and libraries behind it. Without it, a `gs://` path gives an error.
+
 Core types and where they live:
 
 - `processor::Processor` — owns the WS connection receiver, the auth template and the `server::GameTable` (every running game, its scenario and who is in it). Multiplexes incoming WS frames against connection events and reload notifications using `futures::select`.
