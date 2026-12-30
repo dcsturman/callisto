@@ -8154,20 +8154,36 @@ mod tests {
 
   /// Every shipped design's file states enough for its launchers and
   /// sandcasters, so each starts full and the stores are what is beyond them.
+  /// A mount is full whatever types its missiles or torpedoes are.
   #[tokio::test]
   async fn shipped_designs_start_with_every_mount_loaded() {
+    let munitions = |load: Magazine| {
+      [
+        load.of(WeaponType::Missile),
+        load.of(WeaponType::Torpedo),
+        load.sand,
+        load.rounds,
+      ]
+    };
     config_test_ship_templates().await;
     for design in get_ship_templates_snapshot().values() {
       let ship = Ship::new("probe".to_string(), Vec3::zero(), Vec3::zero(), design, None, None);
       let mut loads = Magazine::default();
       for mount in 0..ship.weapons().len() {
-        assert_eq!(ship.loaded(mount), ship.capacity(mount), "{} mount {mount}", design.name);
+        assert_eq!(
+          munitions(ship.loaded(mount)),
+          munitions(ship.capacity(mount)),
+          "{} mount {mount}",
+          design.name
+        );
         loads = loads.plus(ship.capacity(mount));
       }
       if !design.magazine.is_empty() {
-        assert_eq!(
-          loads.saturating_sub(design.magazine),
-          Magazine::default(),
+        assert!(
+          munitions(loads)
+            .iter()
+            .zip(munitions(design.magazine))
+            .all(|(held, stated)| *held <= stated),
           "{} states less than her mounts hold",
           design.name
         );

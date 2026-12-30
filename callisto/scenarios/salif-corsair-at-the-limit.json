@@ -1,0 +1,219 @@
+{
+  "metadata": {
+    "name": "Salif: Corsair at the Limit",
+    "owner": "dcsturman@gmail.com",
+    "description": "HMS Executor is braking for a stop at the jump line past Salif II with her holographic hull up. A Directorate patrol boat waits there. So does a subsidised merchant, the Fair Dealing, close to the jump line on its way out. The merchant is a Theev corsair."
+  },
+  "planets": [
+    {
+      "name": "Salif Primary",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#f4f6ff",
+      "radius": 11850000000.0,
+      "mass": 3.978e+30
+    },
+    {
+      "name": "Corvus Crest",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        288000000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#ffb36b",
+      "radius": 420000000.0,
+      "mass": 1e+30
+    },
+    {
+      "name": "Salif",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!mars",
+      "radius": 4800000.0,
+      "mass": 2.5e+24
+    },
+    {
+      "name": "Salif II",
+      "position": [
+        958000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!moon",
+      "radius": 800000.0,
+      "mass": 7e+21
+    }
+  ],
+  "ships": [
+    {
+      "name": "HMS Executor",
+      "position": [
+        1023934675960.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        105915.59999999999,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            -58.842,
+            0.0,
+            0.0
+          ],
+          1800
+        ],
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "HMS Executor",
+      "team": "Blue",
+      "goal": "escape",
+      "contacts": [
+        "Directorate Patrol Boat",
+        "Fair Dealing"
+      ],
+      "orders": "You are braking for the jump line, half an hour from a stop 30,000 km clear of it. Your holographic hull is on, to hide that you are a Harrier. A Directorate patrol boat is waiting there. A subsidised merchant is nearby on its way out. Stop, keep Power for the jump drive, and jump without showing what ship you are.",
+      "offline": [
+        {
+          "Weapon": 0
+        },
+        {
+          "Weapon": 1
+        }
+      ],
+      "basic_power_halved": true
+    },
+    {
+      "name": "Directorate Patrol Boat",
+      "position": [
+        1024030000000.0,
+        -15000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Customs Patrol Boat (Ion Refit)",
+      "team": "Red",
+      "goal": "hold",
+      "contacts": [
+        "HMS Executor",
+        "Fair Dealing"
+      ],
+      "orders": "You know where HMS Executor must stop to jump, and you are waiting there. Your job is to stop her and board her, not to destroy her. Hail her to heave to. If she will not, use the ion barbette: every hit drains her Power, and a ship with no power for her jump drive cannot leave. Match her speed and stay with her; an ion hit is wasted if she drifts away before you can board. The Fair Dealing is a merchant and none of your business unless she opens fire.",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 0,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "controller": "AI",
+      "active_sensors": true,
+      "transmitting": true
+    },
+    {
+      "name": "Fair Dealing",
+      "position": [
+        1024030000000.0,
+        1000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Corsair - Nishemani (Ion Refit)",
+      "team": "Green",
+      "goal": "raid",
+      "contacts": [
+        "HMS Executor",
+        "Directorate Patrol Boat"
+      ],
+      "orders": "You are a Theev corsair disguised as a subsidised merchant. Keep to Thrust 1 and hold fire until HMS Executor is within Short range (1,250 km). Then fire every ion missile you have at her, every round, to take her Power. Use your lasers only if she is about to jump. You want her and her passenger in one piece: stop firing if she stops running.",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 1,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 2,
+        "gunnery": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "leadership": 2
+      },
+      "active_sensors": false,
+      "transmitting": true,
+      "controller": "AI"
+    }
+  ]
+}
