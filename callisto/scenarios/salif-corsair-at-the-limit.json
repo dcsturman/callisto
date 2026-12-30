@@ -108,7 +108,7 @@
         "Directorate Patrol Boat",
         "Fair Dealing"
       ],
-      "orders": "You are braking for the jump line, half an hour from a stop 30,000 km clear of it. Your holographic hull is on, to hide that you are a Harrier. A Directorate patrol boat is waiting there. A subsidised merchant is nearby on its way out. Stop, keep Power for the jump drive, and jump without showing what ship you are.",
+      "orders": "Escape: get clear of the jump limit and jump out. Nothing else matters as much. You are braking for the jump line, half an hour from a stop 30,000 km clear of it. A Directorate patrol boat is waiting there. A subsidised merchant is nearby on its way out. Your holographic hull is on, to hide that you are a Harrier. Keep it up if you can, but drop it if you need its Power for the jump drive.",
       "offline": [
         {
           "Weapon": 0
@@ -195,7 +195,7 @@
         "HMS Executor",
         "Directorate Patrol Boat"
       ],
-      "orders": "You are a Theev corsair disguised as a subsidised merchant. Keep to Thrust 1 and hold fire until HMS Executor is within Short range (1,250 km). Then fire every ion missile you have at her, every round, to take her Power. Use your lasers only if she is about to jump. You want her and her passenger in one piece: stop firing if she stops running.",
+      "orders": "You are a Theev corsair, and you have passed as a subsidised merchant to get this close to the jump line. HMS Executor is coming here to jump, and you want her and her passenger. Don't let her leave. Fire your ion missiles at her every round, from as far out as they will reach, to take the Power she needs for her jump drive. Use your lasers on her whenever they are in range, to keep her crew busy.",
       "crew": {
         "pilot": 2,
         "engineering_jump": 1,
@@ -211,7 +211,7 @@
         ],
         "leadership": 2
       },
-      "active_sensors": false,
+      "active_sensors": true,
       "transmitting": true,
       "controller": "AI"
     }
