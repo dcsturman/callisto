@@ -9455,7 +9455,7 @@ mod tests {
   async fn a_jump_is_recorded_as_a_departure() {
     use crate::software::SoftwareKind;
     config_test_ship_templates().await;
-    for seed in 0..12 {
+    for seed in 0..30 {
       let name = "./tests/scenarios/jump.json";
       let bytes = fs::read(name).expect("the jump lesson's scenario");
       let mut entities =
@@ -11238,6 +11238,68 @@ mod warhead_tests {
     assert_eq!(target(&mut entities).available_power(), full);
   }
 
+  /// Ion missiles that hit round after round don't keep each other's losses
+  /// going: each round she is short only of what was said the round before.
+  #[test]
+  fn ion_missiles_in_consecutive_rounds_do_not_pile_up() {
+    let mut entities = duel(Magazine::default());
+    let full = target(&mut entities).available_power();
+    // By how many rounds after the hit each loss still runs.
+    let mut running = [0_u32; 4];
+    let mut hits = 0;
+    for seed in 0..30 {
+      salvo(&mut entities, WeaponType::Missile, 1, Warhead::Ion);
+      let said = update(&mut entities, seed);
+      running.rotate_left(1);
+      running[3] = 0;
+      if let Some((_, tail)) = said.split_once(" loses ") {
+        let power: u32 = tail.split(' ').next().unwrap().parse().unwrap();
+        let rounds = (1..=3).find(|n| said.contains(&format!("the next {n} rounds"))).unwrap_or(1);
+        for left in &mut running[..rounds] {
+          *left += power;
+        }
+        hits += 1;
+      }
+      let target = target(&mut entities);
+      assert_eq!(full - target.available_power(), running[0], "seed {seed}: {said}");
+      assert_eq!(target.ion_power_loss, running[0]);
+    }
+    assert!(hits >= 6, "{hits}");
+  }
+
+  /// A hit is reported at what it costs in the round it counts for, even when
+  /// an earlier one has left nothing in this round.
+  #[test]
+  fn an_ion_missile_hit_is_counted_in_the_next_round() {
+    let mut entities = duel(Magazine::default());
+    target(&mut entities).apply_ion_damage(100_000, 1);
+    assert_eq!(target(&mut entities).available_power(), 0);
+    salvo(&mut entities, WeaponType::Missile, 12, Warhead::Ion);
+    let said = update(&mut entities, 3);
+    let left = target(&mut entities).available_power();
+    assert!(left > 0 && left < 100_000, "{said}");
+    assert!(said.contains(&format!("{} power lost", 100_000 - left)), "{said}");
+  }
+
+  /// A type sent with a gun's order means nothing: the shot is the same, and it
+  /// spends no nuclear dampers.
+  #[test]
+  fn a_type_sent_with_a_gun_is_ignored() {
+    let shoot = |warhead| {
+      let mut entities = duel(Magazine::default());
+      let beam = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 3);
+      let mut design = (*entities.ships["Shooter"].design).clone();
+      design.weapons = vec![beam];
+      entities.add_ship("Shooter".to_string(), Vec3::zero(), Vec3::zero(), &Arc::new(design), None, None);
+      target(&mut entities).set_screen_pool(vec![Some(20); 2]);
+      let said = fire(&mut entities, warhead);
+      (said, serde_json::to_value(&entities).unwrap())
+    };
+    let plain = shoot(None);
+    assert!(plain.0.contains("beam"), "{}", plain.0);
+    assert_eq!(shoot(Some(Warhead::Nuclear)), plain);
+  }
+
   /// Nuclear dampers take what they rolled off the round's nuclear missiles
   /// as a whole, and the radiation with it.
   #[test]
@@ -11316,6 +11378,17 @@ mod warhead_tests {
     assert!(ship.take_interception(torpedo, Warhead::BombPumped));
     assert!(!ship.take_interception(torpedo, Warhead::BombPumped));
     assert!(ship.take_interception(torpedo, Warhead::Plasma), "5 points are left");
+
+    // Missiles that come first use up what is no use against the torpedoes.
+    ship.set_point_defense_pool(10);
+    ship.bomb_pumped_penalty = 4;
+    for _ in 0..4 {
+      assert!(ship.take_interception(WeaponType::Missile, Warhead::Standard));
+    }
+    for _ in 0..3 {
+      assert!(ship.take_interception(torpedo, Warhead::BombPumped));
+    }
+    assert!(!ship.take_interception(torpedo, Warhead::BombPumped));
   }
 
   /// A plasma torpedo ignores ten points of armour.

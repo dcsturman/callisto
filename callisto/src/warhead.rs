@@ -70,16 +70,29 @@ impl Warhead {
   /// fires neither missiles nor torpedoes.
   #[must_use]
   pub const fn for_kind(kind: WeaponType) -> &'static [Warhead] {
-    #[allow(clippy::wildcard_enum_match_arm)]
     match kind {
       WeaponType::Missile => &MISSILES,
       WeaponType::Torpedo => &TORPEDOES,
-      _ => &[],
+      WeaponType::Beam
+      | WeaponType::Pulse
+      | WeaponType::Sand
+      | WeaponType::Particle
+      | WeaponType::Fusion
+      | WeaponType::Plasma
+      | WeaponType::Railgun
+      | WeaponType::Meson
+      | WeaponType::MassDriver
+      | WeaponType::Repulsor
+      | WeaponType::Ion
+      | WeaponType::PointDefense => &[],
     }
   }
 
   /// Whether this is a standard missile or torpedo. It takes a reference
   /// because that is what `skip_serializing_if` calls.
+  ///
+  /// # Returns
+  /// `true` for the standard type.
   #[allow(clippy::trivially_copy_pass_by_ref)]
   #[must_use]
   pub fn is_standard(&self) -> bool {
@@ -88,6 +101,9 @@ impl Warhead {
 
   /// Whether the warhead is nuclear, so that nuclear dampers stop it and it
   /// has the Radiation trait.
+  ///
+  /// # Returns
+  /// `true` for the nuclear type.
   #[must_use]
   pub fn is_nuclear(self) -> bool {
     self == Warhead::Nuclear
@@ -232,7 +248,10 @@ impl Warhead {
     }
   }
 
-  /// The type on its own, in lower case: "ion".
+  /// Names the type on its own.
+  ///
+  /// # Returns
+  /// The name in lower case, such as "ion".
   #[must_use]
   pub const fn label(self) -> &'static str {
     match self {

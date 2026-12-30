@@ -654,8 +654,12 @@ round's nuclear hits after it do radiation damage.
 
 Each damper works once a round. One angled at a fusion gun is not there for the missiles that land later in
 the round, and one the missiles did not need is simply not used. The missiles land after the direct fire, so
-fusion guns are met first. The book takes 1DD, ten times as much, off a Destructive weapon. No nuclear
-missile or torpedo here is Destructive, so 2D it is.
+fusion guns are met first.
+
+House rule: a damper always takes off 2D. Nuclear missiles (1DD) and torpedoes (2DD) are Destructive, and
+against a Destructive weapon the book's damper takes off 1DD, ten times as much as 1D. Callisto treats the
+round's nuclear warheads as one salvo and uses the plain 2D for all of them, which keeps one rule for every
+nuclear hit.
 
 #### Rule enforced — a Virtual Gunner can crew a screen
 "On a military ship, one virtual gunner may replace the gunner crewing a turret, barbette, bay or screen"
@@ -1258,7 +1262,8 @@ The type belongs to the ammunition, not the launcher: any rack fires any missile
 - **Ion.** Each missile that hits takes its roll times its Effect off the target's Power, whatever her armour,
   and does no damage to her hull. The loss lasts the whole round after the missiles land, or D3 rounds with an
   Effect of 6 or more. The book's missiles land in time to matter in the round they hit; Callisto's land as
-  the round ends, so counting that one would leave nothing of the effect.
+  the round ends, so counting that one would leave nothing of the effect. Losses add up while they overlap,
+  and each comes back in its own time, an ion cannon's included.
 - **Nuclear** warheads are marked in red wherever they are listed. Nuclear dampers meet them (see *nuclear
   dampers meet a round's nuclear missiles as one salvo*).
 - **Bomb-pumped** torpedoes go off short of the ship and hit her with X-ray lasers. Point defence has DM-2

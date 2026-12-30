@@ -119,7 +119,10 @@ impl Missile {
     max_acceleration(&self.weapon, self.warhead)
   }
 
-  /// Names what is in the salvo: "missile", "nuclear torpedo".
+  /// Names what is in the salvo.
+  ///
+  /// # Returns
+  /// The name in lower case, such as "missile" or "nuclear torpedo".
   #[must_use]
   pub fn kind_name(&self) -> String {
     self.warhead.name(self.weapon.primary_kind())
