@@ -1227,6 +1227,11 @@ impl Entities {
     }
 
     let name = ship.name.clone();
+    // A berth is checked before anything changes, so a refusal leaves a new
+    // ship off the plot and a reserve in reserve.
+    if let Some(carrier) = &ship.aboard {
+      self.berth_check(&name, carrier, design.displacement)?;
+    }
     // A reserve being edited comes onto the plot for the edit, so every change
     // below applies to her as to any ship, and goes back unless told otherwise.
     let was_reserve = match self.reserves.iter().position(|held| held.get_name() == name) {
@@ -1238,11 +1243,6 @@ impl Entities {
       }
       None => false,
     };
-    // A berth is checked before the ship exists, so a refusal leaves nothing
-    // behind on the plot.
-    if let Some(carrier) = &ship.aboard {
-      self.berth_check(&name, carrier, design.displacement)?;
-    }
     self.add_ship(ship.name, ship.position, ship.velocity, design, ship.crew, ship.weapons);
 
     // Applied after creation, as `add_ship` already takes six arguments. Absent leaves the normal running state a
@@ -1306,7 +1306,8 @@ impl Entities {
       self.embark_ship(&name, carrier)?;
     }
 
-    if ship.reserve.unwrap_or(was_reserve) {
+    // A reserve sent aboard a carrier is no longer a reserve.
+    if ship.aboard.is_none() && ship.reserve.unwrap_or(was_reserve) {
       self.hold_in_reserve(&name)?;
     }
 
@@ -6570,7 +6571,7 @@ mod tests {
   /// nearby defender close enough that the missile would impact during the
   /// same round's `update_all`, the defender's `JamMissiles` action must
   /// still be able to destroy it. This is the bug fixed by moving the
-  /// `JamMissiles` pass to after `fire_actions` in `Player::update`. Here
+  /// `JamMissiles` pass to after `fire_actions` in `Entities::play_round`. Here
   /// we exercise the same ordering directly on `Entities`: launch the
   /// missile, then run the jam pass, and confirm the just-launched missile
   /// is destroyed (and never had a chance to impact).
@@ -9663,6 +9664,37 @@ mod tests {
       ]}"#,
     );
     assert!(doubled.contains("both in play and held in reserve"), "{doubled}");
+  }
+
+  /// Sending a reserve aboard a carrier ends her time in reserve, and a carrier
+  /// that can't take her leaves her there as she was.
+  #[tokio::test]
+  async fn a_reserve_goes_aboard_only_a_carrier_that_takes_her() {
+    config_test_ship_templates().await;
+    let json = r#"{"ships": [
+      {"name": "Host", "position": [0,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Strike Carrier - Wind"},
+      {"name": "Merchant", "position": [0,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Buccaneer"},
+      {"name": "Flea", "position": [5e7,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Light Fighter", "reserve": true}
+    ]}"#;
+    let designs = get_ship_templates_snapshot();
+    let mut entities = Entities::parse_bytes_with_ship_templates(json.as_bytes(), "t", designs.clone()).unwrap();
+    let send_aboard = |entities: &mut Entities, carrier: &str| {
+      let request = serde_json::json!({
+        "name": "Flea", "position": [0, 0, 0], "velocity": [0, 0, 0], "design": "Light Fighter", "aboard": carrier
+      });
+      entities.place_ship(serde_json::from_value(request).unwrap(), &designs["Light Fighter"])
+    };
+
+    let before = serde_json::to_value(&entities).unwrap();
+    for carrier in ["Nobody", "Merchant", "Flea"] {
+      assert!(send_aboard(&mut entities, carrier).is_err(), "{carrier}");
+      assert_eq!(serde_json::to_value(&entities).unwrap(), before, "{carrier}");
+    }
+
+    send_aboard(&mut entities, "Host").unwrap();
+    assert!(!entities.is_reserve("Flea"));
+    assert!(!entities.ships.contains_key("Flea"));
+    assert!(entities.ships["Host"].craft_aboard("Flea").is_some());
   }
 
   /// Holding a ship back takes her out of everyone's picture: no contact,
