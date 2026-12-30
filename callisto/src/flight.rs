@@ -26,7 +26,7 @@ use crate::action::ShipAction;
 use crate::combat::{find_range_band, roll, roll_dice, STANDARD_ROLL_THRESHOLD};
 use crate::entity::{Entities, Entity, Vec3, G};
 use crate::payloads::{EffectMsg, MessageCategory};
-use crate::ship::{BridgeStation, FlightOp, FlightOpKind, Range, Ship, MAX_SQUADRON};
+use crate::ship::{BridgeStation, FlightOp, FlightOpKind, Range, Ship, WeaponType, MAX_SQUADRON};
 use crate::{debug, warn};
 
 /// Craft of this tonnage and up take 1D rounds through a berth rather than
@@ -543,13 +543,16 @@ pub fn end_round(entities: &mut Entities, snapshot: &BTreeMap<String, Ship>, rng
       if let Some(taken) = carrier.rearm_craft(index) {
         let stores = carrier.magazine;
         let counts: Vec<String> = [
-          ("missiles", taken.missiles, stores.missiles),
-          ("torpedoes", taken.torpedoes, stores.torpedoes),
-          ("sand canisters", taken.sand, stores.sand),
+          ("missiles", WeaponType::Missile),
+          ("torpedoes", WeaponType::Torpedo),
+          ("sand canisters", WeaponType::Sand),
         ]
         .into_iter()
-        .filter(|(_, got, _)| *got > 0)
-        .map(|(what, got, left)| format!("{got} {what} ({left} left in stores)"))
+        .filter(|(_, kind)| taken.of(*kind) > 0)
+        .map(|(what, kind)| {
+          let mix = taken.mix(kind).map_or_default(|mix| format!(": {mix}"));
+          format!("{} {what}{mix} ({} left in stores)", taken.of(kind), stores.of(kind))
+        })
         .collect();
         effects.push(
           EffectMsg::about(

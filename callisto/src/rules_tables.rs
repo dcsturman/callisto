@@ -855,6 +855,7 @@ impl CargoHit {
 mod tests {
   use super::*;
   use crate::ship::BaySize;
+  use crate::warhead::Warhead;
   use strum::IntoEnumIterator;
 
   // Derived from the enums rather than written out, so a new weapon or mount
@@ -1016,6 +1017,9 @@ mod tests {
     let WeaponProfile {
       tl,
       damage_dice,
+      // Only a missile or torpedo that isn't standard has one, and these are
+      // the profiles for standard ones.
+      damage_factor: _,
       hit_mod,
       max_range,
       ap,
@@ -1108,6 +1112,26 @@ mod tests {
         Some((format!("{kind:?}"), row.to_string()))
       })
       .collect();
+    let warheads: Vec<_> = [WeaponType::Missile, WeaponType::Torpedo]
+      .into_iter()
+      .map(|kind| {
+        let rows: Vec<_> = Warhead::for_kind(kind)
+          .iter()
+          .map(|warhead| {
+            let rules = warhead.rules(kind);
+            let row = serde_json::json!({
+              "tl": rules.tl,
+              "thrust": rules.thrust,
+              "damageDice": rules.damage_dice,
+              "factor": rules.factor,
+              "ap": rules.ap,
+            });
+            (format!("{warhead:?}"), row.to_string())
+          })
+          .collect();
+        (format!("{kind:?}"), object(4, &rows))
+      })
+      .collect();
     let improvement_tons: Vec<u32> = (0..=3).map(|levels| spinal_improvement(levels).0).collect();
 
     let file = object(
@@ -1117,6 +1141,7 @@ mod tests {
         ("mountPower".to_string(), object(2, &mounts)),
         ("weapons".to_string(), object(2, &weapons)),
         ("spinals".to_string(), object(2, &spinals)),
+        ("warheads".to_string(), object(2, &warheads)),
         (
           "spinalImprovementTons".to_string(),
           serde_json::json!(improvement_tons).to_string(),

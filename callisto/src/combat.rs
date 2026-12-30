@@ -22,6 +22,7 @@ use crate::ship::{
   Sensors, Ship, ShipSystem, SystemDamage, Weapon, WeaponMount, WeaponProfile, WeaponType,
 };
 use crate::software::SoftwareKind;
+use crate::warhead::Warhead;
 use crate::{debug, error, info, warn};
 use tracing::event;
 use tracing::Level;
@@ -376,7 +377,7 @@ fn resolve_attack(
     shot,
   ) {
     Ok(landing) => {
-      let screening = defender.angle_screens(&[landing.incoming()]).pop().unwrap_or_default();
+      let screening = landing.screened_by(defender);
       land(landing, screening, defender, rng, shot)
     }
     Err(effects) => effects,
@@ -400,6 +401,9 @@ struct Shot {
   /// Hull damage done, after armour, screens and multiples.
   damage: u32,
   criticals: u32,
+  /// The Power an ion missile or torpedo took, and the rounds after this one
+  /// that it lasts. `None` for anything else.
+  drained: Option<(u32, u8)>,
 }
 
 /// The most rolls a volley's hover lists before it says how many more.
@@ -493,7 +497,8 @@ fn fire_volley(
       &mut shot,
     ) {
       Ok(landing) if !defender.has_screens_for(landing.kind) => {
-        (land(landing, Screening::default(), defender, rng, &mut shot), None)
+        let screening = landing.screened_by(defender);
+        (land(landing, screening, defender, rng, &mut shot), None)
       }
       Ok(landing) => (vec![], Some(landing)),
       Err(said) => (said, None),
@@ -510,7 +515,7 @@ fn fire_volley(
   Volley {
     attacker: attacker.get_name().to_string(),
     defender: defender.get_name().to_string(),
-    weapon_name: String::from(&firing.kind),
+    weapon_name: firing.warhead.unwrap_or_default().name(firing.kind),
     title: title.map(str::to_string),
     shots,
     fired,
@@ -563,7 +568,9 @@ impl Volley {
     let mut outcomes: Vec<Shot> = Vec::with_capacity(fired.len());
     for one in fired {
       // The first effect is the shot's own line, which the summary replaces.
-      for effect in one.said.into_iter().skip(1) {
+      // An ion missile's last says what Power it took, and so does the summary.
+      let own = one.said.len() - usize::from(one.shot.drained.is_some());
+      for effect in one.said.into_iter().take(own).skip(1) {
         match effect {
           EffectMsg::ShipImpact { .. } | EffectMsg::BeamHit { .. } => {
             visual.get_or_insert(effect);
@@ -580,7 +587,11 @@ impl Volley {
     let criticals: u32 = outcomes.iter().map(|shot| shot.criticals).sum();
 
     let mut line = format!("%s {title} -> %t: {hits} of {shots} hit");
-    if hits > 0 {
+    let drained: Vec<(u32, u8)> = outcomes.iter().filter_map(|shot| shot.drained).collect();
+    if let Some(rounds) = drained.iter().map(|(_, rounds)| *rounds).max() {
+      let power: u64 = drained.iter().map(|(power, _)| u64::from(*power)).sum();
+      let _ = write!(line, ", {power} power lost for {}", ion_term(rounds));
+    } else if hits > 0 {
       let _ = write!(line, ", {damage} damage");
     }
     if criticals > 0 {
@@ -616,10 +627,11 @@ impl Volley {
         outcomes
           .iter()
           .filter(|shot| shot.hit)
-          .map(|shot| shot.damage.to_string())
+          .map(|shot| shot.drained.map_or(shot.damage, |(power, _)| power).to_string())
           .collect(),
       );
-      let _ = write!(arithmetic, " · damage {damages}");
+      let what = if drained.is_empty() { "damage" } else { "power lost" };
+      let _ = write!(arithmetic, " · {what} {damages}");
     }
 
     let category = if hits > 0 {
@@ -667,7 +679,10 @@ fn aim(
   // weapon is mounted, so everything below reads from the profile rather than
   // from the weapon type alone.
   let Some(profile) = profile_for(firing.kind, firing.mount).map(|p| {
-    p.with_modifiers(firing.kind, firing.modifiers)
+    firing
+      .warhead
+      .unwrap_or_default()
+      .arm(firing.kind, p.with_modifiers(firing.kind, firing.modifiers))
       .on_hull(attacker.design.displacement)
   }) else {
     error!(
@@ -898,7 +913,7 @@ fn aim(
     rng,
   ));
   let effect_damage = if profile.salvo.is_some() { 0 } else { effect };
-  let mut damage = roll + effect_damage;
+  let mut damage = roll.saturating_mul(profile.damage_factor) + effect_damage;
 
   // The damage arithmetic, accumulated as it happens rather than reconstructed
   // afterwards -- armour, screens, turret bonus and Damage Multiple are applied
@@ -906,6 +921,15 @@ fn aim(
   // final number alone. "How did we get to 5?" should be answerable from the
   // results log without opening the debug output.
   let mut terms = vec![format!("{}D {roll}", profile.damage_dice)];
+  if profile.damage_factor > 1 {
+    terms.push(format!("x{}", profile.damage_factor));
+  }
+  // An ion warhead's Power loss is its roll times the Effect too, which is at
+  // least 1 wherever it multiplies (High Guard pp. 38 and 41; see FAQ.md).
+  if profile.ion && profile.salvo.is_some() {
+    damage = damage.saturating_mul(effect.max(1));
+    terms.push(format!("x{} effect", effect.max(1)));
+  }
   if profile.salvo.is_none() {
     terms.push(format!("+{effect} effect"));
   }
@@ -1014,6 +1038,7 @@ fn aim(
     attacker: attacker_name.to_string(),
     origin: attacker.get_position(),
     kind: firing.kind,
+    warhead: firing.warhead.unwrap_or_default(),
     mount: MountClass::from(firing.mount),
     salvo: profile.salvo.is_some(),
     ion: profile.ion,
@@ -1040,6 +1065,8 @@ pub(crate) struct Landing {
   attacker: String,
   origin: Vec3,
   kind: WeaponType,
+  /// The type of missile or torpedo. Standard for any other weapon.
+  warhead: Warhead,
   mount: MountClass,
   salvo: bool,
   ion: bool,
@@ -1057,6 +1084,22 @@ impl Landing {
   /// What the screens see: the weapon, and the damage after the multiple.
   fn incoming(&self) -> (WeaponType, u32) {
     (self.kind, self.damage)
+  }
+
+  /// Turns the defender's screens on this hit, with no other to consider.
+  ///
+  /// # Arguments
+  /// * `defender` - The ship it hit.
+  ///
+  /// # Returns
+  /// What her screens take off it. Nuclear dampers are what meets a nuclear
+  /// warhead.
+  fn screened_by(&self, defender: &mut Ship) -> Screening {
+    if self.warhead.is_nuclear() {
+      defender.damp_nuclear(self.damage)
+    } else {
+      defender.angle_screens(&[self.incoming()]).pop().unwrap_or_default()
+    }
   }
 }
 
@@ -1079,6 +1122,21 @@ fn land(
   effects
 }
 
+/// Says how long the Power an ion missile or torpedo takes is gone for.
+///
+/// # Arguments
+/// * `rounds` - The rounds after this one that it lasts.
+///
+/// # Returns
+/// The words that follow "for": "the next round", or "the next 2 rounds".
+fn ion_term(rounds: u8) -> String {
+  if rounds == 1 {
+    "the next round".to_string()
+  } else {
+    format!("the next {rounds} rounds")
+  }
+}
+
 /// [`land`], short of noting the hit.
 #[allow(clippy::too_many_lines)]
 fn land_hit(
@@ -1088,6 +1146,7 @@ fn land_hit(
     attacker,
     origin,
     kind,
+    warhead,
     mount,
     salvo,
     ion,
@@ -1106,18 +1165,22 @@ fn land_hit(
   // Each screen's reduction is spent on this hit alone, so whatever it did
   // not need is lost.  The line shows the damage the screens met, then what
   // they took off it.
-  if screening.screens > 0 {
+  if screening.screens > 0 || screening.reduction > 0 {
     let screened = screening.reduction.min(damage);
     debug!(
       "(Combat.attack) {} screen(s) on {} absorb {screened} of {damage} damage.",
       screening.screens,
       defender.get_name()
     );
-    terms.push(format!(
-      "= {damage}, -{screened} screens ({} screen{})",
-      screening.screens,
-      if screening.screens == 1 { "" } else { "s" }
-    ));
+    terms.push(if warhead.is_nuclear() {
+      format!("= {damage}, -{screened} nuclear dampers")
+    } else {
+      format!(
+        "= {damage}, -{screened} screens ({} screen{})",
+        screening.screens,
+        if screening.screens == 1 { "" } else { "s" }
+      )
+    });
     damage -= screened;
     if damage == 0 {
       return vec![EffectMsg::outcome(
@@ -1173,8 +1236,13 @@ fn land_hit(
     // Power lasts for D3 rounds."
     let rounds = if effect >= 6 { roll_dice_d3(rng) } else { 1 };
     let before = defender.available_power();
-    defender.apply_ion_damage(damage, rounds);
+    // Missiles land at the end of a round, after its actions, so that round
+    // isn't one of the target's: the loss runs through the next.
+    defender.apply_ion_damage(damage, if salvo { rounds + 1 } else { rounds });
     let drained = before - defender.available_power();
+    if salvo {
+      shot.drained = Some((drained, rounds));
+    }
 
     debug!(
       "(Combat.attack) {attacker_name} drains {drained} power from {} for {rounds} round(s).",
@@ -1185,7 +1253,15 @@ fn land_hit(
       EffectMsg::about(
         attacker_name,
         MessageCategory::Damage,
-        format!("%t loses {drained} power to %s's ion cannon for {rounds} round(s)."),
+        if salvo {
+          format!(
+            "%t loses {drained} power to %s's {} for {}.",
+            warhead.name(kind),
+            ion_term(rounds)
+          )
+        } else {
+          format!("%t loses {drained} power to %s's ion cannon for {rounds} round(s).")
+        },
       )
       .at(defender.get_name()),
     );
@@ -1291,7 +1367,7 @@ fn land_hit(
   shot.damage = damage;
   // Hull lost to a Radiation weapon wears the crew down (High Guard p. 31);
   // only hull the ship had counts, as for the criticals above.
-  if radiation {
+  if radiation && !screening.stops_radiation {
     defender.take_radiation(damage.min(current_hull), kind == WeaponType::Meson);
   }
   defender.set_hull_points(u32::saturating_sub(current_hull, damage));
@@ -2282,6 +2358,7 @@ impl<'a> FiringRound<'a> {
       called_shot_system,
       firing_kind,
       salvo_size,
+      warhead,
       fire_control_dm,
       computer_fired,
     } = action
@@ -2296,7 +2373,12 @@ impl<'a> FiringRound<'a> {
     );
 
     self.check_target(target, ships)?;
-    let (weapon, firing) = self.ready_mount(*weapon_id, *firing_kind, *salvo_size)?;
+    let (weapon, firing) = self.ready_mount(*weapon_id, *firing_kind)?;
+    let firing = Firing {
+      salvo_limit: *salvo_size,
+      warhead: *warhead,
+      ..firing
+    };
     let shooter = self.who_fires(*weapon_id, weapon, *fire_control_dm, *computer_fired)?;
     let Some(target) = ships.get_mut(target) else {
       debug!("(Combat.do_fire_actions) No such target {} for fire action.", target);
@@ -2380,7 +2462,6 @@ impl<'a> FiringRound<'a> {
   /// * `weapon_id` - The mount's weapon index.
   /// * `kind` - Which guns in the mount fire. A mixed turret may only use one
   ///   type a round (Core Rulebook p. 166); `None` is the mount's first.
-  /// * `salvo_limit` - The most missiles to launch, or `None` for a full salvo.
   ///
   /// # Returns
   /// The mount, and what it fires.
@@ -2389,7 +2470,7 @@ impl<'a> FiringRound<'a> {
   /// Returns what to say if the mount is disabled, has no power, or holds no
   /// gun of `kind`.
   fn ready_mount(
-    &self, weapon_id: usize, kind: Option<WeaponType>, salvo_limit: Option<u16>,
+    &self, weapon_id: usize, kind: Option<WeaponType>,
   ) -> Result<(&'a Weapon, Firing<'a>), Vec<EffectMsg>> {
     let attacker = self.attacker;
     let active = attacker.active_weapons.get(weapon_id).copied().unwrap_or(false);
@@ -2421,7 +2502,7 @@ impl<'a> FiringRound<'a> {
       );
       return Err(vec![]);
     };
-    Ok((weapon, Firing { salvo_limit, ..firing }))
+    Ok((weapon, firing))
   }
 
   /// Decides who fires a mount: its gunner, Fire Control, a Virtual Gunner, or
@@ -2601,7 +2682,8 @@ impl<'a> FiringRound<'a> {
   /// # Arguments
   /// * `weapon_id` - The mount's weapon index.
   /// * `weapon` - The mount itself.
-  /// * `firing` - What the mount fires, and any limit on the salvo.
+  /// * `firing` - What the mount fires, any limit on the salvo, and the type of
+  ///   missile or torpedo asked for.
   /// * `salvo` - How many a single mount throws.
   /// * `shooter` - Who fires.
   /// * `target` - The ship to launch at.
@@ -2630,12 +2712,24 @@ impl<'a> FiringRound<'a> {
 
     // Nothing leaves the rails that is not in the mount. A short load
     // throws what it has; an empty mount says so, and waits for a Reload.
-    let Some(aboard) = self.loads_left.get_mut(weapon_id).and_then(|load| load.of_mut(firing.kind)) else {
+    let Some(load) = self.loads_left.get_mut(weapon_id) else {
+      return Err(vec![]);
+    };
+    // With no type asked for, the first the mount holds: standard, if any.
+    let warhead = firing
+      .warhead
+      .or_else(|| load.types(firing.kind).first().map(|(warhead, _)| *warhead))
+      .unwrap_or_default();
+    let Some(aboard) = load.count_mut(firing.kind, warhead) else {
       return Err(vec![]);
     };
     let count = count.min(u16::try_from(*aboard).unwrap_or(u16::MAX));
     if count == 0 {
-      let stores = attacker.magazine.of(firing.kind);
+      let stores = if warhead.is_standard() {
+        attacker.magazine.of(firing.kind)
+      } else {
+        attacker.magazine.count(firing.kind, warhead)
+      };
       let advice = if stores > 0 {
         format!("; {stores} in stores, so reload it")
       } else {
@@ -2648,7 +2742,7 @@ impl<'a> FiringRound<'a> {
           "%s's {} (mount {}) is out of {}s{advice}.",
           String::from(weapon),
           weapon_id + 1,
-          String::from(&firing.kind).to_lowercase()
+          warhead.name(firing.kind)
         ),
       )]);
     }
@@ -2662,20 +2756,21 @@ impl<'a> FiringRound<'a> {
       // as whatever this says it is.
       weapon: weapon.only(firing.kind),
       count,
+      warhead,
       mount: weapon_id,
     });
     debug!(
       "(Combat.do_fire_actions) {} launches {} {} at {}.",
       attacker.get_name(),
       count,
-      String::from(&firing.kind),
+      warhead.name(firing.kind),
       target.get_name()
     );
     Ok(
       EffectMsg::about(
         attacker.get_name(),
         MessageCategory::Attack,
-        format!("%s launches {} {}(s) at %t.", count, String::from(&firing.kind)),
+        format!("%s launches {count} {}(s) at %t.", warhead.name(firing.kind)),
       )
       .at(target.get_name()),
     )
@@ -2712,10 +2807,9 @@ impl<'a> FiringRound<'a> {
     let shots = attacker.live_mounts(weapon_id);
     // Lasers, particle beams, and fusion and plasma guns draw the defender's
     // sand (High Guard pp. 29, 119; see FAQ.md).
-    let (sand, said) = if firing.kind.sand_counters() {
-      meet_with_sand(attacker.get_name(), target, shots, sand_counts, rng)
-    } else {
-      (vec![], vec![])
+    let (sand, said) = match sand_counts.get_mut(target.get_name()) {
+      Some(clouds) if firing.kind.sand_counters() => meet_with_sand(attacker.get_name(), target, shots, clouds, rng),
+      _ => (vec![], vec![]),
     };
     let hit = self.hit_mods(weapon_id, shooter);
     let volley = fire_volley(
@@ -2766,21 +2860,21 @@ impl<'a> FiringRound<'a> {
 /// # Arguments
 /// * `attacker` - The name of the ship firing.
 /// * `defender` - The ship throwing sand, who pays a canister a cloud.
-/// * `shots` - Shots in the volley: one for each mount of a battery still up.
-/// * `sand_counts` - The sand each ship has left to throw this round.
+/// * `shots` - Shots in the volley: one for each mount of a battery still up,
+///   or each torpedo in a salvo.
+/// * `clouds` - The sand she has left to throw this round, the last thrown first.
 /// * `rng` - The dice.
 ///
 /// # Returns
 /// The damage DM on each shot that met a cloud, 0 or less, and the lines
 /// reporting the sand: a summary if she threw several clouds.
-fn meet_with_sand<S: BuildHasher>(
-  attacker: &str, defender: &mut Ship, shots: u16, sand_counts: &mut HashMap<String, Vec<SandCloud>, S>,
-  rng: &mut dyn RngCore,
+pub(crate) fn meet_with_sand(
+  attacker: &str, defender: &mut Ship, shots: u16, clouds: &mut Vec<SandCloud>, rng: &mut dyn RngCore,
 ) -> (Vec<i32>, Vec<EffectMsg>) {
   let mut stopped: Vec<i32> = Vec::new();
   let mut lines: Vec<EffectMsg> = Vec::new();
   for _ in 0..shots {
-    let Some(cloud) = sand_counts.get_mut(defender.get_name()).and_then(Vec::pop) else {
+    let Some(cloud) = clouds.pop() else {
       debug!(
         "(Combat.do_fire_actions) {} has no sand to deploy against {}.",
         defender.get_name(),
@@ -2901,7 +2995,7 @@ pub(crate) fn land_fire(fire: Vec<Fire>, ships: &mut BTreeMap<String, Ship>, rng
 fn firing_name(firing: &Firing<'_>) -> String {
   match firing.mount.spinal_multiple() {
     Some(multiple) => format!("{} ({multiple}×)", spinal_name(firing.kind)),
-    None => String::from(&firing.kind),
+    None => firing.warhead.unwrap_or_default().name(firing.kind),
   }
 }
 
@@ -3136,6 +3230,25 @@ pub struct InterceptPools {
   pub batteries: u32,
   /// Missiles or torpedoes the repulsor bays will deflect.
   pub repulsors: u32,
+  /// How much of `batteries` is no use against a bomb-pumped torpedo.
+  pub bomb_pumped_penalty: u32,
+}
+
+/// The DM on point defence against bomb-pumped torpedoes, which go off before
+/// they reach the ship (High Guard p. 41).
+const BOMB_PUMPED_POINT_DEFENSE_DM: u32 = 2;
+
+/// Works out how much of some point defence is no use against a bomb-pumped
+/// torpedo: with DM-2, each check would have stopped up to two fewer.
+///
+/// # Arguments
+/// * `checks` - The round's point-defence checks.
+///
+/// # Returns
+/// The missiles they would not have stopped.
+#[must_use]
+pub fn bomb_pumped_penalty(checks: &[PointDefenseCheck]) -> u32 {
+  checks.iter().map(|check| check.removed.min(BOMB_PUMPED_POINT_DEFENSE_DM)).sum()
 }
 
 impl InterceptPools {
@@ -3167,7 +3280,10 @@ pub fn roll_battery_pool(ship: &Ship, rng: &mut dyn RngCore) -> InterceptPools {
     // Every mount of an entry of several rolls its own, while it is up.
     for _ in 0..ship.live_mounts(index) {
       match battery_intercept_dice(weapon) {
-        Some(dice) => pools.batteries += u32::from(roll_dice(dice, rng)),
+        Some(dice) => {
+          pools.batteries += u32::from(roll_dice(dice, rng));
+          pools.bomb_pumped_penalty += BOMB_PUMPED_POINT_DEFENSE_DM;
+        }
         None => pools.repulsors += roll_repulsor(weapon, ship.get_crew().get_gunnery(index), rng),
       }
     }
@@ -3589,9 +3705,9 @@ mod battery_tests {
   fn pool_drains_one_missile_at_a_time() {
     let mut ship = ship_with(vec![battery(1)]);
     ship.set_point_defense_pool(2);
-    assert!(ship.take_interception(WeaponType::Missile));
-    assert!(ship.take_interception(WeaponType::Missile));
-    assert!(!ship.take_interception(WeaponType::Missile));
+    assert!(ship.take_interception(WeaponType::Missile, Warhead::Standard));
+    assert!(ship.take_interception(WeaponType::Missile, Warhead::Standard));
+    assert!(!ship.take_interception(WeaponType::Missile, Warhead::Standard));
     assert_eq!(ship.point_defense_pool, 0);
   }
 
@@ -3605,9 +3721,9 @@ mod battery_tests {
     let mut ship = ship_with(vec![battery(1)]);
     ship.set_point_defense_pool(4);
     for _ in 0..2 {
-      assert!(ship.take_interception(WeaponType::Torpedo));
+      assert!(ship.take_interception(WeaponType::Torpedo, Warhead::Standard));
     }
-    assert!(!ship.take_interception(WeaponType::Torpedo));
+    assert!(!ship.take_interception(WeaponType::Torpedo, Warhead::Standard));
     assert_eq!(ship.point_defense_pool, 0);
   }
 
@@ -3617,9 +3733,9 @@ mod battery_tests {
   fn a_partial_pool_cannot_half_stop_a_torpedo() {
     let mut ship = ship_with(vec![battery(1)]);
     ship.set_point_defense_pool(1);
-    assert!(!ship.take_interception(WeaponType::Torpedo));
+    assert!(!ship.take_interception(WeaponType::Torpedo, Warhead::Standard));
     assert_eq!(ship.point_defense_pool, 1, "the failed attempt must not spend anything");
-    assert!(ship.take_interception(WeaponType::Missile));
+    assert!(ship.take_interception(WeaponType::Missile, Warhead::Standard));
   }
 
   /// A repulsor is not point defence, so it deflects a torpedo for one point
@@ -3629,9 +3745,9 @@ mod battery_tests {
     let mut ship = ship_with(vec![battery(1)]);
     ship.set_repulsor_pool(3);
     for _ in 0..3 {
-      assert!(ship.take_interception(WeaponType::Torpedo));
+      assert!(ship.take_interception(WeaponType::Torpedo, Warhead::Standard));
     }
-    assert!(!ship.take_interception(WeaponType::Torpedo));
+    assert!(!ship.take_interception(WeaponType::Torpedo, Warhead::Standard));
     assert_eq!(ship.repulsor_pool, 0);
   }
 
@@ -3642,17 +3758,17 @@ mod battery_tests {
     let mut ship = ship_with(vec![battery(1)]);
     ship.set_point_defense_pool(2);
     ship.set_repulsor_pool(1);
-    assert!(ship.take_interception(WeaponType::Missile));
+    assert!(ship.take_interception(WeaponType::Missile, Warhead::Standard));
     assert_eq!(ship.repulsor_pool, 1, "a missile spends point defence first");
-    assert!(ship.take_interception(WeaponType::Torpedo));
+    assert!(ship.take_interception(WeaponType::Torpedo, Warhead::Standard));
     assert_eq!(ship.repulsor_pool, 0, "a torpedo spends a repulsor point first");
     assert_eq!(ship.point_defense_pool, 1);
     assert!(
-      !ship.take_interception(WeaponType::Torpedo),
+      !ship.take_interception(WeaponType::Torpedo, Warhead::Standard),
       "one point of point defence cannot stop a torpedo"
     );
-    assert!(ship.take_interception(WeaponType::Missile));
-    assert!(!ship.take_interception(WeaponType::Missile));
+    assert!(ship.take_interception(WeaponType::Missile, Warhead::Standard));
+    assert!(!ship.take_interception(WeaponType::Missile, Warhead::Standard));
   }
 
   /// Once point defence is spent, repulsors still stop missiles.
@@ -3660,9 +3776,9 @@ mod battery_tests {
   fn repulsors_stop_missiles_when_point_defence_is_spent() {
     let mut ship = ship_with(vec![battery(1)]);
     ship.set_repulsor_pool(2);
-    assert!(ship.take_interception(WeaponType::Missile));
-    assert!(ship.take_interception(WeaponType::Missile));
-    assert!(!ship.take_interception(WeaponType::Missile));
+    assert!(ship.take_interception(WeaponType::Missile, Warhead::Standard));
+    assert!(ship.take_interception(WeaponType::Missile, Warhead::Standard));
+    assert!(!ship.take_interception(WeaponType::Missile, Warhead::Standard));
   }
 
   /// A repulsor bay's deflections go in the repulsor pool, not the batteries'.
@@ -3689,6 +3805,7 @@ mod battery_tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       })
@@ -4330,7 +4447,11 @@ mod battery_tests {
   }
 
   fn screening(reduction: u32, screens: u32) -> Screening {
-    Screening { reduction, screens }
+    Screening {
+      reduction,
+      screens,
+      ..Screening::default()
+    }
   }
 
   /// "A gunner may only angle screens against one attack per round" (HG 2022
@@ -4585,6 +4706,7 @@ mod battery_tests {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     };
@@ -4997,6 +5119,7 @@ mod tests {
         torpedoes: 100,
         sand: 100,
         rounds: 0,
+        ..crate::ship::Magazine::default()
       },
       ..ShipDesignTemplate::default()
     };
@@ -5042,6 +5165,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       }, // Beam Turret
@@ -5051,6 +5175,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       }, // Missile Turret
@@ -5060,6 +5185,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       }, // Missile Barbette
@@ -5069,6 +5195,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       }, // Missile Bay (Small)
@@ -5078,6 +5205,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       }, // Missile Bay (Medium)
@@ -5087,6 +5215,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       }, // Missile Bay (Large)
@@ -6710,6 +6839,7 @@ mod tests {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     }];
@@ -6775,6 +6905,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       }];
@@ -6922,6 +7053,7 @@ mod tests {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     }];
@@ -6973,6 +7105,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       }];
@@ -7030,6 +7163,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       })
@@ -7123,6 +7257,7 @@ mod tests {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     }];
@@ -7270,6 +7405,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       },
@@ -7279,6 +7415,7 @@ mod tests {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       },
@@ -7321,6 +7458,7 @@ mod weapon_battery_tests {
         torpedoes: 0,
         sand: 100,
         rounds: 0,
+        ..Magazine::default()
       },
       weapons,
       ..ShipDesignTemplate::default()
@@ -7348,6 +7486,7 @@ mod weapon_battery_tests {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     }
@@ -7962,6 +8101,7 @@ mod spinal_tests {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     }];
@@ -8000,6 +8140,7 @@ mod spinal_tests {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     }];

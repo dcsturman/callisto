@@ -6,7 +6,8 @@
 use cgmath::InnerSpace;
 
 use crate::entity::Vec3;
-use crate::ship::{Weapon, WeaponMount};
+use crate::ship::{Magazine, Weapon, WeaponMount, WeaponType};
+use crate::warhead::Warhead;
 
 /// The furthest anything may be from the system's origin, in metres: about
 /// twice as far out as Neptune.
@@ -35,6 +36,10 @@ pub const MAX_MOUNTS: u32 = 5_000;
 /// a hundred mounts even once identical weapons are grouped, and a large
 /// station more.
 pub const MAX_SHIP_WEAPONS: usize = 256;
+
+/// The most munitions of any one type aboard a ship: many times what the
+/// largest design carries.
+pub const MAX_MUNITIONS: u32 = 1_000_000;
 
 /// The longest course the computer works out, in seconds: about four months.
 pub const MAX_COURSE_SECONDS: u64 = 10_000_000;
@@ -120,6 +125,38 @@ pub fn check_mounts(weapons: &[Weapon]) -> Result<(), String> {
     Ok(())
   } else {
     Err(format!("{mounts} weapon mounts is more than the limit of {MAX_MOUNTS}."))
+  }
+}
+
+/// Check that a ship carries no more than [`MAX_MUNITIONS`] of any one type of
+/// munition.
+///
+/// # Arguments
+/// * `magazine` - Everything the ship is to carry.
+///
+/// # Errors
+/// Returns a message naming the limit if there are more.
+pub fn check_magazine(magazine: &Magazine) -> Result<(), String> {
+  let most = Magazine {
+    sand: MAX_MUNITIONS,
+    rounds: MAX_MUNITIONS,
+    ..Magazine::default()
+  };
+  let most = [WeaponType::Missile, WeaponType::Torpedo]
+    .into_iter()
+    .flat_map(|kind| Warhead::for_kind(kind).iter().map(move |warhead| (kind, *warhead)))
+    .fold(most, |mut most, (kind, warhead)| {
+      if let Some(count) = most.count_mut(kind, warhead) {
+        *count = MAX_MUNITIONS;
+      }
+      most
+    });
+  if magazine.saturating_sub(most).is_empty() {
+    Ok(())
+  } else {
+    Err(format!(
+      "A ship can't carry more than {MAX_MUNITIONS} of any one type of munition."
+    ))
   }
 }
 

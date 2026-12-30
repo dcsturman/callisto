@@ -21,7 +21,7 @@
 use crate::observation::{Contact, Observation};
 use callisto::entity::{Entity, Vec3, G};
 use callisto::gravity::{self, Body};
-use callisto::ship::{Goal, Ship};
+use callisto::ship::{Goal, Ship, WeaponType};
 use callisto::software::SoftwareKind;
 use callisto::tactics::{self, Posture, BANDS};
 use cgmath::InnerSpace;
@@ -363,11 +363,11 @@ fn own_token(ctx: &SideContext, me: &Ship, frame: Frame, row: &mut [f32]) {
     .fold(0.0, f32::max)
     .min(4.0)
     / 4.0;
-  let full = callisto::ship::Magazine::for_design(&me.design).missiles;
+  let full = callisto::ship::Magazine::for_design(&me.design).of(WeaponType::Missile);
   row[42] = if full == 0 {
     0.0
   } else {
-    (me.aboard().missiles as f32 / full as f32).min(1.0)
+    (me.aboard().of(WeaponType::Missile) as f32 / full as f32).min(1.0)
   };
   let burn = me.plan.first().0;
   row[43] = (burn.magnitude() / (10.0 * G)).min(1.0) as f32;
@@ -499,12 +499,24 @@ fn carrier_of<'a>(view: &'a Observation, me: &Ship) -> Option<&'a Ship> {
   view.own.iter().find(|ship| ship.get_name() == name)
 }
 
+/// Counts the missiles and torpedoes in a load, of every type together.
+///
+/// # Arguments
+/// * `load` - What a mount or a ship holds.
+///
+/// # Returns
+/// How many there are.
+fn salvo_munitions(load: callisto::ship::Magazine) -> u32 {
+  load.of(WeaponType::Missile) + load.of(WeaponType::Torpedo)
+}
+
 /// Missiles and torpedoes aboard a ship, mounts and stores together, as a
 /// share of her design's stock; 0 for a ship that carries none.
 fn stores_share(ship: &Ship) -> f32 {
-  let full = callisto::ship::Magazine::for_design(&ship.design);
-  let aboard = ship.aboard();
-  share(aboard.missiles + aboard.torpedoes, full.missiles + full.torpedoes)
+  share(
+    salvo_munitions(ship.aboard()),
+    salvo_munitions(callisto::ship::Magazine::for_design(&ship.design)),
+  )
 }
 
 /// Whether `craft` is where the engine lets her land on `carrier` at the
@@ -554,10 +566,7 @@ fn capital_features(ctx: &SideContext, me: &Ship, row: &mut [f32]) {
   // reload.
   let (loaded, capacity) = (0..me.weapons().len()).fold((0, 0), |(loaded, capacity), mount| {
     let (have, room) = (me.loaded(mount), me.capacity(mount));
-    (
-      loaded + have.missiles + have.torpedoes,
-      capacity + room.missiles + room.torpedoes,
-    )
+    (loaded + salvo_munitions(have), capacity + salvo_munitions(room))
   });
   row[2] = if capacity == 0 { 1.0 } else { share(loaded, capacity) };
   // Her deck: craft aboard against her berths, what her tubes release a
@@ -922,6 +931,7 @@ mod reload_tests {
         torpedoes: 0,
         sand: 0,
         rounds: 0,
+        ..Magazine::default()
       },
       ..ShipDesignTemplate::default()
     });
