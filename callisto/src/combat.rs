@@ -4280,6 +4280,17 @@ mod battery_tests {
     assert_eq!(ship.available_power(), 70);
     ship.tick_ion_recovery();
     assert_eq!(ship.available_power(), 100);
+
+    // Hits that lapse together are kept as one, however many there are.
+    for _ in 0..5 {
+      ship.apply_ion_damage(4, 1);
+      ship.apply_ion_damage(6, 2);
+    }
+    let kept = serde_json::to_value(&ship).unwrap();
+    assert_eq!(kept["ion_losses"].as_array().unwrap().len(), 2);
+    assert_eq!((ship.available_power(), ship.ion_bandwidth_loss), (50, 10));
+    ship.tick_ion_recovery();
+    assert_eq!((ship.available_power(), ship.ion_bandwidth_loss), (70, 5));
   }
 
   /// Draining power throttles thrust, which is the point of an ion cannon.
