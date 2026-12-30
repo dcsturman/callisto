@@ -1489,7 +1489,7 @@ async fn integration_remove_ship() {
 /// Removing a planet that another planet orbits used to corrupt entity
 /// state so the next deep-clone (`check_references`) would panic and crash
 /// the tokio worker. The fix is two-fold:
-/// 1. `Player::remove` refuses to remove a planet with children, returning
+/// 1. `Entities::remove` refuses to remove a planet with children, returning
 ///    an actionable error to the client.
 /// 2. `Entities::deep_copy` returns a `Result` so that even if a dangling
 ///    reference slips through, we surface an `Error` response instead of
