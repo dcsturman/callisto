@@ -27,6 +27,12 @@ env:
   SERVICE_ACCOUNT: callisto-ai@callisto-canary.iam.gserviceaccount.com
   MODEL: admiral:gemini
 
+# One deploy at a time, so that an older commit can't finish last and replace a
+# newer one. While one runs, only the newest of those waiting is kept.
+concurrency:
+  group: canary-ai-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy-canary-ai:
     permissions:

@@ -27,8 +27,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the merge and its parents, for the next step
+
+      - name: See whether the backend is affected
+        id: backend
+        run: .github/scripts/backend_checks_needed.sh
       
       - name: Update local toolchain
+        if: steps.backend.outputs.needed == 'true'
         uses: actions-rs/toolchain@v1
         with:
           profile: minimal
@@ -42,6 +49,7 @@ jobs:
       # Only main and canary save. A copy from every pull request would fill
       # GitHub's storage and push out the ones that all pull requests can use.
       - name: Cache
+        if: steps.backend.outputs.needed == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: callisto -> target
@@ -49,17 +57,20 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
       
       - name: Toolchain info
+        if: steps.backend.outputs.needed == 'true'
         run: |
           cargo --version --verbose
           rustc --version
           cargo clippy --version           
 
       - name: Lint - format check
+        if: steps.backend.outputs.needed == 'true'
         working-directory: ./callisto
         run: |
           cargo fmt -- --check
 
       - name: Lint - clippy
+        if: steps.backend.outputs.needed == 'true'
         working-directory: ./callisto
         run: |
           cargo clippy --all-targets --all-features -- -D warnings
@@ -74,8 +85,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the merge and its parents, for the next step
+
+      - name: See whether the backend is affected
+        id: backend
+        run: .github/scripts/backend_checks_needed.sh
 
       - name: Update local toolchain
+        if: steps.backend.outputs.needed == 'true'
         uses: actions-rs/toolchain@v1
         with:
           profile: minimal
@@ -86,6 +104,7 @@ jobs:
       # ("Cache service responded with 400"), so every job built all its
       # dependencies from scratch. The crate is in callisto/, not the root.
       - name: Cache
+        if: steps.backend.outputs.needed == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: callisto -> target
@@ -93,6 +112,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
 
       - name: Build
+        if: steps.backend.outputs.needed == 'true'
         working-directory: ./callisto
         run: |
           cargo build --all --features ci,no_tls_upgrade
@@ -107,8 +127,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the merge and its parents, for the next step
+
+      - name: See whether the backend is affected
+        id: backend
+        run: .github/scripts/backend_checks_needed.sh
 
       - name: Update local toolchain
+        if: steps.backend.outputs.needed == 'true'
         uses: actions-rs/toolchain@v1
         with:
           profile: minimal
@@ -116,11 +143,13 @@ jobs:
           override: true
 
       - uses: taiki-e/install-action@nextest
+        if: steps.backend.outputs.needed == 'true'
 
       # v1 called GitHub's retired cache service and failed every restore
       # ("Cache service responded with 400"), so every job built all its
       # dependencies from scratch. The crate is in callisto/, not the root.
       - name: Cache
+        if: steps.backend.outputs.needed == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: callisto -> target
@@ -128,6 +157,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
 
       - name: Test
+        if: steps.backend.outputs.needed == 'true'
         working-directory: ./callisto
         run: |
           cargo nextest r --all --features ci,no_tls_upgrade

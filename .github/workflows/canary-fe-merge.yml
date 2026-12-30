@@ -18,6 +18,13 @@ env:
   BACKEND_SERVER_URL: https://backend.canary.callistoflight.com
   GOOGLE_CLIENT_ID: ${{ secrets.CANARY_GOOGLE_CLIENT_ID }}
   SENTRY_DSN_FE: https://d45453f1a934457e87608a2cabaf9bc7@o4511288095080448.ingest.us.sentry.io/4511288499830784
+
+# One deploy at a time, so that an older commit can't finish last and replace a
+# newer one. While one runs, only the newest of those waiting is kept.
+concurrency:
+  group: canary-fe-deploy
+  cancel-in-progress: false
+
 jobs:
   build_and_deploy_canary_fe:
     runs-on: ubuntu-latest

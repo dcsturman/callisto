@@ -1,13 +1,19 @@
 name: Validate the frontend on pull request
 on:
   workflow_dispatch:
+  # Pull requests that each pass alone can still break each other, so canary is
+  # checked again after every merge.
+  push:
+    branches:
+      - canary
+    paths: &paths
+      - "fe/**"
+      - ".github/workflows/fe-pull-request.yml"
   pull_request:
     branches:
       - main
       - canary
-    paths:
-      - "fe/**"
-      - ".github/workflows/fe-pull-request.yml"
+    paths: *paths
 jobs:
   check-fe:
     permissions:
