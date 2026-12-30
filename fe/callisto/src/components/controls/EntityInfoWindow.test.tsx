@@ -49,7 +49,8 @@ const show = (executorContacts: string[]) => {
       missiles: [],
       planets: [],
       metadata: { name: "test", description: "", owner: "" },
-      filename: "", round: 1,
+      filename: "",
+      round: 1,
     }),
   );
   store.dispatch(setRoleShip([[ViewMode.General], "HMS Executor"]));
@@ -89,7 +90,8 @@ describe("EntityInfoWindow", () => {
           missiles: [],
           planets: [],
           metadata: { name: "test", description: "", owner: "" },
-          filename: "", round: 1,
+          filename: "",
+          round: 1,
         }),
       );
     });

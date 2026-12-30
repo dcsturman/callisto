@@ -129,7 +129,8 @@ describe("AddShip, several at once", () => {
         missiles: [],
         planets: [],
         metadata: { name: "test", description: "", owner: "" },
-        filename: "", round: 1,
+        filename: "",
+        round: 1,
       }),
     );
     render();
@@ -241,7 +242,8 @@ describe("AddShip, held in reserve", () => {
         missiles: [],
         planets: [],
         metadata: { name: "test", description: "", owner: "" },
-        filename: "", round: 1,
+        filename: "",
+        round: 1,
       }),
     );
     render();
@@ -371,7 +373,8 @@ describe("AddShip, the crew panel", () => {
         missiles: [],
         planets: [],
         metadata: { name: "test", description: "", owner: "" },
-        filename: "", round: 1,
+        filename: "",
+        round: 1,
       }),
     );
     render();

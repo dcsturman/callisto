@@ -34,7 +34,8 @@ function show(jumpSpeed?: { star: string; speed: number; dm: number }) {
       missiles: [],
       planets: [],
       metadata: { name: "test", description: "", owner: "" },
-      filename: "", round: 1,
+      filename: "",
+      round: 1,
       ...(jumpSpeed == null ? {} : { jump_speed: { "Swift Reply": jumpSpeed } }),
     }),
   );

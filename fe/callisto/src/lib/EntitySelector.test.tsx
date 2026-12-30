@@ -42,7 +42,8 @@ describe("EntitySelector", () => {
         missiles: [],
         planets: [],
         metadata: { name: "test", description: "", owner: "" },
-        filename: "", round: 1,
+        filename: "",
+        round: 1,
       }),
     );
     act(() => {

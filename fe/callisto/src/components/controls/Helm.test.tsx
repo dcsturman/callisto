@@ -202,7 +202,8 @@ describe("the helm", () => {
           missiles: [],
           planets: [{ name: "Earth", position: [1e7, 0, 0], velocity: [0, 0, 0], radius: 6.371e6, mass: 5.97e24 } as never],
           metadata: { name: "test", description: "", owner: "" },
-          filename: "", round: 1,
+          filename: "",
+          round: 1,
         }),
       );
     });
@@ -258,7 +259,8 @@ describe("the helm", () => {
           missiles: [],
           planets: [{ name: "Earth", position: [1e7, 0, 0], velocity: [0, 0, 0], radius: 6.371e6, mass: 5.97e24 } as never],
           metadata: { name: "test", description: "", owner: "" },
-          filename: "", round: 1,
+          filename: "",
+          round: 1,
         }),
       );
     });

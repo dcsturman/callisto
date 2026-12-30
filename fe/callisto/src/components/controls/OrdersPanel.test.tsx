@@ -44,7 +44,8 @@ beforeEach(() => {
       missiles: [],
       planets: [],
       metadata: { name: "test", description: "", owner: "" },
-      filename: "", round: 1,
+      filename: "",
+      round: 1,
     }),
   );
 });
@@ -101,7 +102,8 @@ describe("OrdersPanel", () => {
         missiles: [],
         planets: [],
         metadata: { name: "test", description: "", owner: "" },
-        filename: "", round: 1,
+        filename: "",
+        round: 1,
       }),
     );
     store.dispatch(setFleetCommand("Red"));

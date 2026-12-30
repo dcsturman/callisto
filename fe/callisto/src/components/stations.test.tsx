@@ -52,7 +52,8 @@ beforeEach(() => {
       missiles: [],
       planets: [],
       metadata: {name: "test", description: "", owner: ""},
-      filename: "", round: 1,
+      filename: "",
+      round: 1,
     })
   );
 });
@@ -112,7 +113,8 @@ describe("the Ships roster", () => {
         missiles: [],
         planets: [],
         metadata: {name: "test", description: "", owner: ""},
-        filename: "", round: 1,
+        filename: "",
+        round: 1,
       })
     );
     store.dispatch(setRoleShip([[ViewMode.General], null]));
