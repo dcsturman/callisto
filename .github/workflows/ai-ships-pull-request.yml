@@ -15,6 +15,9 @@ on:
       - "ai-ships/**"
       - "callisto/src/**"
       - "callisto/Cargo.toml"
+      # The AI service's tests play with these files.
+      - "callisto/ship_templates/**"
+      - "callisto/scenarios/**"
       - ".github/workflows/ai-ships-pull-request.yml"
   pull_request:
     branches:
@@ -50,8 +53,7 @@ jobs:
         with:
           # The training crate uses every library that the AI service does.
           workspaces: rl-env -> target
-          key: ${{ hashFiles('ai-ships/Cargo.lock') }}
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
 
       - name: Format check
         working-directory: ./ai-ships
@@ -62,6 +64,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Clippy, training
+        if: ${{ !cancelled() }}
         working-directory: ./rl-env
         run: cargo clippy --all-targets --all-features -- -D warnings
 
@@ -88,7 +91,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ai-ships -> target
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
 
       - name: Test
         working-directory: ./ai-ships

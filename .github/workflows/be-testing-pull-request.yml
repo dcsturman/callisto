@@ -46,7 +46,7 @@ jobs:
         with:
           workspaces: callisto -> target
           key: "2" # increment this to bust the cache if needed
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
       
       - name: Toolchain info
         run: |
@@ -90,7 +90,7 @@ jobs:
         with:
           workspaces: callisto -> target
           key: "2" # increment this to bust the cache if needed
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
 
       - name: Build
         working-directory: ./callisto
@@ -125,7 +125,7 @@ jobs:
         with:
           workspaces: callisto -> target
           key: "2" # increment this to bust the cache if needed
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
 
       - name: Test
         working-directory: ./callisto
