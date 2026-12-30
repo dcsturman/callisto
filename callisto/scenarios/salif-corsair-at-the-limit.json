@@ -2,7 +2,7 @@
   "metadata": {
     "name": "Salif: Corsair at the Limit",
     "owner": "dcsturman@gmail.com",
-    "description": "HMS Executor is braking for a stop at the jump line past Salif II with her holographic hull up. A Directorate patrol boat waits there. So does a subsidised merchant, the Fair Dealing, close to the jump line on its way out. The merchant is a Theev corsair."
+    "description": "HMS Executor is braking for a stop at the jump line past Salif II with her holographic hull up. Four small ships are close to the line: two far traders and a scout courier burning in toward Salif, and a subsidised merchant, the Fair Dealing. Any of them could be what they seem."
   },
   "planets": [
     {
@@ -34,6 +34,7 @@
         0.0
       ],
       "color": "#ffb36b",
+      "primary": "Salif Primary",
       "radius": 420000000.0,
       "mass": 1e+30
     },
@@ -50,6 +51,7 @@
         0.0
       ],
       "color": "!mars",
+      "primary": "Salif Primary",
       "radius": 4800000.0,
       "mass": 2.5e+24
     },
@@ -66,15 +68,33 @@
         0.0
       ],
       "color": "!moon",
+      "primary": "Salif Primary",
       "radius": 800000.0,
       "mass": 7e+21
+    },
+    {
+      "name": "Salif III",
+      "position": [
+        -925000000000.0,
+        0.0,
+        -4010000000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!neptune",
+      "primary": "Salif Primary",
+      "radius": 24600000.0,
+      "mass": 1e+26
     }
   ],
   "ships": [
     {
       "name": "HMS Executor",
       "position": [
-        1023934675960.0,
+        1023906675960.0,
         0.0,
         0.0
       ],
@@ -105,10 +125,12 @@
       "team": "Blue",
       "goal": "escape",
       "contacts": [
-        "Directorate Patrol Boat",
-        "Fair Dealing"
+        "Fair Dealing",
+        "Sindal Prospect",
+        "Long Patience",
+        "Kestrel's Errand"
       ],
-      "orders": "Escape: get clear of the jump limit and jump out. Nothing else matters as much. You are braking for the jump line, half an hour from a stop 30,000 km clear of it. A Directorate patrol boat is waiting there. A subsidised merchant is nearby on its way out. Your holographic hull is on, to hide that you are a Harrier. Keep it up if you can, but drop it if you need its Power for the jump drive.",
+      "orders": "Escape: get clear of the jump limit and jump out. Nothing else matters as much. You are braking for the jump line, half an hour from a stop 2,000 km clear of it. Four small merchant ships are close to the line, and you can't be sure of any of them. Your holographic hull is on, to hide that you are a Harrier. Keep it up if you can, but drop it if you need its Power for the jump drive.",
       "offline": [
         {
           "Weapon": 0
@@ -120,56 +142,9 @@
       "basic_power_halved": true
     },
     {
-      "name": "Directorate Patrol Boat",
-      "position": [
-        1024030000000.0,
-        -15000000.0,
-        0.0
-      ],
-      "velocity": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "plan": [
-        [
-          [
-            0.0,
-            0.0,
-            0.0
-          ],
-          50000
-        ]
-      ],
-      "design": "Customs Patrol Boat (Ion Refit)",
-      "team": "Red",
-      "goal": "hold",
-      "contacts": [
-        "HMS Executor",
-        "Fair Dealing"
-      ],
-      "orders": "You know where HMS Executor must stop to jump, and you are waiting there. Your job is to stop her and board her, not to destroy her. Hail her to heave to. If she will not, use the ion barbette: every hit drains her Power, and a ship with no power for her jump drive cannot leave. Match her speed and stay with her; an ion hit is wasted if she drifts away before you can board. The Fair Dealing is a merchant and none of your business unless she opens fire.",
-      "crew": {
-        "pilot": 2,
-        "engineering_jump": 0,
-        "engineering_power": 1,
-        "engineering_maneuver": 1,
-        "mechanic": 1,
-        "sensors": 2,
-        "gunnery": [
-          2,
-          2
-        ],
-        "leadership": 2
-      },
-      "controller": "AI",
-      "active_sensors": true,
-      "transmitting": true
-    },
-    {
       "name": "Fair Dealing",
       "position": [
-        1024030000000.0,
+        1024002000000.0,
         1000000.0,
         0.0
       ],
@@ -189,13 +164,11 @@
         ]
       ],
       "design": "Corsair - Nishemani (Ion Refit)",
-      "team": "Green",
       "goal": "raid",
       "contacts": [
-        "HMS Executor",
-        "Directorate Patrol Boat"
+        "HMS Executor"
       ],
-      "orders": "You are a Theev corsair, and you have passed as a subsidised merchant to get this close to the jump line. HMS Executor is coming here to jump, and you want her and her passenger. Don't let her leave. Fire your ion missiles at her every round, from as far out as they will reach, to take the Power she needs for her jump drive. Use your lasers on her whenever they are in range, to keep her crew busy.",
+      "orders": "You are a Theev corsair, and you have passed as a subsidised merchant to get this close to the jump line. HMS Executor is coming here to jump, and you want her and her passenger. Don't let her leave. Fire your ion missiles at her every round, from as far out as they will reach, to take the Power she needs for her jump drive. Use your lasers on her whenever they are in range, to keep her crew busy. The two far traders and the scout courier are ordinary traffic bound for Salif. Leave them alone: engage HMS Executor and no other ship.",
       "crew": {
         "pilot": 2,
         "engineering_jump": 1,
@@ -212,8 +185,82 @@
         "leadership": 2
       },
       "active_sensors": true,
-      "transmitting": true,
-      "controller": "AI"
+      "transmitting": true
+    },
+    {
+      "name": "Sindal Prospect",
+      "position": [
+        1024004000000.0,
+        -3000000.0,
+        5000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            -9.8,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Far Trader",
+      "transmitting": true
+    },
+    {
+      "name": "Long Patience",
+      "position": [
+        1024009000000.0,
+        6000000.0,
+        -7000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            -9.8,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Far Trader - Type A2",
+      "transmitting": true
+    },
+    {
+      "name": "Kestrel's Errand",
+      "position": [
+        1024016000000.0,
+        -8000000.0,
+        -3000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            -19.6,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Scout/Courier",
+      "transmitting": true
     }
   ]
 }
