@@ -200,7 +200,7 @@ async fn only_ships_that_mean_to_escape_and_can_jump_are_sent_off() {
     world.ships.get_mut(name).unwrap().goal = Some(goal);
   }
   world.ships.get_mut("Small Computer").unwrap().current_computer = 5;
-  world.ships.get_mut("Trader").unwrap().offline = [PowerSystem::Weapon(0)].into_iter().collect();
+  world.ships.get_mut("Trader").unwrap().set_online(PowerSystem::Weapon(0), false);
   let leaving = |ordered: Option<Goal>| -> Vec<String> {
     let mut names: Vec<String> = ruled(&world, ordered)
       .into_iter()
