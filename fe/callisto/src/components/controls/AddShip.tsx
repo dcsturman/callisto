@@ -117,6 +117,8 @@ function featuresOnFor(ship: Ship, design: ShipDesignTemplate | undefined): numb
 function SoftwareEditor(args: {
   software: Software[];
   processing: number;
+  /** Whether she may be left with no program: the server gives a ship with none her design's. */
+  canBeEmpty: boolean;
   onChange: (software: Software[]) => void;
 }) {
   const [kind, setKind] = useState<SoftwareKind>("Evade");
@@ -145,7 +147,12 @@ function SoftwareEditor(args: {
             <button
               type="button"
               className="software-remove"
-              title={`Remove ${softwareLabel(installed)}`}
+              disabled={args.software.length === 1 && !args.canBeEmpty}
+              title={
+                args.software.length === 1 && !args.canBeEmpty
+                  ? "A ship needs at least one program"
+                  : `Remove ${softwareLabel(installed)}`
+              }
               onClick={() =>
                 args.onChange(args.software.filter((other) => !sameSoftware(other, installed)))
               }
@@ -472,11 +479,13 @@ export const AddShip: React.FC<AddShipProps> = () => {
         team: addShipData.team ?? undefined,
         controller: aiCrews && addShipData.ai ? "AI" : undefined,
         orders: addShipData.orders.trim() === "" ? undefined : addShipData.orders.trim(),
-        // Sent only when it differs from the design's own, so an unmodified
-        // ship keeps inheriting its loadout.
-        software: sameSoftwareList(addShipData.software, shipDesignTemplates[design]?.software ?? [])
-          ? undefined
-          : addShipData.software,
+        // A new ship with her design's own loadout leaves it out and inherits
+        // it. For a ship already placed, left out means she keeps what she has.
+        software:
+          !shipNames.includes(name) &&
+          sameSoftwareList(addShipData.software, shipDesignTemplates[design]?.software ?? [])
+            ? undefined
+            : addShipData.software,
         features_on: addShipData.featuresOn,
         // Into the carrier's berth rather than space: the scenario file's
         // `aboard`. Only for a new ship; one on the plot stays there.
@@ -729,6 +738,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
             <SoftwareEditor
               software={addShipData.software}
               processing={shipDesignTemplates[addShipData.design]?.computer ?? 0}
+              canBeEmpty={(shipDesignTemplates[addShipData.design]?.software ?? []).length === 0}
               onChange={(software) => setAddShipData({...addShipData, software})}
             />
           </div>

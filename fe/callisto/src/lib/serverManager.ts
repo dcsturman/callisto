@@ -390,8 +390,8 @@ export function setShipTeam(shipName: string, team: Team | null) {
 /** Hand a ship to the AI service, or take it back. */
 export function setShipController(shipName: string, controller: Controller) {
   send({
-      SetShipController: { ship_name: shipName, controller },
-    });
+    SetShipController: { ship_name: shipName, controller },
+  });
 }
 
 /** Hold the rounds -- they do not advance on their own -- or let them go. */
@@ -407,12 +407,12 @@ export function holdRounds(holding: boolean) {
 export function setOrders(shipName: string, orders: string, scope: OrdersScope = "Ship") {
   const trimmed = orders.trim();
   send({
-      SetOrders: {
-        ship_name: shipName,
-        ...(trimmed === "" ? {} : { orders: trimmed }),
-        ...(scope === "Ship" ? {} : { scope }),
-      },
-    });
+    SetOrders: {
+      ship_name: shipName,
+      ...(trimmed === "" ? {} : { orders: trimmed }),
+      ...(scope === "Ship" ? {} : { scope }),
+    },
+  });
 }
 
 /**
@@ -468,8 +468,8 @@ export function removeEntity(target: string) {
 export function renameEntity(current: string, newName: string) {
   store.dispatch(renamed());
   send({
-      RenameEntity: { current, new_name: newName },
-    });
+    RenameEntity: { current, new_name: newName },
+  });
   markScenarioDirty();
 }
 
@@ -564,8 +564,8 @@ export function setSoftwareRunning(
   running: boolean,
 ) {
   send({
-      SetSoftwareRunning: { ship_name: shipName, software, running },
-    });
+    SetSoftwareRunning: { ship_name: shipName, software, running },
+  });
 }
 
 /**

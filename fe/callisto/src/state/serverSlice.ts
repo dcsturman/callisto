@@ -1,3 +1,4 @@
+import type {ScenarioLoadErrorMsg} from "generated/ScenarioLoadErrorMsg";
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { ShipDesignTemplates } from 'lib/shipDesignTemplates';
 import { EntityList, MetaData, defaultEntityList } from 'lib/entities';
@@ -15,10 +16,7 @@ export type AuthBanner =
 // One scenario file the server failed to parse. Surfaced post-login to the
 // owner so they can see (and fix) their broken scenario instead of having
 // it silently disappear from the picker.
-export interface ScenarioLoadError {
-    filename: string;
-    error: string;
-}
+export type ScenarioLoadError = ScenarioLoadErrorMsg;
 
 export interface ServerState {
     authenticated: boolean;

@@ -14,7 +14,6 @@ export type {MessageCategory};
  * Chosen against the dark chrome the rest of the UI uses, and kept distinct
  * from {@link TEAM_CSS} in hue so a red line never reads as "team Red".
  */
-
 const CATEGORY_COLOR: Record<MessageCategory, string> = {
   Attack: "#9fb4c7",
   Damage: "#ff8a5c",

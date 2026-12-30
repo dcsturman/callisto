@@ -115,8 +115,8 @@ describe("ScenarioLoadErrors inbound handling", () => {
     const { store } = await import("state/store");
     await fireMessage({
       ScenarioLoadErrors: [
-        { filename: "Marduk Encounter.json", round: 1, error: "missing design" },
-        { filename: "Other.json", round: 1, error: "bad json" },
+        { filename: "Marduk Encounter.json", error: "missing design" },
+        { filename: "Other.json", error: "bad json" },
       ],
     });
     const errors = store.getState().server.scenarioLoadErrors;
