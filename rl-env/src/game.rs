@@ -907,6 +907,7 @@ impl Game {
           .collect();
         let mut intents = side_intents(&own, view);
         crate::side::hold_at_post(&mut intents, post);
+        crate::orders::jump_when_clear(&mut intents, self.sides[side].goal, view);
         intents
       } else {
         vec![]
@@ -996,6 +997,7 @@ impl Game {
           .collect();
         let mut intents = side_intents(&own, view);
         crate::side::hold_at_post(&mut intents, post);
+        crate::orders::jump_when_clear(&mut intents, self.sides[side].goal, view);
         intents
       };
       let ours = &view.own;

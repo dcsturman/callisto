@@ -3,8 +3,11 @@
 //! the computer's loadout, and the sensor operators' verbs.
 //!
 //! The network decides *whether*; this module decides *how*, from what is
-//! true now. A withdrawal, for instance, is a standing order: while the
-//! network keeps choosing it, each round does whatever is still outstanding
+//! true now. One case is not left to the network: an escaping ship that is
+//! clear to jump leaves ([`jump_when_clear`]).
+//!
+//! A withdrawal, for instance, is a standing order: while the network keeps choosing it,
+//! each round does whatever is still outstanding
 //! -- start Jump Control, burn out of the gravity well, have the engineers
 //! shut systems down so the drive is powered the round the ship is clear,
 //! then make the jump check. The ship's state is the order's memory.
@@ -17,7 +20,7 @@ use crate::observation::Observation;
 use callisto::entity::{Entity, Vec3, DELTA_TIME_F64, G};
 use callisto::ship::{BridgeStation, Goal, PowerSystem, Ship};
 use callisto::software::{Software, SoftwareKind};
-use callisto::tactics::{Boost, EngineerVerb, Helm, SensorVerb, SoftwareOrder};
+use callisto::tactics::{Boost, EngineerVerb, Helm, Intent, SensorVerb, SoftwareOrder};
 use cgmath::InnerSpace;
 
 /// A ship must be this many of a body's radii from it to jump: 100
@@ -486,6 +489,31 @@ pub fn withdraw(ship: &Ship, view: &Observation) -> Withdrawal {
   }
   engineering.resize(engineers, repair);
   Withdrawal { helm, engineering }
+}
+
+/// Has every ship of an escaping side leave as soon as she can: one that is
+/// clear of every jump limit, and can power her jump drive, gets the orders of
+/// a withdrawal whatever the network chose for her. Until she is clear the
+/// network's own orders stand. It has little training in jumping out, and
+/// would stay and fight.
+///
+/// # Arguments
+/// * `intents` - The side's orders for the round by ship name, changed in place.
+/// * `goal` - The side's goal. Nothing changes unless it lets a ship withdraw.
+/// * `view` - What the side sees, its own ships included.
+pub fn jump_when_clear(intents: &mut [(String, Intent)], goal: Goal, view: &Observation) {
+  if !goal_allows_withdrawal(goal) {
+    return;
+  }
+  for (name, intent) in intents {
+    let Some(ship) = view.own.iter().find(|ship| ship.get_name() == name) else {
+      continue;
+    };
+    if well(ship, view).is_none() && can_withdraw(ship) {
+      intent.engineering = withdraw(ship, view).engineering;
+      intent.software = software_orders(ship, view, Computer::Fight, true);
+    }
+  }
 }
 
 /// When not withdrawing: bring back anything a withdrawal shut down, weapons

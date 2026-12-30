@@ -118,3 +118,34 @@ fn a_side_with_a_post_holds_it_rather_than_its_course() {
   hold_at_post(&mut free, None);
   assert_eq!(free[0].1.helm, Helm::Hold);
 }
+
+/// The built-in network's crew of an escaping ship that starts clear of every
+/// jump limit takes her out, though the network itself would stay and fight.
+#[tokio::test]
+async fn an_escaping_ship_clear_of_the_jump_limit_leaves() {
+  use ai_ships::observation::observe;
+  use callisto::server::Server;
+  use callisto::ship::Goal;
+  use callisto::tactics::EngineerVerb;
+  replace_ship_templates(load_ship_templates_from_dir("../callisto/ship_templates").await.unwrap());
+  let server = Server::new("escape", "../callisto/scenarios/salif-limit.json").await;
+  let mut world = server.clone_entities().unwrap();
+  let name = "HMS Executor".to_string();
+  world.planets.clear();
+  for (goal, leaves) in [(Goal::Escape, true), (Goal::Destroy, false)] {
+    world.ships.get_mut(&name).unwrap().goal = Some(goal);
+    let mut crew = ai_ships::network::commander::named("network", 1).unwrap();
+    let intents = crew.decide(&observe(&world, std::slice::from_ref(&name))).await;
+    let going = intents[0]
+      .1
+      .engineering
+      .iter()
+      .any(|verb| matches!(verb, EngineerVerb::Jump | EngineerVerb::Power { online: false, .. }));
+    let software = intents[0]
+      .1
+      .software
+      .iter()
+      .any(|order| order.running && order.program == callisto::software::SoftwareKind::JumpControl);
+    assert_eq!(going || software, leaves, "{goal:?}: {:?}", intents[0].1);
+  }
+}

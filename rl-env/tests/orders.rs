@@ -160,6 +160,32 @@ fn only_an_escaping_side_may_withdraw() {
   }
 }
 
+/// Whether the Leaver is gone after four rounds in which the network never
+/// orders her out, starting `start` metres from the moon with the goal `goal`.
+fn leaves_unordered(start: &str, goal: &str) -> bool {
+  let scenario = WELL
+    .replace("[120000000.0, 0.0, 0.0]", &format!("[{start}, 0.0, 0.0]"))
+    .replace("\"escape\"", &format!("\"{goal}\""));
+  let mut game = game_of(&scenario, &format!("unordered-{goal}"));
+  for _ in 0..4 {
+    observe(&mut game);
+    let idle = choices(&game, &[]);
+    game.step(&idle);
+  }
+  !game.world().ships.contains_key("Leaver")
+}
+
+#[test]
+fn an_escaping_ship_that_is_clear_jumps_without_being_told() {
+  const CLEAR: &str = "210000000.0";
+  const INSIDE: &str = "120000000.0";
+  assert!(leaves_unordered(CLEAR, "escape"));
+  assert!(!leaves_unordered(INSIDE, "escape"), "she can't jump inside the limit");
+  for goal in ["destroy", "hold", "raid"] {
+    assert!(!leaves_unordered(CLEAR, goal), "a side told to {goal} stays");
+  }
+}
+
 #[test]
 fn a_ship_ordered_out_climbs_clear_and_jumps() {
   let (cleared, jumped) = withdraw("Leaver");
@@ -279,9 +305,15 @@ fn a_withdrawal_called_off_brings_the_ship_back_up() {
     game.step(&choices(&game, &[("Picket", Head::Jump, 1)]));
   }
   assert!(!offline(&game).is_empty(), "she has started shutting down");
+  // She coasts clear as she calls it off, and an escaping ship that is clear
+  // leaves. So these orders go in straight, past that rule.
   for _ in 0..10 {
     observe(&mut game);
-    game.step(&choices(&game, &[("Picket", Head::Jump, 0)]));
+    let view = game.view(0).clone();
+    let slot = game.slots().iter().find(|slot| slot.ship == "Picket").unwrap();
+    let ship = view.own.iter().find(|ship| ship.get_name() == "Picket").unwrap();
+    let intents = side_intents(&[(ship, &[0; HEADS], slot.picture())], &view);
+    game.step_intents(&intents);
   }
   assert!(
     offline(&game).is_empty(),
