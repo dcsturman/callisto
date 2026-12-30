@@ -10,7 +10,7 @@
 import {FlightOp, Ship} from "lib/entities";
 import {emptyPlan, loudestBurn} from "lib/plan";
 import {ShipDesignTemplate, ShipDesignTemplates, shipWeapons} from "lib/shipDesignTemplates";
-import {MUNITIONS, mountCapacity} from "lib/magazine";
+import {isFull, mountCapacity} from "lib/magazine";
 import {FeatureKind} from "lib/power";
 import {crewDm} from "lib/crewStrength";
 import {chanceOf} from "lib/dice";
@@ -95,7 +95,7 @@ export const needsRearm = (craft: Ship, templates: ShipDesignTemplates): boolean
   return shipWeapons(craft, templates).some((weapon, index) => {
     const capacity = mountCapacity(weapon, tons);
     const load = loaded[index];
-    return load != null && MUNITIONS.some(({key}) => load[key] < capacity[key]);
+    return load != null && !isFull(capacity, load);
   });
 };
 

@@ -11,7 +11,8 @@
       "components/*": ["./src/components/*"],
       "lib/*": ["./src/lib/*"],
       "state/*": ["./src/state/*"],
-      "assets/*": ["./src/assets/*"]
+      "assets/*": ["./src/assets/*"],
+      "generated/*": ["./src/generated/*"]
     },
     "allowJs": true,
     "skipLibCheck": true,

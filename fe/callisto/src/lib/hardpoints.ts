@@ -2,7 +2,9 @@ import {
   BaySize,
   Gun,
   Weapon,
+  WeaponModifier,
   WeaponMount,
+  WeaponType,
   batteryLimit,
   canBeBattery,
   createWeapon,
@@ -46,7 +48,7 @@ export interface Allowance {
 export interface WeaponGroup {
   count: number;
   mount: WeaponMount | null;
-  kind: string;
+  kind: WeaponType;
   gunnery: number;
   /**
    * Weapon Advantages and Disadvantages carried by every mount in this group.
@@ -55,7 +57,7 @@ export interface WeaponGroup {
    * turrets alongside plain sandcaster turrets, and merging across modifiers
    * would spread them to weapons that never had them.
    */
-  modifiers: string[];
+  modifiers: WeaponModifier[];
   /**
    * The guns in each mount of this group, when it holds more than one type.
    *
@@ -273,9 +275,9 @@ export function groupWeapons(
       count: weaponMounts(weapon),
       battery: weaponMounts(weapon) > 1 ? true : undefined,
       mount: weapon.mount,
-      kind: weapon.kind ?? weaponKinds(weapon)[0] ?? "",
+      kind: weaponKinds(weapon)[0],
       gunnery: skill,
-      modifiers: weapon.modifiers ?? weaponGuns(weapon)[0]?.modifiers ?? [],
+      modifiers: weaponGuns(weapon)[0]?.modifiers ?? [],
       // Only a mixed mount needs its guns kept; a uniform one is fully
       // described by its kind and the mount's size.
       guns: uniform ? undefined : weaponGuns(weapon),
@@ -477,7 +479,7 @@ export function isLegalPairing(kind: string, mount: WeaponMount | null): boolean
 }
 
 /** The weapons the rules allow in a given mount, in {@link WEAPON_KINDS} order. */
-export function weaponKindsForMount(mount: WeaponMount | null): string[] {
+export function weaponKindsForMount(mount: WeaponMount | null): WeaponType[] {
   if (mount === null) {
     return WEAPON_KINDS;
   }
@@ -576,7 +578,7 @@ export function mountForOptionId(id: string): WeaponMount | null {
  * Taken from the generated weapon rules so a weapon added on the server shows up
  * here without a second edit.
  */
-export const WEAPON_KINDS: string[] = Object.keys(WEAPON_RULES);
+export const WEAPON_KINDS = Object.keys(WEAPON_RULES) as WeaponType[];
 
 export const DEFAULT_WEAPON_KIND = WEAPON_KINDS[0];
 

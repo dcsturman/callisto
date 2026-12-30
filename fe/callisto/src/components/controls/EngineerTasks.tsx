@@ -110,6 +110,7 @@ export const EngineerTasks: React.FC<EngineerTasksProps> = ({ ship, engineer = 0
         dispatch(
           setEngineerAction({
             shipName: ship.name,
+            engineer,
             action: {
               kind: "Repair",
               system: shipSystemToString(n as ShipSystem),

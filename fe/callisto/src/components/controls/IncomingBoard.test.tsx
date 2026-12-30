@@ -74,4 +74,46 @@ describe("IncomingBoard", () => {
     expect(counts("Salvoes inbound")).toEqual(["13"]);
     expect(counts("Ours in flight")).toEqual(["7"]);
   });
+
+  it("names the types when they are not all standard, and marks nuclear ones", () => {
+    store.dispatch(
+      setEntities({
+        ships: [ship("Us", 0), ship("Them", 2_000)],
+        missiles: [
+          salvo("Them::Us::0", "Them", "Us", 3),
+          { ...salvo("Them::Us::1", "Them", "Us", 2), warhead: "Nuclear" },
+        ],
+        planets: [],
+      } as never),
+    );
+    act(() =>
+      root.render(
+        <Provider store={store}>
+          <IncomingBoard ship={ship("Us", 0)} />
+        </Provider>,
+      ),
+    );
+    const tags = [...container.querySelectorAll(".warhead-type")];
+    expect(tags.map((tag) => tag.textContent)).toEqual(["nuclear", "standard"]);
+    expect(tags.map((tag) => tag.classList.contains("warhead-nuclear"))).toEqual([true, false]);
+    expect(counts("Salvoes inbound")).toEqual(["2", "3"]);
+  });
+
+  it("says nothing of types while every missile is standard", () => {
+    store.dispatch(
+      setEntities({
+        ships: [ship("Us", 0), ship("Them", 2_000)],
+        missiles: [salvo("Them::Us::0", "Them", "Us", 3)],
+        planets: [],
+      } as never),
+    );
+    act(() =>
+      root.render(
+        <Provider store={store}>
+          <IncomingBoard ship={ship("Us", 0)} />
+        </Provider>,
+      ),
+    );
+    expect(container.querySelector(".warhead-type")).toBeNull();
+  });
 });

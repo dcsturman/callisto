@@ -54,6 +54,17 @@ describe("the engineer's menu", () => {
     expect(options.filter((text) => text.startsWith("Repair"))).toEqual(["Repair Maneuver Drive (Crit Level 1)"]);
   });
 
+  it("gives a repair to the engineer whose menu it is", () => {
+    const select = menu(1);
+    act(() => {
+      select.value = `repair-${ShipSystem.Maneuver}`;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const engineers = store.getState().actions[ship.name].engineers;
+    expect(engineers[0] ?? null).toBeNull();
+    expect(engineers[1]).toEqual({ kind: "Repair", system: "Maneuver" });
+  });
+
   it("is locked on a power switch, for that engineer only", () => {
     act(() => {
       store.dispatch(

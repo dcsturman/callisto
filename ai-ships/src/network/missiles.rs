@@ -33,8 +33,8 @@ use cgmath::InnerSpace;
 use crate::network::action::ENOUGH;
 use crate::observation::{Contact, Observation};
 
-/// A missile's acceleration.
-const MISSILE_ACCELERATION: f64 = 10.0 * G;
+/// A standard missile's acceleration, in m/s^2.
+const STANDARD_ACCELERATION: f64 = 10.0 * G;
 /// Rounds a missile burns before it is spent.
 const MISSILE_BURNS: f64 = 10.0;
 
@@ -116,9 +116,9 @@ fn pool_of(contact: &Contact) -> Pool {
 }
 
 /// The round, counting this one as 1, that something at `from` moving at
-/// `velocity` and burning at missile thrust reaches a target at `to` moving
-/// at `target_velocity`. `None` if it would burn out first.
-fn arrival(from: Vec3, velocity: Vec3, to: Vec3, target_velocity: Vec3) -> Option<u32> {
+/// `velocity` and burning at `thrust` reaches a target at `to` moving at
+/// `target_velocity`. `None` if it would burn out first.
+fn arrival(from: Vec3, velocity: Vec3, to: Vec3, target_velocity: Vec3, thrust: f64) -> Option<u32> {
   let offset = to - from;
   let distance = offset.magnitude();
   if distance < 1.0 {
@@ -126,7 +126,7 @@ fn arrival(from: Vec3, velocity: Vec3, to: Vec3, target_velocity: Vec3) -> Optio
   }
   let closing = (velocity - target_velocity).dot(offset / distance);
   // distance = closing t + a t^2 / 2
-  let time = (-closing + (closing * closing + 2.0 * MISSILE_ACCELERATION * distance).sqrt()) / MISSILE_ACCELERATION;
+  let time = (-closing + (closing * closing + 2.0 * thrust * distance).sqrt()) / thrust;
   let rounds = (time / DELTA_TIME_F64).ceil().max(1.0);
   #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
   (rounds <= MISSILE_BURNS).then_some(rounds as u32)
@@ -196,7 +196,13 @@ fn launchers(intents: &[(String, Intent)], own: &[&Ship], view: &Observation) ->
                 .and_then(|table| table.we_hit.iter().find(|odds| odds.band == band))
                 .and_then(|odds| odds.by_mount.iter().find(|(m, _)| *m == mount).map(|(_, damage)| *damage))
                 .filter(|damage| *damage > 0.0)?;
-              let round = arrival(ship.get_position(), ship.get_velocity(), contact.position, contact.velocity)?;
+              let round = arrival(
+                ship.get_position(),
+                ship.get_velocity(),
+                contact.position,
+                contact.velocity,
+                STANDARD_ACCELERATION,
+              )?;
               Some(Choice {
                 target: contact.name.clone(),
                 damage,
@@ -227,7 +233,13 @@ fn in_flight(own: &[&Ship], view: &Observation) -> HashMap<(String, u32), f64> {
     let Some(target) = view.enemies().into_iter().find(|contact| contact.name == missile.target) else {
       continue;
     };
-    if let Some(round) = arrival(missile.get_position(), missile.get_velocity(), target.position, target.velocity) {
+    if let Some(round) = arrival(
+      missile.get_position(),
+      missile.get_velocity(),
+      target.position,
+      target.velocity,
+      missile.max_acceleration(),
+    ) {
       let cost = if missile.weapon.has_kind(callisto::ship::WeaponType::Torpedo) {
         2.0
       } else {
@@ -418,9 +430,30 @@ mod tests {
   #[test]
   fn a_close_target_is_reached_this_round_and_a_far_one_later() {
     let at_rest = Vec3::new(0.0, 0.0, 0.0);
-    assert_eq!(arrival(at_rest, at_rest, Vec3::new(1_000_000.0, 0.0, 0.0), at_rest), Some(1));
-    assert_eq!(arrival(at_rest, at_rest, Vec3::new(20_000_000.0, 0.0, 0.0), at_rest), Some(2));
+    assert_eq!(
+      arrival(
+        at_rest,
+        at_rest,
+        Vec3::new(1_000_000.0, 0.0, 0.0),
+        at_rest,
+        STANDARD_ACCELERATION
+      ),
+      Some(1)
+    );
+    assert_eq!(
+      arrival(
+        at_rest,
+        at_rest,
+        Vec3::new(20_000_000.0, 0.0, 0.0),
+        at_rest,
+        STANDARD_ACCELERATION
+      ),
+      Some(2)
+    );
     // Past what ten rounds of burn can reach.
-    assert_eq!(arrival(at_rest, at_rest, Vec3::new(1e12, 0.0, 0.0), at_rest), None);
+    assert_eq!(
+      arrival(at_rest, at_rest, Vec3::new(1e12, 0.0, 0.0), at_rest, STANDARD_ACCELERATION),
+      None
+    );
   }
 }

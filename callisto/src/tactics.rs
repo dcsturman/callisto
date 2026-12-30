@@ -866,8 +866,8 @@ pub fn incoming(world: &Entities, own: &Ship) -> Incoming {
       let gap = (own.get_position() - missile.get_position()).magnitude();
       let closing =
         (missile.get_velocity() - own.get_velocity()).dot((own.get_position() - missile.get_position()).normalize());
-      let reach = closing.max(0.0) * DELTA_TIME_F64
-        + 0.5 * crate::missile::MAX_MISSILE_ACCELERATION * DELTA_TIME_F64 * DELTA_TIME_F64;
+      let reach =
+        closing.max(0.0) * DELTA_TIME_F64 + 0.5 * missile.max_acceleration() * DELTA_TIME_F64 * DELTA_TIME_F64;
       gap <= reach
     })
     .map(|missile| u32::from(missile.count))
@@ -1301,12 +1301,15 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
   // gunner reloads it is spoken for: it neither fires nor defends.
   let mut reload: Vec<usize> = Vec::new();
   for weapon_id in intent.reload.clone().unwrap_or_else(|| reloads(world, &own, intent)) {
-    if own.can_reload(weapon_id) && !reload.contains(&weapon_id) {
+    if own.can_reload(weapon_id, None) && !reload.contains(&weapon_id) {
       reload.push(weapon_id);
     }
   }
   committed.extend(reload.iter().skip(own.spare_gunners()).copied());
-  actions.extend(reload.iter().map(|&weapon_id| ShipAction::ReloadAction { weapon_id }));
+  actions.extend(reload.iter().map(|&weapon_id| ShipAction::ReloadAction {
+    weapon_id,
+    warhead: None,
+  }));
   // Defence next: a mount on point defence is spoken for before any fire
   // order can claim it.
   actions.extend(defence_actions(world, &own, intent, &mut committed));
@@ -1332,6 +1335,7 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
           called_shot_system: called,
           firing_kind: Some(kind),
           salvo_size: None,
+          warhead: None,
           fire_control_dm: 0,
           computer_fired: false,
         });
@@ -1618,12 +1622,12 @@ pub fn crew_point_defence(world: &Entities, own: &Ship, intent: &Intent) -> Vec<
 #[must_use]
 pub fn reloads(world: &Entities, own: &Ship, intent: &Intent) -> Vec<usize> {
   let mut candidates: Vec<(usize, f64)> = (0..own.weapons().len())
-    .filter(|&weapon_id| own.active_weapons.get(weapon_id).copied().unwrap_or(true) && own.can_reload(weapon_id))
+    .filter(|&weapon_id| own.active_weapons.get(weapon_id).copied().unwrap_or(true) && own.can_reload(weapon_id, None))
     .map(|weapon_id| {
       let held = own.loaded(weapon_id);
       let full = own.capacity(weapon_id);
-      let share = f64::from(held.missiles + held.torpedoes + held.sand)
-        / f64::from((full.missiles + full.torpedoes + full.sand).max(1));
+      let munitions = |load: Magazine| load.of(WeaponType::Missile) + load.of(WeaponType::Torpedo) + load.sand;
+      let share = f64::from(munitions(held)) / f64::from(munitions(full).max(1));
       (weapon_id, share)
     })
     .collect();
@@ -1685,13 +1689,15 @@ fn attacking_kinds(ship: &Ship) -> Vec<WeaponType> {
 #[must_use]
 pub fn loads_spent(ship: &Ship) -> bool {
   let aboard = ship.aboard();
-  attacking_kinds(ship).iter().any(|kind| uses_munitions(*kind)) && aboard.missiles == 0 && aboard.torpedoes == 0
+  attacking_kinds(ship).iter().any(|kind| uses_munitions(*kind))
+    && aboard.of(WeaponType::Missile) == 0
+    && aboard.of(WeaponType::Torpedo) == 0
 }
 
 /// Whether `carrier`'s stores hold anything `craft`'s mounts could take.
 fn can_rearm(carrier: &Ship, craft: &Ship) -> bool {
   let capacity = (0..craft.weapons().len()).fold(Magazine::default(), |sum, mount| sum.plus(craft.capacity(mount)));
-  !carrier.magazine.min(capacity).is_empty()
+  !carrier.magazine.fill(capacity).is_empty()
 }
 
 /// Whether the ship can do nothing out there: her launchers are spent and
@@ -2088,7 +2094,7 @@ mod tests {
     actions
       .iter()
       .filter_map(|action| match action {
-        ShipAction::ReloadAction { weapon_id } => Some(*weapon_id),
+        ShipAction::ReloadAction { weapon_id, .. } => Some(*weapon_id),
         _ => None,
       })
       .collect()

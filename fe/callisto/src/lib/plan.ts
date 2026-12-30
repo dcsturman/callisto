@@ -7,24 +7,20 @@
  * receipt and back when a plan is sent.
  */
 
+import type {FlightPlan} from "generated/FlightPlan";
+
+export type {FlightPlan};
+
 type Vec3 = [number, number, number];
 
 /** A burn with grav-comp on, so held against any pull: an acceleration and the seconds it is held. */
 export type Acceleration = [Vec3, number];
 
-/** One thing a plan has her do. A burn with grav-comp on is written as the pair it has always been. */
-export type Operation =
-  | Acceleration
-  /**
-   * The same with grav-comp off: her drive adds `acceleration` and no more,
-   * so any pull acts on her. With no acceleration her drive is idle and she
-   * falls. It lasts `seconds`, or until she is given another plan.
-   */
-  | {GravCompOff: {acceleration: Vec3; seconds?: number}}
-  /** Set down on a body she has been brought to a stop just above. */
-  | {SetDown: {body: string}};
-
-export type FlightPlan = Operation[];
+/**
+ * One thing a plan has her do: a burn with grav-comp on, written as the pair
+ * above, or one with it off, or setting down on a body.
+ */
+export type Operation = FlightPlan[number];
 
 /** A plan that does nothing: she coasts, held against any pull. */
 export const emptyPlan = (): FlightPlan => [[[0, 0, 0], 0]];

@@ -1,17 +1,27 @@
 import {weaponRule} from "lib/weaponRules";
+import type {BaySize} from "generated/BaySize";
+import type {Gun} from "generated/Gun";
+import type {MountWire} from "generated/MountWire";
+import type {Weapon as WireWeapon} from "generated/Weapon";
+import type {WeaponModifier} from "generated/WeaponModifier";
+import type {WeaponType} from "generated/WeaponType";
 
-export type BaySize = "Small" | "Medium" | "Large";
+export type {BaySize, Gun, WeaponModifier, WeaponType};
 
-// Mirrors the Rust `WeaponMount` enum: unit variants (`Barbette`) serialize as a
-// bare string, tuple variants as a single-key object.
-export type WeaponMount =
-  | string
-  | {Turret: number}
-  | {Bay: BaySize}
-  | {Battery: number}
-  // A spinal mount (High Guard pp. 34-36): `{Spinal: 3}` at the design's TL,
-  // or with the weapon's own TL when it differs.
-  | {Spinal: number | Spinal};
+/** The mount a weapon is in, as the server writes it. */
+export type WeaponMount = MountWire;
+
+/**
+ * One weapon mount and its contents, as the server writes it.
+ *
+ * It has the single-kind form whenever every gun in the mount matches, which
+ * is almost always, and lists its guns otherwise. Either form can be asked for
+ * the other's field, which is then absent. Use {@link weaponGuns} rather than
+ * reading `kind` directly.
+ */
+export type Weapon =
+  | (Extract<WireWeapon, {kind: WeaponType}> & {guns?: undefined})
+  | (Extract<WireWeapon, {guns: Gun[]}> & {kind?: undefined});
 
 /** A spinal mount's multiple, and its own TL when it is not the design's. */
 export interface Spinal {
@@ -74,37 +84,6 @@ export const weaponKindLabel = (kind: string): string =>
 
 /** Roman numerals for point-defence battery grades, which only run I to III. */
 const BATTERY_TYPES: {[grade: number]: string} = {1: "I", 2: "II", 3: "III"};
-
-/** One gun inside a mount. */
-export interface Gun {
-  kind: string;
-  modifiers?: string[];
-}
-
-/**
- * One weapon mount and its contents.
- *
- * The server writes the older single-kind shape whenever every gun in a mount
- * matches, which is almost always, so `kind` is present on all but genuinely
- * mixed turrets. Use {@link weaponGuns} rather than reading `kind` directly.
- */
-export interface Weapon {
-  kind?: string;
-  guns?: Gun[];
-  mount: WeaponMount;
-  /**
-   * High Guard weapon Advantages and Disadvantages. These ride on the weapon,
-   * not the mount: a triple turret can hold two long-range high-yield pulse
-   * lasers and an unmodified sandcaster. Omitted from the wire when empty.
-   */
-  modifiers?: string[];
-  /**
-   * Mounts in a battery (Imperial Navy p. 113): one weapon to the gunner, one
-   * target a round, each mount rolling its own attack. Absent for a single
-   * mount.
-   */
-  count?: number;
-}
 
 /** How many mounts a weapon entry is: one, or a battery's worth. */
 export const weaponMounts = (weapon: {count?: number}): number => weapon.count ?? 1;
@@ -229,7 +208,7 @@ export const isLaserKind = (kind: string): boolean =>
  */
 export const actionWeaponKind = (
   weapon: Weapon,
-  firingKind?: string,
+  firingKind?: WeaponType,
 ): string => firingKind ?? weapon.kind ?? weaponGuns(weapon)[0]?.kind ?? "";
 
 /**
@@ -241,7 +220,7 @@ export const actionWeaponKind = (
  * play. They are still offered, because a design should be able to say what it
  * really carries, but they are worth showing as secondary.
  */
-export const WEAPON_MODIFIERS: {kind: string; label: string; inert?: boolean}[] =
+export const WEAPON_MODIFIERS: {kind: WeaponModifier; label: string; inert?: boolean}[] =
   [
     {kind: "Accurate", label: "accurate (DM+1 to hit)"},
     {kind: "HighYield", label: "high yield (1s count as 2s)"},
@@ -289,14 +268,14 @@ export const weaponGuns = (weapon: Weapon): Gun[] => {
       ? weapon.mount.Turret
       : 1;
   return Array.from({length: size}, () => ({
-    kind: weapon.kind ?? "",
+    kind: weapon.kind,
     modifiers: weapon.modifiers,
   }));
 };
 
 /** The distinct weapon types in a mount, in first-appearance order. */
-export const weaponKinds = (weapon: Weapon): string[] => {
-  const seen: string[] = [];
+export const weaponKinds = (weapon: Weapon): WeaponType[] => {
+  const seen: WeaponType[] = [];
   weaponGuns(weapon).forEach((gun) => {
     if (!seen.includes(gun.kind)) {
       seen.push(gun.kind);
@@ -314,9 +293,9 @@ export const countOfKind = (weapon: Weapon, kind: string): number =>
   weaponGuns(weapon).filter((gun) => gun.kind === kind).length;
 
 export const createWeapon = (
-  kind: string,
+  kind: WeaponType,
   mount: WeaponMount,
-  modifiers?: string[],
+  modifiers?: WeaponModifier[],
 ): Weapon =>
   modifiers != null && modifiers.length > 0
     ? {kind, mount, modifiers}
@@ -331,9 +310,7 @@ export const weaponToString = (weapon: Weapon): string => {
 /** The mount and what is in it, without any battery count. */
 export const mountName = (weapon: Weapon): string => {
     const kinds = weaponKinds(weapon);
-    const mods = describeModifiers(
-      weapon.modifiers ?? weaponGuns(weapon)[0]?.modifiers,
-    );
+    const mods = describeModifiers(weaponGuns(weapon)[0]?.modifiers);
 
     // A mixed mount cannot be named "Triple <kind> Turret", because it has no
     // single kind. Name the mount and list what is in it.
@@ -389,7 +366,7 @@ export const mountName = (weapon: Weapon): string => {
 const PASSIVE_WEAPON_KINDS = new Set(["Sand", "PointDefense", "Repulsor"]);
 
 /** The distinct weapon types in a mount that attack, in first-appearance order. */
-export const attackKinds = (weapon: Weapon): string[] =>
+export const attackKinds = (weapon: Weapon): WeaponType[] =>
   weaponKinds(weapon).filter((kind) => !PASSIVE_WEAPON_KINDS.has(kind));
 
 /**
@@ -413,7 +390,7 @@ export const isPassiveWeapon = (weapon: Weapon): boolean =>
 
 export interface CompressedWeapon {
   [weapon: string]: {
-    kind: string;
+    kind: WeaponType;
     mount: WeaponMount;
     total: number;
     /** Mounts in each: more than one for a battery. */

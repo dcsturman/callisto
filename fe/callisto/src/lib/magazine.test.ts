@@ -1,6 +1,16 @@
 import {describe, expect, test} from "vitest";
 
-import {bySpare, canReload, describeLoad, mountCapacity, reloadLabel, spareGunners} from "lib/magazine";
+import {
+  bySpare,
+  canReload,
+  describeLoad,
+  describeStock,
+  fullStock,
+  mountCapacity,
+  reloadLabel,
+  reloadOptions,
+  spareGunners,
+} from "lib/magazine";
 import {Weapon} from "lib/weapon";
 
 const turret = (...kinds: string[]): Weapon =>
@@ -58,5 +68,49 @@ describe("reloading", () => {
     expect(bySpare([3, 2], 1, 3)).toBe(true);
     expect(bySpare([3, 2], 1, 2)).toBe(false);
     expect(bySpare([3, 2], 1, 0)).toBe(false);
+  });
+});
+
+describe("missile types", () => {
+  const rack = {missiles: 12, torpedoes: 0, sand: 0};
+  const none = {missiles: 0, torpedoes: 0, sand: 0};
+
+  test("a load counts every type and names them only when some are not standard", () => {
+    expect(describeLoad(rack, {...none, missiles: 9})).toBe("9 of 12 missiles");
+    expect(describeLoad(rack, {...none, missiles: 9, ion_missiles: 3})).toBe("12 of 12 missiles · 9 standard, 3 ion");
+    expect(describeStock({...none, missiles: 24, nuclear_missiles: 2, sand: 40})).toBe(
+      "26 missiles (24 standard, 2 nuclear), 40 canisters",
+    );
+  });
+
+  test("a mount full of ion missiles is full", () => {
+    expect(canReload(rack, {...none, ion_missiles: 12}, {...none, missiles: 30})).toBe(false);
+  });
+
+  test("a reload is a choice only when the mount could come out loaded differently", () => {
+    const warheads = (loaded: typeof none, stores: typeof none) =>
+      reloadOptions(rack, loaded, stores).map(({warhead}) => warhead);
+    const ion = {...none, ion_missiles: 9};
+    expect(warheads({...none, missiles: 6}, {...none, missiles: 30})).toEqual([null]);
+    expect(warheads({...none, missiles: 12}, {...none, missiles: 30})).toEqual([]);
+    expect(warheads(none, none)).toEqual([]);
+    expect(warheads(none, ion)).toEqual([null]);
+    expect(warheads(none, {...ion, missiles: 30})).toEqual(["Standard", "Ion"]);
+    expect(warheads({...none, missiles: 6}, ion)).toEqual([null, "Ion"]);
+    expect(warheads({...none, missiles: 12}, ion)).toEqual(["Ion"]);
+  });
+
+  test("a sandcaster has no types", () => {
+    const sand = {...none, sand: 20};
+    expect(reloadOptions(sand, none, {...none, sand: 5, ion_missiles: 5})).toEqual([{warhead: null, inStores: 5}]);
+  });
+
+  test("a design's stock is what it states, or the usual load for its weapons", () => {
+    const weapons = [turret("Missile", "Missile", "Sand")];
+    expect(fullStock({weapons, displacement: 200})).toEqual({missiles: 24, torpedoes: 0, sand: 20});
+    const magazine = {...none, ion_missiles: 6};
+    expect(fullStock({weapons, displacement: 200, magazine})).toEqual(magazine);
+    // Refitted, she carries at least what her mounts hold.
+    expect(fullStock({weapons, displacement: 200, magazine}, weapons)).toEqual({...magazine, missiles: 6, sand: 20});
   });
 });

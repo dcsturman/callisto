@@ -1,3 +1,10 @@
+import {PowerSystem} from "lib/power";
+import {ShipSystem, ShipSystemName, shipSystemToString, stringToShipSystem} from "lib/entities";
+import type {Warhead} from "lib/warheads";
+import {WeaponType} from "lib/weapon";
+import type {BoostTarget as WireBoostTarget} from "generated/BoostTarget";
+import type {ShipAction} from "generated/ShipAction";
+
 export type ActionType = {
   [actor: string]: {
     /**
@@ -15,6 +22,8 @@ export type ActionType = {
      * own gunner instead of firing. Absent in state written before reloads.
      */
     reload?: number[];
+    /** The type of missile or torpedo asked for in a reload, by mount. Absent for a mount that takes what there is. */
+    reloadTypes?: {[weapon_id: number]: Warhead};
     /** Reloads withdrawn and not yet seen gone from the server. Transient. */
     unreload?: number[];
     /** One slot per engineer, on the same terms. */
@@ -25,10 +34,12 @@ export type ActionType = {
      * rather than a crew slot.
      */
     computerRepairs?: ComputerRepairState;
+    /** Systems the drones were called back from and not yet seen gone from the server. Transient. */
+    clearComputerRepairs?: ComputerRepairState;
     // Captain leadership state. `null` means no LeadershipCheck queued for this
     // ship. When non-null, `boosts` is the set of action targets to boost.
     // The actual roll happens server-side when the captain hits the "Captain
-    // Action" button (cached on `ship.leadership_points`); end-of-turn Phase 0
+    // Action" button (cached on `ship.leadership_points`); the round
     // truncates this list to the rolled N.
     leadershipCheck: { boosts: BoostTarget[] } | null;
     /**
@@ -71,9 +82,10 @@ export type ActionType = {
   };
 };
 
-// Wire-form mirror of Rust `BoostTarget`. Field names match the Rust
-// `#[serde]` defaults so encode/decode is structural identity. Jump is an
-// engineer action, so it's boosted via `Engineer`.
+// What a captain's boost is aimed at. The server's own form of this is
+// `generated/BoostTarget`, which `boostTargetToWire` and `wireToBoostTarget`
+// translate to and from. Jump is an engineer action, so it's boosted via
+// `Engineer`.
 export type BoostTarget =
   | { kind: "Fire"; ship: string; weapon_id: number }
   | { kind: "PointDefense"; ship: string; weapon_id: number }
@@ -86,14 +98,11 @@ export type BoostTarget =
   | { kind: "Evade"; ship: string }
   | { kind: "AssistGunner"; ship: string };
 
-import {PowerSystem} from "lib/power";
-import {ShipSystem} from "lib/entities";
-
 // All the different action types.
 export type FireAction = {
   target: string;
   weapon_id: number;
-  called_shot_system: string | null;
+  called_shot_system: ShipSystemName | null;
   /**
    * Which weapon type in the mount is firing.
    *
@@ -101,12 +110,17 @@ export type FireAction = {
    * it has to be told which. Omitted for a uniform mount, which has no choice
    * to make.
    */
-  firing_kind?: string;
+  firing_kind?: WeaponType;
   /**
    * How many missiles or torpedoes to launch, when fewer than the mount holds.
    * Omitted for a full salvo, and for anything that is not a launcher.
    */
   salvo_size?: number;
+  /**
+   * The type of missile or torpedo to launch. Omitted unless the gunner chose
+   * one, and then the mount launches the first type it holds.
+   */
+  warhead?: Warhead;
   /**
    * Fire Control points spent on this shot as a DM.
    *
@@ -174,16 +188,16 @@ export function newSensorState(action: SensorAction, target: string) {
 export type EngineerState =
   | { kind: "OverloadDrive" }
   | { kind: "OverloadPlant" }
-  | { kind: "Repair"; system: string }
+  | { kind: "Repair"; system: ShipSystemName }
   | { kind: "Jump" }
   // Offline System: power something down, or bring it back (CRB p. 171).
   | { kind: "SetPower"; system: PowerSystem; online: boolean }
   | null;
 
 // Marshalling/d-marshalling utilities
-export function actionPayload(actions: ActionType) {
+export function actionPayload(actions: ActionType): [string, ShipAction[]][] {
   return Object.entries(actions).map(([key, value]) => {
-    let fire_actions: (object | string)[] = value.fire
+    let fire_actions: ShipAction[] = value.fire
       ? value.fire.map((fireAction) => fireActionPayload(fireAction))
       : [];
     if (value.pointDefense) {
@@ -192,7 +206,7 @@ export function actionPayload(actions: ActionType) {
     // Reloads in the order they were chosen, which is the order the server
     // hands out spare gunners.
     for (const weapon_id of value.reload ?? []) {
-      fire_actions.push({ReloadAction: {weapon_id}});
+      fire_actions.push({ReloadAction: {weapon_id, warhead: value.reloadTypes?.[weapon_id]}});
     }
     // Anti-actions go last, after everything they might cancel. The client
     // re-sends its whole action list each time, so a delete placed before the
@@ -226,7 +240,10 @@ export function actionPayload(actions: ActionType) {
 
     // The computer's own repairs: one per system, belonging to no one.
     for (const system of value.computerRepairs ?? []) {
-      fire_actions.push({ComputerRepair: {system}});
+      fire_actions.push({ComputerRepair: {system: shipSystemToString(system)}});
+    }
+    for (const system of value.clearComputerRepairs ?? []) {
+      fire_actions.push({DeleteComputerRepair: {system: shipSystemToString(system)}});
     }
 
     // Captain leadership check (one per ship; mutually exclusive with
@@ -277,7 +294,7 @@ export function actionPayload(actions: ActionType) {
 }
 
 // FE BoostTarget -> Rust JSON wire form.
-export function boostTargetToWire(b: BoostTarget): object {
+export function boostTargetToWire(b: BoostTarget): WireBoostTarget {
   switch (b.kind) {
     case "Fire":
       return { Fire: { ship: b.ship, weapon_id: b.weapon_id } };
@@ -296,41 +313,27 @@ export function boostTargetToWire(b: BoostTarget): object {
   }
 }
 
-// Rust JSON wire form -> FE BoostTarget. Returns null on unrecognized shapes.
-export function wireToBoostTarget(raw: unknown): BoostTarget | null {
-  if (typeof raw !== "object" || raw === null) {
-    return null;
+// Rust JSON wire form -> FE BoostTarget.
+export function wireToBoostTarget(raw: WireBoostTarget): BoostTarget {
+  if ("Fire" in raw) {
+    return { kind: "Fire", ...raw.Fire };
   }
-  const obj = raw as Record<string, unknown>;
-  if (Object.hasOwn(obj, "Fire")) {
-    const v = obj["Fire"] as { ship: string; weapon_id: number };
-    return { kind: "Fire", ship: v.ship, weapon_id: v.weapon_id };
+  if ("PointDefense" in raw) {
+    return { kind: "PointDefense", ...raw.PointDefense };
   }
-  if (Object.hasOwn(obj, "PointDefense")) {
-    const v = obj["PointDefense"] as { ship: string; weapon_id: number };
-    return { kind: "PointDefense", ship: v.ship, weapon_id: v.weapon_id };
+  if ("Sensor" in raw) {
+    return { kind: "Sensor", ...raw.Sensor };
   }
-  if (Object.hasOwn(obj, "Sensor")) {
-    const v = obj["Sensor"] as { ship: string; operator?: number };
-    return { kind: "Sensor", ship: v.ship, operator: v.operator ?? 0 };
+  if ("Detection" in raw) {
+    return { kind: "Detection", ...raw.Detection };
   }
-  if (Object.hasOwn(obj, "Detection")) {
-    const v = obj["Detection"] as { ship: string; target: string };
-    return { kind: "Detection", ship: v.ship, target: v.target };
+  if ("Engineer" in raw) {
+    return { kind: "Engineer", ...raw.Engineer };
   }
-  if (Object.hasOwn(obj, "Engineer")) {
-    const v = obj["Engineer"] as { ship: string; engineer?: number };
-    return { kind: "Engineer", ship: v.ship, engineer: v.engineer ?? 0 };
+  if ("Evade" in raw) {
+    return { kind: "Evade", ...raw.Evade };
   }
-  if (Object.hasOwn(obj, "Evade")) {
-    const v = obj["Evade"] as { ship: string };
-    return { kind: "Evade", ship: v.ship };
-  }
-  if (Object.hasOwn(obj, "AssistGunner")) {
-    const v = obj["AssistGunner"] as { ship: string };
-    return { kind: "AssistGunner", ship: v.ship };
-  }
-  return null;
+  return { kind: "AssistGunner", ...raw.AssistGunner };
 }
 
 // Stable equality for BoostTarget. Used by reducers that idempotently
@@ -350,7 +353,7 @@ export function boostTargetEquals(a: BoostTarget, b: BoostTarget): boolean {
   return true;
 }
 
-function engineerActionPayload(action: EngineerState, engineer: number) {
+function engineerActionPayload(action: EngineerState, engineer: number): ShipAction | undefined {
   if (action === null) {
     return undefined;
   }
@@ -368,7 +371,7 @@ function engineerActionPayload(action: EngineerState, engineer: number) {
   }
 }
 
-function sensorActionPayload(sensor: SensorState, operator: number) {
+function sensorActionPayload(sensor: SensorState, operator: number): ShipAction | undefined {
   switch (sensor.action) {
     case SensorAction.None:
       return undefined;
@@ -383,16 +386,17 @@ function sensorActionPayload(sensor: SensorState, operator: number) {
   }
 }
 
-function fireActionPayload(fireAction: FireAction) {
+function fireActionPayload(fireAction: FireAction): ShipAction {
   return {
     FireAction: {
       weapon_id: fireAction.weapon_id,
       target: fireAction.target,
-      called_shot_system: fireAction.called_shot_system,
+      called_shot_system: fireAction.called_shot_system ?? undefined,
       // Which gun of a mixed turret is firing, and how much of the rack to
       // throw. Both are omitted when there is no choice to record.
       firing_kind: fireAction.firing_kind,
       salvo_size: fireAction.salvo_size,
+      warhead: fireAction.warhead,
       // The computer's share of this shot: zero and false are the usual
       // case and stay off the wire.
       fire_control_dm: fireAction.fire_control_dm,
@@ -401,7 +405,7 @@ function fireActionPayload(fireAction: FireAction) {
   };
 }
 
-function unfireActionPayload(unfireAction: UnfireAction) {
+function unfireActionPayload(unfireAction: UnfireAction): ShipAction {
   return {
     DeleteFireAction: {
       weapon_id: unfireAction.weapon_id,
@@ -409,7 +413,7 @@ function unfireActionPayload(unfireAction: UnfireAction) {
   };
 }
 
-function pointDefenseActionPayload(pointDefenseAction: PointDefenseAction) {
+function pointDefenseActionPayload(pointDefenseAction: PointDefenseAction): ShipAction {
   return {
     PointDefenseAction: {
       weapon_id: pointDefenseAction.weapon_id,
@@ -418,179 +422,74 @@ function pointDefenseActionPayload(pointDefenseAction: PointDefenseAction) {
   };
 }
 
-export function payloadToAction(payload: object[]): ActionType {
-  const result = {} as ActionType;
-  for (const entry of payload) {
-    const [shipName, value] = entry as [string, object[]];
-    const actions = value as (
-      | string
-      | {FireAction: object}
-      | {DeleteFireAction: object}
-      | {PointDefenseAction: object}
-      | {JamMissiles: string}
-      | {BreakSensorLock: string}
-      | {SensorLock: string}
-      | {JamComms: string}
-      | {Repair: {system: string}}
-      | {LeadershipCheck: {boosts: unknown[]}}
-      | {ReviveWatch: {count: number}}
-      | {Launch: {craft: string[]}}
-      | {Land: {carrier: string}}
-    )[];
-    if (!actions) {
-      continue;
-    }
+/** Every action in `actions` of one kind, less its name: `of(actions, "Repair")` is each repair's own fields. */
+function of<K extends string>(actions: ShipAction[], kind: K) {
+  return actions.flatMap((action) =>
+    typeof action === "object" && kind in action
+      ? [(action as Extract<ShipAction, Record<K, unknown>>)[kind]]
+      : [],
+  );
+}
 
-    const fire_actions: FireAction[] = actions
-      .filter((action) => typeof action !== "string" && Object.hasOwn(action, "FireAction"))
-      .map((action) => {
-        if (typeof action !== "string" && Object.hasOwn(action, "FireAction")) {
-          return (action as {FireAction: FireAction})["FireAction"];
-        } else {
-          console.error(
-            "(payloadToAction) BUG: Should never get here when looking for 'FireAction' " +
-              JSON.stringify(action)
-          );
-          return {} as FireAction;
-        }
-      });
-    result[shipName] = {...result[shipName], fire: fire_actions};
+/** Put `value` at `index` of `list`, with `empty` for each place before it that has nothing. */
+function place<T>(list: T[], index: number, value: T, empty: T) {
+  while (list.length <= index) {
+    list.push(empty);
+  }
+  list[index] = value;
+}
 
-    const unfire_actions: UnfireAction[] = actions
-      .filter((action) => typeof action !== "string" && Object.hasOwn(action, "DeleteFireAction"))
-      .map((action) => {
-        if (typeof action !== "string" && Object.hasOwn(action, "DeleteFireAction")) {
-          return (action as {DeleteFireAction: UnfireAction})["DeleteFireAction"];
-        } else {
-          console.error(
-            "(payloadToAction) BUG: Should never get here when looking for 'DeleteFireAction' " +
-              JSON.stringify(action)
-          );
-          return {} as UnfireAction;
-        }
-      });
-    result[shipName] = {...result[shipName], unfire: unfire_actions};
-
-    const point_defense_actions: PointDefenseAction[] = actions
-      .filter((action) => typeof action !== "string" && Object.hasOwn(action, "PointDefenseAction"))
-      .map((action) => {
-        if (typeof action !== "string" && Object.hasOwn(action, "PointDefenseAction")) {
-          return (action as {PointDefenseAction: PointDefenseAction})["PointDefenseAction"];
-        } else {
-          console.error(
-            "(payloadToAction) BUG: Should never get here when looking for 'PointDefenseAction' " +
-              JSON.stringify(action)
-          );
-          return {} as PointDefenseAction;
-        }
-      });
-    result[shipName] = {...result[shipName], pointDefense: point_defense_actions};
-
-    const reload: number[] = actions.flatMap((action) =>
-      typeof action !== "string" && Object.hasOwn(action, "ReloadAction")
-        ? [(action as unknown as {ReloadAction: {weapon_id: number}}).ReloadAction.weapon_id]
-        : [],
-    );
-    result[shipName] = {...result[shipName], reload, unreload: []};
-
+// A server snapshot's queued actions -> the actions slice.
+export function payloadToAction(payload: [string, ShipAction[]][]): ActionType {
+  const result: ActionType = {};
+  for (const [shipName, actions] of payload) {
     // Sensor and engineer actions each name the crew member working them, so
     // they go back into that person's slot. A list with a hole in it is a
     // watch where somebody has nothing queued.
     const sensors: SensorState[] = [];
+    const sense = (operator: number, action: SensorAction, target = "") =>
+      place(sensors, operator, {action, target}, DEFAULT_SENSOR_STATE);
+    of(actions, "JamMissiles").forEach(({operator}) => sense(operator, SensorAction.JamMissiles));
+    of(actions, "BreakSensorLock").forEach(({operator, target}) => sense(operator, SensorAction.BreakSensorLock, target));
+    of(actions, "SensorLock").forEach(({operator, target}) => sense(operator, SensorAction.SensorLock, target));
+    of(actions, "JamComms").forEach(({operator, target}) => sense(operator, SensorAction.JamComms, target));
+
     const engineers: EngineerState[] = [];
-    const place = <T,>(list: T[], index: number, value: T, empty: T) => {
-      while (list.length <= index) {
-        list.push(empty);
-      }
-      list[index] = value;
-    };
-
-    for (const action of actions) {
-      if (typeof action === "string") {
-        continue;
-      }
-      if (Object.hasOwn(action, "JamMissiles")) {
-        const {operator} = (action as unknown as {JamMissiles: {operator?: number}}).JamMissiles ?? {};
-        place(sensors, operator ?? 0, {action: SensorAction.JamMissiles, target: ""}, DEFAULT_SENSOR_STATE);
-      } else if (Object.hasOwn(action, "BreakSensorLock")) {
-        const raw = (action as unknown as {BreakSensorLock: {target: string; operator?: number}}).BreakSensorLock;
-        place(
-          sensors,
-          raw.operator ?? 0,
-          {action: SensorAction.BreakSensorLock, target: raw.target},
-          DEFAULT_SENSOR_STATE
-        );
-      } else if (Object.hasOwn(action, "SensorLock")) {
-        const raw = (action as unknown as {SensorLock: {target: string; operator?: number}}).SensorLock;
-        place(sensors, raw.operator ?? 0, {action: SensorAction.SensorLock, target: raw.target}, DEFAULT_SENSOR_STATE);
-      } else if (Object.hasOwn(action, "JamComms")) {
-        const raw = (action as unknown as {JamComms: {target: string; operator?: number}}).JamComms;
-        place(sensors, raw.operator ?? 0, {action: SensorAction.JamComms, target: raw.target}, DEFAULT_SENSOR_STATE);
-      } else if (Object.hasOwn(action, "OverloadDrive")) {
-        const {engineer} = (action as unknown as {OverloadDrive: {engineer?: number}}).OverloadDrive ?? {};
-        place(engineers, engineer ?? 0, {kind: "OverloadDrive"}, null);
-      } else if (Object.hasOwn(action, "OverloadPlant")) {
-        const {engineer} = (action as unknown as {OverloadPlant: {engineer?: number}}).OverloadPlant ?? {};
-        place(engineers, engineer ?? 0, {kind: "OverloadPlant"}, null);
-      } else if (Object.hasOwn(action, "Jump")) {
-        const {engineer} = (action as unknown as {Jump: {engineer?: number}}).Jump ?? {};
-        place(engineers, engineer ?? 0, {kind: "Jump"}, null);
-      } else if (Object.hasOwn(action, "Repair")) {
-        const raw = (action as unknown as {Repair: {system: string; engineer?: number}}).Repair;
-        place(engineers, raw.engineer ?? 0, {kind: "Repair", system: raw.system}, null);
-      } else if (Object.hasOwn(action, "SetPower")) {
-        const raw = (
-          action as unknown as {SetPower: {system: PowerSystem; online: boolean; engineer?: number}}
-        ).SetPower;
-        place(
-          engineers,
-          raw.engineer ?? 0,
-          {kind: "SetPower", system: raw.system, online: raw.online},
-          null
-        );
-      }
-    }
-    result[shipName] = {...result[shipName], sensors, engineers};
-
-    // Extract a queued LeadershipCheck (mutually exclusive — only one per ship).
-    let leadershipCheck: ActionType[string]["leadershipCheck"] = null;
-    for (const action of actions) {
-      if (typeof action === "object" && Object.hasOwn(action, "LeadershipCheck")) {
-        const raw = (action as {LeadershipCheck: {boosts: unknown[]}}).LeadershipCheck;
-        const boosts: BoostTarget[] = (raw.boosts ?? [])
-          .map(wireToBoostTarget)
-          .filter((b): b is BoostTarget => b !== null);
-        leadershipCheck = { boosts };
-        break;
-      }
-    }
-    result[shipName] = {...result[shipName], leadershipCheck};
-
-    // The captain's revive, if one is queued.
-    const revive = actions.find(
-      (action): action is {ReviveWatch: {count: number}} =>
-        typeof action === "object" && Object.hasOwn(action, "ReviveWatch")
+    const engineer = (index: number, action: EngineerState) => place(engineers, index, action, null);
+    of(actions, "OverloadDrive").forEach((action) => engineer(action.engineer, {kind: "OverloadDrive"}));
+    of(actions, "OverloadPlant").forEach((action) => engineer(action.engineer, {kind: "OverloadPlant"}));
+    of(actions, "Jump").forEach((action) => engineer(action.engineer, {kind: "Jump"}));
+    of(actions, "Repair").forEach((action) => engineer(action.engineer, {kind: "Repair", system: action.system}));
+    of(actions, "SetPower").forEach(({engineer: index, system, online}) =>
+      engineer(index, {kind: "SetPower", system, online}),
     );
-    result[shipName] = {...result[shipName], reviveWatch: revive?.ReviveWatch.count ?? null};
 
-    // The flight orders, if any are queued.
-    const launch = actions.find(
-      (action): action is {Launch: {craft: string[]}} =>
-        typeof action === "object" && Object.hasOwn(action, "Launch")
-    );
-    const land = actions.find(
-      (action): action is {Land: {carrier: string}} =>
-        typeof action === "object" && Object.hasOwn(action, "Land")
-    );
+    const reloads = of(actions, "ReloadAction");
+
+    // At most one of each of these per ship.
+    const [leadership] = of(actions, "LeadershipCheck");
+    const [revive] = of(actions, "ReviveWatch");
+    const [launch] = of(actions, "Launch");
+    const [land] = of(actions, "Land");
+
     result[shipName] = {
-      ...result[shipName],
-      launch: launch == null || launch.Launch.craft.length === 0 ? null : launch.Launch.craft,
-      land: land?.Land.carrier ?? null,
-    };
-
-    // Anti-action flags are transient client-only state; server never echoes them.
-    result[shipName] = {
-      ...result[shipName],
+      fire: of(actions, "FireAction").map((fire) => ({...fire, called_shot_system: fire.called_shot_system ?? null})),
+      unfire: of(actions, "DeleteFireAction"),
+      pointDefense: of(actions, "PointDefenseAction"),
+      reload: reloads.map(({weapon_id}) => weapon_id),
+      reloadTypes: Object.fromEntries(
+        reloads.flatMap(({weapon_id, warhead}) => (warhead == null ? [] : [[weapon_id, warhead]])),
+      ),
+      sensors,
+      engineers,
+      computerRepairs: of(actions, "ComputerRepair").flatMap(({system}) => stringToShipSystem(system) ?? []),
+      leadershipCheck: leadership == null ? null : {boosts: leadership.boosts.map(wireToBoostTarget)},
+      reviveWatch: revive?.count ?? null,
+      launch: launch == null || launch.craft.length === 0 ? null : launch.craft,
+      land: land?.carrier ?? null,
+      // Anti-actions are transient client-only state; the server never echoes them.
+      unreload: [],
+      clearComputerRepairs: [],
       clearSensors: [],
       clearEngineers: [],
       clearLeadership: false,

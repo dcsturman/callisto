@@ -1,11 +1,6 @@
-/**
- * Which side a ship is on.
- *
- * Capped at four and named for colours rather than numbers, so a referee
- * reading "Red" on a dropdown and seeing a red ship in the view needs no
- * translation step. Values match the Rust `Team` enum on the wire.
- */
-export type Team = "Red" | "Blue" | "Green" | "Gold";
+import type {Team} from "generated/Team";
+
+export type {Team};
 
 export const TEAMS: Team[] = ["Red", "Blue", "Green", "Gold"];
 

@@ -1,4 +1,6 @@
 import * as React from "react";
+import { WarheadTag } from "components/controls/WarheadTag";
+import { munitionCount } from "lib/warheads";
 import {gunnerySkills} from "lib/pilotGuns";
 import {accelerationOf} from "lib/plan";
 import { useEffect, useMemo, useCallback, useState } from "react";
@@ -34,7 +36,7 @@ import {
   stationsDown,
   SYSTEM_NAMES,
 } from "lib/entities";
-import { missileCount } from "lib/missileCount";
+import { missileCount, missileKind } from "lib/missileCount";
 import { isUndetectedBy } from "lib/contacts";
 import { useRangeOrigin, useViewer } from "lib/viewer";
 import { formatBands, formatKm, formatRange, rangeBetween } from "lib/range";
@@ -866,9 +868,8 @@ export function EntityInfoWindow(args: { entity: Entity }) {
           </>
         ) : "source" in entity ? (
           <p>
-            {missileCount(entity as Missile) > 1
-              ? `Salvo of ${missileCount(entity as Missile)}`
-              : "One missile"}{" "}
+            {munitionCount(missileCount(entity as Missile), missileKind(entity as Missile), undefined)},{" "}
+            <WarheadTag warhead={(entity as Missile).warhead ?? "Standard"} />,{" "}
             from {(entity as Missile).source} at {(entity as Missile).target}
           </p>
         ) : (

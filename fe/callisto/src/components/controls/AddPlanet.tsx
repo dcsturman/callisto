@@ -4,11 +4,11 @@ import { POSITION_SCALE } from "lib/universal";
 import { Accordion } from "lib/Accordion";
 import {
   Planet,
-  defaultPlanet,
   findPlanet,
   PlanetVisualEffect,
 } from "lib/entities";
 
+import type { AddPlanetMsg } from "generated/AddPlanetMsg";
 import { addPlanet } from "lib/serverManager";
 import { useAppSelector } from "state/hooks";
 import { entitiesSelector } from "state/serverSlice";
@@ -53,7 +53,7 @@ export const AddPlanet: React.FC<AddShipProps> = () => {
         radius: current.radius / 1000, // Convert from meters to km
         mass: current.mass,
         color: current.color,
-        primary: current.primary,
+        primary: current.primary ?? null,
         visual_effects: current.visual_effects,
       };
       setAddPlanetData(template);
@@ -76,7 +76,7 @@ export const AddPlanet: React.FC<AddShipProps> = () => {
               mass: planet.mass,
               radius: planet.radius,
               color: planet.color,
-              primary: planet.primary,
+              primary: planet.primary ?? null,
               visual_effects: planet.visual_effects,
             });
           }
@@ -98,21 +98,16 @@ export const AddPlanet: React.FC<AddShipProps> = () => {
         Number(addPlanetData.ypos) * POSITION_SCALE,
         Number(addPlanetData.zpos) * POSITION_SCALE,
       ];
-      const planet =
-        findPlanet(entities, addPlanetData.name) || defaultPlanet();
-
       let color = addPlanetData.color;
       if (!color || color === "") {
         color = DEFAULT_COLOR;
       }
 
-      const revision: Planet = {
-        ...planet,
+      const revision: AddPlanetMsg = {
         name: addPlanetData.name,
         position,
         mass: addPlanetData.mass,
         radius: addPlanetData.radius * 1000, // Convert from km to meters
-        velocity: [0, 0, 0],
         primary: addPlanetData.primary,
         color: color,
         visual_effects: addPlanetData.visual_effects,
@@ -120,7 +115,7 @@ export const AddPlanet: React.FC<AddShipProps> = () => {
 
       addPlanet(revision);
     },
-    [addPlanetData, entities],
+    [addPlanetData],
   );
 
   const handleColorChange = useCallback(
@@ -321,7 +316,7 @@ function PlanetEffectChooser(args: {
   effects: PlanetVisualEffect[];
   setEffects: (effects: PlanetVisualEffect[]) => void;
 }) {
-  const surfaceEffects = [
+  const surfaceEffects: PlanetVisualEffect[] = [
     PlanetVisualEffect.CONTINENTS,
     PlanetVisualEffect.STRIPED_BANDS,
     PlanetVisualEffect.LATITUDE_COLOR,

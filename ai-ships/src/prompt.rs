@@ -557,11 +557,15 @@ fn own_ship(out: &mut String, view: &Observation, ship: &Ship) {
   // Everything aboard, in the mounts and in stores: the crews reload the
   // mounts from stores themselves.
   let magazine = ship.aboard();
-  if magazine.missiles + magazine.torpedoes + magazine.sand > 0 {
+  let (missiles, torpedoes) = (magazine.of(WeaponType::Missile), magazine.of(WeaponType::Torpedo));
+  if missiles + torpedoes + magazine.sand > 0 {
+    let mix = |kind| magazine.mix(kind).map_or_default(|mix| format!(" ({mix})"));
     let _ = writeln!(
       out,
-      "- Magazine: {} missiles, {} torpedoes, {} sand",
-      magazine.missiles, magazine.torpedoes, magazine.sand
+      "- Magazine: {missiles} missiles{}, {torpedoes} torpedoes{}, {} sand",
+      mix(WeaponType::Missile),
+      mix(WeaponType::Torpedo),
+      magazine.sand
     );
   }
   let crew = ship.get_crew();

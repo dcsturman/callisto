@@ -7,8 +7,20 @@
  * missiles)", "Sandcaster Barrels x 20" -- and the tonnage is bought like
  * any other system. A design that says nothing gets a sensible load for
  * what it is armed with (see [`Magazine::for_design`]).
+ *
+ * Every type of missile and torpedo besides the standard one (see [`Warhead`])
+ * has a count of its own, left off the wire at zero.
  */
-export type Magazine = { missiles: number, torpedoes: number, 
+export type Magazine = { 
+/**
+ * Standard missiles. Where the counts are a mount's capacity, this is the
+ * places for missiles of any type.
+ */
+missiles: number, 
+/**
+ * Standard torpedoes, or places for torpedoes of any type.
+ */
+torpedoes: number, 
 /**
  * Sandcaster barrels, one spent per cloud dispersed.
  */
@@ -20,4 +32,4 @@ sand: number,
  * stated (p. 35). They feed the spinal straight from stores, so no mount
  * holds any. Omitted from the wire at zero.
  */
-rounds?: number, };
+rounds?: number, advanced_missiles?: number, long_range_missiles?: number, ion_missiles?: number, nuclear_missiles?: number, advanced_torpedoes?: number, ion_torpedoes?: number, nuclear_torpedoes?: number, bomb_pumped_torpedoes?: number, plasma_torpedoes?: number, };

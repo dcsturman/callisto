@@ -1,62 +1,14 @@
 import * as React from "react";
 import { ShipRef } from "components/controls/ShipNameTag";
 import { Team, teamLabelColor } from "lib/teams";
+import { Warhead, munitionCount } from "lib/warheads";
+import type {Damaged} from "generated/Damaged";
+import type {Loss} from "generated/Loss";
+import type {MissileFire} from "generated/MissileFire";
+import type {RoundSummary} from "generated/RoundSummary";
+import type {SideFire} from "generated/SideFire";
 
-/** A ship lost this round. */
-export interface Loss {
-  ship: ShipRef;
-  /** Whoever took the most hull off her this round; for a craft lost aboard, whoever destroyed her carrier. */
-  by?: ShipRef | null;
-  /** The carrier she was lost in, for a craft lost in her berth. */
-  aboard?: string | null;
-  squadron?: string | null;
-  tons: number;
-}
-
-/** A ship hurt this round but not lost: she may have jumped out or landed since. */
-export interface Damaged {
-  ship: ShipRef;
-  hull_lost: number;
-  hull: number;
-  max_hull: number;
-  criticals: number;
-  /** Who hit her, most hull first. */
-  by: ShipRef[];
-  squadron?: string | null;
-  tons: number;
-}
-
-/** One side's fire in a round. */
-export interface SideFire {
-  team?: Team | null;
-  attacks: number;
-  hits: number;
-  hull: number;
-  criticals: number;
-  /** The side's missiles stopped by point defence. */
-  intercepted: number;
-  kills: number;
-}
-
-/** One ship's missiles or torpedoes at another, all launched in one round, and what became of them this round. */
-export interface MissileFire {
-  by: ShipRef;
-  at: ShipRef;
-  kind: string;
-  /** Rounds since they were launched: 0 for this round's. */
-  rounds_ago: number;
-  launched: number;
-  jammed: number;
-  hits: number;
-}
-
-/** A round's results added up, as the server sends them. */
-export interface RoundSummary {
-  losses?: Loss[];
-  damaged?: Damaged[];
-  fire?: SideFire[];
-  missiles?: MissileFire[];
-}
+export type {Damaged, Loss, MissileFire, RoundSummary, SideFire};
 
 /** Below this a ship is a small craft, and is rolled up with her squadron. */
 const SMALL_CRAFT_TONS = 100;
@@ -65,13 +17,6 @@ const SMALL_CRAFT_TONS = 100;
 const MAX_DAMAGED_ROWS = 40;
 
 const count = (n: number) => n.toLocaleString();
-
-/** "1 missile", "3 torpedoes". */
-const missileCount = (n: number, kind: string) => {
-  const torpedo = kind === "Torpedo";
-  if (n === 1) return torpedo ? "1 torpedo" : "1 missile";
-  return `${count(n)} ${torpedo ? "torpedoes" : "missiles"}`;
-};
 
 /** The most launchers of earlier missiles named on one row. */
 const MAX_LAUNCHERS = 3;
@@ -85,20 +30,26 @@ const MAX_LAUNCHERS = 3;
 function earlierMissiles(ships: ShipRef[], by: ShipRef[], missiles: MissileFire[]): string | null {
   const names = new Set(ships.map((ship) => ship.name));
   const credited = new Set(by.map((ship) => ship.name));
-  const hits = new Map<string, { from: string; kind: string; rounds: number; hits: number }>();
+  const hits = new Map<string, { from: string; kind: string; warhead?: Warhead; rounds: number; hits: number }>();
   for (const fire of missiles) {
     if (fire.rounds_ago === 0 || fire.hits === 0 || !names.has(fire.at.name)) continue;
-    const key = `${fire.rounds_ago}/${fire.kind}/${fire.by.name}`;
-    const entry = hits.get(key) ?? { from: fire.by.name, kind: fire.kind, rounds: fire.rounds_ago, hits: 0 };
+    const key = `${fire.rounds_ago}/${fire.kind}/${fire.warhead ?? ""}/${fire.by.name}`;
+    const entry = hits.get(key) ?? {
+      from: fire.by.name,
+      kind: fire.kind,
+      warhead: fire.warhead,
+      rounds: fire.rounds_ago,
+      hits: 0,
+    };
     entry.hits += fire.hits;
     hits.set(key, entry);
   }
   if (hits.size === 0) return null;
   const listed = [...hits.values()]
     .sort((a, b) => a.rounds - b.rounds || b.hits - a.hits || a.from.localeCompare(b.from))
-    .map(({ from, kind, rounds, hits }) => {
+    .map(({ from, kind, warhead, rounds, hits }) => {
       const launcher = credited.size === 1 && credited.has(from) ? "" : ` from ${from},`;
-      return `${missileCount(hits, kind)}${launcher} launched ${rounds === 1 ? "last round" : `${rounds} rounds ago`}`;
+      return `${munitionCount(hits, kind, warhead)}${launcher} launched ${rounds === 1 ? "last round" : `${rounds} rounds ago`}`;
     });
   const more = listed.length - MAX_LAUNCHERS;
   return listed.slice(0, MAX_LAUNCHERS).join("; ") + (more > 0 ? `; and ${more} more` : "");
@@ -118,12 +69,12 @@ function EarlierMissiles(args: { ships: ShipRef[]; by: (ShipRef | null | undefin
  * earlier round, are listed without one.
  */
 function Launches(args: { missiles: MissileFire[] }) {
-  const sides = new Map<string, { team: Team | null; kind: string; launched: number; jammed: number }>();
-  for (const { by, kind, launched, jammed } of args.missiles) {
+  const sides = new Map<string, { team: Team | null; kind: string; warhead?: Warhead; launched: number; jammed: number }>();
+  for (const { by, kind, warhead, launched, jammed } of args.missiles) {
     if (launched === 0 && jammed === 0) continue;
     const team = by.team ?? null;
-    const key = `${team ?? ""}/${kind}`;
-    const side = sides.get(key) ?? { team, kind, launched: 0, jammed: 0 };
+    const key = `${team ?? ""}/${kind}/${warhead ?? ""}`;
+    const side = sides.get(key) ?? { team, kind, warhead, launched: 0, jammed: 0 };
     side.launched += launched;
     side.jammed += jammed;
     sides.set(key, side);
@@ -132,7 +83,7 @@ function Launches(args: { missiles: MissileFire[] }) {
     <>
       {[...sides.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, { team, kind, launched, jammed }]) => (
+        .map(([key, { team, kind, warhead, launched, jammed }]) => (
           <p key={key} className="summary-row">
             {team != null && (
               <>
@@ -141,8 +92,8 @@ function Launches(args: { missiles: MissileFire[] }) {
               </>
             )}
             {[
-              launched > 0 ? `${missileCount(launched, kind)} launched` : null,
-              jammed > 0 ? `${missileCount(jammed, kind)} jammed` : null,
+              launched > 0 ? `${munitionCount(launched, kind, warhead)} launched` : null,
+              jammed > 0 ? `${munitionCount(jammed, kind, warhead)} jammed` : null,
             ]
               .filter((part) => part != null)
               .join(", ")}

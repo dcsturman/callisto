@@ -1,7 +1,5 @@
 import * as Sentry from "@sentry/react";
 import { Event } from "components/space/Effects";
-import { RoundSummary } from "components/space/RoundSummary";
-import { UserList, UserContext } from "components/UserList";
 import {
   ActionType,
   actionPayload,
@@ -24,7 +22,6 @@ import {
   setAuthBanner,
   setScenarioLoadErrors,
   AuthBanner,
-  ScenarioLoadError,
 } from "state/serverSlice";
 import {
   setComputerShipName,
@@ -43,34 +40,28 @@ import { setActions, dropBoosts } from "state/actionsSlice";
 import { store } from "state/store";
 import { G } from "lib/universal";
 import { Software } from "lib/software";
-import {
-  EntityList,
-  Ship,
-  Planet,
-  MetaData,
-  OpeningView,
-} from "lib/entities";
+import { EntityList, Ship, OpeningView } from "lib/entities";
 import { ViewMode, parseRoles } from "lib/view";
 import { Controller, defaultEntityList } from "lib/entities";
 import { FlightPlan, scalePlan } from "lib/plan";
 import { ShipDesignTemplates } from "lib/shipDesignTemplates";
 import { CourseOrder, CourseTarget, FlightPath } from "lib/flightPath";
 import { Team } from "lib/teams";
+import type { AddPlanetMsg } from "generated/AddPlanetMsg";
+import type { AddShipMsg } from "generated/AddShipMsg";
+import type { AuthResponse } from "generated/AuthResponse";
+import type { EffectsMsg } from "generated/EffectsMsg";
+import type { Entities } from "generated/Entities";
+import type { OrdersScope } from "generated/OrdersScope";
+import type { RequestMsg } from "generated/RequestMsg";
+import type { ResponseMsg } from "generated/ResponseMsg";
+import type { Role } from "generated/Role";
+import type { ScenariosMsg } from "generated/ScenariosMsg";
+import type { UserData } from "generated/UserData";
 import { resetState as resetServerState } from "state/store";
 
 export const CALLISTO_BACKEND =
   import.meta.env.VITE_CALLISTO_BACKEND || "http://localhost:30000";
-
-// Message structures
-// This message (a simple enum on the rust server side) is just a string.
-const DESIGN_TEMPLATE_REQUEST = '"DesignTemplateRequest"';
-const ENTITIES_REQUEST = '"EntitiesRequest"';
-const UPDATE_REQUEST = "Update";
-const RESET_REQUEST = '"Reset"';
-const EXIT_REQUEST = '"Exit"';
-const LOGOUT_REQUEST = '"Logout"';
-const PING_REQUEST = '"Ping"';
-const VALIDATE_SESSION_REQUEST = '"ValidateSession"';
 
 // Send a keepalive every minute.
 const KEEP_ALIVE_INTERVAL = 60000;
@@ -116,7 +107,7 @@ export function startWebsocket() {
     console.log("(ServerManager.startWebsocket.onopen) Socket opened");
     store.dispatch(setSocketReady(true));
     // Validate session on reconnect - server will respond with AuthResponse or PleaseLogin
-    socket.send(VALIDATE_SESSION_REQUEST);
+    send("ValidateSession");
   };
   socket.onclose = (event: CloseEvent) => {
     console.log("(ServerManager.startWebsocket.onclose) Socket closed");
@@ -136,6 +127,11 @@ export function startWebsocket() {
   socket.onmessage = handleMessage;
 }
 
+/** Sends a request to the server. */
+function send(request: RequestMsg) {
+  socket.send(JSON.stringify(request));
+}
+
 export function socketReady() {
   return socket.readyState === WebSocket.OPEN;
 }
@@ -145,7 +141,7 @@ export function setUpKeepAlive() {
   // Send a keepalive every KEEP_ALIVE_INTERVAL milliseconds.
   setInterval(() => {
     if (socket.readyState === WebSocket.OPEN) {
-      socket.send(PING_REQUEST);
+      send("Ping");
     }
   }, KEEP_ALIVE_INTERVAL);
 }
@@ -174,7 +170,7 @@ const handleClose = (event: CloseEvent) => {
 };
 
 const handleMessage = (event: MessageEvent) => {
-  let json;
+  let json: ResponseMsg;
   try {
     json = JSON.parse(event.data);
   } catch (err) {
@@ -240,18 +236,17 @@ const handleMessage = (event: MessageEvent) => {
   }
 
   if ("ScenarioLoadErrors" in json) {
-    const response: ScenarioLoadError[] = json.ScenarioLoadErrors;
-    store.dispatch(setScenarioLoadErrors(response));
+    store.dispatch(setScenarioLoadErrors(json.ScenarioLoadErrors));
     return;
   }
 
   if ("JoinedScenario" in json) {
-    handleJoinedScenario(json);
+    handleJoinedScenario(json.JoinedScenario);
     return;
   }
 
   if ("AiCrews" in json) {
-    store.dispatch(setAiCrews(json.AiCrews === true));
+    store.dispatch(setAiCrews(json.AiCrews));
     return;
   }
 
@@ -320,8 +315,8 @@ function isAuthBannerError(value: string): value is AuthBanner {
 // Functions called to communicate to the server
 //
 export function login(code: string) {
-  const payload = { Login: { code: code } };
-  socket.send(JSON.stringify(payload));
+  const payload: RequestMsg = { Login: { code: code } };
+  send(payload);
 }
 
 // Registers a new player with the server. Mirrors `login` — the server hits
@@ -329,8 +324,8 @@ export function login(code: string) {
 // `AuthResponse` (then `Scenarios` + `DesignTemplateResponse`) or an `Error`
 // pinned to one of NOT_AUTHORIZED / ALREADY_REGISTERED / REGISTRATION_FAILED.
 export function register(code: string) {
-  const payload = { Register: { code: code } };
-  socket.send(JSON.stringify(payload));
+  const payload: RequestMsg = { Register: { code: code } };
+  send(payload);
 }
 
 /**
@@ -345,67 +340,15 @@ function markScenarioDirty() {
   store.dispatch(setScenarioDirty(true));
 }
 
-export function addShip(ship: Ship) {
-  const payload = {
-    AddShip: {
-      name: ship.name,
-      position: ship.position,
-      velocity: ship.velocity,
-      design: ship.design,
-      crew: ship.crew,
-      // Omitted when the ship just uses its design's armament.  The server
-      // reads an absent `weapons` as "inherit from the design", so leaving it
-      // out is what keeps old behaviour for unmodified ships.
-      ...(ship.weapons ? { weapons: ship.weapons } : {}),
-      // Only sent when the referee started the ship dark; absent means the
-      // normal running state.
-      ...(ship.active_sensors === false ? { active_sensors: false } : {}),
-      // Inverted relative to active_sensors: transmitting defaults off, so only
-      // a ship deliberately switched on says anything.
-      ...(ship.transmitting === true ? { transmitting: true } : {}),
-      ...(ship.team ? { team: ship.team } : {}),
-      // Absent means the people at its consoles, and no orders.
-      ...(ship.controller === "AI" ? { controller: "AI" } : {}),
-      ...(ship.orders ? { orders: ship.orders } : {}),
-      // Absent means the design's own defaults, which for every switchable
-      // feature so far means off.
-      ...(ship.features_on ? { features_on: ship.features_on } : {}),
-      // A craft that starts in a carrier's berth, by the carrier's name:
-      // the scenario file's own marker. Absent means in space.
-      ...(ship.aboard ? { aboard: ship.aboard } : {}),
-      // Always said, so the builder's switch can bring a reserve back into play.
-      reserve: ship.reserve === true,
-    },
-  };
-
-  socket.send(JSON.stringify(payload));
+/** Add a ship to the scenario, or change the one there by that name. */
+export function addShip(ship: AddShipMsg) {
+  send({ AddShip: ship });
   markScenarioDirty();
 }
 
-interface AddPlanetMsg {
-  name: string;
-  position: [number, number, number];
-  color: string;
-  primary: string | null;
-  radius: number;
-  mass: number;
-  visual_effects: Planet["visual_effects"];
-}
-
-export function addPlanet(planet: Planet) {
-  const payload: { AddPlanet: AddPlanetMsg } = {
-    AddPlanet: {
-      name: planet.name,
-      position: planet.position,
-      color: planet.color,
-      primary: planet.primary,
-      radius: planet.radius,
-      mass: planet.mass,
-      visual_effects: planet.visual_effects,
-    },
-  };
-
-  socket.send(JSON.stringify(payload));
+/** Add a planet to the scenario, or change the one there by that name. */
+export function addPlanet(planet: AddPlanetMsg) {
+  send({ AddPlanet: planet });
   markScenarioDirty();
 }
 
@@ -423,7 +366,7 @@ export function setShipEmissions(
   transmitting?: boolean,
   handoffSensors?: boolean,
 ) {
-  const payload = {
+  const payload: RequestMsg = {
     SetShipEmissions: {
       ship_name: shipName,
       ...(activeSensors === undefined ? {} : { active_sensors: activeSensors }),
@@ -433,33 +376,28 @@ export function setShipEmissions(
         : { handoff_sensors: handoffSensors }),
     },
   };
-  socket.send(JSON.stringify(payload));
+  send(payload);
 }
 
 /** Set which side a ship is on. `null` makes it unaligned. */
 export function setShipTeam(shipName: string, team: Team | null) {
-  const payload = {
+  const payload: RequestMsg = {
     SetShipTeam: { ship_name: shipName, ...(team == null ? {} : { team }) },
   };
-  socket.send(JSON.stringify(payload));
+  send(payload);
 }
 
 /** Hand a ship to the AI service, or take it back. */
 export function setShipController(shipName: string, controller: Controller) {
-  socket.send(
-    JSON.stringify({
-      SetShipController: { ship_name: shipName, controller },
-    }),
-  );
+  send({
+    SetShipController: { ship_name: shipName, controller },
+  });
 }
 
 /** Hold the rounds -- they do not advance on their own -- or let them go. */
 export function holdRounds(holding: boolean) {
-  socket.send(JSON.stringify({ HoldRounds: holding }));
+  send({ HoldRounds: holding });
 }
-
-/** Whose orders: the ship's own, her squadron's, or her team's fleet's. */
-export type OrdersScope = "Ship" | "Squadron" | "Fleet";
 
 /**
  * Give standing orders through `shipName`: hers, her squadron's (every ship
@@ -468,15 +406,13 @@ export type OrdersScope = "Ship" | "Squadron" | "Fleet";
  */
 export function setOrders(shipName: string, orders: string, scope: OrdersScope = "Ship") {
   const trimmed = orders.trim();
-  socket.send(
-    JSON.stringify({
-      SetOrders: {
-        ship_name: shipName,
-        ...(trimmed === "" ? {} : { orders: trimmed }),
-        ...(scope === "Ship" ? {} : { scope }),
-      },
-    }),
-  );
+  send({
+    SetOrders: {
+      ship_name: shipName,
+      ...(trimmed === "" ? {} : { orders: trimmed }),
+      ...(scope === "Ship" ? {} : { scope }),
+    },
+  });
 }
 
 /**
@@ -484,7 +420,7 @@ export function setOrders(shipName: string, orders: string, scope: OrdersScope =
  * it will fly a course into a planet and will not take the helm to avoid one.
  */
 export function setSafeties(target: string, off: boolean) {
-  socket.send(JSON.stringify({ SetPilotActions: { ship_name: target, safeties_off: off } }));
+  send({ SetPilotActions: { ship_name: target, safeties_off: off } });
 }
 
 export function setCrewActions(
@@ -492,7 +428,7 @@ export function setCrewActions(
   dodge: number,
   assist_gunners: boolean,
 ) {
-  const payload = {
+  const payload: RequestMsg = {
     SetPilotActions: {
       ship_name: target,
       dodge_thrust: dodge,
@@ -500,7 +436,7 @@ export function setCrewActions(
     },
   };
 
-  socket.send(JSON.stringify(payload));
+  send(payload);
 
   // Withdrawing a pilot action withdraws the captain's boost on it. Nothing
   // else will: boost state is local and survives server snapshots mid-turn.
@@ -514,41 +450,39 @@ export function setCrewActions(
 
 /** The referee bringing a ship held in reserve into play, now. */
 export function releaseReserve(name: string) {
-  socket.send(JSON.stringify({ ReleaseReserve: name }));
+  send({ ReleaseReserve: name });
 }
 
 /** Set, or with null clear, where the camera starts when the scenario is opened. */
 export function setOpeningView(view: OpeningView | null) {
-  socket.send(JSON.stringify({ SetOpeningView: view }));
+  send({ SetOpeningView: view });
   markScenarioDirty();
 }
 
 export function removeEntity(target: string) {
   // Backend variant is `Remove(String)` — wire shape is `{"Remove": "name"}`.
-  socket.send(JSON.stringify({ Remove: target }));
+  send({ Remove: target });
   markScenarioDirty();
 }
 
 export function renameEntity(current: string, newName: string) {
   store.dispatch(renamed());
-  socket.send(
-    JSON.stringify({
-      RenameEntity: { current, new_name: newName },
-    }),
-  );
+  send({
+    RenameEntity: { current, new_name: newName },
+  });
   markScenarioDirty();
 }
 
 export async function setPlan(target: string, plan: FlightPlan) {
   // The plan is everything she is to do; accelerations go out in m/s^2.
-  const payload = {
+  const payload: RequestMsg = {
     SetPlan: {
       name: target,
       plan: scalePlan(plan, G),
     },
   };
 
-  socket.send(JSON.stringify(payload));
+  send(payload);
 }
 
 export function updateActions(actions: ActionType) {
@@ -559,8 +493,8 @@ export function updateActions(actions: ActionType) {
   //console.log(JSON.stringify(actions));
   //console.groupEnd();
 
-  const payload = { ModifyActions: actionPayload(actions) };
-  socket.send(JSON.stringify(payload));
+  const payload: RequestMsg = { ModifyActions: actionPayload(actions) };
+  send(payload);
 }
 
 // A player saying their orders are in. Their queued actions go up with it, so
@@ -568,25 +502,7 @@ export function updateActions(actions: ActionType) {
 // the round.
 export function setReady(ready: boolean) {
   updateActions(store.getState().actions);
-  socket.send(JSON.stringify({ SetReady: ready }));
-}
-
-// Put one of the crew on the sensors or in the engine room. Only ever sent by
-// a ship carrying more than one of them -- with one there is no choice to
-// record, and the server falls back to whoever is aboard.
-export function setCrewOnDuty(
-  shipName: string,
-  duty: {sensor_operator?: number; engineer?: number}
-) {
-  socket.send(
-    JSON.stringify({
-      SetCrewOnDuty: {
-        ship_name: shipName,
-        sensor_operator: duty.sensor_operator,
-        engineer: duty.engineer,
-      },
-    })
-  );
+  send({ SetReady: ready });
 }
 
 export function nextRound() {
@@ -595,21 +511,20 @@ export function nextRound() {
   // actionsSlice.toggleBoost), so the captain's pending list is in Redux
   // only — pin it to the server here.
   updateActions(store.getState().actions);
-  const payload = UPDATE_REQUEST;
-  socket.send(JSON.stringify(payload));
+  send("Update");
 }
 
 // Captain hits the "Captain Action" button. Server rolls leadership 2d6 +
 // leadership − 8 immediately and replies with `CaptainActionResult`. The
 // result is also stored on the captain's ship as `leadership_points` until
-// end-of-turn Phase 0 consumes it.
+// the round is played.
 export function captainAction(shipName: string) {
   // Pin the captain's intended boost list to the server at roll time so the
   // server has the right LeadershipCheck queued when the rolled
   // `leadership_points` is consumed at end-of-turn.
   updateActions(store.getState().actions);
-  const payload = { CaptainAction: { ship_name: shipName } };
-  socket.send(JSON.stringify(payload));
+  const payload: RequestMsg = { CaptainAction: { ship_name: shipName } };
+  send(payload);
 }
 
 /**
@@ -627,9 +542,9 @@ export function plotCourse(ship: string, target: CourseTarget | null, order: Cou
   }
   // Grav-comp is on unless the pilot turns it off, and only then is it said.
   const request = gravCompOff ? { ship, grav_comp_off: true, order } : { ship, order };
-  const payload = { PlotCourse: target == null ? request : { ...request, target } };
+  const payload: RequestMsg = { PlotCourse: target == null ? request : { ...request, target } };
   console.log("(plotCourse) Sending course request: " + JSON.stringify(payload));
-  socket.send(JSON.stringify(payload));
+  send(payload);
 }
 
 /** Drop the proposed course: a new round, or another ship at the helm. */
@@ -648,11 +563,9 @@ export function setSoftwareRunning(
   software: Software,
   running: boolean,
 ) {
-  socket.send(
-    JSON.stringify({
-      SetSoftwareRunning: { ship_name: shipName, software, running },
-    }),
-  );
+  send({
+    SetSoftwareRunning: { ship_name: shipName, software, running },
+  });
 }
 
 /**
@@ -660,15 +573,15 @@ export function setSoftwareRunning(
  * for -- a fleet commander's whole team -- under one Ready.
  */
 export function requestRoleChoice(roles: ViewMode[], ship: string | null, ships: string[] = []) {
-  const names = roles.map((r) => ViewMode[r]);
-  const payload = {
+  const names = roles.map((r) => ViewMode[r] as Role);
+  const payload: RequestMsg = {
     SetRole: {
       roles: names,
       ...(ship !== null ? { ship: ship } : {}),
       ...(ships.length > 0 ? { ships: ships } : {}),
     },
   };
-  socket.send(JSON.stringify(payload));
+  send(payload);
   claimedShips = ships;
 }
 
@@ -742,14 +655,14 @@ function reclaimSquadron(entities: EntityList) {
 
 /** Put `ships` in `squadron` of their team, or (`null`) take them out. */
 export function setSquadron(ships: string[], squadron: string | null) {
-  const payload = { SetSquadron: { ships, ...(squadron == null ? {} : { squadron }) } };
-  socket.send(JSON.stringify(payload));
+  const payload: RequestMsg = { SetSquadron: { ships, ...(squadron == null ? {} : { squadron }) } };
+  send(payload);
 }
 
 /** Rename `team`'s squadron `from` to `to`. */
-export function renameSquadron(team: string | null, from: string, to: string) {
-  const payload = { RenameSquadron: { ...(team == null ? {} : { team }), from, to } };
-  socket.send(JSON.stringify(payload));
+export function renameSquadron(team: Team | null, from: string, to: string) {
+  const payload: RequestMsg = { RenameSquadron: { team: team ?? undefined, from, to } };
+  send(payload);
 }
 
 /**
@@ -763,8 +676,8 @@ function forgetBoard() {
 
 export function joinScenario(scenario_name: string) {
   forgetBoard();
-  const payload = { JoinScenario: { scenario_name: scenario_name } };
-  socket.send(JSON.stringify(payload));
+  const payload: RequestMsg = { JoinScenario: { scenario_name: scenario_name } };
+  send(payload);
   store.dispatch(setScenarioDirty(false));
 }
 
@@ -779,10 +692,10 @@ export function createScenario(
   aiShips?: string[],
 ) {
   forgetBoard();
-  const payload = {
+  const payload: RequestMsg = {
     CreateScenario: { name: name, scenario: scenario, ai_ships: aiShips },
   };
-  socket.send(JSON.stringify(payload));
+  send(payload);
   store.dispatch(setScenarioDirty(false));
 }
 
@@ -806,7 +719,7 @@ export function saveScenario(
     return;
   }
   pendingSaveCallback = callback;
-  const payload = {
+  const payload: RequestMsg = {
     SaveScenario: {
       name,
       display_name: displayName,
@@ -814,15 +727,15 @@ export function saveScenario(
       force_overwrite: forceOverwrite,
     },
   };
-  socket.send(JSON.stringify(payload));
+  send(payload);
 }
 
 export function getEntities() {
-  socket.send(ENTITIES_REQUEST);
+  send("EntitiesRequest");
 }
 
 export function getTemplates() {
-  socket.send(DESIGN_TEMPLATE_REQUEST);
+  send("DesignTemplateRequest");
 }
 
 /**
@@ -843,26 +756,24 @@ export function resetServer(appMode: AppMode, skipConfirm = false) {
     store.dispatch(resetServerState());
     store.dispatch(setAppMode(appMode));
     if (lessonId != null) store.dispatch(setLesson(lessonId));
-    socket.send(RESET_REQUEST);
+    send("Reset");
   }
 }
 
 export function exit_scenario() {
   forgetBoard();
-  socket.send(EXIT_REQUEST);
+  send("Exit");
   store.dispatch(setScenarioDirty(false));
 }
 
 export function logout() {
-  socket.send(LOGOUT_REQUEST);
+  send("Logout");
 }
 
 //
 // Functions to handle incoming messages that are more complex than a few lines.
 //
-function handleTemplates(json: object) {
-  const templates = json as ShipDesignTemplates;
-
+function handleTemplates(templates: ShipDesignTemplates) {
   // Output all the templates to the console.
   console.groupCollapsed("Received Templates: ");
   for (const v of Object.values(templates)) {
@@ -906,9 +817,7 @@ function releaseDepartedShip(entities: EntityList) {
  *  console: enough for any ordinary scenario. */
 const LOG_EVERYTHING_UP_TO = 40;
 
-function handleEntities(json: object) {
-  const entities = json as EntityList;
-
+function handleEntities(entities: Entities) {
   // Convert all ship plans to G's from m/s^2, the craft in a carrier's
   // berths included: they come out with whatever plan they carry.
   const toG = (ship: Ship) => {
@@ -950,28 +859,14 @@ function handleEntities(json: object) {
   const rolledShips = entities.ships
     .filter((ship) => ship.leadership_rolled ?? false)
     .map((ship) => ship.name);
-  if (Object.hasOwn(json, "actions")) {
-    const actions = (json as { actions: object[] }).actions;
-    const parsed_actions = payloadToAction(actions);
-    store.dispatch(
-      setActions({ parsed: parsed_actions, rolledShips })
-    );
+  store.dispatch(setActions({ parsed: payloadToAction(entities.actions), rolledShips }));
 
-    console.groupCollapsed("Received Actions: ");
-    console.log(JSON.stringify(actions));
-    console.groupEnd();
-  } else {
-    console.log(JSON.stringify(json));
-    console.groupEnd();
-    store.dispatch(
-      setActions({ parsed: {} as ActionType, rolledShips })
-    );
-  }
+  console.groupCollapsed("Received Actions: ");
+  console.log(JSON.stringify(entities.actions));
+  console.groupEnd();
 }
 
-function handleCourse(json: object) {
-  const path = json as FlightPath;
-
+function handleCourse(path: FlightPath) {
   // Convert all accelerations in FlightPath from m/s^2 to G's
   path.plan = scalePlan(path.plan, 1 / G);
 
@@ -983,10 +878,7 @@ function handleCourse(json: object) {
 // from the clock so ids never repeat ones persisted before a reload.
 let nextEventId = Date.now();
 
-/** One round's results, as the server sends them. */
-type EffectsBatch = { round: number; effects: object[]; summary?: RoundSummary };
-
-function handleEffect(batch: EffectsBatch) {
+function handleEffect(batch: EffectsMsg) {
   const json = batch.effects;
   console.groupCollapsed(`Received Effects: ${json.length}`);
   if (json.length <= LOG_EVERYTHING_UP_TO) {
@@ -999,49 +891,39 @@ function handleEffect(batch: EffectsBatch) {
   // used to compose engineer and leadership results itself -- inventing their
   // prefixes and even naming their category -- which left half the results
   // with ships buried in text nothing could colour or filter.
-  const events: Event[] = (json as Event[]).map((event) => ({
+  const events: Event[] = json.map((event) => ({
     ...event,
     id: nextEventId++,
     round: batch.round,
   }));
 
   store.dispatch(setEvents(events));
-  // Absent for a round where nothing was hit, and from an older server.
+  // Absent for a round where nothing was hit.
   store.dispatch(setRoundSummary(batch.summary ?? null));
   store.dispatch(setShowResults(true));
 }
 
-function handleUsers(json: [UserContext]) {
-  const users: UserList = [];
-  for (const user of json) {
-    const c: UserContext = {} as UserContext;
-    c.display_name = user.display_name;
-    // `roles` from a current server; `role` from one a deploy behind.
-    const raw = user as unknown as { roles?: unknown; role?: unknown };
-    c.roles = parseRoles(raw.roles ?? raw.role);
-    c.ship = user.ship;
-    c.ready = user.ready ?? false;
-    // The further ships a player answers for: a team's commander, or the AI
-    // crewing a side. Dropped here before, so the list could not say so.
-    if (user.ships != null && user.ships.length > 0) {
-      c.ships = user.ships;
-    }
-    users.push(c);
-  }
-  store.dispatch(setUsers(users));
+function handleUsers(users: UserData[]) {
+  store.dispatch(
+    setUsers(
+      users.map(({ display_name, roles, ship, ready, ships }) => ({
+        display_name,
+        roles: parseRoles(roles),
+        ship: ship ?? null,
+        ready,
+        // The further ships a player answers for: a team's commander, or the AI crewing a side.
+        ...(ships != null && ships.length > 0 ? { ships } : {}),
+      })),
+    ),
+  );
 }
 
-function handleScenarioList(json: {
-  current_scenarios: [string, string][];
-  templates: [string, MetaData][];
-  ai_crews?: boolean;
-}) {
+function handleScenarioList(json: ScenariosMsg) {
   store.dispatch(setScenarios([json.current_scenarios, json.templates]));
-  store.dispatch(setAiService(json.ai_crews === true));
+  store.dispatch(setAiService(json.ai_crews));
 }
 
-function handleJoinedScenario(json: { JoinedScenario: string }) {
-  const scenario = json["JoinedScenario"] as string;
+function handleJoinedScenario(scenario: string) {
   if (scenario) {
     store.dispatch(setJoinedScenario(scenario));
     syncAppModeForScenario(scenario);
@@ -1064,44 +946,33 @@ function syncAppModeForScenario(scenario: string) {
   }
 }
 
-function handleAuthenticated(json: {
-  email: string | null;
-  scenario: string | null;
-  roles?: string[] | null;
-  role?: string | null;
-  ship: string | null;
-  ai_allowed?: boolean;
-}): void {
+function handleAuthenticated(json: AuthResponse) {
   console.log(
     "(handleAuthenticated) Received Authenticated: " + JSON.stringify(json),
   );
-  if (json.email != null) {
-    store.dispatch(setEmail(json.email));
-    store.dispatch(setAuthenticated(true));
-    store.dispatch(setAiAllowed(json.ai_allowed === true));
-    // Clear any prior auth-banner state once we successfully authenticate.
-    store.dispatch(setAuthBanner(null));
-    // Null means the server has us in no game. This browser may remember one
-    // that has ended since, so forget it and show the lobby.
-    store.dispatch(setJoinedScenario(json.scenario ?? null));
-    if (json.scenario != null) {
-      syncAppModeForScenario(json.scenario);
+  store.dispatch(setEmail(json.email));
+  store.dispatch(setAuthenticated(true));
+  store.dispatch(setAiAllowed(json.ai_allowed));
+  // Clear any prior auth-banner state once we successfully authenticate.
+  store.dispatch(setAuthBanner(null));
+  // Absent means the server has us in no game. This browser may remember one
+  // that has ended since, so forget it and show the lobby.
+  store.dispatch(setJoinedScenario(json.scenario ?? null));
+  if (json.scenario != null) {
+    syncAppModeForScenario(json.scenario);
+  }
+  if (json.roles != null) {
+    const roles = parseRoles(json.roles);
+    // The server keeps the role but not which team or squadron it
+    // commands; this browser remembers that.
+    const team = store.getState().user.fleetTeam;
+    const squadron = store.getState().user.squadron;
+    if (roles.includes(ViewMode.FleetCommand) && team != null) {
+      store.dispatch(setFleetCommand(team));
+    } else if (roles.includes(ViewMode.SquadronCommand) && squadron != null && json.ship != null) {
+      store.dispatch(setSquadronCommand({ squadron, flagship: json.ship }));
+    } else {
+      store.dispatch(setRoleShip([roles, json.ship ?? null]));
     }
-    if (json.roles != null || json.role != null) {
-      const roles = parseRoles(json.roles ?? json.role);
-      // The server keeps the role but not which team or squadron it
-      // commands; this browser remembers that.
-      const team = store.getState().user.fleetTeam;
-      const squadron = store.getState().user.squadron;
-      if (roles.includes(ViewMode.FleetCommand) && team != null) {
-        store.dispatch(setFleetCommand(team));
-      } else if (roles.includes(ViewMode.SquadronCommand) && squadron != null && json.ship != null) {
-        store.dispatch(setSquadronCommand({ squadron, flagship: json.ship }));
-      } else {
-        store.dispatch(setRoleShip([roles, json.ship]));
-      }
-    }
-  } else {
-    store.dispatch(setAuthenticated(false));
   }
 }

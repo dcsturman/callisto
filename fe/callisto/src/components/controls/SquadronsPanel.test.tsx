@@ -36,8 +36,9 @@ beforeEach(() => {
       ships: [ship("Lance 1", "Blue", "Lance"), ship("Lance 2", "Blue"), ship("Lance 3", "Blue"), ship("Spear 1", "Red")],
       missiles: [],
       planets: [],
-      metadata: { name: "test", description: "" },
+      metadata: { name: "test", description: "", owner: "" },
       filename: "",
+      round: 1,
     }),
   );
 });

@@ -20,6 +20,11 @@ use callisto::payloads::{RequestMsg, ResponseMsg};
 use syn::{Attribute, Fields, Item, Type};
 use ts_rs::{Config, TS};
 
+/// Fields the server could leave out as far as their types say, but never does.
+///
+/// A ship is given a crew when she is made or loaded, before any client is sent her.
+const ALWAYS_SENT: [&str; 1] = ["Ship.crew"];
+
 /// Reads the TypeScript files in `dir`, by file name. A directory that isn't there has none.
 fn read_types(dir: &Path) -> BTreeMap<String, String> {
   let Ok(entries) = fs::read_dir(dir) else {
@@ -139,7 +144,8 @@ fn fields_that_can_be_left_out_are_optional() {
         wrong.extend(
           wrongly_required(&attributes, fields)
             .into_iter()
-            .map(|field| format!("{name}.{field}")),
+            .map(|field| format!("{name}.{field}"))
+            .filter(|field| !ALWAYS_SENT.contains(&field.as_str())),
         );
       }
     }

@@ -55,6 +55,7 @@ pub mod ship;
 pub mod software;
 pub mod summary;
 pub mod tactics;
+pub mod warhead;
 
 #[macro_use]
 mod cov_util;

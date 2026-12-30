@@ -9,33 +9,10 @@
  * Note that computers cost no Power -- Bandwidth is their whole budget.
  */
 
-/** A kind of software, spelled as the server serialises it. */
-export type SoftwareKind =
-  | "Manoeuvre"
-  | "Intellect"
-  | "Library"
-  | "JumpControl"
-  | "Evade"
-  | "FireControl"
-  | "AutoRepair"
-  | "AdvancedFireControl"
-  | "AntiHijack"
-  | "BattleNetwork"
-  | "BattleSystem"
-  | "BroadSpectrumEw"
-  | "ConsciousIntelligence"
-  | "ElectronicWarfare"
-  | "LaunchSolution"
-  | "PointDefence"
-  | "ScreenOptimiser"
-  | "VirtualCrew"
-  | "VirtualGunner";
+import type {Software} from "generated/Software";
+import type {SoftwareKind} from "generated/SoftwareKind";
 
-/** One package: a kind at a level. Level 0 for the unlevelled ones. */
-export interface Software {
-  kind: SoftwareKind;
-  level: number;
-}
+export type {Software, SoftwareKind};
 
 interface Entry {
   label: string;

@@ -1,33 +1,39 @@
-name: Validate the AI service on pull request
+name: Validate the AI service and training on pull request
 on:
   workflow_dispatch:
-  # A run on main saves the build cache where every pull request can restore
-  # it: a PR's own runs can only read caches from itself or from main.
+  # Runs on main and canary save the build cache. A pull request can restore
+  # caches from main and from the branch it goes into, but not from another
+  # pull request.
   push:
     branches:
       - main
-    paths:
+      - canary
+    paths: &paths
+      # The training crate links the AI service, and both link the backend, so
+      # a change to any of them can break the others.
+      - "rl-env/**"
       - "ai-ships/**"
       - "callisto/src/**"
       - "callisto/Cargo.toml"
+      # The AI service's tests play with these files.
+      - "callisto/ship_templates/**"
+      - "callisto/scenarios/**"
       - ".github/workflows/ai-ships-pull-request.yml"
   pull_request:
     branches:
       - main
       - canary
       - epic-ai-ships
-    paths:
-      - "ai-ships/**"
-      - "callisto/src/**"
-      - "callisto/Cargo.toml"
-      - ".github/workflows/ai-ships-pull-request.yml"
+    paths: *paths
+permissions:
+  contents: read
 jobs:
-  check-ai-ships:
-    permissions:
-      checks: write
-      contents: read
-      pull-requests: write
+  # Both crates in one job and one build folder, because they use nearly the
+  # same libraries.
+  lint-ai-and-training:
     runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/rl-env/target
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,22 +46,53 @@ jobs:
           override: true
           components: clippy, rustfmt
 
-      # v1 called GitHub's retired cache service and failed every restore, so
-      # every run built all its dependencies from scratch.
+      # Only main and canary save. A copy from every pull request would fill
+      # GitHub's storage and push out the ones that all pull requests can use.
       - name: Cache
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: ai-ships -> target
-          key: "ai-ships-2"
+          # The training crate uses every library that the AI service does.
+          workspaces: rl-env -> target
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
 
       - name: Format check
         working-directory: ./ai-ships
         run: cargo fmt -- --check
 
-      - name: Clippy
+      - name: Clippy, AI service
         working-directory: ./ai-ships
         run: cargo clippy --all-targets -- -D warnings
 
+      - name: Clippy, training
+        if: ${{ !cancelled() }}
+        working-directory: ./rl-env
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+  test-ai-ships:
+    runs-on: ubuntu-latest
+    env:
+      # Enough for file and line numbers in a backtrace, and quicker to compile
+      # and to restore than full debug information.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Update local toolchain
+        uses: actions-rs/toolchain@v1
+        with:
+          profile: minimal
+          toolchain: stable
+          override: true
+
+      - uses: taiki-e/install-action@nextest
+
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ai-ships -> target
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary' }}
+
       - name: Test
         working-directory: ./ai-ships
-        run: cargo test
+        run: cargo nextest r

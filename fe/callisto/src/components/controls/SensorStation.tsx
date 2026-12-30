@@ -1,4 +1,5 @@
 import * as React from "react";
+import {WarheadTag} from "components/controls/WarheadTag";
 import {useMemo} from "react";
 
 import {Ship, ShipSystem, SYSTEM_NAMES} from "lib/entities";
@@ -117,7 +118,15 @@ function IncomingSalvoes(args: {salvoes: Salvo[]}) {
               <MissileIcon />
               <span className="salvo-count-number">{salvo.count}</span>
             </span>
-            <span className="salvo-source">from {salvo.source}</span>
+            <span className="salvo-source">
+              from {salvo.source}
+              {salvo.warheads.map((warhead) => (
+                <React.Fragment key={warhead}>
+                  {" "}
+                  <WarheadTag warhead={warhead} />
+                </React.Fragment>
+              ))}
+            </span>
             <span className="salvo-range">
               {formatKm(salvo.nearest)} km
               <span className="salvo-band"> · {bandName(salvo.nearest)}</span>

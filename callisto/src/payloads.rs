@@ -10,8 +10,9 @@ use super::crew::Crew;
 use super::entity::{Entities, MetaData, OpeningView};
 use super::gravity::CourseGravity;
 use super::planet::PlanetVisualEffect;
-use super::ship::{AiReport, Controller, ShipDesignTemplate, Team, Weapon, WeaponType};
+use super::ship::{AiReport, Controller, Magazine, ShipDesignTemplate, Team, Weapon, WeaponType};
 use super::software::Software;
+use super::warhead::Warhead;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_with::{serde_as, skip_serializing_none};
 use std::fmt::Debug;
@@ -107,6 +108,10 @@ pub struct AddShipMsg {
   pub crew: Option<Crew>,
   /// The ship's armament.  Absent (or null) means it uses its design's weapons.
   pub weapons: Option<Vec<Weapon>>,
+  /// Every missile, torpedo and sand barrel she carries, in her mounts and
+  /// stores together. Absent means what she has now or, for a new ship or a
+  /// change of armament, what her design carries.
+  pub magazine: Option<Magazine>,
   /// Emissions the ship starts with. Absent means the defaults: active sensors
   /// up, and not transmitting. A scenario that wants a ship squawking — a
   /// merchant that believes all is well, say — sets `transmitting` explicitly.
@@ -150,8 +155,9 @@ pub struct AddShipMsg {
   #[serde(default)]
   pub aboard: Option<String>,
   /// Hold her in reserve, out of play until the referee releases her, or
-  /// bring a reserve back into play. Absent leaves her where she is: in play
-  /// for a new ship.
+  /// bring a reserve back into play. Absent leaves her where she is, in play
+  /// for a new ship, unless `aboard` sends her to a carrier, which ends her
+  /// time in reserve.
   #[serde(default)]
   pub reserve: Option<bool>,
 }
@@ -302,6 +308,8 @@ pub struct LaunchMissileMsg {
   pub weapon: Weapon,
   /// Missiles in the salvo: one launch from one mount flies as one object.
   pub count: u16,
+  /// The type of missile or torpedo in it.
+  pub warhead: Warhead,
   /// Which of the source's mounts threw it, so the launch is taken out of
   /// that mount's load.
   pub mount: usize,
@@ -673,6 +681,9 @@ pub struct MissileFire {
   pub at: ShipRef,
   /// Missiles or torpedoes.
   pub kind: WeaponType,
+  /// Their type. Left out when standard.
+  #[serde(default, skip_serializing_if = "Warhead::is_standard")]
+  pub warhead: Warhead,
   /// Rounds since they were launched: 0 for this round's.
   pub rounds_ago: u32,
   pub launched: u32,
@@ -1246,6 +1257,7 @@ mod tests {
       design: default_template_name.clone(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1281,6 +1293,7 @@ mod tests {
       design: default_template_name.clone(),
       crew: Some(crew),
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1484,6 +1497,7 @@ mod tests {
           called_shot_system: None,
           firing_kind: None,
           salvo_size: None,
+          warhead: None,
           fire_control_dm: 0,
           computer_fired: false,
         }],
@@ -1496,6 +1510,7 @@ mod tests {
           called_shot_system: None,
           firing_kind: None,
           salvo_size: None,
+          warhead: None,
           fire_control_dm: 0,
           computer_fired: false,
         }],

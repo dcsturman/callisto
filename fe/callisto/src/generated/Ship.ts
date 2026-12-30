@@ -6,6 +6,7 @@ import type { FlightDeck } from "./FlightDeck";
 import type { FlightOp } from "./FlightOp";
 import type { FlightPlan } from "./FlightPlan";
 import type { Goal } from "./Goal";
+import type { IonLoss } from "./IonLoss";
 import type { Landed } from "./Landed";
 import type { Magazine } from "./Magazine";
 import type { Post } from "./Post";
@@ -118,7 +119,7 @@ squadron?: string,
  *
  * Always `Some` by the time it reaches a client.
  */
-crew?: Crew, 
+crew: Crew, 
 /**
  * The thrust the pilot has set aside for dodging, as an order that stands
  * until they change it.
@@ -215,9 +216,15 @@ ion_power_loss?: number,
  */
 ion_bandwidth_loss?: number, 
 /**
- * Rounds of ion suppression still to run.  Zero means none.
+ * Rounds of ion suppression still to run, for the hit that lasts longest.
+ * Zero means none.
  */
 ion_rounds?: number, 
+/**
+ * The ion hits still running, added up by the time they have left. The three
+ * fields above are the totals.
+ */
+ion_losses?: Array<IonLoss>, 
 /**
  * Missiles, torpedoes and sandcaster barrels in stores: what is aboard
  * beyond what the mounts hold.

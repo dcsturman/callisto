@@ -94,7 +94,7 @@ There should be almost no way to get an unexpected panic. One task runs every ga
    cd callisto   # and ai-ships and rl-env, if they or the backend's API changed
    cargo fmt -- --check
    cargo clippy --all-targets --all-features -- -D warnings
-   cargo nextest r --all --features ci,no_tls_upgrade   # in ai-ships and rl-env: cargo test
+   cargo nextest r --all --features ci,no_tls_upgrade   # in ai-ships: cargo nextest r, in rl-env: cargo test
    ```
 
 3. **Check correctness first, then design, then style.** A style finding never outranks a wrong result.

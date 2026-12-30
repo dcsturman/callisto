@@ -8,10 +8,9 @@ use crate::computer::{lead_burn, TargetParams};
 use crate::entity::{Entity, UpdateAction, Vec3, DELTA_TIME, DELTA_TIME_F64, G};
 use crate::payloads::Vec3asVec;
 use crate::ship::{FlightPlan, Ship, Weapon, WeaponMount, WeaponType};
+use crate::warhead::Warhead;
 use crate::{debug, info};
 
-// Temporary until missiles have actual acceleration built in
-pub(crate) const MAX_MISSILE_ACCELERATION: f64 = 10.0 * G;
 pub const DEFAULT_BURN: i32 = 10;
 pub const IMPACT_DISTANCE: f64 = 250_000.0;
 
@@ -48,6 +47,9 @@ pub struct Missile {
   /// more than one, so a lone missile is on the wire as it always was.
   #[serde(default = "one_missile", skip_serializing_if = "is_one")]
   pub count: u16,
+  /// The type of missile or torpedo in the salvo, all of them the same.
+  #[serde(default, skip_serializing_if = "Warhead::is_standard")]
+  pub warhead: Warhead,
 }
 
 fn one_missile() -> u16 {
@@ -77,6 +79,7 @@ impl Missile {
   /// * `burns` - How many turns of propellant it has.
   /// * `weapon` - The weapon that launched it.
   /// * `count` - How many missiles fly in it. Nought is taken as one.
+  /// * `warhead` - The type of missile or torpedo they are.
   ///
   /// # Returns
   /// The missile, with the first acceleration of its course.
@@ -85,11 +88,13 @@ impl Missile {
   #[allow(clippy::too_many_arguments)]
   #[must_use]
   pub fn new(
-    name: String, source: String, target: &Ship, position: Vec3, velocity: Vec3, burns: i32, weapon: Weapon, count: u16,
+    name: String, source: String, target: &Ship, position: Vec3, velocity: Vec3, burns: i32, weapon: Weapon,
+    count: u16, warhead: Warhead,
   ) -> Self {
     // We need to construct an initial route for the missile primarily so
     // it can be shown in the UX once creation of the missile returns.
-    let acceleration = guide(position, velocity, target).first().0;
+    let thrust = max_acceleration(&weapon, warhead);
+    let acceleration = guide(position, velocity, target, thrust).first().0;
 
     Missile {
       name,
@@ -101,7 +106,26 @@ impl Missile {
       burns,
       weapon,
       count: count.max(1),
+      warhead,
     }
+  }
+
+  /// How hard the missile can burn.
+  ///
+  /// # Returns
+  /// Its acceleration, in m/s^2.
+  #[must_use]
+  pub fn max_acceleration(&self) -> f64 {
+    max_acceleration(&self.weapon, self.warhead)
+  }
+
+  /// Names what is in the salvo.
+  ///
+  /// # Returns
+  /// The name in lower case, such as "missile" or "nuclear torpedo".
+  #[must_use]
+  pub fn kind_name(&self) -> String {
+    self.warhead.name(self.weapon.primary_kind())
   }
 
   /// How long the missile has been flying, from the propellant it has used:
@@ -136,7 +160,7 @@ impl Missile {
         target.get_velocity()
       );
 
-      let mut plan = guide(self.position, self.velocity, target);
+      let mut plan = guide(self.position, self.velocity, target, self.max_acceleration());
 
       // The computed path should be an acceleration towards the target.
       // For a missile, we should always have a single acceleration (towards the target at full thrust).
@@ -197,31 +221,44 @@ impl Missile {
   }
 }
 
+/// Looks up how hard a type of missile or torpedo can burn.
+///
+/// # Arguments
+/// * `weapon` - The weapon that launched it.
+/// * `warhead` - Its type.
+///
+/// # Returns
+/// Its acceleration, in m/s^2.
+fn max_acceleration(weapon: &Weapon, warhead: Warhead) -> f64 {
+  f64::from(warhead.rules(weapon.primary_kind()).thrust) * G
+}
+
 /// Steers a missile at its target.
 ///
 /// # Arguments
 /// * `position` - Where the missile is, in metres.
 /// * `velocity` - Its velocity, in m/s.
 /// * `target` - The ship it flies at.
+/// * `thrust` - How hard it can burn, in m/s^2.
 ///
 /// # Returns
 /// One burn: the one that reaches the target soonest or, if she is getting
 /// away faster than a missile can follow, the one that loses the least ground.
-fn guide(position: Vec3, velocity: Vec3, target: &Ship) -> FlightPlan {
+fn guide(position: Vec3, velocity: Vec3, target: &Ship, thrust: f64) -> FlightPlan {
   let params = TargetParams::new(
     position,
     target.get_position(),
     velocity,
     target.get_velocity(),
     target.get_acceleration(),
-    MAX_MISSILE_ACCELERATION,
+    thrust,
   );
   debug!("(guide) Computing a missile's course with params: {params:0.0?}");
   params.target_plan().unwrap_or_else(|| {
     lead_burn(
       position,
       velocity,
-      MAX_MISSILE_ACCELERATION,
+      thrust,
       target.get_position(),
       Some(target.get_velocity()),
       Some(target.get_acceleration()),
@@ -288,6 +325,7 @@ impl Default for Missile {
       burns: 0,
       weapon: default_launcher(),
       count: 1,
+      warhead: Warhead::Standard,
     }
   }
 }
@@ -319,6 +357,7 @@ mod tests {
       100,
       default_launcher(),
       1,
+      Warhead::Standard,
     );
     assert_eq!(missile.get_name(), "missile1");
     assert_eq!(missile.get_position(), Vec3::zero());
@@ -352,10 +391,11 @@ mod tests {
       DEFAULT_BURN,
       default_launcher(),
       1,
+      Warhead::Standard,
     );
     for _ in 0..DEFAULT_BURN {
       assert!(missile.update(&target).is_none());
-      assert!((missile.acceleration.x - MAX_MISSILE_ACCELERATION).abs() < 1e-6);
+      assert!((missile.acceleration.x - missile.max_acceleration()).abs() < 1e-6);
       let velocity = target.get_velocity();
       target.set_velocity(velocity + target.get_acceleration() * DELTA_TIME_F64);
       target.set_position(target.get_position() + (velocity + target.get_velocity()) / 2.0 * DELTA_TIME_F64);

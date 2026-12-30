@@ -36,8 +36,9 @@ beforeEach(() => {
       ships: [ship("Hawk", "Harrier"), ship("Mirage", "Decoy"), ship("Beowulf", "Free Trader")],
       missiles: [],
       planets: [],
-      metadata: { name: "test", description: "" },
+      metadata: { name: "test", description: "", owner: "" },
       filename: "",
+      round: 1,
     }),
   );
 });
