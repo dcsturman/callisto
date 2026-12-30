@@ -1,5 +1,6 @@
 import {updateActions} from "lib/serverManager";
-import {EntityList, ShipSystem, findShip} from "lib/entities";
+import {EntityList, ShipSystem, ShipSystemName, findShip} from "lib/entities";
+import {WeaponType} from "lib/weapon";
 import {createSlice, PayloadAction} from "@reduxjs/toolkit";
 import {
   ActionType,
@@ -313,13 +314,13 @@ export const actionsSlice = createSlice({
         weapon_id: number;
         target: string;
         entities: EntityList;
-        called_shot?: string;
+        called_shot?: ShipSystemName;
         /**
          * Which weapon type in the mount is firing. A mixed turret may only use
          * one type per round, so it has to be named; omitted for a uniform
          * mount, which has no choice to make.
          */
-        firing_kind?: string;
+        firing_kind?: WeaponType;
       }>
     ) => {
       const entities = item.payload.entities;
@@ -395,7 +396,7 @@ export const actionsSlice = createSlice({
     },
     updateFireCalledShot: (
       state,
-      item: PayloadAction<{shipName: string; index: number; system: string | null}>
+      item: PayloadAction<{shipName: string; index: number; system: ShipSystemName | null}>
     ) => {
       state[item.payload.shipName].fire[item.payload.index].called_shot_system =
         item.payload.system;

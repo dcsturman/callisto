@@ -62,7 +62,7 @@ beforeEach(() => {
   root = createRoot(container);
   store.dispatch(setTemplates({ "Light Fighter": fighter } as unknown as ShipDesignTemplates));
   store.dispatch(
-    setEntities({ ships: [], missiles: [], planets: [], metadata: { name: "test", description: "" }, filename: "" }),
+    setEntities({ ships: [], missiles: [], planets: [], metadata: { name: "test", description: "", owner: "" }, filename: "", round: 1 }),
   );
 });
 
@@ -127,8 +127,8 @@ describe("AddShip, several at once", () => {
         ships: Array.from({ length: 18 }, (_, i) => lanceShip(`Old ${i}`)),
         missiles: [],
         planets: [],
-        metadata: { name: "test", description: "" },
-        filename: "",
+        metadata: { name: "test", description: "", owner: "" },
+        filename: "", round: 1,
       }),
     );
     render();
@@ -161,7 +161,7 @@ describe("AddShip, aboard a carrier", () => {
       setTemplates({ "Light Fighter": fighter, "Strike Carrier": carrierDesign } as unknown as ShipDesignTemplates),
     );
     store.dispatch(
-      setEntities({ ships: [sirocco], missiles: [], planets: [], metadata: { name: "test", description: "" }, filename: "" }),
+      setEntities({ ships: [sirocco], missiles: [], planets: [], metadata: { name: "test", description: "", owner: "" }, filename: "", round: 1 }),
     );
   });
 
@@ -239,8 +239,8 @@ describe("AddShip, held in reserve", () => {
         reserves: [{ ...lanceShip("Lurker"), position: [5e6, 0, 0], reserve: true }],
         missiles: [],
         planets: [],
-        metadata: { name: "test", description: "" },
-        filename: "",
+        metadata: { name: "test", description: "", owner: "" },
+        filename: "", round: 1,
       }),
     );
     render();
@@ -369,8 +369,8 @@ describe("AddShip, the crew panel", () => {
         reserves: [{ ...lanceShip("Lurker"), crew, reserve: true }],
         missiles: [],
         planets: [],
-        metadata: { name: "test", description: "" },
-        filename: "",
+        metadata: { name: "test", description: "", owner: "" },
+        filename: "", round: 1,
       }),
     );
     render();

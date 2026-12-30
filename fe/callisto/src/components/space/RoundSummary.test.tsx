@@ -6,7 +6,7 @@ import { act } from "react";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { RoundSummary, RoundSummaryView } from "components/space/RoundSummary";
+import { MissileFire, RoundSummary, RoundSummaryView } from "components/space/RoundSummary";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -81,9 +81,9 @@ describe("the round summary", () => {
     expect(container.textContent).toContain("Nobody fired on anybody this round.");
   });
 
-  const missiles = (at: string, rounds_ago: number, counts: object) => ({
-    by: { name: "Claw 04", team: "Red" as const },
-    at: { name: at, team: "Blue" as const },
+  const missiles = (at: string, rounds_ago: number, counts: Partial<MissileFire>): MissileFire => ({
+    by: { name: "Claw 04", team: "Red" },
+    at: { name: at, team: "Blue" },
     kind: "Missile",
     rounds_ago,
     launched: 0,

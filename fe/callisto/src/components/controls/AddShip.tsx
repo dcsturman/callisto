@@ -20,6 +20,8 @@ import {
   weaponToString,
   mountToString,
   WEAPON_MODIFIERS,
+  WeaponModifier,
+  WeaponType,
 } from "lib/weapon";
 import {
   DEFAULT_GUNNERY,
@@ -47,7 +49,8 @@ import { Accordion } from "lib/Accordion";
 import { Tooltip } from "react-tooltip";
 import { CiCircleQuestion } from "react-icons/ci";
 import { unique_ship_name } from "lib/shipnames";
-import { Ship, defaultShip } from "lib/entities";
+import { Ship } from "lib/entities";
+import type { AddShipMsg } from "generated/AddShipMsg";
 import { Team, TEAMS, TEAM_CSS } from "lib/teams";
 import { MAX_SQUADRON, batchNames, gridPositions, sizeAfterMove } from "lib/squadrons";
 import { useSquadronsShown } from "lib/useSquadrons";
@@ -406,8 +409,6 @@ export const AddShip: React.FC<AddShipProps> = () => {
       const design: string = addShipData.design;
       setAddShipData({ ...addShipData, design: design });
 
-      const ship = placed.find((held) => held.name === name) ?? defaultShip();
-
       // Groups flatten to a dense list here: `weapon_id` stays a 0-based index
       // into the ship's weapons, exactly as FireAction and BoostTarget assume,
       // and `gunnery` is emitted index-aligned with it so weapon N and the
@@ -428,8 +429,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
       // ship keeps inheriting from its design rather than freezing a copy.
       const armament = sameWeapons(weapons, designWeapons) ? undefined : weapons;
 
-      const revision = {
-        ...ship,
+      const revision: AddShipMsg = {
         name,
         position,
         velocity,
@@ -439,7 +439,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
         active_sensors: addShipData.activeSensors,
         transmitting: addShipData.transmitting,
         team: addShipData.team ?? undefined,
-        controller: aiCrews && addShipData.ai ? ("AI" as const) : undefined,
+        controller: aiCrews && addShipData.ai ? "AI" : undefined,
         orders: addShipData.orders.trim() === "" ? undefined : addShipData.orders.trim(),
         // Sent only when it differs from the design's own, so an unmodified
         // ship keeps inheriting its loadout.
@@ -486,7 +486,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
       setBatch({ ...batch, count: "1" });
       shipNameRef.current!.style.color = "black";
     },
-    [addShipData, entities, placed, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers, aiCrews, squadronsShown],
+    [addShipData, entities, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers, aiCrews, squadronsShown],
   );
 
   // Changing the design changes the allowance, the default armament and, for a
@@ -1059,11 +1059,10 @@ function HardpointList(args: {
       // Choosing a single weapon makes the mount uniform again.  Clearing the
       // gun list matters: leaving it would show the new kind while still
       // writing the old guns.
-      replaceRow(index, { ...group, kind, guns: undefined });
+      replaceRow(index, { ...group, kind: kind as WeaponType, guns: undefined });
     },
     [args.groups, replaceRow],
   );
-
 
   // Zero is allowed so the field can be cleared mid-edit; a zero-count row
   // simply contributes no weapons.
@@ -1337,10 +1336,10 @@ const WeaponDetailDialog = (props: {
     }
   };
 
-  const setGunKind = (gunIndex: number, kind: string) =>
+  const setGunKind = (gunIndex: number, kind: WeaponType) =>
     commit(guns.map((gun, n) => (n === gunIndex ? { ...gun, kind } : gun)));
 
-  const toggleModifier = (gunIndex: number, modifier: string) =>
+  const toggleModifier = (gunIndex: number, modifier: WeaponModifier) =>
     commit(
       guns.map((gun, n) => {
         if (n !== gunIndex) {
@@ -1390,7 +1389,7 @@ const WeaponDetailDialog = (props: {
                 className="select-dropdown control-input"
                 aria-label={"Gun " + (gunIndex + 1) + " weapon"}
                 value={gun.kind}
-                onChange={(event) => setGunKind(gunIndex, event.target.value)}
+                onChange={(event) => setGunKind(gunIndex, event.target.value as WeaponType)}
               >
                 {!WEAPON_KINDS.includes(gun.kind) && (
                   <option value={gun.kind}>{weaponKindLabel(gun.kind)}</option>

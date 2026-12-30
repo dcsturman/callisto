@@ -357,7 +357,7 @@ pub struct Ship {
   /// Always `Some` by the time it reaches a client.
   #[derivative(PartialEq = "ignore")]
   #[serde(default)]
-  #[ts(optional)]
+  #[ts(as = "Crew", optional = false)]
   crew: Option<Crew>,
 
   /// The thrust the pilot has set aside for dodging, as an order that stands

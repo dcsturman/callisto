@@ -13,7 +13,7 @@ import {store} from "state/store";
 import {ShotOdds} from "components/controls/ShotOdds";
 import {setEntities, setTemplates} from "state/serverSlice";
 import {Ship} from "lib/entities";
-import {Weapon} from "lib/weapon";
+import {Weapon, WeaponModifier, WeaponType} from "lib/weapon";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -66,7 +66,7 @@ const odds = (
 };
 
 /** A triple turret of these guns. */
-const turret = (...kinds: string[]): Weapon => ({mount: {Turret: 3}, guns: kinds.map((kind) => ({kind}))});
+const turret = (...kinds: WeaponType[]): Weapon => ({mount: {Turret: 3}, guns: kinds.map((kind) => ({kind}))});
 
 beforeEach(() => {
   const design = {name: "Hull", displacement: 1_000, tl: 12, crew: 10, hull: 400, weapons: []};
@@ -90,7 +90,7 @@ afterEach(() => {
 
 describe("shot odds", () => {
   it("counts an upgraded launcher's DM when the salvo lands, as the server does", () => {
-    const rack = (...modifiers: string[]): Weapon => ({kind: "Missile", mount: "Barbette", modifiers});
+    const rack = (...modifiers: WeaponModifier[]): Weapon => ({kind: "Missile", mount: "Barbette", modifiers});
     // Smart missile +1 between equal TLs, then the launcher's own DM.
     expect(odds([rack(), rack("Accurate"), rack("Inaccurate")]).map((row) => row.slice(1))).toEqual([
       ["+1", "58%"],

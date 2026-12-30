@@ -1,11 +1,7 @@
 import {Weapon, countOfKind, fullSalvo, weaponGuns, weaponMounts} from "lib/weapon";
+import type {Magazine} from "generated/Magazine";
 
-/**
- * Missiles, torpedoes and sandcaster canisters: in a mount, or in stores. And
- * rounds for a railgun or mass driver spinal, which feed it from stores and
- * are written only when there are some.
- */
-export type Magazine = {missiles: number; torpedoes: number; sand: number; rounds?: number};
+export type {Magazine};
 
 export const EMPTY_MAGAZINE: Magazine = {missiles: 0, torpedoes: 0, sand: 0};
 

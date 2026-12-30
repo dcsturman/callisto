@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { findRangeBand } from "lib/Util";
-import { Ship, Entity, findShip, SHIP_SYSTEMS, ShipSystem, stringToShipSystem, SYSTEM_NAMES } from "lib/entities";
+import { Ship, Entity, findShip, SHIP_SYSTEMS, ShipSystem, ShipSystemName, stringToShipSystem, SYSTEM_NAMES } from "lib/entities";
 import {
   compressedWeapons,
   describeScreens,
@@ -12,6 +12,7 @@ import {
 import {
   Weapon,
   WeaponMount,
+  WeaponType,
   actionWeaponKind,
   attackKinds,
   isActionableWeapon,
@@ -467,10 +468,10 @@ export const WeaponButton = (props: {
 function CalledShotMenu(args: {
   attacker: Ship;
   target: Ship;
-  calledShot: string | null;
-  setCalledShot: (system: string | null) => void;
+  calledShot: ShipSystemName | null;
+  setCalledShot: (system: ShipSystemName | null) => void;
 }) {
-  const [system, setSystem] = useState<string | null>(args.calledShot);
+  const [system, setSystem] = useState<ShipSystemName | null>(args.calledShot);
 
   if (!args.attacker || !args.target) {
     return <></>;
@@ -494,8 +495,9 @@ function CalledShotMenu(args: {
           args.setCalledShot(null);
           setSystem(null);
         } else {
-          args.setCalledShot(e.target.value);
-          setSystem(e.target.value);
+          const chosen = e.target.value as ShipSystemName;
+          args.setCalledShot(chosen);
+          setSystem(chosen);
         }
       }}
     >
@@ -773,7 +775,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
   );
 
   const handleFireCommand = useCallback(
-    (attacker: string, target: string, weapon_name: string, firingKind?: string) => {
+    (attacker: string, target: string, weapon_name: string, firingKind?: WeaponType) => {
       if (computerShipWeapons.length === 0) {
         console.error(
           "(Controls.handleFireCommand) No weapons known for " + attacker + ".",
@@ -837,7 +839,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
   const filter = useMemo(() => [EntitySelectorType.Ship], []);
 
   const handleWeaponClick = useCallback(
-    (weapon_name: string, firingKind?: string) => {
+    (weapon_name: string, firingKind?: WeaponType) => {
       if (!computerShipName) {
         return;
       }
@@ -867,10 +869,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
       return (
         !fireTarget ||
         (fireTarget.name === POINT_DEFENSE_NAME &&
-          !(
-            isLaserKind(weapon.kind ?? "") &&
-            weapon.mount !== "Turret"
-          )) ||
+          !isLaserKind(weapon.kind)) ||
         (spinalOf(weapon.mount) != null && spinalCannotAttack)
       );
     },
@@ -882,17 +881,17 @@ export const FireControl: React.FC<FireControlProps> = () => {
       computerShipName &&
       Object.entries(compressedWeapons(computerShipWeapons)).flatMap(
         ([weapon_name, weapon]) => {
-          if (!isActionableWeapon(weapon)) {
+          const inMount: Weapon =
+            weapon.guns != null
+              ? { mount: weapon.mount, guns: weapon.guns }
+              : { kind: weapon.kind, mount: weapon.mount };
+          if (!isActionableWeapon(inMount)) {
             return [];
           }
           // A mixed turret may only use one type per round, so it gets a button
           // per orderable type rather than one for the mount.  A uniform mount
           // has a single kind and so still renders exactly one button.
-          const kinds = attackKinds(
-            weapon.guns != null
-              ? { mount: weapon.mount, guns: weapon.guns }
-              : { kind: weapon.kind, mount: weapon.mount },
-          );
+          const kinds = attackKinds(inMount);
           const choices = kinds.length > 0 ? kinds : [weapon.kind];
           const mixed = choices.length > 1;
           return choices.map((kind) => (
@@ -918,11 +917,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
               // Everything else in the mount, including the guns that cannot be
               // fired: sand is exactly what distinguishes a mixed turret from a
               // plain one, and it never gets a button of its own.
-              alongside={weaponKinds(
-                weapon.guns != null
-                  ? { mount: weapon.mount, guns: weapon.guns }
-                  : { kind: weapon.kind, mount: weapon.mount },
-              ).filter((other) => other !== kind)}
+              alongside={weaponKinds(inMount).filter((other) => other !== kind)}
             />
           ));
         },
@@ -1098,7 +1093,6 @@ export function QueuedOrders(args: {ship: Ship; only?: ViewMode[]}) {
     </>
   );
 }
-
 
 /**
  * How much of the Fire Control pool this shot draws.

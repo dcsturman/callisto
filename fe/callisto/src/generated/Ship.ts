@@ -118,7 +118,7 @@ squadron?: string,
  *
  * Always `Some` by the time it reaches a client.
  */
-crew?: Crew, 
+crew: Crew, 
 /**
  * The thrust the pilot has set aside for dodging, as an order that stands
  * until they change it.

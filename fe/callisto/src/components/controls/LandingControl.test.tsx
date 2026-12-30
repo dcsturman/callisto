@@ -63,7 +63,7 @@ const gale = (extra: Partial<Ship> = {}) =>
 
 const show = (craft: Ship, ships: Ship[]) => {
   store.dispatch(
-    setEntities({ ships: [craft, ...ships], missiles: [], planets: [], metadata: { name: "test", description: "" }, filename: "" }),
+    setEntities({ ships: [craft, ...ships], missiles: [], planets: [], metadata: { name: "test", description: "", owner: "" }, filename: "", round: 1 }),
   );
   act(() => {
     root.render(

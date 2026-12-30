@@ -8,19 +8,18 @@ import { Provider } from "react-redux";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { Event, ResultsWindow } from "components/space/Effects";
+import { MessageCategory } from "lib/messages";
 import { store } from "state/store";
 import { resetServer, setEvents, setResultsView, setRoundSummary, showShipResults } from "state/uiSlice";
 
 let container: HTMLDivElement;
 let root: Root;
 
-const line = (content: string, ship: string, target: string | null, category: string): Event => ({
+const line = (content: string, ship: string, target: string | null, category: MessageCategory): Event => ({
   kind: "Message",
   content,
-  position: null,
-  origin: null,
   ship: { name: ship, team: "Blue" },
-  target: target == null ? null : { name: target, team: "Red" },
+  target: target == null ? undefined : { name: target, team: "Red" },
   category,
 });
 

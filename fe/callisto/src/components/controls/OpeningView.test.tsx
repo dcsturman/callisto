@@ -26,7 +26,7 @@ let camera: PerspectiveCamera;
 
 const world = (camera?: OpeningView) =>
   store.dispatch(
-    setEntities({ ships: [], missiles: [], planets: [], metadata: { name: "t", description: "", camera }, filename: "" }),
+    setEntities({ ships: [], missiles: [], planets: [], metadata: { name: "t", description: "", owner: "", camera }, filename: "", round: 1 }),
   );
 
 const render = () =>

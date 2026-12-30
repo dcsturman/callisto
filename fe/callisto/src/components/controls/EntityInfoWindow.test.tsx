@@ -48,8 +48,8 @@ const show = (executorContacts: string[]) => {
       ships: [executor, pirate],
       missiles: [],
       planets: [],
-      metadata: { name: "test", description: "" },
-      filename: "",
+      metadata: { name: "test", description: "", owner: "" },
+      filename: "", round: 1,
     }),
   );
   store.dispatch(setRoleShip([[ViewMode.General], "HMS Executor"]));
@@ -88,8 +88,8 @@ describe("EntityInfoWindow", () => {
           ships: [ship("HMS Executor", "Blue", ["Poison Pill"])],
           missiles: [],
           planets: [],
-          metadata: { name: "test", description: "" },
-          filename: "",
+          metadata: { name: "test", description: "", owner: "" },
+          filename: "", round: 1,
         }),
       );
     });

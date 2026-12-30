@@ -1,11 +1,8 @@
 import * as React from "react";
-import { Team, teamLabelColor } from "lib/teams";
+import { teamLabelColor } from "lib/teams";
+import type {ShipRef} from "generated/ShipRef";
 
-/** A ship named in a message: her name, and her side when known. */
-export interface ShipRef {
-  name: string;
-  team?: Team | null;
-}
+export type {ShipRef};
 
 /**
  * One ship's name inside a line of text, in its own team's colour.

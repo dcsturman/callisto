@@ -38,10 +38,12 @@ import {
   weaponKinds,
   countOfKind,
   isUniformWeapon,
+  WeaponModifier,
+  WeaponType,
 } from "lib/weapon";
 
 // Editor rows.
-const turret = (size: number, kind = "Beam", count = 1): WeaponGroup => ({
+const turret = (size: number, kind: WeaponType = "Beam", count = 1): WeaponGroup => ({
   count,
   mount: { Turret: size },
   kind,
@@ -50,17 +52,17 @@ const turret = (size: number, kind = "Beam", count = 1): WeaponGroup => ({
 });
 const bay = (
   size: "Small" | "Medium" | "Large",
-  kind = "Missile",
+  kind: WeaponType = "Missile",
   count = 1,
 ): WeaponGroup => ({ count, mount: { Bay: size }, kind, gunnery: 0, modifiers: [] });
-const barbette = (kind = "Particle", count = 1): WeaponGroup => ({
+const barbette = (kind: WeaponType = "Particle", count = 1): WeaponGroup => ({
   count,
   mount: "Barbette",
   kind,
   gunnery: 0,
   modifiers: [],
 });
-const fixed = (kind = "Missile", count = 1): WeaponGroup => ({
+const fixed = (kind: WeaponType = "Missile", count = 1): WeaponGroup => ({
   count,
   mount: "FixedMount",
   kind,
@@ -69,9 +71,9 @@ const fixed = (kind = "Missile", count = 1): WeaponGroup => ({
 });
 
 // Flat weapons, as they arrive from a design or an existing ship.
-const wTurret = (size: number, kind = "Beam"): Weapon =>
+const wTurret = (size: number, kind: WeaponType = "Beam"): Weapon =>
   createWeapon(kind, { Turret: size });
-const wBay = (size: "Small" | "Medium" | "Large", kind = "Missile"): Weapon =>
+const wBay = (size: "Small" | "Medium" | "Large", kind: WeaponType = "Missile"): Weapon =>
   createWeapon(kind, { Bay: size });
 
 describe("allowanceForDisplacement", () => {
@@ -584,7 +586,7 @@ describe("describing a design's screens", () => {
 });
 
 describe("weapon modifiers", () => {
-  const modified = (kind: string, mods: string[]): Weapon => ({
+  const modified = (kind: WeaponType, mods: WeaponModifier[]): Weapon => ({
     kind,
     mount: { Turret: 3 },
     modifiers: mods,

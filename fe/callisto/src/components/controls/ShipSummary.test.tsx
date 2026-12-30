@@ -63,8 +63,8 @@ beforeEach(() => {
       ],
       missiles: [],
       planets: [],
-      metadata: { name: "test", description: "" },
-      filename: "",
+      metadata: { name: "test", description: "", owner: "" },
+      filename: "", round: 1,
     }),
   );
 });
