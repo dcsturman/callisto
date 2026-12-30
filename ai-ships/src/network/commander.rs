@@ -222,7 +222,9 @@ impl Commander for Net {
       .zip(&decided)
       .map(|(ship, (choice, picture))| (ship, choice, picture))
       .collect();
-    let intents: Vec<(String, Intent)> = side_intents(&own, view)
+    let mut intents = side_intents(&own, view);
+    crate::network::orders::jump_when_clear(&mut intents, self.goal, view);
+    let intents: Vec<(String, Intent)> = intents
       .into_iter()
       .map(|(ship, mut intent)| {
         intent.rationale = rationale(&intent);
@@ -473,6 +475,7 @@ impl SideCommander {
     });
     let mut intents = side_intents_with(&own_ships, allowed_view.as_ref().unwrap_or(view), self.missile_sharing);
     crate::network::side::hold_at_post(&mut intents, ctx.post);
+    crate::network::orders::jump_when_clear(&mut intents, orders.goal.or(self.goal), view);
     let mut intents: Vec<(String, Intent)> = intents
       .into_iter()
       .map(|(ship, mut intent)| {

@@ -178,6 +178,11 @@ for the per-ship network (squadrons, withdrawal by jump, the captain's
 boosts, the computer and the sensor operators), by `ai-ships/src/network/action.rs`
 and `ai-ships/src/network/orders.rs`.
 
+One order is a rule and not the network's choice: a ship whose goal is
+escape jumps as soon as she is clear of every jump limit and able to jump
+(`orders::jump_when_clear`), in play and in training alike. It goes by her own
+goal, not by the one most of her side has, unless her orders set another.
+
 ## Appendix: every input
 
 Each count below is one number in the row. Everything is scaled to about
