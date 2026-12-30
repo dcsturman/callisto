@@ -69,8 +69,8 @@ Logging uses `tracing` with `tracing-stackdriver` so structured fields land in G
 ## Frontend architecture
 
 - `src/App.tsx` — top-level router-by-state: shows `Authentication`, `ScenarioManager`, or the in-game `Simulator` based on `socketReady`/`authenticated`/`joinedScenario` flags from Redux. 3D components are `lazy()`-imported to keep the initial bundle small.
-- `src/lib/serverManager.ts` — single source of truth for the WebSocket. Builds and dispatches every outgoing request, parses every `ResponseMsg`, and updates Redux slices. Adds `ws://` for http backends, `wss://` for https. The string-form constants like `'"DesignTemplateRequest"'` match Rust enum-as-string serialization.
-- `src/generated/` — the message types, generated from the Rust ones by `callisto/tests/frontend_message_types.rs`. Never edit them by hand.
+- `src/lib/serverManager.ts` — single source of truth for the WebSocket. Builds and dispatches every outgoing request, parses every `ResponseMsg`, and updates Redux slices. Adds `ws://` for http backends, `wss://` for https.
+- `src/generated/` — the message types, generated from the Rust ones by `callisto/tests/frontend_message_types.rs`. Never edit them by hand, and use them (`generated/Ship`) rather than declaring a message's type again. Every request goes through `send` in `serverManager.ts`, which takes only a `RequestMsg`.
 - `src/state/` — Redux Toolkit slices: `serverSlice` (entities, templates, auth, socket-ready), `userSlice` (email, joined scenario, role+ship), `uiSlice` (events, proposed plan, results), `actionsSlice` (queued ship actions), `tutorialSlice` (tutorial step + `AppMode`). Persisted to `sessionStorage` via `redux-persist`, with `server` blacklisted (always re-fetched).
 - `src/components/space/` — Three.js scene (Spaceview, Ships, Effects). `src/components/controls/` — HUD/UI. `src/components/scenarios/` — auth and scenario-selection screens.
 - Path aliases configured in `vite.config.mts`: `components/`, `lib/`, `state/`, `assets/`, `@/`. Use these instead of long relative paths.
