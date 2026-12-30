@@ -1253,6 +1253,11 @@ impl Entities {
     }
 
     let name = ship.name.clone();
+    // A berth is checked before anything changes, so a refusal leaves a new
+    // ship off the plot and a reserve in reserve.
+    if let Some(carrier) = &ship.aboard {
+      self.berth_check(&name, carrier, design.displacement)?;
+    }
     // A reserve being edited comes onto the plot for the edit, so every change
     // below applies to her as to any ship, and goes back unless told otherwise.
     let was_reserve = match self.reserves.iter().position(|held| held.get_name() == name) {
@@ -1264,11 +1269,6 @@ impl Entities {
       }
       None => false,
     };
-    // A berth is checked before the ship exists, so a refusal leaves nothing
-    // behind on the plot.
-    if let Some(carrier) = &ship.aboard {
-      self.berth_check(&name, carrier, design.displacement)?;
-    }
     self.add_ship(ship.name, ship.position, ship.velocity, design, ship.crew, ship.weapons);
     if let (Some(magazine), Some(added)) = (ship.magazine, self.ships.get_mut(&name)) {
       added.stock(magazine);
@@ -1335,7 +1335,8 @@ impl Entities {
       self.embark_ship(&name, carrier)?;
     }
 
-    if ship.reserve.unwrap_or(was_reserve) {
+    // A reserve sent aboard a carrier is no longer a reserve.
+    if ship.aboard.is_none() && ship.reserve.unwrap_or(was_reserve) {
       self.hold_in_reserve(&name)?;
     }
 
@@ -6632,7 +6633,7 @@ mod tests {
   /// nearby defender close enough that the missile would impact during the
   /// same round's `update_all`, the defender's `JamMissiles` action must
   /// still be able to destroy it. This is the bug fixed by moving the
-  /// `JamMissiles` pass to after `fire_actions` in `Player::update`. Here
+  /// `JamMissiles` pass to after `fire_actions` in `Entities::play_round`. Here
   /// we exercise the same ordering directly on `Entities`: launch the
   /// missile, then run the jam pass, and confirm the just-launched missile
   /// is destroyed (and never had a chance to impact).
@@ -9456,7 +9457,7 @@ mod tests {
   async fn a_jump_is_recorded_as_a_departure() {
     use crate::software::SoftwareKind;
     config_test_ship_templates().await;
-    for seed in 0..12 {
+    for seed in 0..30 {
       let name = "./tests/scenarios/jump.json";
       let bytes = fs::read(name).expect("the jump lesson's scenario");
       let mut entities =
@@ -9725,6 +9726,37 @@ mod tests {
       ]}"#,
     );
     assert!(doubled.contains("both in play and held in reserve"), "{doubled}");
+  }
+
+  /// Sending a reserve aboard a carrier ends her time in reserve, and a carrier
+  /// that can't take her leaves her there as she was.
+  #[tokio::test]
+  async fn a_reserve_goes_aboard_only_a_carrier_that_takes_her() {
+    config_test_ship_templates().await;
+    let json = r#"{"ships": [
+      {"name": "Host", "position": [0,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Strike Carrier - Wind"},
+      {"name": "Merchant", "position": [0,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Buccaneer"},
+      {"name": "Flea", "position": [5e7,0,0], "velocity": [0,0,0], "plan": [[[0,0,0],0]], "design": "Light Fighter", "reserve": true}
+    ]}"#;
+    let designs = get_ship_templates_snapshot();
+    let mut entities = Entities::parse_bytes_with_ship_templates(json.as_bytes(), "t", designs.clone()).unwrap();
+    let send_aboard = |entities: &mut Entities, carrier: &str| {
+      let request = serde_json::json!({
+        "name": "Flea", "position": [0, 0, 0], "velocity": [0, 0, 0], "design": "Light Fighter", "aboard": carrier
+      });
+      entities.place_ship(serde_json::from_value(request).unwrap(), &designs["Light Fighter"])
+    };
+
+    let before = serde_json::to_value(&entities).unwrap();
+    for carrier in ["Nobody", "Merchant", "Flea"] {
+      assert!(send_aboard(&mut entities, carrier).is_err(), "{carrier}");
+      assert_eq!(serde_json::to_value(&entities).unwrap(), before, "{carrier}");
+    }
+
+    send_aboard(&mut entities, "Host").unwrap();
+    assert!(!entities.is_reserve("Flea"));
+    assert!(!entities.ships.contains_key("Flea"));
+    assert!(entities.ships["Host"].craft_aboard("Flea").is_some());
   }
 
   /// Holding a ship back takes her out of everyone's picture: no contact,
@@ -11208,6 +11240,68 @@ mod warhead_tests {
     assert_eq!(target(&mut entities).available_power(), full);
   }
 
+  /// Ion missiles that hit round after round don't keep each other's losses
+  /// going: each round she is short only of what was said the round before.
+  #[test]
+  fn ion_missiles_in_consecutive_rounds_do_not_pile_up() {
+    let mut entities = duel(Magazine::default());
+    let full = target(&mut entities).available_power();
+    // By how many rounds after the hit each loss still runs.
+    let mut running = [0_u32; 4];
+    let mut hits = 0;
+    for seed in 0..30 {
+      salvo(&mut entities, WeaponType::Missile, 1, Warhead::Ion);
+      let said = update(&mut entities, seed);
+      running.rotate_left(1);
+      running[3] = 0;
+      if let Some((_, tail)) = said.split_once(" loses ") {
+        let power: u32 = tail.split(' ').next().unwrap().parse().unwrap();
+        let rounds = (1..=3).find(|n| said.contains(&format!("the next {n} rounds"))).unwrap_or(1);
+        for left in &mut running[..rounds] {
+          *left += power;
+        }
+        hits += 1;
+      }
+      let target = target(&mut entities);
+      assert_eq!(full - target.available_power(), running[0], "seed {seed}: {said}");
+      assert_eq!(target.ion_power_loss, running[0]);
+    }
+    assert!(hits >= 6, "{hits}");
+  }
+
+  /// A hit is reported at what it costs in the round it counts for, even when
+  /// an earlier one has left nothing in this round.
+  #[test]
+  fn an_ion_missile_hit_is_counted_in_the_next_round() {
+    let mut entities = duel(Magazine::default());
+    target(&mut entities).apply_ion_damage(100_000, 1);
+    assert_eq!(target(&mut entities).available_power(), 0);
+    salvo(&mut entities, WeaponType::Missile, 12, Warhead::Ion);
+    let said = update(&mut entities, 3);
+    let left = target(&mut entities).available_power();
+    assert!(left > 0 && left < 100_000, "{said}");
+    assert!(said.contains(&format!("{} power lost", 100_000 - left)), "{said}");
+  }
+
+  /// A type sent with a gun's order means nothing: the shot is the same, and it
+  /// spends no nuclear dampers.
+  #[test]
+  fn a_type_sent_with_a_gun_is_ignored() {
+    let shoot = |warhead| {
+      let mut entities = duel(Magazine::default());
+      let beam = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 3);
+      let mut design = (*entities.ships["Shooter"].design).clone();
+      design.weapons = vec![beam];
+      entities.add_ship("Shooter".to_string(), Vec3::zero(), Vec3::zero(), &Arc::new(design), None, None);
+      target(&mut entities).set_screen_pool(vec![Some(20); 2]);
+      let said = fire(&mut entities, warhead);
+      (said, serde_json::to_value(&entities).unwrap())
+    };
+    let plain = shoot(None);
+    assert!(plain.0.contains("beam"), "{}", plain.0);
+    assert_eq!(shoot(Some(Warhead::Nuclear)), plain);
+  }
+
   /// Nuclear dampers take what they rolled off the round's nuclear missiles
   /// as a whole, and the radiation with it.
   #[test]
@@ -11286,6 +11380,17 @@ mod warhead_tests {
     assert!(ship.take_interception(torpedo, Warhead::BombPumped));
     assert!(!ship.take_interception(torpedo, Warhead::BombPumped));
     assert!(ship.take_interception(torpedo, Warhead::Plasma), "5 points are left");
+
+    // Missiles that come first use up what is no use against the torpedoes.
+    ship.set_point_defense_pool(10);
+    ship.bomb_pumped_penalty = 4;
+    for _ in 0..4 {
+      assert!(ship.take_interception(WeaponType::Missile, Warhead::Standard));
+    }
+    for _ in 0..3 {
+      assert!(ship.take_interception(torpedo, Warhead::BombPumped));
+    }
+    assert!(!ship.take_interception(torpedo, Warhead::BombPumped));
   }
 
   /// A plasma torpedo ignores ten points of armour.

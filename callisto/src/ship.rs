@@ -597,9 +597,14 @@ pub struct Ship {
   /// protection is an allocation of Power a computer never draws.
   #[serde(default, skip_serializing_if = "is_zero_u32")]
   pub ion_bandwidth_loss: u32,
-  /// Rounds of ion suppression still to run.  Zero means none.
+  /// Rounds of ion suppression still to run, for the hit that lasts longest.
+  /// Zero means none.
   #[serde(default, skip_serializing_if = "is_zero_u8")]
   pub ion_rounds: u8,
+  /// The ion hits still running, each with its own time left. The three fields
+  /// above are their totals.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  ion_losses: Vec<IonLoss>,
   /// Missiles, torpedoes and sandcaster barrels in stores: what is aboard
   /// beyond what the mounts hold.
   ///
@@ -761,6 +766,15 @@ fn default_power_multiplier() -> f32 {
 #[allow(clippy::trivially_copy_pass_by_ref)]
 fn is_default_power_multiplier(value: &f32) -> bool {
   (*value - 1.0).abs() < f32::EPSILON
+}
+
+/// What one ion hit takes from a ship, until it lapses.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, TS)]
+struct IonLoss {
+  power: u32,
+  bandwidth: u32,
+  /// Ends of rounds until it lapses, the present round's included.
+  rounds: u8,
 }
 
 /// A helper function to avoid serializing when zero.  It makes
@@ -2408,7 +2422,6 @@ impl Magazine {
   /// # Returns
   /// The count, or `None` for a type the weapon can't fire.
   pub fn count_mut(&mut self, kind: WeaponType, warhead: Warhead) -> Option<&mut u32> {
-    #[allow(clippy::wildcard_enum_match_arm)]
     match kind {
       WeaponType::Missile => match warhead {
         Warhead::Standard => Some(&mut self.missiles),
@@ -2427,7 +2440,18 @@ impl Magazine {
         Warhead::Plasma => Some(&mut self.plasma_torpedoes),
         Warhead::LongRange => None,
       },
-      _ => None,
+      WeaponType::Beam
+      | WeaponType::Pulse
+      | WeaponType::Sand
+      | WeaponType::Particle
+      | WeaponType::Fusion
+      | WeaponType::Plasma
+      | WeaponType::Railgun
+      | WeaponType::Meson
+      | WeaponType::MassDriver
+      | WeaponType::Repulsor
+      | WeaponType::Ion
+      | WeaponType::PointDefense => None,
     }
   }
 
@@ -3017,6 +3041,7 @@ impl Ship {
       ion_power_loss: 0,
       ion_bandwidth_loss: 0,
       ion_rounds: 0,
+      ion_losses: Vec::new(),
       magazine: Magazine::default(),
       loaded: vec![],
       mounts_down: vec![0; num_weapons],
@@ -4617,6 +4642,11 @@ impl Ship {
     };
     if self.point_defense_pool >= cost.saturating_add(no_use) {
       self.point_defense_pool -= cost;
+      // Anything else is stopped first with what is no use against a
+      // bomb-pumped torpedo, so the order they arrive in doesn't matter.
+      if warhead != Warhead::BombPumped {
+        self.bomb_pumped_penalty = self.bomb_pumped_penalty.saturating_sub(cost);
+      }
       return true;
     }
     if !torpedo && self.repulsor_pool > 0 {
@@ -4844,50 +4874,92 @@ impl Ship {
   /// Everything that asks what the ship can currently do should read this
   /// rather than `current_power`, which is the undamaged-by-ion figure.
   #[must_use]
+  pub fn available_power(&self) -> u32 {
+    self.generated_power().saturating_sub(self.ion_power_loss)
+  }
+
+  /// Works out what the power plant is making this round.
+  ///
+  /// # Returns
+  /// The Power, before any ion hit takes from it.
   #[allow(
     clippy::cast_sign_loss,
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss
   )]
-  pub fn available_power(&self) -> u32 {
+  fn generated_power(&self) -> u32 {
     // An overloaded plant makes more, and an ion hit takes from what it makes.
     //
     // The multiplier used to live in `get_effective_power`, which nothing ever
     // called -- so a successful plant overload bought its engineer nothing at
     // all: not a thrust, not a weapon, not a line on the power board. It
     // belongs here, where everything that spends Power reads it.
-    let generated = (self.current_power as f32 * self.temporary_power_multiplier) as u32;
-    generated.saturating_sub(self.ion_power_loss)
+    (self.current_power as f32 * self.temporary_power_multiplier) as u32
   }
 
-  /// Suppress `amount` Power for `rounds` rounds.
+  /// Suppresses Power for a time, and Bandwidth with it.
   ///
-  /// Hits stack: a ship caught by two ion cannons loses both, and the longer
-  /// duration wins so the second hit cannot cut the first one short.
+  /// Hits stack, and each lapses in its own time: a second hit neither cuts the
+  /// first one short nor keeps it going.
+  ///
+  /// # Arguments
+  /// * `amount` - The Power the hit takes.
+  /// * `rounds` - How many ends of rounds it lasts for, the present round's
+  ///   included.
   pub fn apply_ion_damage(&mut self, amount: u32, rounds: u8) {
-    self.ion_power_loss = self.ion_power_loss.saturating_add(amount);
-    self.ion_rounds = self.ion_rounds.max(rounds);
-    // A tenth of it spills into the computer, rounded up so that any hit at
-    // all costs a point -- which is the point a sensor hand-off needs. A
-    // hardened computer rides it out.
-    if !self.design.computer_fib && amount > 0 {
-      self.ion_bandwidth_loss = self.ion_bandwidth_loss.saturating_add(amount.div_ceil(10));
-    }
-  }
-
-  /// Run the ion suppression down by one round, restoring the Power when it
-  /// lapses.  Called once per round after actions resolve.
-  pub fn tick_ion_recovery(&mut self) {
-    if self.ion_rounds == 0 {
-      self.ion_power_loss = 0;
-      self.ion_bandwidth_loss = 0;
+    if amount == 0 || rounds == 0 {
       return;
     }
-    self.ion_rounds -= 1;
-    if self.ion_rounds == 0 {
-      self.ion_power_loss = 0;
-      self.ion_bandwidth_loss = 0;
+    self.ion_losses.push(IonLoss {
+      power: amount,
+      // A tenth of it spills into the computer, rounded up so that any hit at
+      // all costs a point -- which is the point a sensor hand-off needs. A
+      // hardened computer rides it out.
+      bandwidth: if self.design.computer_fib {
+        0
+      } else {
+        amount.div_ceil(10)
+      },
+      rounds,
+    });
+    self.total_ion_losses();
+  }
+
+  /// Works out the Power the ship will have in the next round, once the ion
+  /// hits that lapse at the end of this one are gone.
+  ///
+  /// # Returns
+  /// The Power, with the plant making what it makes now.
+  #[must_use]
+  pub fn power_next_round(&self) -> u32 {
+    let lapsing = self
+      .ion_losses
+      .iter()
+      .filter(|loss| loss.rounds <= 1)
+      .fold(0_u32, |sum, loss| sum.saturating_add(loss.power));
+    self
+      .generated_power()
+      .saturating_sub(self.ion_power_loss.saturating_sub(lapsing))
+  }
+
+  /// Runs every ion hit down by one round, handing back what it took when it
+  /// lapses. Called once per round after actions resolve.
+  pub fn tick_ion_recovery(&mut self) {
+    for loss in &mut self.ion_losses {
+      loss.rounds = loss.rounds.saturating_sub(1);
     }
+    self.ion_losses.retain(|loss| loss.rounds > 0);
+    self.total_ion_losses();
+  }
+
+  /// Adds up the ion hits still running into the ship's Power loss, Bandwidth
+  /// loss and rounds left.
+  fn total_ion_losses(&mut self) {
+    let total = |part: fn(&IonLoss) -> u32| self.ion_losses.iter().map(part).fold(0, u32::saturating_add);
+    let (power, bandwidth) = (total(|loss| loss.power), total(|loss| loss.bandwidth));
+    self.ion_power_loss = power;
+    self.ion_bandwidth_loss = bandwidth;
+    self.ion_rounds = self.ion_losses.iter().map(|loss| loss.rounds).max().unwrap_or(0);
   }
 }
 

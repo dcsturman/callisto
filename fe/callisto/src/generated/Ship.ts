@@ -6,6 +6,7 @@ import type { FlightDeck } from "./FlightDeck";
 import type { FlightOp } from "./FlightOp";
 import type { FlightPlan } from "./FlightPlan";
 import type { Goal } from "./Goal";
+import type { IonLoss } from "./IonLoss";
 import type { Landed } from "./Landed";
 import type { Magazine } from "./Magazine";
 import type { Post } from "./Post";
@@ -215,9 +216,15 @@ ion_power_loss?: number,
  */
 ion_bandwidth_loss?: number, 
 /**
- * Rounds of ion suppression still to run.  Zero means none.
+ * Rounds of ion suppression still to run, for the hit that lasts longest.
+ * Zero means none.
  */
 ion_rounds?: number, 
+/**
+ * The ion hits still running, each with its own time left. The three fields
+ * above are their totals.
+ */
+ion_losses?: Array<IonLoss>, 
 /**
  * Missiles, torpedoes and sandcaster barrels in stores: what is aboard
  * beyond what the mounts hold.

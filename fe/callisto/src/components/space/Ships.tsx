@@ -1,18 +1,21 @@
 import * as React from "react";
 import {accelerationOf} from "lib/plan";
-import { memo, RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { ComponentRef, memo, RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
-import { Camera, Group, InstancedMesh, Matrix4, Mesh, Object3D, PerspectiveCamera, SphereGeometry, Vector3 as Vector3Three } from "three";
+import {
+  Camera, Group, InstancedMesh, Intersection, Matrix4, Mesh, Object3D, PerspectiveCamera, Raycaster, SphereGeometry,
+  Vector3 as Vector3Three,
+} from "three";
 import {
   extend,
   useThree,
   useFrame,
   Vector3,
 } from "@react-three/fiber";
-import type { ThreeElement } from "@react-three/fiber";
+import type { ThreeElement, ThreeEvent } from "@react-three/fiber";
 import { TextGeometry, TextGeometryParameters } from "three/addons/geometries/TextGeometry.js";
 
-import { Text } from "@react-three/drei";
+import { Line as WideLine, Text } from "@react-three/drei";
 import { Line } from "lib/Util";
 import { IMPACT_COLOR, nextTurnSegments } from "lib/nextTurn";
 
@@ -94,6 +97,12 @@ const LABEL_DROP = 1.5;
 /** How far below that baseline the count of craft aboard starts, in scene units, before the same. */
 const BADGE_GAP = 1;
 
+/** Colour of the line and ring that tie a name to its ship. It has to show
+ *  against both the black of space and the white of the ships' balls. */
+const POINTER_COLOUR = "#b04000";
+
+type WideLineObject = ComponentRef<typeof WideLine>;
+
 /** What one ship puts on the map, for {@link ShipSizes} to size and place. */
 interface LabelledShip {
   place: RefObject<Group | null>;
@@ -127,11 +136,72 @@ function placeLabel(
 }
 
 /**
+ * Lets the pointer hit a name anywhere in the box round it, not only on the
+ * strokes of its letters. A `raycast` for the name's mesh; a hidden name is
+ * never hit.
+ *
+ * @param raycaster the pointer's ray
+ * @param hits where a hit is added
+ */
+function hitWholeName(this: Mesh, raycaster: Raycaster, hits: Intersection[]) {
+  if (!this.visible) {
+    return;
+  }
+  if (this.geometry.boundingBox == null) {
+    this.geometry.computeBoundingBox();
+  }
+  const box = this.geometry.boundingBox;
+  const ray = raycaster.ray.clone().applyMatrix4(this.matrixWorld.clone().invert());
+  const point = box == null ? null : ray.intersectBox(box, new Vector3Three());
+  if (point != null) {
+    point.applyMatrix4(this.matrixWorld);
+    hits.push({ distance: raycaster.ray.origin.distanceTo(point), point, object: this });
+  }
+}
+
+/**
+ * Draws a line between the name and the ball of the ship being pointed at, by
+ * either of them or by her row in the Ships list, and a ring round the ball:
+ * in a tight formation her name may be far from her, across other ships.
+ *
+ * @param camera the ring faces
+ * @param line from ball to name
+ * @param ring round the ball, of radius 1 before scaling
+ * @param ship what she puts on the map, or undefined when none is pointed at
+ * @returns whether there is a name and a ball to tie together
+ */
+function tieNameToShip(
+  camera: Camera, line: WideLineObject, ring: Object3D, ship: LabelledShip | undefined,
+): boolean {
+  const place = ship?.place.current;
+  const ball = ship?.ball.current;
+  const text = ship?.text.current;
+  if (place == null || ball == null || text == null || !text.visible) {
+    return false;
+  }
+  const radius = 1.3 * SHIP_RADIUS * ball.scale.x;
+  const gap = SHIP_LABEL_SIZE * text.scale.x;
+  const name = new Vector3Three(-0.2 * gap, 0.5 * gap, 0).applyQuaternion(text.quaternion).add(text.position);
+  const edge = name.clone().setLength(Math.min(radius, name.length()));
+  line.geometry.setPositions([...edge.add(place.position), ...name.add(place.position)]);
+  ring.position.copy(place.position);
+  ring.scale.setScalar(radius);
+  ring.lookAt(camera.position);
+  return true;
+}
+
+/**
  * Sizes every ship's ball and name, and places the name, once a frame, moving names that would
  * print over each other apart. The nearer ship's name keeps its place. Names
  * seen from too far away to be shrunk are left where they are.
  */
 function ShipSizes() {
+  const pointedAt = useAppSelector((state) => state.ui.entityToShow);
+  const pointedShip = pointedAt != null && "design" in pointedAt ? pointedAt.name : null;
+  const tie = useRef<Group>(null);
+  const line = useRef<WideLineObject>(null);
+  const ring = useRef<Mesh>(null);
+
   useFrame(({ camera, size }) => {
     camera.updateMatrixWorld();
     const pixels = camera instanceof PerspectiveCamera
@@ -211,8 +281,29 @@ function ShipSizes() {
       const { parts, pixelsPerUnit } = crowded[index];
       parts.forEach((part) => part.translateX(dx / pixelsPerUnit).translateY(dy / pixelsPerUnit));
     });
+    if (tie.current != null && line.current != null && ring.current != null) {
+      const ship = pointedShip == null ? undefined : labelledShips.get(pointedShip);
+      tie.current.visible = tieNameToShip(camera, line.current, ring.current, ship);
+    }
   });
-  return null;
+  return (
+    <group ref={tie} visible={false}>
+      <WideLine
+        ref={line}
+        points={[[0, 0, 0], [0, 0, 1]]}
+        color={POINTER_COLOUR}
+        lineWidth={2}
+        depthTest={false}
+        renderOrder={1}
+        frustumCulled={false}
+        raycast={() => null}
+      />
+      <mesh ref={ring} renderOrder={1} raycast={() => null}>
+        <ringGeometry args={[0.85, 1.15, 32]} />
+        <meshBasicMaterial color={POINTER_COLOUR} depthTest={false} transparent={true} />
+      </mesh>
+    </group>
+  );
 }
 
 function Ship(args: {
@@ -265,7 +356,8 @@ function Ship(args: {
   const shipGeoRef = useRef<SphereGeometry>(null);
 
   const shipName = args.ship.name;
-  useEffect(() => {
+  // Before the next frame is drawn, so that she never shows a name not yet placed.
+  useLayoutEffect(() => {
     labelledShips.set(shipName, { place: placeRef, ball: shipRef, text: textRef, badge: badgeRef });
     return () => {
       labelledShips.delete(shipName);
@@ -290,7 +382,14 @@ function Ship(args: {
       labelFont == null ? null : [labelText, { font: labelFont, size: SHIP_LABEL_SIZE, depth: 0.05 }],
     [labelText, labelFont],
   );
-  function handleShipClick() {
+  // Everything under the pointer is told of it, nearest first, so without this
+  // the farthest ship would win. Stopped before showing, not after: stopping
+  // tells what is behind that the pointer has left, and that shows nothing.
+  function handlePointerOver(event: ThreeEvent<PointerEvent>) {
+    event.stopPropagation();
+    dispatch(setEntityToShow(args.ship));
+  }
+  function handleShipClick(event: ThreeEvent<MouseEvent>) {
     // A fleet commander takes the helm of their own team's ships only, a
     // squadron commander of their squadron's.
     if (fleetTeam != null && args.ship.team !== fleetTeam) {
@@ -299,6 +398,7 @@ function Ship(args: {
     if (squadron != null && !(args.ship.team === squadron.team && args.ship.squadron === squadron.name)) {
       return;
     }
+    event.stopPropagation();
     dispatch(setComputerShipName(args.ship.name));
   }
 
@@ -320,7 +420,7 @@ function Ship(args: {
         <mesh
           ref={shipRef}
           position={[0, 0, 0]}
-          onPointerOver={() => dispatch(setEntityToShow(args.ship))}
+          onPointerOver={handlePointerOver}
           onPointerLeave={() => dispatch(setEntityToShow(null))}
           onClick={handleShipClick}>
           <sphereGeometry ref={shipGeoRef} args={[SHIP_RADIUS]} />
@@ -372,7 +472,11 @@ function Ship(args: {
         )}
         {/* An AI-crewed ship says so where everyone looks: on the map. */}
         {labelArgs != null && (
-          <mesh ref={textRef}>
+          <mesh
+            ref={textRef}
+            raycast={hitWholeName}
+            onPointerOver={handlePointerOver}
+            onPointerLeave={() => dispatch(setEntityToShow(null))}>
             <textGeometry ref={textGeoRef} args={labelArgs} />
             <meshBasicMaterial attach="material" color={labelColor} />
           </mesh>
@@ -704,7 +808,11 @@ export function Missile(args: { missile: MissileType; index: number }) {
         <mesh
           ref={ballRef}
           position={[0, 0, 0]}
-          onPointerOver={() => dispatch(setEntityToShow(args.missile))}
+          onPointerOver={(event) => {
+            // As for a ship: the nearest wins, and stopping comes first.
+            event.stopPropagation();
+            dispatch(setEntityToShow(args.missile));
+          }}
           onPointerLeave={() => dispatch(setEntityToShow(null))}>
           <sphereGeometry args={[MISSILE_RADIUS]} />
           <meshBasicMaterial color={[8.0, 0, 0]} />

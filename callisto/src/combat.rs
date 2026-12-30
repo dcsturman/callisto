@@ -588,9 +588,10 @@ impl Volley {
 
     let mut line = format!("%s {title} -> %t: {hits} of {shots} hit");
     let drained: Vec<(u32, u8)> = outcomes.iter().filter_map(|shot| shot.drained).collect();
-    if let Some(rounds) = drained.iter().map(|(_, rounds)| *rounds).max() {
+    let rounds = drained.iter().map(|(_, rounds)| *rounds);
+    if let (Some(shortest), Some(longest)) = (rounds.clone().min(), rounds.max()) {
       let power: u64 = drained.iter().map(|(power, _)| u64::from(*power)).sum();
-      let _ = write!(line, ", {power} power lost for {}", ion_term(rounds));
+      let _ = write!(line, ", {power} power lost for {}", ion_term(shortest, longest));
     } else if hits > 0 {
       let _ = write!(line, ", {damage} damage");
     }
@@ -1125,15 +1126,19 @@ fn land(
 /// Says how long the Power an ion missile or torpedo takes is gone for.
 ///
 /// # Arguments
-/// * `rounds` - The rounds after this one that it lasts.
+/// * `shortest` - The rounds after this one that the shortest loss lasts.
+/// * `longest` - The rounds after this one that the longest lasts.
 ///
 /// # Returns
-/// The words that follow "for": "the next round", or "the next 2 rounds".
-fn ion_term(rounds: u8) -> String {
-  if rounds == 1 {
+/// The words that follow "for": "the next round", "the next 2 rounds", or
+/// "the next 1 to 3 rounds" when some of it comes back sooner.
+fn ion_term(shortest: u8, longest: u8) -> String {
+  if longest == 1 {
     "the next round".to_string()
+  } else if shortest == longest {
+    format!("the next {longest} rounds")
   } else {
-    format!("the next {rounds} rounds")
+    format!("the next {shortest} to {longest} rounds")
   }
 }
 
@@ -1235,14 +1240,20 @@ fn land_hit(
     // actions... If the Effect of the attack roll is 6 or more, the reduction in
     // Power lasts for D3 rounds."
     let rounds = if effect >= 6 { roll_dice_d3(rng) } else { 1 };
-    let before = defender.available_power();
-    // Missiles land at the end of a round, after its actions, so that round
-    // isn't one of the target's: the loss runs through the next.
-    defender.apply_ion_damage(damage, if salvo { rounds + 1 } else { rounds });
-    let drained = before - defender.available_power();
-    if salvo {
+    let drained = if salvo {
+      // Missiles land at the end of a round, after its actions, so that round
+      // isn't one of the target's: the loss runs through the next, and what it
+      // costs her is counted there.
+      let before = defender.power_next_round();
+      defender.apply_ion_damage(damage, rounds + 1);
+      let drained = before.saturating_sub(defender.power_next_round());
       shot.drained = Some((drained, rounds));
-    }
+      drained
+    } else {
+      let before = defender.available_power();
+      defender.apply_ion_damage(damage, rounds);
+      before.saturating_sub(defender.available_power())
+    };
 
     debug!(
       "(Combat.attack) {attacker_name} drains {drained} power from {} for {rounds} round(s).",
@@ -1257,7 +1268,7 @@ fn land_hit(
           format!(
             "%t loses {drained} power to %s's {} for {}.",
             warhead.name(kind),
-            ion_term(rounds)
+            ion_term(rounds, rounds)
           )
         } else {
           format!("%t loses {drained} power to %s's ion cannon for {rounds} round(s).")
@@ -2376,7 +2387,8 @@ impl<'a> FiringRound<'a> {
     let (weapon, firing) = self.ready_mount(*weapon_id, *firing_kind)?;
     let firing = Firing {
       salvo_limit: *salvo_size,
-      warhead: *warhead,
+      // A type means nothing to a weapon that launches nothing.
+      warhead: warhead.filter(|_| !Warhead::for_kind(firing.kind).is_empty()),
       ..firing
     };
     let shooter = self.who_fires(*weapon_id, weapon, *fire_control_dm, *computer_fired)?;
@@ -4251,20 +4263,21 @@ mod battery_tests {
     assert_eq!(ship.ion_rounds, 0);
   }
 
-  /// Two hits stack, and the longer duration wins so a second hit cannot cut
-  /// the first one short.
+  /// Two hits stack, and each lapses in its own time: a second hit neither cuts
+  /// the first one short nor is kept going by it.
   #[test]
-  fn ion_hits_stack_and_take_the_longer_duration() {
+  fn ion_hits_stack_and_lapse_separately() {
     let mut ship = ship_with(vec![]);
     ship.current_power = 100;
     ship.apply_ion_damage(30, 3);
     ship.apply_ion_damage(20, 1);
     assert_eq!(ship.available_power(), 50, "both hits should be suppressing power");
-    assert_eq!(ship.ion_rounds, 3, "the longer duration wins");
+    assert_eq!(ship.ion_rounds, 3, "the longest is what is left to run");
 
     ship.tick_ion_recovery();
-    assert_eq!(ship.available_power(), 50, "still suppressed after one round");
+    assert_eq!(ship.available_power(), 70, "only the longer hit is left");
     ship.tick_ion_recovery();
+    assert_eq!(ship.available_power(), 70);
     ship.tick_ion_recovery();
     assert_eq!(ship.available_power(), 100);
   }
