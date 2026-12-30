@@ -13,9 +13,18 @@ set -euo pipefail
 
 # Everything that the backend's checks read. The two frontend paths are
 # compared with the Rust code by tests/frontend_message_types.rs and
-# src/rules_tables.rs.
+# src/rules_tables.rs. The Rust tools also look for their settings in the
+# folders above callisto/.
 backend_paths=(
   callisto
+  .cargo
+  Cargo.toml
+  clippy.toml
+  .clippy.toml
+  rust-toolchain
+  rust-toolchain.toml
+  rustfmt.toml
+  .rustfmt.toml
   fe/callisto/src/generated
   fe/callisto/src/lib/weaponRules.json
   .github/scripts/backend_checks_needed.sh

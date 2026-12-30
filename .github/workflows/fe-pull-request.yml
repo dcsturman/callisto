@@ -8,6 +8,8 @@ on:
       - canary
     paths: &paths
       - "fe/**"
+      # The tutorial's tests read its scenarios.
+      - "callisto/scenarios/**"
       - ".github/workflows/fe-pull-request.yml"
   pull_request:
     branches:
