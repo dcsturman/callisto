@@ -51,6 +51,7 @@ import {
   EMPTY_MAGAZINE,
   Magazine,
   ReloadOption,
+  TypeCount,
   bySpare,
   describeLoad,
   isFull,
@@ -1242,6 +1243,55 @@ function FireControlRow(args: {
   );
 }
 
+/**
+ * Which type of missile or torpedo a launch throws, on a line below the order.
+ * There is a choice only when the mount holds more than one type, or has none
+ * left of the one asked for. A lone type is named unless it is the standard
+ * one, so a ship with only standard missiles shows nothing.
+ */
+export function WarheadRow(args: {
+  /** What the mount has loaded, in the order it launches them. */
+  held: TypeCount[];
+  /** The type ordered, or undefined for the first there is. */
+  asked: Warhead | undefined;
+  /** The mount's number, as the crew count them. */
+  mount: number;
+  onChoose: (warhead: Warhead) => void;
+}) {
+  const { held, asked } = args;
+  const choices =
+    asked == null || held.some(({ warhead }) => warhead === asked) ? held : [...held, { warhead: asked, count: 0 }];
+  if (choices.length === 0) {
+    return null;
+  }
+  const chosen = asked ?? choices[0].warhead;
+  if (choices.length === 1) {
+    return chosen === "Standard" ? null : (
+      <div className="warhead-row">
+        type <span className="warhead-type">{warheadLabel(chosen)}</span>
+      </div>
+    );
+  }
+  return (
+    <label className="warhead-row">
+      type
+      <select
+        className="salvo-select warhead-select"
+        value={chosen}
+        aria-label={`Type to launch from mount ${args.mount}`}
+        title="Which type to launch, and how many of it are loaded"
+        onChange={(event) => args.onChoose(event.target.value as Warhead)}
+      >
+        {choices.map(({ warhead, count }) => (
+          <option key={warhead} value={warhead}>
+            {warheadLabel(warhead)} ({count})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function Actions(args: {
   fireActions: FireState;
   pointDefenseActions: PointDefenseState;
@@ -1555,37 +1605,6 @@ export function Actions(args: {
                 to {action.target}
               </p>
             </div>
-            {/* What to launch, when the mount holds more than one type. */}
-            {(() => {
-              const held = typesHeld(computerShip?.loaded?.[action.weapon_id] ?? EMPTY_MAGAZINE, kind);
-              if (held.length < 2) {
-                const only = action.warhead ?? held[0]?.warhead ?? "Standard";
-                return only === "Standard" ? null : <span className="warhead-type">{warheadLabel(only)}</span>;
-              }
-              return (
-                <select
-                  className="salvo-select warhead-select"
-                  value={action.warhead ?? held[0].warhead}
-                  aria-label={`Type to launch from mount ${action.weapon_id + 1}`}
-                  title="Which type to launch, and how many of it are loaded"
-                  onChange={(event) =>
-                    dispatch(
-                      updateFireWarhead({
-                        shipName: computerShipName!,
-                        index: index,
-                        warhead: event.target.value as Warhead,
-                      }),
-                    )
-                  }
-                >
-                  {held.map(({warhead, count}) => (
-                    <option key={warhead} value={warhead}>
-                      {warheadLabel(warhead)} ({count})
-                    </option>
-                  ))}
-                </select>
-              );
-            })()}
             {/* How much of the rack to throw. A full salvo is the default;
                 a gunner may want one away as a warning shot, or to keep the
                 rest for a second target. */}
@@ -1626,6 +1645,14 @@ export function Actions(args: {
               fireBoostTarget,
               "Launching makes no check, so there is nothing to boost",
             )}
+            <WarheadRow
+              held={typesHeld(computerShip?.loaded?.[action.weapon_id] ?? EMPTY_MAGAZINE, kind)}
+              asked={action.warhead}
+              mount={action.weapon_id + 1}
+              onChoose={(warhead) =>
+                dispatch(updateFireWarhead({ shipName: computerShipName!, index: index, warhead }))
+              }
+            />
             {fireControlPool > 0 && (
               <FireControlRow
                 action={action}

@@ -3845,6 +3845,14 @@ h3.control-form {
     border-color: #ffc857;
 }
 
+/* The type an order launches, under the order it belongs to. */
+.warhead-row {
+    flex-basis: 100%;
+    margin: 1px 0 3px 22px;
+    font-size: var(--font-xs);
+    cursor: default;
+}
+
 /* Every ship is on the lookout for these. */
 .warhead-nuclear {
     color: #ff6b6b;
