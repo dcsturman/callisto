@@ -12,7 +12,7 @@ import {
   useFrame,
   Vector3,
 } from "@react-three/fiber";
-import type { ThreeElement } from "@react-three/fiber";
+import type { ThreeElement, ThreeEvent } from "@react-three/fiber";
 import { TextGeometry, TextGeometryParameters } from "three/addons/geometries/TextGeometry.js";
 
 import { Line as WideLine, Text } from "@react-three/drei";
@@ -382,7 +382,14 @@ function Ship(args: {
       labelFont == null ? null : [labelText, { font: labelFont, size: SHIP_LABEL_SIZE, depth: 0.05 }],
     [labelText, labelFont],
   );
-  function handleShipClick() {
+  // Everything under the pointer is told of it, nearest first, so without this
+  // the farthest ship would win. Stopped before showing, not after: stopping
+  // tells what is behind that the pointer has left, and that shows nothing.
+  function handlePointerOver(event: ThreeEvent<PointerEvent>) {
+    event.stopPropagation();
+    dispatch(setEntityToShow(args.ship));
+  }
+  function handleShipClick(event: ThreeEvent<MouseEvent>) {
     // A fleet commander takes the helm of their own team's ships only, a
     // squadron commander of their squadron's.
     if (fleetTeam != null && args.ship.team !== fleetTeam) {
@@ -391,6 +398,7 @@ function Ship(args: {
     if (squadron != null && !(args.ship.team === squadron.team && args.ship.squadron === squadron.name)) {
       return;
     }
+    event.stopPropagation();
     dispatch(setComputerShipName(args.ship.name));
   }
 
@@ -412,7 +420,7 @@ function Ship(args: {
         <mesh
           ref={shipRef}
           position={[0, 0, 0]}
-          onPointerOver={() => dispatch(setEntityToShow(args.ship))}
+          onPointerOver={handlePointerOver}
           onPointerLeave={() => dispatch(setEntityToShow(null))}
           onClick={handleShipClick}>
           <sphereGeometry ref={shipGeoRef} args={[SHIP_RADIUS]} />
@@ -467,7 +475,7 @@ function Ship(args: {
           <mesh
             ref={textRef}
             raycast={hitWholeName}
-            onPointerOver={() => dispatch(setEntityToShow(args.ship))}
+            onPointerOver={handlePointerOver}
             onPointerLeave={() => dispatch(setEntityToShow(null))}>
             <textGeometry ref={textGeoRef} args={labelArgs} />
             <meshBasicMaterial attach="material" color={labelColor} />
@@ -800,7 +808,11 @@ export function Missile(args: { missile: MissileType; index: number }) {
         <mesh
           ref={ballRef}
           position={[0, 0, 0]}
-          onPointerOver={() => dispatch(setEntityToShow(args.missile))}
+          onPointerOver={(event) => {
+            // As for a ship: the nearest wins, and stopping comes first.
+            event.stopPropagation();
+            dispatch(setEntityToShow(args.missile));
+          }}
           onPointerLeave={() => dispatch(setEntityToShow(null))}>
           <sphereGeometry args={[MISSILE_RADIUS]} />
           <meshBasicMaterial color={[8.0, 0, 0]} />
