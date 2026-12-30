@@ -179,8 +179,9 @@ boosts, the computer and the sensor operators), by `ai-ships/src/network/action.
 and `ai-ships/src/network/orders.rs`.
 
 One order is a rule and not the network's choice: a ship whose goal is
-escape jumps as soon as she is clear of every jump limit and can power her
-jump drive (`orders::jump_when_clear`), in play and in training alike.
+escape jumps as soon as she is clear of every jump limit and able to jump
+(`orders::jump_when_clear`), in play and in training alike. It goes by her own
+goal, not by the one most of her side has, unless her orders set another.
 
 ## Appendix: every input
 

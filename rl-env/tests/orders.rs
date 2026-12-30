@@ -187,6 +187,26 @@ fn an_escaping_ship_that_is_clear_jumps_without_being_told() {
 }
 
 #[test]
+fn an_escort_told_to_fight_stays_when_her_charge_leaves() {
+  let scenario = WELL
+    .replace("[120000000.0, 0.0, 0.0]", "[210000000.0, 0.0, 0.0]")
+    .replace("[0.0, 120000000.0, 0.0]", "[0.0, 210000000.0, 0.0]")
+    .replacen(
+      "\"Fleet Picket - Watchdog\", \"team\": \"Blue\", \"goal\": \"escape\"",
+      "\"Gazelle\", \"team\": \"Blue\", \"goal\": \"destroy\"",
+      1,
+    );
+  let mut game = game_of(&scenario, "escort");
+  for _ in 0..6 {
+    observe(&mut game);
+    let idle = choices(&game, &[]);
+    game.step(&idle);
+  }
+  assert!(!game.world().ships.contains_key("Leaver"), "she goes by her own goal");
+  assert!(game.world().ships.contains_key("Picket"), "and so does her escort");
+}
+
+#[test]
 fn a_ship_ordered_out_climbs_clear_and_jumps() {
   let (cleared, jumped) = withdraw("Leaver");
   assert!(
