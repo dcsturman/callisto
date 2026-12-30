@@ -112,12 +112,13 @@ Everything below is a smaller deviation within the tonnage we do support.
   * Torpedoes work the same way, as the book intends -- they are simply larger, harder-hitting missiles that
     are also harder to shoot down.
   * Missiles are effective at close range.
-  * Missiles have a burn limit of 10 turns and acceleration of 10G.
+  * Missiles have a burn limit of 10 turns and acceleration of 10G, or their type's.
   * Missiles guide themselves, so they fly on and can still hit after the ship that launched them is destroyed,
     jumps out or lands.  Without her they get the smart missile DM and their launcher's own, but not her sensor
     lock or Launch Solution, nor any penalty for damage to her.
-  * Missile and torpedo **warhead types** (nuclear, advanced, decoy and the rest) are not modelled; every
-    missile carries a standard warhead.
+  * Missiles come in five **types** and torpedoes in six, listed under *Addition — missile and torpedo types*.
+    The book's others (decoy, fragmentation, jumpbreaker, multi-warhead, ortillery, shockwave, antiradiation)
+    are not modelled.
   * Missile launch is detected by all ships.
 * **Radiation** wears the crew down, as HG p. 31 has it: every 10% of hull lost to Radiation-trait weapons
   is a cumulative DM-1 on everything the crew does, every 40% if the design has `radiation_shielding`,
@@ -348,7 +349,7 @@ Battles rules have sand reduce "laser, energy (fusion and plasma guns) and parti
 Callisto plays it to High Guard: Disperse Sand meets a laser, particle beam, fusion gun or plasma gun shot
 from any mount, a spinal included. It still adds 1D plus the Effect before armour and before the Damage
 Multiple, so against a barbette a cloud is worth three times its roll. Missiles, torpedoes, railguns, mass
-drivers, mesons and ion weapons are not affected.
+drivers, mesons and ion weapons are not affected, except for the bomb-pumped torpedo, which attacks as a laser.
 
 #### Change — a reaction may use a sandcaster in the same turret that attacked
 The action economy is one attack and one reaction per mount. Strictly read, a
@@ -643,6 +644,18 @@ screens are taken in order, each going on the largest hit it can meet that no sc
 every such hit has one, a further screen goes on whichever hit has the most damage left, so several
 screens can be on one attack, each its own gunner's one. A screen whose check failed is angled all the
 same. Hits a ship's screens cannot meet land as they are rolled, as they always have.
+
+#### Decision — nuclear dampers meet a round's nuclear missiles as one salvo
+A damper takes 2D × Effect off a nuclear missile or torpedo salvo and stops its Radiation trait (HG pp.
+40–41). Callisto treats every nuclear warhead that hits a ship in one round as one salvo, whoever launched
+it. The dampers are turned on it by themselves, as many as the damage needs and no more, and what one hit
+does not need goes to the next. Once a damper with a successful check has been turned on them, none of the
+round's nuclear hits after it do radiation damage.
+
+Each damper works once a round. One angled at a fusion gun is not there for the missiles that land later in
+the round, and one the missiles did not need is simply not used. The missiles land after the direct fire, so
+fusion guns are met first. The book takes 1DD, ten times as much, off a Destructive weapon. No nuclear
+missile or torpedo here is Destructive, so 2D it is.
 
 #### Rule enforced — a Virtual Gunner can crew a screen
 "On a military ship, one virtual gunner may replace the gunner crewing a turret, barbette, bay or screen"
@@ -1216,6 +1229,43 @@ The two are different things: one is the computer jinking the ship on its own,
 costing no Thrust and no crew action, the other a pilot spending Thrust. The
 books do not say they combine, and do not say they do not.
 
+#### Addition — missile and torpedo types
+The type belongs to the ammunition, not the launcher: any rack fires any missile, any tube any torpedo
+(High Guard pp. 36–41).
+
+| Type | TL | Thrust | Damage | Notes |
+|---|---|---|---|---|
+| Standard missile | 7 | 10 | 4D | Smart |
+| Advanced missile | 14 | 15 | 5D | Smart |
+| Long-range missile | 8 | 15 | 3D | Smart |
+| Ion missile | 12 | 12 | 2D × 5 | Ion; not Smart |
+| Nuclear missile | 6 | 10 | 1D × 10 | Smart, Radiation |
+| Standard torpedo | 7 | 10 | 6D | Smart |
+| Advanced torpedo | 14 | 15 | 7D | Smart |
+| Ion torpedo | 9 | 10 | 4D × 10 | Smart, Ion |
+| Nuclear torpedo | 7 | 10 | 2D × 10 | Smart, Radiation |
+| Bomb-pumped torpedo | 9 | 10 | 4D | Smart; attacks as a laser |
+| Plasma torpedo | 12 | 10 | 1D × 10 | Smart, AP 10 |
+
+- **Who carries them.** A design's `magazine` can state a count of each type, and so can Add Ship, under
+  *Munitions*. A design that says nothing carries standard ones. The mounts start with the same mix as the
+  whole stock, in full salvos, with at least one salvo of each type where there is room.
+- **Choosing.** A gunner picks a type only when there is one to pick: at launch when the mount holds more
+  than one, and at a Reload when stores do. With none asked for, a mount launches and loads standard ones
+  first. A mount out of the type asked for does not launch another in its place.
+- **Interpretation — the Smart DM uses the better Tech Level**, the missile's or its launcher's, less the
+  target's, from 1 to 6 (CRB p. 173).
+- **Ion.** Each missile that hits takes its roll times its Effect off the target's Power, whatever her armour,
+  and does no damage to her hull. The loss lasts the whole round after the missiles land, or D3 rounds with an
+  Effect of 6 or more. The book's missiles land in time to matter in the round they hit; Callisto's land as
+  the round ends, so counting that one would leave nothing of the effect.
+- **Nuclear** warheads are marked in red wherever they are listed. Nuclear dampers meet them (see *nuclear
+  dampers meet a round's nuclear missiles as one salvo*).
+- **Bomb-pumped** torpedoes go off short of the ship and hit her with X-ray lasers. Point defence has DM-2
+  against them, so each check stops up to two fewer. Sand works as it does against a laser: a
+  sandcaster with a canister left from the round's direct fire throws one at each that gets through.
+- **AI crews** load and launch what the rules above give a crew that does not choose: standard first.
+
 #### Addition — magazines
 Missiles, torpedoes and sand canisters are finite, and each launcher and
 sandcaster fires from its own load. What the mounts cannot hold is in stores.
@@ -1290,12 +1340,15 @@ every kind in a mixed turret.
 - **Nothing reloads by itself.** A Reload is one round's work, chosen again
   each time it is wanted. Withdrawing one gives its spare back.
 - **A Reload that would put nothing in the mount is not carried out.** That
-  is a full mount, a mount with no launcher or sandcaster, or one whose stores
+  is a full mount (unless it is to change type), a mount with no launcher or sandcaster, or one whose stores
   are out of what it lacks. It takes no gunner, and the log says why.
+- **A Reload can ask for a type** of missile or torpedo. The mount takes as many
+  of it as it can hold, and what is in the way goes back to stores.
 - **Leadership** has no roll to boost in a reload.
 
 The log has a line per reload: "Reloads mount 3 (missile triple turret)
-with a spare gunner: 12 of 12 missiles (30 left in stores)". When the
+with a spare gunner: 12 of 12 missiles (30 left in stores)", with the
+types when they are not all standard. When the
 mount's own gunner did it, the line also says that the mount made no attack.
 
 An AI crew reloads by the same rules. While spares are free it reloads every
