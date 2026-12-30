@@ -601,8 +601,8 @@ pub struct Ship {
   /// Zero means none.
   #[serde(default, skip_serializing_if = "is_zero_u8")]
   pub ion_rounds: u8,
-  /// The ion hits still running, each with its own time left. The three fields
-  /// above are their totals.
+  /// The ion hits still running, added up by the time they have left. The three
+  /// fields above are the totals.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   ion_losses: Vec<IonLoss>,
   /// Missiles, torpedoes and sandcaster barrels in stores: what is aboard
@@ -768,12 +768,12 @@ fn is_default_power_multiplier(value: &f32) -> bool {
   (*value - 1.0).abs() < f32::EPSILON
 }
 
-/// What one ion hit takes from a ship, until it lapses.
+/// What the ion hits that lapse at the same time take from a ship until then.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, TS)]
 struct IonLoss {
   power: u32,
   bandwidth: u32,
-  /// Ends of rounds until it lapses, the present round's included.
+  /// Ends of rounds until they lapse, the present round's included.
   rounds: u8,
 }
 
@@ -4910,18 +4910,24 @@ impl Ship {
     if amount == 0 || rounds == 0 {
       return;
     }
-    self.ion_losses.push(IonLoss {
-      power: amount,
-      // A tenth of it spills into the computer, rounded up so that any hit at
-      // all costs a point -- which is the point a sensor hand-off needs. A
-      // hardened computer rides it out.
-      bandwidth: if self.design.computer_fib {
-        0
-      } else {
-        amount.div_ceil(10)
-      },
-      rounds,
-    });
+    // A tenth of it spills into the computer, rounded up so that any hit at
+    // all costs a point -- which is the point a sensor hand-off needs. A
+    // hardened computer rides it out.
+    let bandwidth = if self.design.computer_fib {
+      0
+    } else {
+      amount.div_ceil(10)
+    };
+    if let Some(loss) = self.ion_losses.iter_mut().find(|loss| loss.rounds == rounds) {
+      loss.power = loss.power.saturating_add(amount);
+      loss.bandwidth = loss.bandwidth.saturating_add(bandwidth);
+    } else {
+      self.ion_losses.push(IonLoss {
+        power: amount,
+        bandwidth,
+        rounds,
+      });
+    }
     self.total_ion_losses();
   }
 

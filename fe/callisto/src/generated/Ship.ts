@@ -221,8 +221,8 @@ ion_bandwidth_loss?: number,
  */
 ion_rounds?: number, 
 /**
- * The ion hits still running, each with its own time left. The three fields
- * above are their totals.
+ * The ion hits still running, added up by the time they have left. The three
+ * fields above are the totals.
  */
 ion_losses?: Array<IonLoss>, 
 /**
