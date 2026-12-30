@@ -4,11 +4,13 @@
 name: Validate Callisto Rust backend on pull request
 on: 
   workflow_dispatch:
-  # A run on main saves the build cache where every pull request can restore
-  # it: a PR's own runs can only read caches from itself or from main.
+  # Runs on main and canary save the build cache. A pull request can restore
+  # caches from main and from the branch it goes into, but not from another
+  # pull request.
   push:
     branches:
       - main
+      - canary
   pull_request:
     branches:
       - main
@@ -37,11 +39,14 @@ jobs:
       # v1 called GitHub's retired cache service and failed every restore
       # ("Cache service responded with 400"), so every job built all its
       # dependencies from scratch. The crate is in callisto/, not the root.
+      # Only main and canary save. A copy from every pull request would fill
+      # GitHub's storage and push out the ones that all pull requests can use.
       - name: Cache
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: callisto -> target
           key: "2" # increment this to bust the cache if needed
+          save-if: ${{ github.event_name == 'push' }}
       
       - name: Toolchain info
         run: |
@@ -85,6 +90,7 @@ jobs:
         with:
           workspaces: callisto -> target
           key: "2" # increment this to bust the cache if needed
+          save-if: ${{ github.event_name == 'push' }}
 
       - name: Build
         working-directory: ./callisto
@@ -119,6 +125,7 @@ jobs:
         with:
           workspaces: callisto -> target
           key: "2" # increment this to bust the cache if needed
+          save-if: ${{ github.event_name == 'push' }}
 
       - name: Test
         working-directory: ./callisto
