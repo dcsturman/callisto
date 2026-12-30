@@ -42,6 +42,7 @@ const newShipAction = () => {
     unreload: [] as number[],
     engineers: [] as EngineerState[],
     computerRepairs: [] as ShipSystem[],
+    clearComputerRepairs: [] as ShipSystem[],
     leadershipCheck: null as { boosts: BoostTarget[] } | null,
     reviveWatch: null as number | null,
     clearRevive: false,
@@ -492,11 +493,11 @@ export const actionsSlice = createSlice({
     ) => {
       state[item.payload.shipName] ??= newShipAction();
       const ship = state[item.payload.shipName];
-      ship.computerRepairs ??= [];
-      ship.computerRepairs = ship.computerRepairs.filter((system) => system !== item.payload.system);
-      if (item.payload.repair) {
-        ship.computerRepairs.push(item.payload.system);
-      }
+      const others = (systems: ShipSystem[] | undefined) =>
+        (systems ?? []).filter((system) => system !== item.payload.system);
+      ship.computerRepairs = others(ship.computerRepairs);
+      ship.clearComputerRepairs = others(ship.clearComputerRepairs);
+      (item.payload.repair ? ship.computerRepairs : ship.clearComputerRepairs).push(item.payload.system);
       updateActions(state);
     },
     /**

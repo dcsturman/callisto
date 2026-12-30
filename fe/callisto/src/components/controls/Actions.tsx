@@ -34,6 +34,8 @@ export type ActionType = {
      * rather than a crew slot.
      */
     computerRepairs?: ComputerRepairState;
+    /** Systems the drones were called back from and not yet seen gone from the server. Transient. */
+    clearComputerRepairs?: ComputerRepairState;
     // Captain leadership state. `null` means no LeadershipCheck queued for this
     // ship. When non-null, `boosts` is the set of action targets to boost.
     // The actual roll happens server-side when the captain hits the "Captain
@@ -239,6 +241,9 @@ export function actionPayload(actions: ActionType): [string, ShipAction[]][] {
     // The computer's own repairs: one per system, belonging to no one.
     for (const system of value.computerRepairs ?? []) {
       fire_actions.push({ComputerRepair: {system: shipSystemToString(system)}});
+    }
+    for (const system of value.clearComputerRepairs ?? []) {
+      fire_actions.push({DeleteComputerRepair: {system: shipSystemToString(system)}});
     }
 
     // Captain leadership check (one per ship; mutually exclusive with
@@ -484,6 +489,7 @@ export function payloadToAction(payload: [string, ShipAction[]][]): ActionType {
       land: land?.carrier ?? null,
       // Anti-actions are transient client-only state; the server never echoes them.
       unreload: [],
+      clearComputerRepairs: [],
       clearSensors: [],
       clearEngineers: [],
       clearLeadership: false,

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { AddShipMsg } from "generated/AddShipMsg";
 
 // Stub WebSocket *before* importing serverManager so that startWebsocket()
 // installs its onmessage handler on our mock instance instead of a real ws.
@@ -222,6 +223,22 @@ describe("setShipEmissions", () => {
         },
       }),
     ]);
+  });
+});
+
+describe("addShip", () => {
+  it("sends everything the ship builder chose", async () => {
+    const sm = await import("lib/serverManager");
+    const ship: AddShipMsg = {
+      name: "Dragon",
+      position: [1, 2, 3],
+      velocity: [0, 0, 0],
+      design: "Scout/Courier",
+      software: [{ kind: "FireControl", level: 2 }],
+      magazine: { missiles: 6, torpedoes: 0, sand: 0, ion_missiles: 6 },
+    };
+    sm.addShip(ship);
+    expect(JSON.parse(mockSocket.sent[mockSocket.sent.length - 1])).toEqual({ AddShip: ship });
   });
 });
 

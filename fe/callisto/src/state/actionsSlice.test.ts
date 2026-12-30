@@ -10,8 +10,9 @@ vi.mock("lib/serverManager", async (importOriginal) => ({
   updateActions: vi.fn(),
 }));
 
-import {actionsSlice, toggleBoost, dropBoosts, unfireWeapon, setSensorAction, setEngineerAction, setActions, setReviveWatch} from "state/actionsSlice";
-import {DEFAULT_SENSOR_STATE, SensorAction} from "components/controls/Actions";
+import {actionsSlice, toggleBoost, dropBoosts, unfireWeapon, setSensorAction, setEngineerAction, setActions, setReviveWatch, setComputerRepair} from "state/actionsSlice";
+import {ActionType, DEFAULT_SENSOR_STATE, SensorAction, actionPayload, payloadToAction} from "components/controls/Actions";
+import {ShipSystem} from "lib/entities";
 
 const reduce = actionsSlice.reducer;
 const SHIP = "HMS Executor";
@@ -298,6 +299,22 @@ describe("missile types", () => {
 
     state = reduce(state, unreloadWeapon({shipName: SHIP, weapon_id: 1}));
     expect(state[SHIP].reloadTypes).toEqual({});
+  });
+});
+
+describe("repair drones", () => {
+  // The server reads a system by its name, and keeps an order until it is told to drop it.
+  test("are sent to a system by name, read back, and called back", () => {
+    const order = (state: ActionType, repair: boolean) =>
+      reduce(state, setComputerRepair({shipName: SHIP, system: ShipSystem.Sensors, repair}));
+    let state = order({}, true);
+    expect(actionPayload(state)[0][1]).toEqual([{ComputerRepair: {system: "Sensors"}}]);
+
+    state = payloadToAction(actionPayload(state));
+    expect(state[SHIP].computerRepairs).toEqual([ShipSystem.Sensors]);
+
+    state = order(state, false);
+    expect(actionPayload(state)[0][1]).toEqual([{DeleteComputerRepair: {system: "Sensors"}}]);
   });
 });
 
