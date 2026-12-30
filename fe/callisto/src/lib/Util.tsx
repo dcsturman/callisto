@@ -6,6 +6,7 @@ import { Text } from "@react-three/drei";
 import { SCALE, RANGE_BANDS } from "./universal";
 import { BANDS, Band } from "./weaponRules";
 import { sphereSilhouette } from "./range";
+import { screenScaleFor } from "./screenScale";
 
 extend({ Line_: THREE.Line });
 
@@ -47,12 +48,15 @@ export function Line({
   end,
   color = "grey",
   scale = 1.0,
+  under = false,
   debug = false,
 }: {
   start: [number, number, number];
   end: [number, number, number];
   color?: string | [number, number, number];
   scale?: number;
+  /** Draw it beneath whatever else lies along it, such as a ship's course. */
+  under?: boolean;
   debug?: boolean;
 }) {
   const lineRef = useRef<THREE.Line>(null);
@@ -71,6 +75,7 @@ export function Line({
     <line_
       ref={lineRef}
       scale={[scale, scale, scale]}
+      renderOrder={under ? -1 : 0}
       onPointerOver={() => {
         if (debug) {
           console.log(`start: ${start} end: ${end}`);
@@ -78,7 +83,7 @@ export function Line({
       }}
     >
       <bufferGeometry />
-      <lineBasicMaterial color={color} />
+      <lineBasicMaterial color={color} depthWrite={!under} />
     </line_>
   );
 }
@@ -180,7 +185,7 @@ const RANGE_CIRCLE_SEGMENTS = 96;
  * on screen: apparent size goes as world size over distance, so scaling the one
  * by the other cancels out.
  */
-const LABEL_SCALE = 0.035;
+export const LABEL_SCALE = 0.035;
 
 /** Reused so the per-frame label scaling allocates nothing. */
 const LABEL_SCRATCH = new THREE.Vector3();
@@ -213,10 +218,13 @@ export function RangeCircle({
   // they are hardest to see -- they are only in frame at all when the camera
   // is far enough out for a hairline to be thin.
   opacity = 0.6,
+  smallestNamed = 0,
 }: {
   pos: [number, number, number];
   distance: number;
   label?: string;
+  /** The label is left off while the ring's radius on the screen is under this many pixels. */
+  smallestNamed?: number;
   color?: string;
   opacity?: number;
 }) {
@@ -224,7 +232,7 @@ export function RangeCircle({
   const ringRef = useRef<THREE.Group>(null);
   const lineRef = useRef<THREE.Line>(null);
   const labelRef = useRef<THREE.Object3D>(null);
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const radius = distance * SCALE;
 
   useFrame(() => {
@@ -258,6 +266,8 @@ export function RangeCircle({
     const label = labelRef.current;
     if (label != null) {
       label.scale.setScalar((cameraDistance * LABEL_SCALE) / silhouette.scale);
+      // `screenScaleFor` is under 1 only for what is over the size given.
+      label.visible = smallestNamed === 0 || screenScaleFor(camera, LABEL_SCRATCH, size.height, radius, smallestNamed) < 1;
     }
   });
 
