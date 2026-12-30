@@ -211,7 +211,7 @@
         ],
         "leadership": 2
       },
-      "active_sensors": false,
+      "active_sensors": true,
       "transmitting": true,
       "controller": "AI"
     }
