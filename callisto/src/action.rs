@@ -13,6 +13,7 @@ use crate::entity::Entities;
 use crate::limits::{MAX_SHIPS_ORDERED, MAX_SHIP_ACTIONS};
 use crate::payloads::{CaptainActionMsg, CaptainActionResult, EffectMsg, MessageCategory};
 use crate::ship::{PowerSystem, Ship, ShipSystem, WeaponType};
+use crate::warhead::Warhead;
 
 /// Identifies a specific queued action that a captain can boost. Mirrors the
 /// shape of the underlying `ShipAction` for the kinds that are eligible to
@@ -430,6 +431,13 @@ pub enum ShipAction {
     #[ts(optional)]
     salvo_size: Option<u16>,
 
+    /// Which type of missile or torpedo to launch, of those the mount holds.
+    /// `None` leaves it to the launcher: standard ones while it has any, then
+    /// the next type it holds. Ignored by anything that is not a launcher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    warhead: Option<Warhead>,
+
     /// Fire Control points spent on this attack as a DM.
     ///
     /// "Allows the computer to fire a number of turrets per round equal to
@@ -472,6 +480,12 @@ pub enum ShipAction {
   /// mount makes no attack and no reaction this round (p. 172).
   ReloadAction {
     weapon_id: usize,
+    /// Which type of missile or torpedo to load, of those in stores: the mount
+    /// takes all it can hold, and puts back what is in the way. `None` fills
+    /// the free places, with standard ones first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    warhead: Option<Warhead>,
   },
   /// Anti-action: withdraw the Reload on this mount, and with it the spare
   /// gunner it took.
@@ -708,18 +722,20 @@ pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
           }
           // A mount's Reload keeps its place in the queue when the list is
           // sent again: spare gunners go to Reloads in the order they were
-          // chosen, so a resend must not move one to the back.
-          ShipAction::ReloadAction { weapon_id } => {
-            if !current_actions
-              .iter()
-              .any(|action| matches!(action, ShipAction::ReloadAction { weapon_id: id } if *id == weapon_id))
-            {
-              current_actions.push(next_action.clone());
+          // chosen, so a resend must not move one to the back. It may ask for
+          // another type of missile.
+          ShipAction::ReloadAction { weapon_id, .. } => {
+            let queued = current_actions
+              .iter_mut()
+              .find(|action| matches!(action, ShipAction::ReloadAction { weapon_id: id, .. } if *id == weapon_id));
+            match queued {
+              Some(queued) => *queued = next_action.clone(),
+              None => current_actions.push(next_action.clone()),
             }
           }
           ShipAction::DeleteReloadAction { weapon_id } => {
             current_actions
-              .retain(|action| !matches!(action, ShipAction::ReloadAction { weapon_id: id } if *id == weapon_id));
+              .retain(|action| !matches!(action, ShipAction::ReloadAction { weapon_id: id, .. } if *id == weapon_id));
           }
           // Delete the noted action.  Given the way we merge just omitting the FireAction or PointDefenseAction does not delete it.
           // We need a specific "anti-action" so we can differentiate between a client that is just missing some information and
@@ -877,6 +893,7 @@ mod tests {
       target: "Quarry".to_string(),
       called_shot_system: None,
       salvo_size: None,
+      warhead: None,
       firing_kind: None,
       fire_control_dm: 0,
       computer_fired: false,
@@ -983,11 +1000,15 @@ mod tests {
       target: "Quarry".to_string(),
       called_shot_system: None,
       salvo_size: None,
+      warhead: None,
       firing_kind: None,
       fire_control_dm: 0,
       computer_fired: false,
     };
-    let reload = |weapon_id| ShipAction::ReloadAction { weapon_id };
+    let reload = |weapon_id| ShipAction::ReloadAction {
+      weapon_id,
+      warhead: None,
+    };
     let queued = |entities: &Entities| entities.actions.iter().find(|(ship, _)| ship == "Exec").unwrap().1.clone();
 
     merge(&mut entities, vec![("Exec".to_string(), vec![fire.clone(), reload(1)])]);
@@ -1196,6 +1217,7 @@ mod tests {
       computer_fired: false,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
     };
     let orders = vec![("Exec".to_string(), vec![fire("One"), fire("One"), fire("Two")])];

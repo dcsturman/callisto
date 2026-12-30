@@ -10,6 +10,7 @@ import {RANGE_BAND_RULES} from "lib/weaponRules";
 import {bandName} from "lib/range";
 import type {ShipDesignTemplate} from "lib/shipDesignTemplates";
 import {shortBandOf, spinalRangeDm, spinalSizeDm} from "lib/spinal";
+import {smartDm} from "lib/warheads";
 import {WeaponMount, spinalOf} from "lib/weapon";
 
 /** One DM on an attack roll, and what it is for. */
@@ -75,11 +76,9 @@ export const shotTerms = (
     return null;
   }
   const spinalClose = spinalOf(mount) != null && band === "Short";
-  // "For now assume all missiles are smart missiles": the guidance bonus is
-  // the attacker's TL over the target's, never less than 1 nor more than 6.
-  const guidance = Math.min(6, Math.max(1, (attacker.design?.tl ?? 0) - (target.design?.tl ?? 0)));
+  const guidance = smartDm(gun.kind, gun.warhead, attacker.design?.tl ?? 0, target.design?.tl ?? 0);
   return [
-    ["smart missile (attacker's TL over target's)", gun.salvo ? guidance : 0],
+    ["smart missile (TL over target's)", gun.salvo ? guidance : 0],
     ["weapon", gun.rule.hitMod],
     // The salvo flies to the target, so the range it was launched at does not count.
     [`range (${band})`, gun.salvo ? 0 : RANGE_BAND_RULES[band].attackDm],

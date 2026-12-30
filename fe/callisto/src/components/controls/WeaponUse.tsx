@@ -49,13 +49,18 @@ import { setCrewActions } from "lib/serverManager";
 import {
   EMPTY_MAGAZINE,
   Magazine,
+  ReloadOption,
+  TypeCount,
   bySpare,
-  canReload,
   describeLoad,
+  isFull,
   mountCapacity,
   reloadLabel,
+  reloadOptions,
   spareGunners,
+  typesHeld,
 } from "lib/magazine";
+import { Warhead, warheadLabel } from "lib/warheads";
 
 // Icons for each type of weapon
 import Turret1 from "assets/icons/turret1.svg?react";
@@ -86,6 +91,7 @@ import {
   unreloadWeapon,
   updateFireCalledShot,
   updateFireSalvo,
+  updateFireWarhead,
   updateFireControl,
   setPointDefenseWard,
   setSensorAction,
@@ -540,9 +546,58 @@ export function SpareGunners(args: {spares: number; reloads: number[]}) {
   );
 }
 
+/** What a Reload does with the type chosen: "with ion (9 in stores)", or "top up" for any type. */
+const describeOption = ({warhead, inStores}: ReloadOption): string =>
+  `${warhead == null ? "top up" : `with ${warheadLabel(warhead)}`} (${inStores} in stores)`;
+
+/** A mount that can be reloaded: its button and, when it could be loaded with more than one type, the choice. */
+function ReloadOffer(args: {
+  mount: ReloadMount;
+  stores: Magazine;
+  options: ReloadOption[];
+  /** Whether a spare gunner would do it. */
+  spare: boolean;
+  onReload: (weapon_id: number, warhead: Warhead | null) => void;
+}) {
+  const {mount, options} = args;
+  const [asked, setAsked] = useState<Warhead | null>(null);
+  // What was asked for, while there is still some of it.
+  const chosen = options.find(({warhead}) => warhead === asked) ?? options[0];
+  const plain = options.length === 1 && chosen.warhead == null;
+  return (
+    <>
+      <button
+        className="control-button"
+        onClick={() => args.onReload(mount.weapon_id, chosen.warhead)}>
+        {plain ? reloadLabel(mount.capacity, mount.loaded, args.stores) : "Reload"}
+      </button>{" "}
+      {options.length > 1 ? (
+        <select
+          className="salvo-select warhead-select"
+          aria-label={`Type to load in mount ${mount.weapon_id + 1}`}
+          value={chosen.warhead ?? ""}
+          onChange={(event) => setAsked(event.target.value === "" ? null : (event.target.value as Warhead))}>
+          {options.map((option) => (
+            <option key={option.warhead ?? "any"} value={option.warhead ?? ""}>
+              {describeOption(option)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        !plain && <span>{describeOption(chosen)}</span>
+      )}{" "}
+      <span className="reload-note">
+        {plain ? "" : `${describeLoad(mount.capacity, mount.loaded)}; `}
+        {args.spare ? "reloaded by spare crew" : "reloads instead of firing"}
+      </span>
+    </>
+  );
+}
+
 /**
  * The Reload choice: one row per launcher and sandcaster mount. A mount below
- * its load, on a ship with stores left, can be reloaded. While a spare gunner
+ * its load, on a ship with stores left, can be reloaded, and so can a full one
+ * when stores hold another type of missile or torpedo. While a spare gunner
  * is free that costs the mount nothing and it keeps its target; with none
  * free its own gunner reloads it instead of firing. A chosen Reload can be
  * withdrawn, which gives its spare back.
@@ -552,9 +607,11 @@ export function ReloadChoices(args: {
   stores: Magazine;
   spares: number;
   reloads: number[];
+  /** The type asked for in a chosen Reload, by mount. */
+  types?: {[weapon_id: number]: Warhead};
   /** Mounts with a target or on point defence, by index. */
   ordered: number[];
-  onReload: (weapon_id: number) => void;
+  onReload: (weapon_id: number, warhead: Warhead | null) => void;
   onWithdraw: (weapon_id: number) => void;
 }) {
   const free = args.spares - args.reloads.length;
@@ -566,11 +623,13 @@ export function ReloadChoices(args: {
         if (chosen) {
           const spare = bySpare(args.reloads, args.spares, mount.weapon_id);
           const waits = !spare && args.ordered.includes(mount.weapon_id) ? "; its order waits a round" : "";
+          const type = args.types?.[mount.weapon_id];
           return (
             <div key={mount.weapon_id} className="reload-row reload-chosen">
               <span className="reload-mount">{name}</span>{" "}
               <span className="reload-note">
-                reloading, {spare ? "reloaded by spare crew" : `reloads instead of firing${waits}`}
+                reloading{type == null ? "" : ` with ${warheadLabel(type)}`},{" "}
+                {spare ? "reloaded by spare crew" : `reloads instead of firing${waits}`}
               </span>{" "}
               <button className="control-button" onClick={() => args.onWithdraw(mount.weapon_id)}>
                 Withdraw
@@ -578,23 +637,22 @@ export function ReloadChoices(args: {
             </div>
           );
         }
-        const possible = canReload(mount.capacity, mount.loaded, args.stores);
+        const options = reloadOptions(mount.capacity, mount.loaded, args.stores);
         return (
           <div key={mount.weapon_id} className="reload-row">
             <span className="reload-mount">{name}</span>{" "}
-            {possible ? (
-              <>
-                <button className="control-button" onClick={() => args.onReload(mount.weapon_id)}>
-                  {reloadLabel(mount.capacity, mount.loaded, args.stores)}
-                </button>{" "}
-                <span className="reload-note">
-                  {free > 0 ? "reloaded by spare crew" : "reloads instead of firing"}
-                </span>
-              </>
+            {options.length > 0 ? (
+              <ReloadOffer
+                mount={mount}
+                stores={args.stores}
+                options={options}
+                spare={free > 0}
+                onReload={args.onReload}
+              />
             ) : (
               <span className="reload-note">
                 {describeLoad(mount.capacity, mount.loaded)}
-                {isFull(mount) ? "" : "; nothing in stores"}
+                {isFull(mount.capacity, mount.loaded) ? "" : "; nothing in stores"}
               </span>
             )}
           </div>
@@ -603,11 +661,6 @@ export function ReloadChoices(args: {
     </div>
   );
 }
-
-const isFull = (mount: ReloadMount) =>
-  mount.loaded.missiles >= mount.capacity.missiles &&
-  mount.loaded.torpedoes >= mount.capacity.torpedoes &&
-  mount.loaded.sand >= mount.capacity.sand;
 
 type FireControlProps = unknown;
 
@@ -761,6 +814,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
     () => (computerShipName ? (actions[computerShipName]?.reload ?? []) : []),
     [actions, computerShipName],
   );
+  const reloadTypes = computerShipName ? actions[computerShipName]?.reloadTypes : undefined;
   const orderedMounts = useMemo(
     () =>
       computerShipName
@@ -989,8 +1043,11 @@ export const FireControl: React.FC<FireControlProps> = () => {
           stores={computerShip?.magazine ?? EMPTY_MAGAZINE}
           spares={spares}
           reloads={queuedReloads}
+          types={reloadTypes}
           ordered={orderedMounts}
-          onReload={(weapon_id) => dispatch(reloadWeapon({shipName: computerShipName, weapon_id}))}
+          onReload={(weapon_id, warhead) =>
+            dispatch(reloadWeapon({shipName: computerShipName, weapon_id, warhead}))
+          }
           onWithdraw={(weapon_id) => dispatch(unreloadWeapon({shipName: computerShipName, weapon_id}))}
         />
       ) : (
@@ -1189,6 +1246,55 @@ function FireControlRow(args: {
         {Math.max(0, left)} left
       </span>
     </div>
+  );
+}
+
+/**
+ * Which type of missile or torpedo a launch throws, on a line below the order.
+ * There is a choice only when the mount holds more than one type, or has none
+ * left of the one asked for. A lone type is named unless it is the standard
+ * one, so a ship with only standard missiles shows nothing.
+ */
+export function WarheadRow(args: {
+  /** What the mount has loaded, in the order it launches them. */
+  held: TypeCount[];
+  /** The type ordered, or undefined for the first there is. */
+  asked: Warhead | undefined;
+  /** The mount's number, as the crew count them. */
+  mount: number;
+  onChoose: (warhead: Warhead) => void;
+}) {
+  const { held, asked } = args;
+  const choices =
+    asked == null || held.some(({ warhead }) => warhead === asked) ? held : [...held, { warhead: asked, count: 0 }];
+  if (choices.length === 0) {
+    return null;
+  }
+  const chosen = asked ?? choices[0].warhead;
+  if (choices.length === 1) {
+    return chosen === "Standard" ? null : (
+      <div className="warhead-row">
+        type <span className="warhead-type">{warheadLabel(chosen)}</span>
+      </div>
+    );
+  }
+  return (
+    <label className="warhead-row">
+      type
+      <select
+        className="salvo-select warhead-select"
+        value={chosen}
+        aria-label={`Type to launch from mount ${args.mount}`}
+        title="Which type to launch, and how many of it are loaded"
+        onChange={(event) => args.onChoose(event.target.value as Warhead)}
+      >
+        {choices.map(({ warhead, count }) => (
+          <option key={warhead} value={warhead}>
+            {warheadLabel(warhead)} ({count})
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -1545,6 +1651,14 @@ export function Actions(args: {
               fireBoostTarget,
               "Launching makes no check, so there is nothing to boost",
             )}
+            <WarheadRow
+              held={typesHeld(computerShip?.loaded?.[action.weapon_id] ?? EMPTY_MAGAZINE, kind)}
+              asked={action.warhead}
+              mount={action.weapon_id + 1}
+              onChoose={(warhead) =>
+                dispatch(updateFireWarhead({ shipName: computerShipName!, index: index, warhead }))
+              }
+            />
             {fireControlPool > 0 && (
               <FireControlRow
                 action={action}

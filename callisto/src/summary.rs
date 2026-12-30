@@ -218,6 +218,7 @@ fn fire<'a>(
       by: roster.named(attacker),
       at: roster.named(target.get_name()),
       kind: tally.kind,
+      warhead: tally.warhead,
       rounds_ago: tally.rounds_ago,
       launched: tally.launched,
       jammed: tally.jammed,
@@ -450,8 +451,12 @@ mod tests {
   fn missiles_that_have_not_landed_are_not_attacks() {
     let hunter = ship("Hunter", Team::Blue, 200);
     let mut prey = ship("Prey", Team::Red, 100);
-    prey.missile_tally("Hunter", WeaponType::Missile, 0).launched += 2;
-    prey.missile_tally("Hunter", WeaponType::Missile, 0).jammed += 1;
+    prey
+      .missile_tally("Hunter", WeaponType::Missile, crate::warhead::Warhead::Standard, 0)
+      .launched += 2;
+    prey
+      .missile_tally("Hunter", WeaponType::Missile, crate::warhead::Warhead::Standard, 0)
+      .jammed += 1;
     let mut entities = Entities::new();
     for ship in [hunter, prey] {
       entities.ships.insert(ship.get_name().to_string(), ship);

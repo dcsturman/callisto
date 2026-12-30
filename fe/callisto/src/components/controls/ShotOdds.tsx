@@ -12,6 +12,8 @@ import {shipWeapons} from "lib/shipDesignTemplates";
 import {Term, describeTerms, shotTerms, totalDm} from "lib/shotTerms";
 import {isUniformWeapon, weaponKindLabel, weaponToString} from "lib/weapon";
 import {chanceOf} from "lib/dice";
+import {EMPTY_MAGAZINE, typesHeld} from "lib/magazine";
+import {warheadLabel} from "lib/warheads";
 import {useAppSelector} from "state/hooks";
 import {entitiesSelector, templatesSelector} from "state/serverSlice";
 
@@ -70,7 +72,13 @@ export function ShotOdds(args: {ship: Ship}) {
       const shooter = shooterOf(args.ship, us.design, weapons, index, queued);
       // A row for each type a mixed turret could fire: they differ in reach and
       // in DM, and the gunner picks one.
-      return attackingGuns(weapon, us.design?.displacement).map((gun) => {
+      // A launcher has a row for each type of missile it holds, if any is not
+      // standard: they differ in guidance.
+      const guns = attackingGuns(weapon, us.design?.displacement).flatMap((gun) => {
+        const types = gun.salvo ? typesHeld(args.ship.loaded?.[index] ?? EMPTY_MAGAZINE, gun.kind) : [];
+        return types.length === 0 ? [gun] : types.map(({warhead}) => ({...gun, warhead}));
+      });
+      return guns.map((gun) => {
         const shot = shotTerms(gun, weapon.mount, us, them, distance);
         // Itemised the way the results log itemises an attack: a bare -1 is a
         // riddle, and the gunner's next question is always "why".
@@ -96,8 +104,9 @@ export function ShotOdds(args: {ship: Ship}) {
         ];
         const dm = totalDm(terms);
         const name = weaponToString(weapon);
+        const type = gun.warhead == null || gun.warhead === "Standard" ? "" : ` · ${warheadLabel(gun.warhead)}`;
         return {
-          label: isUniformWeapon(weapon) ? name : `${name}: ${weaponKindLabel(gun.kind)}`,
+          label: `${isUniformWeapon(weapon) ? name : `${name}: ${weaponKindLabel(gun.kind)}`}${type}`,
           manned: shooter != null,
           inReach: gunReaches(gun, band) && shot != null,
           tooSmall: shot == null,

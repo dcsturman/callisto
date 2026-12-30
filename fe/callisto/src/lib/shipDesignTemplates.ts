@@ -1,3 +1,4 @@
+import type {Magazine} from "../generated/Magazine";
 import {
   Weapon,
   CompressedWeapon,
@@ -70,6 +71,8 @@ export interface ShipDesignTemplate {
    */
   crew_skills?: Crew | null;
   weapons: Weapon[];
+  /** Everything it carries to shoot, in its mounts and stores together. Absent means the usual load for its weapons. */
+  magazine?: Magazine;
   /** Directed defensive systems. Omitted from the wire when the design has none. */
   screens?: string[];
   /**

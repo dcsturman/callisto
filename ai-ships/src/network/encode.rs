@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::observation::{Contact, Observation};
 use callisto::entity::{Entity, Vec3};
-use callisto::ship::{Goal, Ship};
+use callisto::ship::{Goal, Ship, WeaponType};
 use callisto::software::SoftwareKind;
 use callisto::tactics::{self, BandOdds, Posture, BANDS};
 use cgmath::InnerSpace;
@@ -352,11 +352,11 @@ fn encode_self(ctx: &Context, me: &Ship, row: &mut [f32], friends: usize, enemie
     .fold(0.0, f32::max)
     .min(4.0)
     / 4.0;
-  let full = callisto::ship::Magazine::for_design(&me.design).missiles;
+  let full = callisto::ship::Magazine::for_design(&me.design).of(WeaponType::Missile);
   row[59] = if full == 0 {
     0.0
   } else {
-    (me.aboard().missiles as f32 / full as f32).min(1.0)
+    (me.aboard().of(WeaponType::Missile) as f32 / full as f32).min(1.0)
   };
   let burn = me.plan.first().0;
   row[60] = (burn.magnitude() / (10.0 * callisto::entity::G)).min(1.0) as f32;

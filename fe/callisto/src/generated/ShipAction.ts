@@ -2,6 +2,7 @@
 import type { BoostTarget } from "./BoostTarget";
 import type { PowerSystem } from "./PowerSystem";
 import type { ShipSystem } from "./ShipSystem";
+import type { Warhead } from "./Warhead";
 import type { WeaponType } from "./WeaponType";
 
 export type ShipAction = { "FireAction": { weapon_id: number, target: string, called_shot_system?: ShipSystem, 
@@ -21,6 +22,12 @@ firing_kind?: WeaponType,
  * Ignored by anything that is not a launcher.
  */
 salvo_size?: number, 
+/**
+ * Which type of missile or torpedo to launch, of those the mount holds.
+ * `None` leaves it to the launcher: standard ones while it has any, then
+ * the next type it holds. Ignored by anything that is not a launcher.
+ */
+warhead?: Warhead, 
 /**
  * Fire Control points spent on this attack as a DM.
  *
@@ -46,4 +53,10 @@ computer_fired?: boolean, } } | { "PointDefenseAction": { weapon_id: number,
  * to Short" (High Guard p. 75). Absent means the usual thing: shooting
  * down what is coming at you.
  */
-protecting?: string, } } | { "DeleteFireAction": { weapon_id: number, } } | { "ReloadAction": { weapon_id: number, } } | { "DeleteReloadAction": { weapon_id: number, } } | { "JamMissiles": { operator: number, } } | { "BreakSensorLock": { target: string, operator: number, } } | { "SensorLock": { target: string, operator: number, } } | { "JamComms": { target: string, operator: number, } } | { "Jump": { engineer: number, } } | { "OverloadDrive": { engineer: number, } } | { "OverloadPlant": { engineer: number, } } | { "Repair": { system: ShipSystem, engineer: number, } } | { "ComputerRepair": { system: ShipSystem, } } | { "SetPower": { system: PowerSystem, online: boolean, engineer: number, } } | { "LeadershipCheck": { boosts: Array<BoostTarget>, } } | { "ReviveWatch": { count: number, } } | { "Launch": { craft: Array<string>, } } | { "Land": { carrier: string, } } | "ClearLand" | { "ClearSensorAction": { operator: number, } } | { "ClearEngineerAction": { engineer: number, } } | "ClearLeadershipCheck";
+protecting?: string, } } | { "DeleteFireAction": { weapon_id: number, } } | { "ReloadAction": { weapon_id: number, 
+/**
+ * Which type of missile or torpedo to load, of those in stores: the mount
+ * takes all it can hold, and puts back what is in the way. `None` fills
+ * the free places, with standard ones first.
+ */
+warhead?: Warhead, } } | { "DeleteReloadAction": { weapon_id: number, } } | { "JamMissiles": { operator: number, } } | { "BreakSensorLock": { target: string, operator: number, } } | { "SensorLock": { target: string, operator: number, } } | { "JamComms": { target: string, operator: number, } } | { "Jump": { engineer: number, } } | { "OverloadDrive": { engineer: number, } } | { "OverloadPlant": { engineer: number, } } | { "Repair": { system: ShipSystem, engineer: number, } } | { "ComputerRepair": { system: ShipSystem, } } | { "SetPower": { system: PowerSystem, online: boolean, engineer: number, } } | { "LeadershipCheck": { boosts: Array<BoostTarget>, } } | { "ReviveWatch": { count: number, } } | { "Launch": { craft: Array<string>, } } | { "Land": { carrier: string, } } | "ClearLand" | { "ClearSensorAction": { operator: number, } } | { "ClearEngineerAction": { engineer: number, } } | "ClearLeadershipCheck";

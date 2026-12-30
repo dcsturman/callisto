@@ -27,4 +27,10 @@ describe("roundsToImpact", () => {
     // Opening fast, with no thrust left to turn it round.
     expect(roundsToImpact(missile(6000, -5000, 0), still)).toBeNull();
   });
+
+  it("uses the thrust of the missile's type", () => {
+    // From rest over 120,000 km, 10 G takes about 1,560 s and 15 G about 1,280.
+    expect(roundsToImpact(missile(120000, 0), still)).toBe(5);
+    expect(roundsToImpact({ ...missile(120000, 0), warhead: "Advanced" }, still)).toBe(4);
+  });
 });

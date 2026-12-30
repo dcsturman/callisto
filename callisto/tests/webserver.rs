@@ -847,6 +847,7 @@ async fn integration_add_ship() {
     design: "Buccaneer".to_string(),
     crew: None,
     weapons: None,
+    magazine: None,
     active_sensors: None,
     transmitting: None,
     team: None,
@@ -932,6 +933,7 @@ async fn integration_add_planet_ship() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -958,6 +960,7 @@ async fn integration_add_planet_ship() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1222,6 +1225,7 @@ async fn integration_update_ship() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1285,6 +1289,7 @@ async fn integration_update_missile() {
       design: "System Defense Boat".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1310,6 +1315,7 @@ async fn integration_update_missile() {
       design: "System Defense Boat".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1334,6 +1340,7 @@ async fn integration_update_missile() {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     }],
@@ -1454,6 +1461,7 @@ async fn integration_remove_ship() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1595,6 +1603,7 @@ async fn integration_set_acceleration() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1664,6 +1673,7 @@ async fn integration_plot_course_basic() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1769,6 +1779,7 @@ async fn integration_plot_course_with_standoff() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1874,6 +1885,7 @@ async fn integration_malformed_requests() {
       design: "NonexistentDesign".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -1949,6 +1961,7 @@ async fn integration_malformed_requests() {
         called_shot_system: None,
         firing_kind: None,
         salvo_size: None,
+        warhead: None,
         fire_control_dm: 0,
         computer_fired: false,
       }],
@@ -2019,6 +2032,7 @@ async fn integration_bad_requests() {
       called_shot_system: None,
       firing_kind: None,
       salvo_size: None,
+      warhead: None,
       fire_control_dm: 0,
       computer_fired: false,
     }],
@@ -2111,6 +2125,7 @@ async fn integration_set_crew_actions() {
       design: "Buccaneer".to_string(),
       crew: Some(crew),
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -2202,6 +2217,7 @@ async fn integration_multi_client_test() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -2225,6 +2241,7 @@ async fn integration_multi_client_test() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -2249,6 +2266,7 @@ async fn integration_multi_client_test() {
     design: "Buccaneer".to_string(),
     crew: None,
     weapons: None,
+    magazine: None,
     active_sensors: None,
     transmitting: None,
     team: None,
@@ -2748,6 +2766,7 @@ async fn integration_switching_to_ai_calls_the_ai_service() {
       design: "Buccaneer".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: Some(callisto::ship::Team::Red),
@@ -3130,6 +3149,7 @@ async fn integration_squadrons() {
         design: "Buccaneer".to_string(),
         crew: None,
         weapons: None,
+        magazine: None,
         active_sensors: None,
         transmitting: None,
         team: Some(callisto::ship::Team::Blue),
@@ -3207,6 +3227,7 @@ async fn integration_reload_action() {
       design: "System Defense Boat".to_string(),
       crew: None,
       weapons: None,
+      magazine: None,
       active_sensors: None,
       transmitting: None,
       team: None,
@@ -3223,16 +3244,23 @@ async fn integration_reload_action() {
   assert!(matches!(message, ResponseMsg::SimpleMsg(msg) if msg == "Add ship action executed"));
   drain_entity_response(&mut stream).await;
 
-  let reload = vec![("ship1".to_string(), vec![ShipAction::ReloadAction { weapon_id: 1 }])];
+  let reload = vec![(
+    "ship1".to_string(),
+    vec![ShipAction::ReloadAction {
+      weapon_id: 1,
+      warhead: None,
+    }],
+  )];
   let _response = rpc(&mut stream, RequestMsg::ModifyActions(reload)).await;
   let ResponseMsg::EntityResponse(entities) = drain_entity_response(&mut stream).await else {
     panic!("Expected EntityResponse");
   };
   assert!(
-    entities
-      .actions
-      .iter()
-      .any(|(name, actions)| name == "ship1" && actions.contains(&ShipAction::ReloadAction { weapon_id: 1 })),
+    entities.actions.iter().any(|(name, actions)| name == "ship1"
+      && actions.contains(&ShipAction::ReloadAction {
+        weapon_id: 1,
+        warhead: None
+      })),
     "the Reload is queued: {:?}",
     entities.actions
   );

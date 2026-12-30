@@ -2,7 +2,7 @@ import * as React from "react";
 import {useMemo} from "react";
 
 import {Ship} from "lib/entities";
-import {EMPTY_MAGAZINE, describeLoad, mountCapacity} from "lib/magazine";
+import {EMPTY_MAGAZINE, describeLoad, describeMix, holdsMunitions, mountCapacity, totalOf} from "lib/magazine";
 import {shipWeapons} from "lib/shipDesignTemplates";
 import {spinalOf, weaponGuns, weaponToString} from "lib/weapon";
 import {useAppSelector} from "state/hooks";
@@ -52,14 +52,14 @@ export function Magazine(args: {ship: Ship}) {
   const loads = useMemo(() => {
     const displacement = templates[args.ship.design]?.displacement ?? 0;
     return shipWeapons(args.ship, templates).flatMap((weapon, index) => {
-      const capacity = mountCapacity(weapon, displacement);
-      if (capacity.missiles + capacity.torpedoes + capacity.sand === 0) {
+      if (!holdsMunitions(weapon, displacement)) {
         return [];
       }
+      const capacity = mountCapacity(weapon, displacement);
       const loaded = args.ship.loaded?.[index] ?? EMPTY_MAGAZINE;
       const empty =
-        (capacity.missiles > 0 && loaded.missiles === 0) ||
-        (capacity.torpedoes > 0 && loaded.torpedoes === 0) ||
+        (capacity.missiles > 0 && totalOf(loaded, "Missile") === 0) ||
+        (capacity.torpedoes > 0 && totalOf(loaded, "Torpedo") === 0) ||
         (capacity.sand > 0 && loaded.sand === 0);
       return [
         {
@@ -76,9 +76,24 @@ export function Magazine(args: {ship: Ship}) {
     return null;
   }
 
+  // The types, only when some are not standard: "24 · 15 standard, 9 ion".
+  const mixOf = (kind: string) => {
+    const mix = describeMix(magazine, kind);
+    return mix == null ? "" : ` · ${mix}`;
+  };
   const rows = [
-    {label: "missiles in stores", count: magazine.missiles, suffix: "", carried: carries.missiles},
-    {label: "torpedoes in stores", count: magazine.torpedoes, suffix: "", carried: carries.torpedoes},
+    {
+      label: "missiles in stores",
+      count: totalOf(magazine, "Missile"),
+      suffix: mixOf("Missile"),
+      carried: carries.missiles,
+    },
+    {
+      label: "torpedoes in stores",
+      count: totalOf(magazine, "Torpedo"),
+      suffix: mixOf("Torpedo"),
+      carried: carries.torpedoes,
+    },
     {
       label: "canisters in stores",
       carried: carries.sand,

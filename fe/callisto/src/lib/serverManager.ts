@@ -1,3 +1,4 @@
+import type { Magazine } from "../generated/Magazine";
 import * as Sentry from "@sentry/react";
 import { Event } from "components/space/Effects";
 import { RoundSummary } from "components/space/RoundSummary";
@@ -345,7 +346,14 @@ function markScenarioDirty() {
   store.dispatch(setScenarioDirty(true));
 }
 
-export function addShip(ship: Ship) {
+/**
+ * Add a ship or change one.
+ *
+ * `munitions` is everything she is to carry, in her mounts and stores together.
+ * Left out, she keeps what she has or, if new or refitted, takes what her
+ * design carries.
+ */
+export function addShip(ship: Ship, munitions?: Magazine) {
   const payload = {
     AddShip: {
       name: ship.name,
@@ -357,6 +365,7 @@ export function addShip(ship: Ship) {
       // reads an absent `weapons` as "inherit from the design", so leaving it
       // out is what keeps old behaviour for unmodified ships.
       ...(ship.weapons ? { weapons: ship.weapons } : {}),
+      ...(munitions ? { magazine: munitions } : {}),
       // Only sent when the referee started the ship dark; absent means the
       // normal running state.
       ...(ship.active_sensors === false ? { active_sensors: false } : {}),

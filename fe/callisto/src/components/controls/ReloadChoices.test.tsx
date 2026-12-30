@@ -67,7 +67,9 @@ describe("the Reload choice", () => {
     expect(container.querySelectorAll("button")).toHaveLength(1);
 
     act(() => (container.querySelector("button") as HTMLButtonElement).click());
-    expect(onReload).toHaveBeenCalledWith(2);
+    expect(onReload).toHaveBeenCalledWith(2, null);
+    // All standard: nothing to choose, so no choice is shown.
+    expect(container.querySelector("select")).toBeNull();
   });
 
   it("with no spare free, a reload is instead of firing, and a chosen one can be withdrawn", () => {
@@ -107,5 +109,57 @@ describe("the Reload choice", () => {
       ),
     );
     expect(rows()[0]).toContain("0 of 12 missiles; nothing in stores");
+  });
+
+  it("offers a type only for a mount with more than one to choose from", () => {
+    const onReload = vi.fn();
+    act(() =>
+      root.render(
+        <ReloadChoices
+          mounts={[mount(0, 0), mount(1, 12)]}
+          stores={{ ...stores, ion_missiles: 9 }}
+          spares={0}
+          reloads={[]}
+          ordered={[]}
+          onReload={onReload}
+          onWithdraw={vi.fn()}
+        />,
+      ),
+    );
+    // The empty mount can take either; the full one can only swap to ion.
+    const selects = container.querySelectorAll("select");
+    expect(selects).toHaveLength(1);
+    expect(Array.from(selects[0].options).map((option) => option.text)).toEqual([
+      "with standard (30 in stores)",
+      "with ion (9 in stores)",
+    ]);
+    expect(rows()[1]).toContain("with ion (9 in stores)");
+
+    act(() => {
+      selects[0].value = "Ion";
+      selects[0].dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    act(() => container.querySelectorAll("button")[0].click());
+    expect(onReload).toHaveBeenLastCalledWith(0, "Ion");
+    act(() => container.querySelectorAll("button")[1].click());
+    expect(onReload).toHaveBeenLastCalledWith(1, "Ion");
+  });
+
+  it("names the type a chosen reload will load", () => {
+    act(() =>
+      root.render(
+        <ReloadChoices
+          mounts={[mount(0, 0)]}
+          stores={stores}
+          spares={1}
+          reloads={[0]}
+          types={{ 0: "Nuclear" }}
+          ordered={[]}
+          onReload={vi.fn()}
+          onWithdraw={vi.fn()}
+        />,
+      ),
+    );
+    expect(rows()[0]).toContain("reloading with nuclear, reloaded by spare crew");
   });
 });

@@ -14,12 +14,15 @@ use std::fmt::Write as _;
 use crate::action::ShipAction;
 use crate::entity::Entity;
 use crate::payloads::{EffectMsg, MessageCategory};
-use crate::ship::Ship;
+use crate::ship::{Ship, WeaponType};
+use crate::warhead::Warhead;
 
 /// A Reload the crew will carry out this round.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reload {
   pub weapon_id: usize,
+  /// The type of missile or torpedo asked for, if any.
+  pub warhead: Option<Warhead>,
   /// Done by a spare gunner, so the mount still fires (or defends) with its
   /// own. `false` when the mount's own gunner does it instead, which costs
   /// the mount its attack and its reaction this round.
@@ -38,17 +41,17 @@ pub fn assign(ship: &Ship, actions: &[ShipAction]) -> (Vec<Reload>, Vec<EffectMs
   let mut spares = ship.spare_gunners();
   let mut reloads: Vec<Reload> = Vec::new();
   let mut refused = Vec::new();
-  for weapon_id in actions.iter().filter_map(|action| match action {
-    ShipAction::ReloadAction { weapon_id } => Some(*weapon_id),
+  for (weapon_id, warhead) in actions.iter().filter_map(|action| match action {
+    ShipAction::ReloadAction { weapon_id, warhead } => Some((*weapon_id, *warhead)),
     _ => None,
   }) {
     if weapon_id >= ship.weapons().len() || reloads.iter().any(|reload| reload.weapon_id == weapon_id) {
       continue;
     }
-    if !ship.can_reload(weapon_id) {
+    if !ship.can_reload(weapon_id, warhead) {
       let why = if ship.capacity(weapon_id).is_empty() {
         "holds nothing to reload"
-      } else if ship.capacity(weapon_id) == ship.loaded(weapon_id) {
+      } else if ship.capacity(weapon_id).room(ship.loaded(weapon_id)).is_empty() {
         "is already full"
       } else {
         "cannot be reloaded: stores are empty"
@@ -62,7 +65,11 @@ pub fn assign(ship: &Ship, actions: &[ShipAction]) -> (Vec<Reload>, Vec<EffectMs
     }
     let spare = spares > 0;
     spares -= usize::from(spare);
-    reloads.push(Reload { weapon_id, spare });
+    reloads.push(Reload {
+      weapon_id,
+      warhead,
+      spare,
+    });
   }
   (reloads, refused)
 }
@@ -85,10 +92,9 @@ pub fn apply(ship: &mut Ship, reloads: &[Reload]) -> Vec<EffectMsg> {
     .map(|reload| {
       let weapon_id = reload.weapon_id;
       let capacity = ship.capacity(weapon_id);
-      let before = ship.loaded(weapon_id);
-      let taken = capacity.saturating_sub(before).min(ship.magazine);
-      let after = before.plus(taken);
-      ship.magazine = ship.magazine.saturating_sub(taken);
+      let (taken, returned) = ship.reload_from(ship.magazine, weapon_id, reload.warhead);
+      let after = ship.loaded(weapon_id).plus(taken).saturating_sub(returned);
+      ship.magazine = ship.magazine.saturating_sub(taken).plus(returned);
       if let Some(load) = ship.loaded.get_mut(weapon_id) {
         *load = after;
       }
@@ -97,13 +103,21 @@ pub fn apply(ship: &mut Ship, reloads: &[Reload]) -> Vec<EffectMsg> {
         line.push_str(" with a spare gunner");
       }
       let counts: Vec<String> = [
-        ("missiles", capacity.missiles, after.missiles, ship.magazine.missiles),
-        ("torpedoes", capacity.torpedoes, after.torpedoes, ship.magazine.torpedoes),
-        ("sand canisters", capacity.sand, after.sand, ship.magazine.sand),
+        ("missiles", WeaponType::Missile),
+        ("torpedoes", WeaponType::Torpedo),
+        ("sand canisters", WeaponType::Sand),
       ]
       .into_iter()
-      .filter(|(_, holds, ..)| *holds > 0)
-      .map(|(what, holds, now, stores)| format!("{now} of {holds} {what} ({stores} left in stores)"))
+      .filter(|(_, kind)| capacity.of(*kind) > 0)
+      .map(|(what, kind)| {
+        let mix = after.mix(kind).map_or_default(|mix| format!(": {mix}"));
+        format!(
+          "{} of {} {what}{mix} ({} left in stores)",
+          after.of(kind),
+          capacity.of(kind),
+          ship.magazine.of(kind)
+        )
+      })
       .collect();
       let _ = write!(line, ": {}.", counts.join("; "));
       if !reload.spare {
@@ -129,7 +143,7 @@ mod tests {
   use super::*;
   use crate::crew::Crew;
   use crate::entity::Vec3;
-  use crate::ship::{Magazine, ShipDesignTemplate, Weapon, WeaponMount, WeaponType};
+  use crate::ship::{Magazine, ShipDesignTemplate, Weapon, WeaponMount};
 
   fn rack() -> Weapon {
     Weapon::uniform(WeaponType::Missile, WeaponMount::Turret, 1)
@@ -155,7 +169,10 @@ mod tests {
   fn reloads(weapon_ids: &[usize]) -> Vec<ShipAction> {
     weapon_ids
       .iter()
-      .map(|weapon_id| ShipAction::ReloadAction { weapon_id: *weapon_id })
+      .map(|weapon_id| ShipAction::ReloadAction {
+        weapon_id: *weapon_id,
+        warhead: None,
+      })
       .collect()
   }
 
@@ -170,6 +187,7 @@ mod tests {
       plan,
       vec![Reload {
         weapon_id: 0,
+        warhead: None,
         spare: false
       }]
     );
@@ -193,14 +211,17 @@ mod tests {
       vec![
         Reload {
           weapon_id: 2,
+          warhead: None,
           spare: true
         },
         Reload {
           weapon_id: 0,
+          warhead: None,
           spare: true
         },
         Reload {
           weapon_id: 1,
+          warhead: None,
           spare: false
         },
       ]
@@ -223,6 +244,7 @@ mod tests {
       plan,
       vec![Reload {
         weapon_id: 2,
+        warhead: None,
         spare: true
       }],
       "the spare is still free for mount 3"
@@ -271,9 +293,8 @@ mod tests {
     ship.magazine.sand = 30;
     ship.loaded[0] = Magazine {
       missiles: 2,
-      torpedoes: 0,
       sand: 5,
-      rounds: 0,
+      ..Magazine::default()
     };
     let (plan, _) = assign(&ship, &reloads(&[0]));
     let line = apply(&mut ship, &plan)[0].rendered();
@@ -281,18 +302,16 @@ mod tests {
       ship.loaded(0),
       Magazine {
         missiles: 12,
-        torpedoes: 0,
         sand: 20,
-        rounds: 0
+        ..Magazine::default()
       }
     );
     assert_eq!(
       ship.magazine,
       Magazine {
         missiles: 10,
-        torpedoes: 0,
         sand: 15,
-        rounds: 0
+        ..Magazine::default()
       }
     );
     assert!(
@@ -300,5 +319,39 @@ mod tests {
       "{line}"
     );
     assert!(line.contains("spare gunner"), "{line}");
+  }
+
+  /// A gunner who asks for a type gets a mount full of it as far as stores
+  /// go, and what was in the way goes back to stores.
+  #[test]
+  fn a_reload_can_swap_in_another_type() {
+    let mut ship = ship(vec![rack()], 4, 1);
+    ship.magazine.ion_missiles = 8;
+    ship.loaded[0].missiles = 10;
+    let reload = |warhead| [ShipAction::ReloadAction { weapon_id: 0, warhead }];
+    let (plan, _) = assign(&ship, &reload(Some(Warhead::Ion)));
+    let line = apply(&mut ship, &plan)[0].rendered();
+    assert!(
+      line.contains("12 of 12 missiles: 4 standard, 8 ion (10 left in stores)"),
+      "{line}"
+    );
+    assert_eq!((ship.loaded(0).missiles, ship.loaded(0).ion_missiles), (4, 8));
+    assert_eq!((ship.magazine.missiles, ship.magazine.ion_missiles), (10, 0));
+    // Full, so only a type she has in stores and the mount has not would do.
+    assert!(!ship.can_reload(0, None));
+    assert!(!ship.can_reload(0, Some(Warhead::Ion)));
+    assert!(ship.can_reload(0, Some(Warhead::Standard)));
+  }
+
+  /// With no type asked for, standard missiles go in first.
+  #[test]
+  fn a_plain_reload_takes_standard_missiles_first() {
+    let mut ship = ship(vec![rack()], 5, 1);
+    ship.magazine.nuclear_missiles = 20;
+    ship.loaded[0].missiles = 0;
+    let (plan, _) = assign(&ship, &reloads(&[0]));
+    apply(&mut ship, &plan);
+    assert_eq!((ship.loaded(0).missiles, ship.loaded(0).nuclear_missiles), (5, 7));
+    assert_eq!((ship.magazine.missiles, ship.magazine.nuclear_missiles), (0, 13));
   }
 }
