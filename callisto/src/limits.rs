@@ -6,7 +6,7 @@
 use cgmath::InnerSpace;
 
 use crate::entity::Vec3;
-use crate::ship::Weapon;
+use crate::ship::{Weapon, WeaponMount};
 
 /// The furthest anything may be from the system's origin, in metres: about
 /// twice as far out as Neptune.
@@ -29,6 +29,12 @@ pub const MAX_PLANETS: usize = 50;
 
 /// The most weapon mounts on one ship, counting every mount of a battery.
 pub const MAX_MOUNTS: u32 = 5_000;
+
+/// The most weapons one ship may list, counting a battery as one. Capital ships
+/// need room: a Tigress-class dreadnought (High Guard p. 283) carries well over
+/// a hundred mounts even once identical weapons are grouped, and a large
+/// station more.
+pub const MAX_SHIP_WEAPONS: usize = 256;
 
 /// The longest course the computer works out, in seconds: about four months.
 pub const MAX_COURSE_SECONDS: u64 = 10_000_000;
@@ -117,11 +123,44 @@ pub fn check_mounts(weapons: &[Weapon]) -> Result<(), String> {
   }
 }
 
+/// Check that a ship lists no more than [`MAX_SHIP_WEAPONS`] weapons, and that
+/// each mount holds as many guns as its kind can. Combat can't name a turret of
+/// any other size.
+///
+/// # Arguments
+/// * `weapons` - Everything the ship is to carry.
+///
+/// # Errors
+/// Returns a message naming the limit if the list is too long, or saying how
+/// many guns are in the first mount that holds the wrong number.
+pub fn check_weapons(weapons: &[Weapon]) -> Result<(), String> {
+  if weapons.len() > MAX_SHIP_WEAPONS {
+    return Err(format!(
+      "Ship has {} weapons, more than the limit of {MAX_SHIP_WEAPONS}.",
+      weapons.len()
+    ));
+  }
+  let illegal = weapons.iter().find(|weapon| match weapon.mount {
+    WeaponMount::Turret => !(1..=3).contains(&weapon.guns.len()),
+    WeaponMount::Barbette
+    | WeaponMount::Bay(_)
+    | WeaponMount::FixedMount
+    | WeaponMount::Battery(_)
+    | WeaponMount::Spinal { .. } => weapon.guns.len() != 1,
+  });
+  illegal.map_or(Ok(()), |weapon| {
+    Err(format!(
+      "Illegal mount holding {} weapons; a turret holds 1 to 3 and every other mount exactly 1.",
+      weapon.guns.len()
+    ))
+  })
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
   use crate::entity::{Entities, Entity};
-  use crate::ship::{get_ship_templates_snapshot, WeaponMount, WeaponType};
+  use crate::ship::{get_ship_templates_snapshot, WeaponType};
 
   #[test]
   fn a_value_may_reach_its_limit_and_no_further() {
@@ -182,5 +221,13 @@ mod tests {
       checked += 1;
     }
     assert!(checked > 0);
+  }
+
+  #[test]
+  fn a_ship_may_list_only_so_many_weapons() {
+    let turret = Weapon::uniform(WeaponType::Beam, WeaponMount::Turret, 3);
+    assert!(check_weapons(&vec![turret.clone(); MAX_SHIP_WEAPONS]).is_ok());
+    let err = check_weapons(&vec![turret; MAX_SHIP_WEAPONS + 1]).unwrap_err();
+    assert!(err.contains("more than the limit of 256"), "{err}");
   }
 }
