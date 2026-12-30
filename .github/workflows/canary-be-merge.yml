@@ -31,6 +31,12 @@ env:
   APP_ARGS: --web-server,https://canary.callistoflight.com,--scenario-dir,gs://callisto-canary-scenarios
   PORT: 30000
 
+# One deploy at a time, so that an older commit can't finish last and replace a
+# newer one. While one runs, only the newest of those waiting is kept.
+concurrency:
+  group: canary-be-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy-canary:
     permissions:
@@ -38,6 +44,8 @@ jobs:
       id-token: "write"
 
     runs-on: ubuntu-latest
+    # A deploy normally takes under 12 minutes. One that hangs holds up the next.
+    timeout-minutes: 30
     steps:
       - name: "Checkout for Canary"
         uses: "actions/checkout@v4"
