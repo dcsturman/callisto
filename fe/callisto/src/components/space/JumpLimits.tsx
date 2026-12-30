@@ -30,6 +30,14 @@ const ARC_POINTS = 256;
 /** Radius of the mark where the ship crosses the limit, as a part of its distance from the camera. */
 const MARK_SCALE = 0.008;
 
+const ORIGIN: [number, number, number] = [0, 0, 0];
+
+/** Reused so that turning the arc each frame allocates nothing. */
+const EYE = new THREE.Vector3();
+const OUT = new THREE.Vector3();
+const ALONG = new THREE.Vector3();
+const BASIS = new THREE.Matrix4();
+
 /**
  * The 100-diameter limits on the map.
  *
@@ -100,10 +108,13 @@ function WayOut({ ship, limit }: { ship: Ship; limit: JumpLimit }) {
   const colour = limit.toGo >= 0 ? INSIDE_COLOUR : CLEAR_COLOUR;
   const radius = limit.radius * SCALE;
   const centre = useMemo(() => new THREE.Vector3(...scaleVector(limit.planet.position, SCALE)), [limit]);
-  const crossing = useMemo(
-    () => new THREE.Vector3(...scaleVector(crossingPoint(ship.position, limit), SCALE)),
-    [ship, limit],
-  );
+  const { crossing, toShip } = useMemo(() => {
+    const point = crossingPoint(ship.position, limit);
+    return {
+      crossing: new THREE.Vector3(...scaleVector(point, SCALE)),
+      toShip: scaleVector(ship.position.map((x, i) => x - point[i]) as [number, number, number], SCALE),
+    };
+  }, [ship, limit]);
 
   // Measured from the crossing, and closest together there, so that the arc
   // is exact beside the ship however large the limit is.
@@ -123,7 +134,7 @@ function WayOut({ ship, limit }: { ship: Ship; limit: JumpLimit }) {
     mark.current.scale.setScalar(camera.position.distanceTo(crossing));
     mark.current.quaternion.copy(camera.quaternion);
 
-    const eye = camera.position.clone().sub(centre);
+    const eye = EYE.copy(camera.position).sub(centre);
     const inside = eye.length() <= radius;
     arc.current.visible = inside;
     body.current.visible = inside;
@@ -135,19 +146,23 @@ function WayOut({ ship, limit }: { ship: Ship; limit: JumpLimit }) {
 
     // Turned about the line from the body to the crossing until it faces the
     // camera as squarely as it can.
-    const out = crossing.clone().sub(centre).normalize();
+    const out = OUT.copy(crossing).sub(centre).normalize();
     const facing = eye.addScaledVector(out, -eye.dot(out));
     if (facing.lengthSq() < 1e-12 * radius * radius) {
       facing.crossVectors(out, camera.up);
     }
     facing.normalize();
-    const along = new THREE.Vector3().crossVectors(facing, out);
-    arc.current.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(out, along, facing));
+    const along = ALONG.crossVectors(facing, out);
+    arc.current.quaternion.setFromRotationMatrix(BASIS.makeBasis(out, along, facing));
   });
 
   return (
     <>
-      <Line start={scaleVector(ship.position, SCALE)} end={crossing.toArray()} color={colour} under={true} />
+      {/* Measured from the crossing too: a star's distance from the origin
+          leaves the graphics card too few digits to put it on her course. */}
+      <group position={crossing}>
+        <Line start={toShip} end={ORIGIN} color={colour} under={true} />
+      </group>
       <group ref={arc} position={crossing}>
         <line_ ref={line} frustumCulled={false}>
           <bufferGeometry />

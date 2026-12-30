@@ -33,6 +33,10 @@ import {
   textureCache,
 } from "./PlanetTextures";
 
+/** Planets' surfaces are drawn after the sky and before anything else, so that a
+ *  line drawn under others, which leaves no depth behind, still shows in front of them. */
+const SURFACE_ORDER = -2;
+
 interface PlanetProps {
   planet: PlanetType;
   controlGravityWell: boolean;
@@ -150,6 +154,7 @@ export function Planet(args: PlanetProps) {
           ref={ref}
           rotation-y={1}
           position={pos}
+          renderOrder={SURFACE_ORDER}
           onPointerOver={() => dispatch(setEntityToShow(args.planet))}
           onPointerLeave={() => dispatch(setEntityToShow(null))}
         >
@@ -259,6 +264,7 @@ function ProceduralPlanet({
       {allViewChanges()}
       <mesh
         position={pos}
+        renderOrder={SURFACE_ORDER}
         onPointerOver={() => dispatch(setEntityToShow(planet))}
         onPointerLeave={() => dispatch(setEntityToShow(null))}
       >

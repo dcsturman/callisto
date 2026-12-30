@@ -55,7 +55,7 @@ export function Line({
   end: [number, number, number];
   color?: string | [number, number, number];
   scale?: number;
-  /** Draw it beneath whatever else lies along it, such as a ship's course. */
+  /** Draw it beneath whatever else lies along it, such as a ship's course, but over the planets behind it. */
   under?: boolean;
   debug?: boolean;
 }) {
@@ -66,6 +66,9 @@ export function Line({
       lineRef.current.geometry.setFromPoints(
         [start, end].map((point) => new THREE.Vector3(...point)),
       );
+      // Worked out once and then kept, so a line that moved would be left out
+      // of the picture whenever the place it was first drawn is out of view.
+      lineRef.current.geometry.computeBoundingSphere();
     } else {
       console.error("(Util.Line) geometry ref is null");
     }

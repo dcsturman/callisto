@@ -46,7 +46,7 @@ function Galaxy() {
           cut blocky holes in the 100-diameter limits and the stars' discs.
           Only an opaque material is drawn first, so the picture's own
           transparency is asked for by its blending instead. */}
-      <mesh ref={sky} renderOrder={-2}>
+      <mesh ref={sky} renderOrder={-3}>
         <sphereGeometry args={[500000, 64, 64]} />
         <meshBasicMaterial
           map={starColorMap}
