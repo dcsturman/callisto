@@ -4,6 +4,7 @@ import {
   PowerBudgetDesign,
   PowerBudgetShip,
   isPowered,
+  driveThrust,
   powerDemand,
   powerLines,
   powerSpare,
@@ -125,24 +126,30 @@ describe("ship features that draw power", () => {
     features: [{name: "Holographic hull", power: 100, default_on: false}],
   };
 
-  test("a system that is switched off draws nothing and sits after the drive", () => {
+  test("a system that is switched off draws nothing and sits before the drive", () => {
     const lines = powerLines(ship({offline: [{Feature: 0}]}), withHologram, weapons);
     const hologram = lines.find((l) => l.label === "Holographic hull")!;
     expect(hologram.online).toBe(false);
     expect(hologram.received).toBe(0);
-    // The drive is fed first: a luxury loses its share before the ship loses
-    // Thrust.
-    expect(lines.findIndex((l) => l.system === "Maneuver")).toBeLessThan(
-      lines.findIndex((l) => l.label === "Holographic hull")
+    expect(lines.findIndex((l) => l.label === "Holographic hull")).toBeLessThan(
+      lines.findIndex((l) => l.system === "Maneuver")
     );
   });
 
-  test("switched on, it takes what is left and starves if that is not enough", () => {
+  test("switched on, it is fed in full and the drive takes what is left", () => {
     const lines = powerLines(ship(), withHologram, weapons);
     const hologram = lines.find((l) => l.label === "Holographic hull")!;
-    // 260 less 40 life support, 6 sensors, 16 guns and 120 drive leaves 78.
-    expect(hologram.received).toBe(0);
-    expect(isPowered(hologram)).toBe(false);
+    expect(hologram.received).toBe(100);
+    expect(isPowered(hologram)).toBe(true);
+    // 260 less 40 life support, 6 sensors, 16 guns and 100 hologram leaves 98.
+    expect(lines.find((l) => l.system === "Maneuver")!.received).toBe(98);
+    expect(driveThrust({...ship(), current_maneuver: 6}, withHologram, weapons)).toBe(4);
+  });
+
+  test("with too little left for all of it, it gets nothing and the drive takes the rest", () => {
+    const lines = powerLines(ship({current_power: 150}), withHologram, weapons);
+    expect(lines.find((l) => l.label === "Holographic hull")!.received).toBe(0);
+    expect(lines.find((l) => l.system === "Maneuver")!.received).toBe(88);
   });
 });
 

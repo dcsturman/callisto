@@ -493,8 +493,13 @@ pub struct Ship {
   /// Systems the engineer has powered down, by [`PowerSystem`]. Freeing their
   /// draw is the point: a ship short of Power can shut a weapon off to keep
   /// flying.
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub offline: Vec<PowerSystem>,
+  ///
+  /// `None` when nothing has been said, as in a scenario file that leaves it
+  /// out: loading then fills in the features the design starts with off. An
+  /// empty list says that everything is on, so it is always written out.
+  #[serde(default)]
+  #[ts(optional)]
+  offline: Option<Vec<PowerSystem>>,
   /// Software aboard. The design's, plus anything a scenario added.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub software: Vec<Software>,
@@ -2948,15 +2953,17 @@ fn all_stations_working(stations: &[StationStatus; BridgeStation::COUNT]) -> boo
 /// * `design` - The ship's design.
 ///
 /// # Returns
-/// The switched-off features, in the design's order.
-fn features_off(design: &ShipDesignTemplate) -> Vec<PowerSystem> {
-  design
+/// The switched-off features, in the design's order, or `None` if the design
+/// has none that start off.
+fn features_off(design: &ShipDesignTemplate) -> Option<Vec<PowerSystem>> {
+  let off: Vec<_> = design
     .features
     .iter()
     .enumerate()
     .filter(|(_, feature)| feature.power > 0 && !feature.default_on)
     .map(|(index, _)| PowerSystem::Feature(index))
-    .collect()
+    .collect();
+  (!off.is_empty()).then_some(off)
 }
 
 impl Ship {
@@ -3361,6 +3368,11 @@ impl Ship {
     if self.software.is_empty() {
       self.software.clone_from(&self.design.software);
       self.software_running = initial_running(&self.design);
+    }
+    // A file that does not say what is switched off means what the design
+    // does: a hologram projector it leaves out is off, not on.
+    if self.offline.is_none() {
+      self.offline = features_off(&self.design);
     }
     // A scenario's own armament is split into batteries as a design's is.
     if let Some(weapons) = self.weapons.take() {
@@ -4113,10 +4125,11 @@ impl Ship {
   /// hull, the drives 10% of the hull per point of Thrust or jump number,
   /// sensors by grade, and each weapon mount what its guns draw.
   ///
-  /// A plant that cannot meet all of it feeds systems in priority order. Life
-  /// support comes first and the drive last, because the drive is the one
-  /// thing that does something useful with a partial share: everything else
-  /// either runs or does not.
+  /// A plant that cannot meet all of it feeds systems in this order: life
+  /// support, sensors, weapons, screens, launch tubes and recovery decks,
+  /// other ship features, then the manoeuvre drive. The drive is last because
+  /// it alone can use a partial share: everything else either runs or does
+  /// not. The jump drive draws only as the ship jumps, from what is spare.
   #[must_use]
   pub fn power_lines(&self) -> Vec<PowerLine> {
     let mut lines = self.unnamed_power_lines();
@@ -4200,10 +4213,7 @@ impl Ship {
         on_demand: false,
       });
     }
-    // Flight facilities are fed ahead of the drive, like the weapons: a
-    // launch tube is operational kit in the printed Power budget. Other
-    // features (a hologram projector) are luxuries that come after it.
-    // Screens run with the guns, ahead of the drive (High Guard p. 41).
+    // Screens run with the guns (High Guard p. 41).
     lines.extend(self.screen_lines());
     let feature_line = |index: usize, feature: &ShipFeature| PowerLine {
       system: PowerSystem::Feature(index),
@@ -4228,7 +4238,11 @@ impl Ship {
         .enumerate()
         .filter(move |(_, feature)| feature.power > 0 && is_flight(feature) == flight)
     };
+    // Launch tubes and recovery decks are operational kit, like the weapons,
+    // so they are fed before the other features.
     lines.extend(powered(true).map(|(index, feature)| feature_line(index, feature)));
+    lines.extend(powered(false).map(|(index, feature)| feature_line(index, feature)));
+    // The drive comes last because it alone can use a partial share.
     lines.push(PowerLine {
       system: PowerSystem::Maneuver,
       label: String::new(),
@@ -4237,7 +4251,6 @@ impl Ship {
       online: self.is_online(PowerSystem::Maneuver),
       on_demand: false,
     });
-    lines.extend(powered(false).map(|(index, feature)| feature_line(index, feature)));
     if self.design.jump > 0 {
       lines.push(PowerLine {
         system: PowerSystem::Jump,
@@ -4290,10 +4303,20 @@ impl Ship {
       .is_none_or(PowerLine::powered)
   }
 
+  /// The systems that are switched off, whether or not the plant could feed
+  /// them.
+  ///
+  /// # Returns
+  /// The systems, in the order they were switched off.
+  #[must_use]
+  pub fn offline(&self) -> &[PowerSystem] {
+    self.offline.as_deref().unwrap_or_default()
+  }
+
   /// Whether the engineer has left this system running.
   #[must_use]
   pub fn is_online(&self, system: PowerSystem) -> bool {
-    !self.offline.contains(&system)
+    !self.offline().contains(&system)
   }
 
   /// Power everything running asks for, leaving out the jump drive, which
@@ -4575,9 +4598,10 @@ impl Ship {
     if system == PowerSystem::Basic {
       return;
     }
-    self.offline.retain(|off| *off != system);
+    let offline = self.offline.get_or_insert_default();
+    offline.retain(|off| *off != system);
     if !online {
-      self.offline.push(system);
+      offline.push(system);
     }
   }
 
@@ -6735,10 +6759,10 @@ mod tests {
     assert_eq!(ship.max_acceleration(), 6);
   }
 
-  /// A hologram projector is a luxury: it starts off, and when the plant is
-  /// short it loses its share before the ship loses Thrust.
+  /// A hologram projector starts off, and once switched on it is fed in full
+  /// before the drive, which flies at the Thrust the rest buys.
   #[test]
-  fn a_powered_feature_starts_off_and_gives_way_to_the_drive() {
+  fn a_powered_feature_starts_off_and_is_fed_before_the_drive() {
     let design = Arc::new(ShipDesignTemplate {
       name: "Harrier".to_string(),
       displacement: 200,
@@ -6760,16 +6784,23 @@ mod tests {
     assert!(!ship.is_online(PowerSystem::Feature(0)), "the projector is down at the dock");
     assert_eq!(ship.max_acceleration(), 6);
 
-    // Bring it up: 40 for life support, 6 for the sensors and 120 for the
-    // drive leave 94 of 260, which is not the 100 the projector wants.
+    // Bring it up: 40 for life support, 6 for the sensors and 100 for the
+    // projector leave the drive 114 of its 120, which is Thrust 5.
     ship.set_online(PowerSystem::Feature(0), true);
-    assert!(!ship.is_powered(PowerSystem::Feature(0)), "not enough left to light it");
-    assert_eq!(ship.max_acceleration(), 6, "and the drive keeps its share");
-
-    // Drop the drive and there is room for it.
-    ship.set_online(PowerSystem::Maneuver, false);
     assert!(ship.is_powered(PowerSystem::Feature(0)));
-    assert_eq!(ship.max_acceleration(), 0);
+    assert_eq!(ship.power_for_drive(), 114);
+    assert_eq!(ship.max_acceleration(), 5);
+
+    // Life support at half finds the drive the rest of its share.
+    ship.set_basic_power_halved(true);
+    assert!(ship.is_powered(PowerSystem::Feature(0)));
+    assert_eq!(ship.max_acceleration(), 6);
+
+    // A plant that cannot run the projector at all leaves its share to the
+    // drive: 90 less 20 for life support and 6 for the sensors.
+    ship.current_power = 90;
+    assert!(!ship.is_powered(PowerSystem::Feature(0)));
+    assert_eq!(ship.power_for_drive(), 64);
   }
 
   /// House rule: an ion hit spills a tenth of its damage into the computer,

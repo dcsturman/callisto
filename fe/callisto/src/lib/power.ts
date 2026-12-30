@@ -191,7 +191,7 @@ export interface PowerBudgetDesign {
   hull_configuration?: string;
 }
 
-/** Whether a feature is a launch tube or recovery deck, fed ahead of the drive. */
+/** Whether a feature is a launch tube or recovery deck, fed ahead of the other features. */
 const isFlightDeck = (feature: ShipFeature): boolean =>
   typeof feature.kind === "object" && ("LaunchTube" in feature.kind || "RecoveryDeck" in feature.kind);
 
@@ -288,11 +288,13 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
       });
     });
 
-  // Launch tubes and recovery decks are fed ahead of the drive, like the guns.
+  // Launch tubes and recovery decks are operational kit, like the guns, so
+  // they are fed before the other features.
   featureLines(true);
+  featureLines(false);
 
-  // The drive comes after them, because it is the one thing a partial share
-  // still moves: everything ahead of it either runs or does not.
+  // The drive comes last, because it is the one thing a partial share still
+  // moves: everything ahead of it either runs or does not.
   lines.push({
     system: "Maneuver",
     label: `M-drive (thrust ${design.maneuver})`,
@@ -304,8 +306,6 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
     onDemand: false,
     switchable: true,
   });
-
-  featureLines(false);
 
   if (design.jump > 0) {
     lines.push({

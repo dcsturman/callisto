@@ -169,6 +169,10 @@ bridge_stations?: [StationStatus, StationStatus, StationStatus, StationStatus, S
  * Systems the engineer has powered down, by [`PowerSystem`]. Freeing their
  * draw is the point: a ship short of Power can shut a weapon off to keep
  * flying.
+ *
+ * `None` when nothing has been said, as in a scenario file that leaves it
+ * out: loading then fills in the features the design starts with off. An
+ * empty list says that everything is on, so it is always written out.
  */
 offline?: Array<PowerSystem>, 
 /**

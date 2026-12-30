@@ -494,7 +494,7 @@ pub fn withdraw(ship: &Ship, view: &Observation) -> Withdrawal {
 pub fn restore(ship: &Ship) -> Vec<EngineerVerb> {
   let engineers = ship.get_crew().engineers().len();
   let mut offline: Vec<PowerSystem> = ship
-    .offline
+    .offline()
     .iter()
     .copied()
     .filter(|system| {
