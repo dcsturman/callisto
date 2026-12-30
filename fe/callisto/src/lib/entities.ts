@@ -7,6 +7,7 @@ import { CollisionWarning, GravityReport } from "lib/gravity";
 import { NextTurn } from "lib/nextTurn";
 import {Software} from "lib/software";
 import {Magazine} from "lib/magazine";
+import type {Warhead} from "lib/warheads";
 
 import {FlightPlan} from "lib/plan";
 
@@ -441,6 +442,10 @@ export interface Missile extends Entity {
   /** Missiles in this salvo. A launch from one mount flies as one object;
    *  absent when it is a lone missile. */
   count?: number;
+  /** The mount that launched it, with only the guns that fired. */
+  weapon?: Weapon;
+  /** Its type; absent for a standard missile or torpedo. */
+  warhead?: Warhead;
 }
 
 export const defaultMissile = () => {

@@ -1125,6 +1125,7 @@ mod tests {
               "damageDice": rules.damage_dice,
               "factor": rules.factor,
               "ap": rules.ap,
+              "smart": rules.smart,
             });
             (format!("{warhead:?}"), row.to_string())
           })

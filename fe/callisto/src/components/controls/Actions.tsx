@@ -15,6 +15,8 @@ export type ActionType = {
      * own gunner instead of firing. Absent in state written before reloads.
      */
     reload?: number[];
+    /** The type of missile or torpedo asked for in a reload, by mount. Absent for a mount that takes what there is. */
+    reloadTypes?: {[weapon_id: number]: Warhead};
     /** Reloads withdrawn and not yet seen gone from the server. Transient. */
     unreload?: number[];
     /** One slot per engineer, on the same terms. */
@@ -86,6 +88,7 @@ export type BoostTarget =
   | { kind: "Evade"; ship: string }
   | { kind: "AssistGunner"; ship: string };
 
+import type {Warhead} from "lib/warheads";
 import {PowerSystem} from "lib/power";
 import {ShipSystem} from "lib/entities";
 
@@ -107,6 +110,11 @@ export type FireAction = {
    * Omitted for a full salvo, and for anything that is not a launcher.
    */
   salvo_size?: number;
+  /**
+   * The type of missile or torpedo to launch. Omitted unless the gunner chose
+   * one, and then the mount launches the first type it holds.
+   */
+  warhead?: Warhead;
   /**
    * Fire Control points spent on this shot as a DM.
    *
@@ -192,7 +200,7 @@ export function actionPayload(actions: ActionType) {
     // Reloads in the order they were chosen, which is the order the server
     // hands out spare gunners.
     for (const weapon_id of value.reload ?? []) {
-      fire_actions.push({ReloadAction: {weapon_id}});
+      fire_actions.push({ReloadAction: {weapon_id, warhead: value.reloadTypes?.[weapon_id]}});
     }
     // Anti-actions go last, after everything they might cancel. The client
     // re-sends its whole action list each time, so a delete placed before the
@@ -393,6 +401,7 @@ function fireActionPayload(fireAction: FireAction) {
       // throw. Both are omitted when there is no choice to record.
       firing_kind: fireAction.firing_kind,
       salvo_size: fireAction.salvo_size,
+      warhead: fireAction.warhead,
       // The computer's share of this shot: zero and false are the usual
       // case and stay off the wire.
       fire_control_dm: fireAction.fire_control_dm,
@@ -486,12 +495,19 @@ export function payloadToAction(payload: object[]): ActionType {
       });
     result[shipName] = {...result[shipName], pointDefense: point_defense_actions};
 
-    const reload: number[] = actions.flatMap((action) =>
+    const reloads = actions.flatMap((action) =>
       typeof action !== "string" && Object.hasOwn(action, "ReloadAction")
-        ? [(action as unknown as {ReloadAction: {weapon_id: number}}).ReloadAction.weapon_id]
+        ? [(action as unknown as {ReloadAction: {weapon_id: number; warhead?: Warhead}}).ReloadAction]
         : [],
     );
-    result[shipName] = {...result[shipName], reload, unreload: []};
+    const reload = reloads.map(({weapon_id}) => weapon_id);
+    const reloadTypes: {[weapon_id: number]: Warhead} = {};
+    for (const {weapon_id, warhead} of reloads) {
+      if (warhead != null) {
+        reloadTypes[weapon_id] = warhead;
+      }
+    }
+    result[shipName] = {...result[shipName], reload, reloadTypes, unreload: []};
 
     // Sensor and engineer actions each name the crew member working them, so
     // they go back into that person's slot. A list with a hole in it is a

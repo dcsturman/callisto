@@ -6,6 +6,7 @@
  * whether the shot lands, and a board that disagreed would be worse than none.
  */
 import {Gun, Weapon, WeaponMount, attackKinds, weaponGuns} from "lib/weapon";
+import type {Warhead} from "lib/warheads";
 import {BANDS, Band, WeaponRule, weaponRule} from "lib/weaponRules";
 
 /** Long Range adds a band, "to a maximum of Very Long" (High Guard p. 71). */
@@ -49,6 +50,8 @@ export interface AttackingGun {
   rule: WeaponRule;
   /** Whether it launches missiles or torpedoes rather than shooting. */
   salvo: boolean;
+  /** The type of missile or torpedo, for a launcher. Absent for the standard one. */
+  warhead?: Warhead;
 }
 
 /**

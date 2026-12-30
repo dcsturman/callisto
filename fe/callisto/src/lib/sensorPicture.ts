@@ -1,5 +1,6 @@
 import {Missile, Ship} from "lib/entities";
 import {missilesIn} from "lib/missileCount";
+import type {Warhead} from "lib/warheads";
 import {Team} from "lib/teams";
 import {TURN_IN_SECONDS} from "lib/universal";
 import {vectorDistance} from "lib/Util";
@@ -117,6 +118,8 @@ export interface Salvo {
   source: string;
   /** How many are still flying. */
   count: number;
+  /** The types among them, or empty when every one is standard. */
+  warheads: Warhead[];
   /** The nearest one, in metres. */
   nearest: number;
   /** Rounds until the nearest one arrives, if it holds its course. */
@@ -154,7 +157,9 @@ export const incomingSalvoes = (observer: Ship, missiles: Missile[]): Salvo[] =>
       );
       const roundsOut =
         closing <= 0 ? Number.POSITIVE_INFINITY : Math.max(1, Math.ceil(nearest / (closing * TURN_IN_SECONDS)));
-      return {source, count: missilesIn(salvo), nearest, roundsOut};
+      const types = [...new Set(salvo.map((missile) => missile.warhead ?? "Standard"))].sort();
+      const warheads = types.some((type) => type !== "Standard") ? types : [];
+      return {source, count: missilesIn(salvo), warheads, nearest, roundsOut};
     })
     .sort((a, b) => a.nearest - b.nearest);
 };

@@ -1,4 +1,5 @@
 import {describe, expect, test, vi} from "vitest";
+import type {EntityList, Ship} from "lib/entities";
 
 // The slice reports queued actions to the server as a side effect of most
 // reducers. Boost bookkeeping is what is under test, so that one export is
@@ -269,6 +270,34 @@ describe("reloads", () => {
     const parsed = payloadToAction([[SHIP, [{ReloadAction: {weapon_id: 1}}, {ReloadAction: {weapon_id: 0}}]]]);
     expect(parsed[SHIP].reload).toEqual([1, 0]);
     expect(parsed[SHIP].unreload).toEqual([]);
+  });
+});
+
+describe("missile types", () => {
+  test("a launch and a reload carry the type chosen, there and back", async () => {
+    const {fireWeapon, reloadWeapon, unreloadWeapon, updateFireWarhead} = await import("state/actionsSlice");
+    const {actionPayload, payloadToAction} = await import("components/controls/Actions");
+    const ships = [{name: SHIP}, {name: "Corsair"}] as unknown as Ship[];
+    const entities = {ships, missiles: [], planets: []} as unknown as EntityList;
+    let state = reduce(undefined, fireWeapon({shipName: SHIP, weapon_id: 0, target: "Corsair", entities}));
+    const sent = () => JSON.parse(JSON.stringify(actionPayload(state)));
+    expect(sent()[0][1][0].FireAction).not.toHaveProperty("warhead");
+
+    state = reduce(state, updateFireWarhead({shipName: SHIP, index: 0, warhead: "Ion"}));
+    state = reduce(state, reloadWeapon({shipName: SHIP, weapon_id: 1, warhead: "Nuclear"}));
+    state = reduce(state, reloadWeapon({shipName: SHIP, weapon_id: 2}));
+    expect(sent()[0][1]).toMatchObject([
+      {FireAction: {weapon_id: 0, warhead: "Ion"}},
+      {ReloadAction: {weapon_id: 1, warhead: "Nuclear"}},
+      {ReloadAction: {weapon_id: 2}},
+    ]);
+    const parsed = payloadToAction(sent());
+    expect(parsed[SHIP].fire[0].warhead).toBe("Ion");
+    expect(parsed[SHIP].reload).toEqual([1, 2]);
+    expect(parsed[SHIP].reloadTypes).toEqual({1: "Nuclear"});
+
+    state = reduce(state, unreloadWeapon({shipName: SHIP, weapon_id: 1}));
+    expect(state[SHIP].reloadTypes).toEqual({});
   });
 });
 

@@ -5,6 +5,8 @@ import {Ship} from "lib/entities";
 import {missileCount} from "lib/missileCount";
 import {vectorDistance} from "lib/Util";
 import {roundsToImpact} from "lib/missileEta";
+import {Warhead} from "lib/warheads";
+import {WarheadTag} from "components/controls/WarheadTag";
 import {useAppSelector} from "state/hooks";
 import {entitiesSelector} from "state/serverSlice";
 
@@ -26,6 +28,7 @@ export function IncomingBoard(args: {ship: Ship}) {
         .map((missile) => ({
           name: missile.name,
           source: missile.source,
+          warhead: missile.warhead ?? "Standard",
           // A salvo is one object with its missiles counted in it.
           count: missileCount(missile),
           distance: vectorDistance(missile.position, args.ship.position),
@@ -36,32 +39,39 @@ export function IncomingBoard(args: {ship: Ship}) {
     [entities.missiles, args.ship]
   );
 
-  // Ours in the air: by target, then by the round they land.
+  // Ours in the air: by target, by type, then by the round they land.
   const outbound = useMemo(() => {
-    const groups = new Map<string, {target: string; rounds: number; count: number}>();
+    const groups = new Map<string, {target: string; warhead: Warhead; rounds: number; count: number}>();
     entities.missiles
       .filter((missile) => missile.source === args.ship.name)
       .forEach((missile) => {
         const target = entities.ships.find((ship) => ship.name === missile.target);
         const rounds = target == null ? Infinity : (roundsToImpact(missile, target) ?? Infinity);
-        const key = `${missile.target}\u0000${rounds}`;
-        const group = groups.get(key) ?? {target: missile.target, rounds, count: 0};
+        const warhead = missile.warhead ?? "Standard";
+        const key = `${missile.target}\u0000${rounds}\u0000${warhead}`;
+        const group = groups.get(key) ?? {target: missile.target, warhead, rounds, count: 0};
         group.count += missileCount(missile);
         groups.set(key, group);
       });
     return [...groups.values()].sort((a, b) => a.rounds - b.rounds || a.target.localeCompare(b.target));
   }, [entities.missiles, entities.ships, args.ship.name]);
 
+  // Each type is a line of its own: what to do about three nuclear missiles is
+  // not what to do about three standard ones.
   const byRound = useMemo(() => {
-    const groups = new Map<number, {count: number; sources: Set<string>}>();
-    for (const missile of inbound) {
-      const group = groups.get(missile.rounds) ?? {count: 0, sources: new Set<string>()};
-      group.count += missile.count;
-      group.sources.add(missile.source);
-      groups.set(missile.rounds, group);
+    const groups = new Map<string, {rounds: number; warhead: Warhead; count: number; sources: Set<string>}>();
+    for (const {rounds, warhead, count, source} of inbound) {
+      const key = `${rounds}\u0000${warhead}`;
+      const group = groups.get(key) ?? {rounds, warhead, count: 0, sources: new Set<string>()};
+      group.count += count;
+      group.sources.add(source);
+      groups.set(key, group);
     }
-    return [...groups.entries()].sort((a, b) => a[0] - b[0]);
+    return [...groups.values()].sort((a, b) => a.rounds - b.rounds || a.warhead.localeCompare(b.warhead));
   }, [inbound]);
+  // While every salvo is standard the type goes without saying.
+  const nameInbound = byRound.some(({warhead}) => warhead !== "Standard");
+  const nameOutbound = outbound.some(({warhead}) => warhead !== "Standard");
 
   return (
     <div className="incoming-board" data-tutorial="incoming">
@@ -70,9 +80,10 @@ export function IncomingBoard(args: {ship: Ship}) {
         <p className="sensor-empty">Nothing inbound.</p>
       ) : (
         <ul className="incoming-rows">
-          {byRound.map(([rounds, group]) => (
-            <li key={rounds} className="incoming-row">
+          {byRound.map(({rounds, ...group}) => (
+            <li key={`${rounds}-${group.warhead}`} className="incoming-row">
               <span className="incoming-count">{group.count}</span>
+              {nameInbound && <WarheadTag warhead={group.warhead} />}
               <span className="incoming-from">from {[...group.sources].join(", ")}</span>
               <span className={rounds <= 1 ? "incoming-eta incoming-now" : "incoming-eta"}>
                 {rounds <= 1 ? "this round" : rounds === Infinity ? "not closing" : `${rounds} rounds`}
@@ -86,8 +97,9 @@ export function IncomingBoard(args: {ship: Ship}) {
           <h3 className="incoming-heading">Ours in flight</h3>
           <ul className="incoming-rows">
             {outbound.map((group) => (
-              <li key={`${group.target}-${group.rounds}`} className="incoming-row">
+              <li key={`${group.target}-${group.rounds}-${group.warhead}`} className="incoming-row">
                 <span className="incoming-count">{group.count}</span>
+                {nameOutbound && <WarheadTag warhead={group.warhead} />}
                 <span className="incoming-from">at {group.target}</span>
                 <span className="incoming-eta">
                   {group.rounds <= 1 ? "this round" : group.rounds === Infinity ? "not closing" : `${group.rounds} rounds`}
