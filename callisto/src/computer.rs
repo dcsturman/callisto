@@ -6,6 +6,7 @@ use std::fmt::Debug;
 
 use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
+use ts_rs::TS;
 
 use crate::entity::{Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME_F64, G};
 use crate::missile::IMPACT_DISTANCE;
@@ -47,7 +48,7 @@ pub struct NoRendezvous;
 ///   the direction that lets the range grow least. Closed form; cannot fail.
 ///
 /// Re-plotting each turn walks back up the ladder as the geometry improves.
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq, Clone, Copy, Default)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq, Clone, Copy, Default, TS)]
 pub enum PathMode {
   #[default]
   Intercept,
@@ -56,11 +57,13 @@ pub enum PathMode {
 }
 
 #[serde_as]
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, TS)]
 pub struct FlightPathResult {
   #[serde_as(as = "Vec<Vec3asVec>")]
+  #[ts(as = "Vec<[f64; 3]>")]
   pub path: Vec<Vec3>,
   #[serde_as(as = "Vec3asVec")]
+  #[ts(as = "[f64; 3]")]
   pub end_velocity: Vec3,
   pub plan: FlightPlan,
   /// Absent on the wire from anything written before the ladder existed, and

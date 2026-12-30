@@ -255,12 +255,6 @@ const handleMessage = (event: MessageEvent) => {
     return;
   }
 
-  if ("LaunchMissile" in json) {
-    console.error(
-      "LaunchMissile currently deprecated. Should never receive this message.",
-    );
-  }
-
   if ("SimpleMsg" in json) {
     // Mostly ignore these except for debugging.  It tells us we didn't get an error.
     return;
@@ -1087,8 +1081,10 @@ function handleAuthenticated(json: {
     store.dispatch(setAiAllowed(json.ai_allowed === true));
     // Clear any prior auth-banner state once we successfully authenticate.
     store.dispatch(setAuthBanner(null));
+    // Null means the server has us in no game. This browser may remember one
+    // that has ended since, so forget it and show the lobby.
+    store.dispatch(setJoinedScenario(json.scenario ?? null));
     if (json.scenario != null) {
-      store.dispatch(setJoinedScenario(json.scenario));
       syncAppModeForScenario(json.scenario);
     }
     if (json.roles != null || json.role != null) {

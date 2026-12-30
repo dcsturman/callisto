@@ -1443,12 +1443,13 @@ const WeaponDetailDialog = (props: {
 const CUSTOMIZE_OPTION = "__customize__";
 
 const ShipDesignDetails = (render: {
-  content: string | null;
-  activeAnchor: HTMLElement | null;
+  content: React.ReactNode;
+  activeAnchor: Element | null;
 }) => {
   const designs = useAppSelector((state) => state.server.templates);
   const design = useMemo(() => {
-    if (!render.content || !designs[render.content]) {
+    // The tooltip's content is the design's name.
+    if (typeof render.content !== "string" || !designs[render.content]) {
       return null;
     }
     return designs[render.content];

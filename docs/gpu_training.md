@@ -240,8 +240,8 @@ learned, with every kind of fight logged.
 
 ## Run: side-even-1 (fights picked to be even, and the Yinsha)
 
-side-gravity-1, the network that ships now, trained on fights drawn at random,
-many of them settled before a shot. This run:
+side-gravity-1, the network that shipped when this run was planned, trained on
+fights drawn at random, many of them settled before a shot. This run:
 
 - trains on fights that came out even when side-gravity-1 played itself, found
   by `src/bin/calibrate.rs`: 826 of them, over 100 of each of the eight kinds,
@@ -271,3 +271,27 @@ BRANCH=epic-fleet-control scripts/cloud_train.sh <ip> <port> side-even-1 12 \
   --destroy-goals 1.0 --random-goals 0 --firepower-bonus 0.2 --random-starts 0.3 --max-rounds 60 \
   --learning-rate 0.00015 --final-lr-fraction 0.0 --entropy 0.01 --entropy-end 0.002 --wandb
 ```
+
+## The network that ships: two-teachers-s5
+
+`ai-ships/networks/side.cside` is two-teachers-s5. It was not trained on a
+rented GPU. It is a copy, made by policy distillation, of two earlier
+networks: side-gravity-1, which shipped before it, and weak-kinds-1, a longer
+run on the four weakest kinds of fight. One network of the same size was
+trained, by supervised learning, to make side-gravity-1's most probable
+choices on ten of the scenario files, and weak-kinds-1's on Stealth Strike,
+Thebus and the generated fights. In each round the student played, the
+situations it met were labelled with the teacher's choice and added to the
+training data (dataset aggregation, often called DAgger).
+
+It was trained with the round given as the game's commander gives it, which
+is not how `rl-env` gives it in training, so check that input before training
+on from this network.
+
+Scored with each side taking its most probable choice, from both sides of
+every fight, it wins 54.0% of 8,000 generated fights against side-gravity-1
+and 56.5% over the twelve scenario files. Against the scripted commanders
+(close, charger and kiter) it wins 96.1% on the scenario files, where
+side-gravity-1 wins 91.5%.
+
+The distillation scripts are not in this repository yet.

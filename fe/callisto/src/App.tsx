@@ -2,9 +2,9 @@ import { useEffect, useState, useMemo, useRef, lazy, Suspense } from "react";
 import * as React from "react";
 import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
-import { EffectComposer, Bloom } from "@react-three/postprocessing";
-import { KernelSize } from "postprocessing";
+import { EffectComposer } from "@react-three/postprocessing";
 import { FlyControls } from "./lib/FlyControls";
+import { Glow } from "components/space/Glow";
 import { FleetComms } from "components/controls/FleetComms";
 import { OrdersPanel } from "components/controls/OrdersPanel";
 
@@ -406,23 +406,7 @@ function Simulator() {
                 and re-bloomed the whole frame.  Fourteen of them on a busy
                 scenario, for one frame's worth of picture. */}
             <EffectComposer>
-              {/* Do NOT re-add mipmapBlur.  It silently produces nothing on
-                  three 0.182 — postprocessing 6.38 supports only "< 0.183.0"
-                  and that is its newest code path.  No error, no warning, just
-                  a pass that outputs zero, which is what made the ships flat
-                  white discs.  The classic kernel blur below works.  If three
-                  or postprocessing is upgraded, mipmapBlur is worth retrying:
-                  it is cheaper than a HUGE kernel. */}
-              {/* The threshold is high enough that lit planet surfaces stay
-                  out of it, while the ships — HDR well above 1.0 — still
-                  bloom.  Tuned against jupiter.json, where a planet filling
-                  the view is the worst case for an area-driven effect. */}
-              <Bloom
-                kernelSize={KernelSize.HUGE}
-                luminanceThreshold={0.9}
-                luminanceSmoothing={0.05}
-                intensity={4.0}
-              />
+              <Glow />
             </EffectComposer>
           </Suspense>
         </Canvas>

@@ -314,13 +314,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
   // DSN comes from SENTRY_DSN; SENTRY_ENVIRONMENT and SENTRY_RELEASE are auto-picked
   // up by the SDK. Skip init in --test mode so integration tests don't send events.
   let _sentry_guard = (!args.test).then(|| {
-    sentry::init(sentry::ClientOptions {
-      release: sentry::release_name!(),
-      // Capture user IPs and potentially sensitive headers when using HTTP server integrations
-      // see https://docs.sentry.io/platforms/rust/data-management/data-collected for more info
-      send_default_pii: true,
-      ..Default::default()
-    })
+    // Capture user IPs and potentially sensitive headers when using HTTP server integrations
+    // see https://docs.sentry.io/platforms/rust/data-management/data-collected for more info
+    sentry::init(
+      sentry::ClientOptions::new()
+        .maybe_release(sentry::release_name!())
+        .send_default_pii(true),
+    )
   });
 
   let addr = (args.address.clone(), port)
@@ -361,9 +361,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
   #[cfg(not(feature = "no_tls_upgrade"))]
   let acceptor = Arc::new(TlsAcceptor::from(Arc::new(config)));
 
-  let listener = TcpListener::bind(&addr).await?;
-
-  info!("(main) Bound to address (tcp): {}", addr);
   let test_mode = args.test;
   if test_mode {
     info!("(main) Server in TEST mode.");
@@ -617,6 +614,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
   #[cfg(not(feature = "no_tls_upgrade"))]
   debug!("(main) TLS upgrade enabled.");
 
+  // Open the port only now that everything above has loaded. Cloud Run gives a new instance its full CPU until the port
+  // answers. After that, an instance with no requests gets so little that signing in to GCS can run out of time.
+  let listener = TcpListener::bind(&addr).await?;
+
   info!("Starting Callisto server listening on address: {}", addr);
 
   // We start a loop to continuously accept incoming connections.  Once we have a connection
@@ -824,10 +825,10 @@ fn join_dir_entry_path(dir: &str, entry: &str) -> String {
 
 /// Result of loading all scenarios in a directory.
 ///
-/// Listing the directory is the only operation that can fail the whole call
-/// — a transient GCS metadata-server flake there means we can't see any
-/// files and must retry. Per-file parse errors are NOT fatal: they're
-/// collected into `failures` so the caller can publish the successful
+/// Listing the directory or reading a file can fail the whole call, because
+/// GCS being out of reach for a moment looks like that: the caller keeps the
+/// scenarios it has and tries again. Per-file parse errors are NOT fatal:
+/// they're collected into `failures` so the caller can publish the successful
 /// scenarios immediately and surface the broken ones to their owners. A
 /// single bad scenario must never poison the entire catalog.
 struct ScenarioLoadResults {
@@ -894,6 +895,16 @@ async fn retry_startup_load<'a, T>(
   Err(last_err.unwrap_or_else(|| "no attempts made".into()))
 }
 
+/// Load every scenario in a directory.
+///
+/// # Arguments
+/// * `scenario_dir` - A local directory or a `gs://` bucket.
+///
+/// # Returns
+/// The scenarios that parsed, and the files that didn't.
+///
+/// # Errors
+/// Returns an error if the directory can't be listed or any file in it can't be read. Loading it again may then work.
 async fn load_scenarios_and_metadata(scenario_dir: &str) -> Result<ScenarioLoadResults, Box<dyn std::error::Error>> {
   let scenarios_list = callisto::list_local_or_cloud_dir(scenario_dir).await?;
 
@@ -919,30 +930,25 @@ async fn load_scenarios_and_metadata(scenario_dir: &str) -> Result<ScenarioLoadR
         let bytes = match read_local_or_cloud_file(&scenario_path).await {
           Ok(b) => b,
           Err(e) => {
-            error!("ERROR: Failed to read scenario file '{scenario_path}': {e}");
-            return Err(ScenarioFailure {
-              filename: scenario,
-              owner: String::new(),
-              error: format!("Failed to read file: {e}"),
-            });
+            return Err(format!("Failed to read scenario file '{scenario_path}': {e}"));
           }
         };
         match Entities::load_from_bytes(&bytes, &scenario_path) {
-          Ok(entities) => Ok((
+          Ok(entities) => Ok(Ok((
             scenario,
             MetaData {
               sides: entities.sides(),
               ..entities.metadata.clone()
             },
-          )),
+          ))),
           Err(e) => {
             let owner = extract_scenario_owner(&bytes);
             error!("ERROR: Failed to parse scenario file '{scenario_path}' (owner='{owner}'): {e}");
-            Err(ScenarioFailure {
+            Ok(Err(ScenarioFailure {
               filename: scenario,
               owner,
               error: e.to_string(),
-            })
+            }))
           }
         }
       }
@@ -954,7 +960,7 @@ async fn load_scenarios_and_metadata(scenario_dir: &str) -> Result<ScenarioLoadR
   let mut scenarios = callisto::ScenarioMetadataList::with_capacity(results.len());
   let mut failures = Vec::new();
   for r in results {
-    match r {
+    match r? {
       Ok(s) => scenarios.push(s),
       Err(f) => failures.push(f),
     }
@@ -970,6 +976,33 @@ async fn load_scenarios_and_metadata(scenario_dir: &str) -> Result<ScenarioLoadR
   }
 
   Ok(ScenarioLoadResults { scenarios, failures })
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod scenario_load_tests {
+  use super::{load_scenarios_and_metadata, merge_ship_templates, HashMap};
+
+  /// A file that can't be read must fail the load, so that the watcher keeps the scenarios it has and tries again.
+  /// One that can't be parsed only counts as a failure of its own.
+  #[tokio::test]
+  async fn an_unreadable_scenario_fails_the_load_but_a_broken_one_does_not() {
+    let dir = std::env::temp_dir().join(format!("callisto-scenario-load-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    merge_ship_templates(HashMap::new());
+    std::fs::write(dir.join("broken.json"), "not json").unwrap();
+    let loaded = load_scenarios_and_metadata(dir.to_str().unwrap()).await;
+
+    // This counts as a file, but reading it from the start always fails, even for root.
+    std::os::unix::fs::symlink("/proc/self/mem", dir.join("unreadable.json")).unwrap();
+    let not_loaded = load_scenarios_and_metadata(dir.to_str().unwrap()).await;
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let loaded = loaded.unwrap();
+    assert_eq!(loaded.scenarios.len(), 0);
+    assert_eq!(loaded.failures[0].filename, "broken.json");
+    let error = not_loaded.err().unwrap().to_string();
+    assert!(error.contains("unreadable.json"), "{error}");
+  }
 }
 
 #[cfg(test)]
