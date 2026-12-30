@@ -602,7 +602,7 @@ export function nextRound() {
 // Captain hits the "Captain Action" button. Server rolls leadership 2d6 +
 // leadership − 8 immediately and replies with `CaptainActionResult`. The
 // result is also stored on the captain's ship as `leadership_points` until
-// end-of-turn Phase 0 consumes it.
+// the round is played.
 export function captainAction(shipName: string) {
   // Pin the captain's intended boost list to the server at roll time so the
   // server has the right LeadershipCheck queued when the rolled

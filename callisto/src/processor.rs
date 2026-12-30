@@ -30,7 +30,7 @@ use crate::payloads::{
 use crate::player::PlayerManager;
 use crate::server::{Dice, GameTable, Server};
 use crate::service_auth::ServiceAuth;
-use crate::ship::Controller;
+use crate::ship::{get_designs, Controller};
 use crate::{
   get_scenario_failures_snapshot, get_scenarios_snapshot, read_local_or_cloud_file, replace_scenarios,
   write_local_or_cloud_file,
@@ -438,7 +438,7 @@ impl Processor {
     if !server.ai_enabled() {
       return;
     }
-    let Ok(entities) = server.get_unlocked_entities() else {
+    let Ok(entities) = server.world() else {
       return;
     };
     let after = sides_of(&entities);
@@ -822,7 +822,7 @@ impl Processor {
             .count()
         );
         for connection in connections.iter_mut().filter(|connection| connection.player.validated_user()) {
-          let design_message = ResponseMsg::DesignTemplateResponse(connection.player.get_designs());
+          let design_message = ResponseMsg::DesignTemplateResponse(get_designs());
           send_response(&mut connection.stream, &design_message, "live design refresh").await;
         }
       }
@@ -1015,7 +1015,7 @@ impl Processor {
     if let Some(server_id) = server_id {
       self.games.clear_ready(server_id);
     }
-    match player.clone_entities() {
+    match player.server().and_then(Server::clone_entities) {
       Ok(entities) => {
         // The entities have moved on to the next round; the results are
         // the one before it.
@@ -1066,7 +1066,7 @@ impl Processor {
     let order = crate::game_log::ships_ordered(&message).and_then(|ships| {
       let server = player.server.as_ref()?;
       server.log()?;
-      let round = server.get_unlocked_entities().map_or(0, |world| world.round);
+      let round = server.world().map_or(0, |world| world.round);
       Some((ships, round, serde_json::to_value(&message).unwrap_or_default()))
     });
     let reset = matches!(message, RequestMsg::Reset);
@@ -1077,7 +1077,7 @@ impl Processor {
         log.order(round, &ships, player.giver(), accepted, &request);
       }
       if reset {
-        if let Ok(world) = player.clone_entities() {
+        if let Ok(world) = player.server().and_then(Server::clone_entities) {
           log.reset(&world);
         }
       }
@@ -1149,34 +1149,46 @@ impl Processor {
           self.build_successful_auth_msgs(player, auth_response)
         }),
 
-      RequestMsg::Reset => response_with_update(player, player.reset()),
+      RequestMsg::Reset => {
+        if !player.may_reset() {
+          warn!("(handle_request) Ignoring a reset request from a player who is not the GM.");
+          return error_msg("Not GM. Cannot reset server!".to_string());
+        }
+        response_with_update(player, player.server().and_then(Server::reset))
+      }
       RequestMsg::AddShip(ship) => {
         if ship.controller == Some(Controller::Ai) && !self.ai_crews_shown(player) {
           return vec![ResponseMsg::Error(
             "AI crews are not available in this game.".to_string(),
           )];
         }
-        response_with_update(player, player.add_ship(ship))
+        response_with_update(player, player.server().and_then(|server| server.add_ship(ship)))
       }
       RequestMsg::SetPilotActions(request) => change_world(player, |world| world.set_pilot_actions(&request)),
       RequestMsg::SetShipEmissions(request) => change_world(player, |world| world.set_ship_emissions(&request)),
       RequestMsg::SetSoftwareRunning(request) => change_world(player, |world| world.set_software_running(&request)),
-      RequestMsg::SetShipTeam(request) => response_with_update(player, player.set_ship_team(&request)),
-      RequestMsg::SetSquadron(request) => response_with_update(player, player.set_squadron(&request)),
-      RequestMsg::RenameSquadron(request) => response_with_update(player, player.rename_squadron(&request)),
+      RequestMsg::SetShipTeam(request) => change_world(player, |world| world.set_ship_team(&request)),
+      RequestMsg::SetSquadron(request) => {
+        change_world(player, |world| world.set_squadron(&request.ships, request.squadron.as_deref()))
+      }
+      RequestMsg::RenameSquadron(request) => {
+        change_world(player, |world| world.rename_squadron(request.team, &request.from, &request.to))
+      }
       RequestMsg::SetShipController(request) => {
         if request.controller == Controller::Ai && !self.ai_crews_shown(player) {
           return vec![ResponseMsg::Error(
             "AI crews are not available in this game.".to_string(),
           )];
         }
-        response_with_update(player, player.set_ship_controller(&request))
+        change_world(player, |world| world.set_ship_controller(&request))
       }
-      RequestMsg::SetOrders(request) => response_with_update(player, player.set_orders(&request)),
-      RequestMsg::SetAiReport(request) => response_with_update(player, player.set_ai_report(&request)),
-      RequestMsg::AddPlanet(planet) => response_with_update(player, player.add_planet(planet)),
-      RequestMsg::Remove(name) => response_with_update(player, player.remove(&name)),
-      RequestMsg::RenameEntity(msg) => response_with_update(player, player.rename(&msg)),
+      RequestMsg::SetOrders(request) => change_world(player, |world| {
+        world.set_orders(&request.ship_name, request.scope, request.orders.as_deref())
+      }),
+      RequestMsg::SetAiReport(request) => change_world(player, |world| world.set_ai_report(&request)),
+      RequestMsg::AddPlanet(planet) => change_world(player, |world| world.place_planet(planet)),
+      RequestMsg::Remove(name) => change_world(player, |world| world.remove(&name)),
+      RequestMsg::RenameEntity(msg) => change_world(player, |world| world.rename(&msg.current, &msg.new_name)),
       RequestMsg::SetPlan(plan) => change_world(player, |world| world.set_plan(&plan)),
       RequestMsg::SetRole(role) => {
         if player.get_email().is_none() {
@@ -1210,18 +1222,18 @@ impl Processor {
       RequestMsg::ModifyActions(ship_actions) => change_world(player, |world| world.merge_actions(ship_actions)),
       RequestMsg::ReleaseReserve(name) => match self.refereeing_check(player, "release a ship from reserve") {
         Some(refused) => refused,
-        None => response_with_update(player, player.release_reserve(&name)),
+        None => change_world(player, |world| world.release_reserve(&name)),
       },
       RequestMsg::SetOpeningView(view) => match self.refereeing_check(player, "set the opening view") {
         Some(refused) => refused,
-        None => response_with_update(player, player.set_opening_view(view)),
+        None => change_world(player, |world| Ok(world.set_opening_view(view))),
       },
       RequestMsg::CaptainAction(msg) => {
         let result = match player.server().and_then(|server| server.captain_action(&msg)) {
           Ok(result) => result,
           Err(e) => return error_msg(e),
         };
-        match player.clone_entities() {
+        match player.server().and_then(Server::clone_entities) {
           Ok(entities) => vec![
             ResponseMsg::CaptainActionResult(result),
             ResponseMsg::EntityResponse(Box::new(entities)),
@@ -1479,14 +1491,14 @@ impl Processor {
       }
       RequestMsg::EntitiesRequest => {
         info!("Received and processing get request.");
-        match player.get_entities() {
+        match player.server().and_then(Server::clone_entities) {
           Ok(entities) => vec![ResponseMsg::EntityResponse(Box::new(entities))],
           Err(e) => entity_clone_failure_response(&e),
         }
       }
       RequestMsg::DesignTemplateRequest => {
         info!("Received and processing get designs request.");
-        vec![ResponseMsg::DesignTemplateResponse(player.get_designs())]
+        vec![ResponseMsg::DesignTemplateResponse(get_designs())]
       }
       RequestMsg::Ping => vec![ResponseMsg::Pong],
     }
@@ -1514,7 +1526,7 @@ impl Processor {
     let mut msgs = vec![
       ResponseMsg::AuthResponse(auth_response),
       ResponseMsg::Scenarios(self.build_scenarios_msg()),
-      ResponseMsg::DesignTemplateResponse(player.get_designs()),
+      ResponseMsg::DesignTemplateResponse(get_designs()),
     ];
     if let Some(errors_msg) = build_scenario_load_errors_for_player(player) {
       msgs.push(errors_msg);
@@ -1550,7 +1562,7 @@ impl Processor {
       return vec![];
     };
     let mut msgs = vec![ResponseMsg::AiCrews(self.ai_crews_shown(player))];
-    match player.clone_entities() {
+    match player.server().and_then(Server::clone_entities) {
       Ok(entities) => msgs.push(ResponseMsg::EntityResponse(Box::new(entities))),
       Err(e) => msgs.append(&mut entity_clone_failure_response(&e)),
     }
@@ -1612,9 +1624,9 @@ impl Processor {
       save_msg.display_name.clone()
     };
     let json = {
-      let mut entities = match server.get_unlocked_entities() {
+      let mut entities = match server.world() {
         Ok(e) => e,
-        Err(e) => return vec![ResponseMsg::Error(format!("Failed to lock scenario: {e}"))],
+        Err(e) => return error_msg(e),
       };
       entities.metadata = MetaData {
         name: display_label.clone(),
@@ -1666,7 +1678,7 @@ impl Processor {
 
     // Refresh the global scenarios snapshot so the picker reflects this save
     // immediately, instead of waiting for the 5s file-watcher poll.
-    let new_metadata = server.get_unlocked_entities().map(|e| e.metadata.clone()).ok();
+    let new_metadata = server.world().map(|e| e.metadata.clone()).ok();
     if let Some(metadata) = new_metadata {
       let mut scenarios: Vec<(String, MetaData)> = (*get_scenarios_snapshot()).clone();
       if let Some(idx) = scenarios.iter().position(|(n, _)| n == &file_name) {
@@ -1744,8 +1756,8 @@ fn change_world(
   response_with_update(player, player.entities().and_then(|mut world| change(&mut world)))
 }
 
-fn response_with_update(server: &PlayerManager, result: Result<String, String>) -> Vec<ResponseMsg> {
-  result.map_or_else(error_msg, |msg| match server.clone_entities() {
+fn response_with_update(player: &PlayerManager, result: Result<String, String>) -> Vec<ResponseMsg> {
+  result.map_or_else(error_msg, |msg| match player.server().and_then(Server::clone_entities) {
     Ok(entities) => vec![
       ResponseMsg::SimpleMsg(msg),
       ResponseMsg::EntityResponse(Box::new(entities)),
@@ -1757,7 +1769,7 @@ fn response_with_update(server: &PlayerManager, result: Result<String, String>) 
 /// Build the Error response we send when `clone_entities` returns Err.
 /// Logging here gives us a single chokepoint for diagnosing the inconsistent
 /// state that triggered it (typically a planet/missile reference that points
-/// at a removed entity — `Player::remove` should reject those).
+/// at a removed entity — `Entities::remove` should reject those).
 fn entity_clone_failure_response(err: &str) -> Vec<ResponseMsg> {
   error!(target: "callisto::processor", "(processor) clone_entities failed: {err}");
   vec![ResponseMsg::Error(format!("Internal entity state inconsistent: {err}"))]
@@ -2022,6 +2034,45 @@ mod request_tests {
     }
   }
 
+  /// A request about a game that broke in a panic gets an error, not a panic
+  /// of its own.
+  #[tokio::test]
+  async fn requests_about_a_broken_game_give_an_error() {
+    crate::ship::config_test_ship_templates().await;
+    let requests = [
+      r#"{"AddShip": {"name": "A", "position": [0, 0, 0], "velocity": [0, 0, 0], "design": "Buccaneer"}}"#,
+      r##"{"AddPlanet": {"name": "A", "position": [0, 0, 0], "color": "#fff", "radius": 1, "mass": 1}}"##,
+      r#"{"Remove": "A"}"#,
+      r#"{"SetPlan": {"name": "A", "plan": []}}"#,
+      r#"{"PlotCourse": {"ship": "A", "order": {"Navigate": {}}}}"#,
+      r#"{"ModifyActions": []}"#,
+      r#"{"CaptainAction": {"ship_name": "A"}}"#,
+      r#"{"SetOpeningView": null}"#,
+      r#""Update""#,
+      r#""EntitiesRequest""#,
+      r#""Reset""#,
+    ];
+    let server = Arc::new(Server::new("game", "").await);
+    let broken = Arc::clone(&server);
+    let panicked = std::thread::spawn(move || {
+      let _world = broken.world().unwrap();
+      panic!("break the lock");
+    })
+    .join();
+    assert!(panicked.is_err());
+    for json in requests {
+      let mut authenticator = MockAuthenticator::new("http://localhost");
+      authenticator.set_email(Some(&"player@example.com".to_string()));
+      let mut player = PlayerManager::new(Some(Arc::clone(&server)), Box::new(authenticator));
+      let request: RequestMsg = serde_json::from_str(json).unwrap();
+      let responses = processor(false).handle_request(request, &mut player).await;
+      assert!(
+        matches!(responses.as_slice(), [ResponseMsg::Error(e)] if e.contains("can't continue after an internal error")),
+        "{json}: {responses:?}"
+      );
+    }
+  }
+
   /// Joining a game that broke in a panic is answered with an error in place
   /// of the world.
   #[tokio::test]
@@ -2030,7 +2081,7 @@ mod request_tests {
     let server = Arc::new(Server::new("game", "").await);
     let broken = Arc::clone(&server);
     let panicked = std::thread::spawn(move || {
-      let _world = broken.get_unlocked_entities().unwrap();
+      let _world = broken.world().unwrap();
       panic!("break the lock");
     })
     .join();

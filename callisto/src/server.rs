@@ -4,12 +4,7 @@
 //! `GameTable` holds every running game by its unique id: its `Server`, the scenario it was made from, and
 //! the details of each player in it. Removing a game's entry removes everything the table knows about it.
 // Existing code, not yet checked against docs/code_review_guide.md.
-#![expect(
-  clippy::unwrap_used,
-  clippy::expect_used,
-  clippy::iter_over_hash_type,
-  clippy::clone_on_ref_ptr
-)]
+#![expect(clippy::expect_used, clippy::iter_over_hash_type, clippy::clone_on_ref_ptr)]
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -20,10 +15,10 @@ use rand::SeedableRng;
 
 use crate::entity::Entities;
 use crate::payloads::{
-  email_to_display_name, CaptainActionMsg, CaptainActionResult, EffectMsg, Role, RoundSummary, UserData,
+  email_to_display_name, AddShipMsg, CaptainActionMsg, CaptainActionResult, EffectMsg, Role, RoundSummary, UserData,
 };
 use crate::ship::{get_ship_templates_snapshot, Controller, ShipDesignTemplate};
-use crate::{error, warn, LOG_SCENARIO_ACTIVITY};
+use crate::{error, info, warn, LOG_SCENARIO_ACTIVITY};
 use tracing::{event, Level};
 
 /// How long a game that everyone has exited is kept before it is removed.
@@ -321,23 +316,39 @@ impl Server {
     self.id.as_str()
   }
 
-  /// Reset the server to its initial state.
+  /// Puts the game back as it was when it started.
   ///
-  /// # Panics
-  /// Panics if the lock on entities cannot be obtained.
-  pub fn reset(&self) {
-    *self.entities.lock().unwrap() = self.initial_scenario.clone();
-  }
-
-  /// Get the entities of the server, unlocked.  This is a convenience routine that
-  /// allows the caller to avoid having to deal with the lock.
+  /// # Returns
+  /// A message for the player.
   ///
   /// # Errors
-  /// Returns an error if the lock on entities cannot be obtained.
-  pub fn get_unlocked_entities(
-    &self,
-  ) -> Result<MutexGuard<'_, Entities>, std::sync::PoisonError<MutexGuard<'_, Entities>>> {
-    self.entities.lock()
+  /// Returns an error if the starting scenario names something that is not in
+  /// it, or if the game's lock is broken.
+  pub fn reset(&self) -> Result<String, String> {
+    info!("(Server.reset) Resetting game {}.", self.get_id());
+    self.initial_scenario.deep_copy_into(&mut *self.world()?)?;
+    Ok("Server reset.".to_string())
+  }
+
+  /// Adds a ship as a player asks: see [`Entities::place_ship`].
+  ///
+  /// # Arguments
+  /// * `ship` - The ship.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if there is no such design, the ship is refused, or the
+  /// game's lock is broken.
+  ///
+  /// # Panics
+  /// Panics if the ship designs have not been loaded.
+  pub fn add_ship(&self, ship: AddShipMsg) -> Result<String, String> {
+    let design = self
+      .get_ship_template(&ship.design)
+      .ok_or_else(|| format!("Could not find design {}.", ship.design))?;
+    self.world()?.place_ship(ship, &design)
   }
 
   /// Locks the game's world, for reading or changing.
@@ -349,7 +360,7 @@ impl Server {
   /// Returns an error meant for the player if an earlier panic broke the lock
   /// and may have left the world half changed.
   pub fn world(&self) -> Result<MutexGuard<'_, Entities>, String> {
-    self.get_unlocked_entities().map_err(|e| {
+    self.entities.lock().map_err(|e| {
       error!("(Server.world) Game {} can't be used: {e}", self.get_id());
       "This game can't continue after an internal error.".to_string()
     })
@@ -752,10 +763,7 @@ mod ai_tests {
     let server = server.with_ai(false);
     assert!(!server.ai_enabled());
     assert_eq!(server.initial_scenario.ships["Pirate"].controller, Controller::Human);
-    assert_eq!(
-      server.get_unlocked_entities().unwrap().ships["Pirate"].controller,
-      Controller::Human
-    );
+    assert_eq!(server.world().unwrap().ships["Pirate"].controller, Controller::Human);
   }
 
   /// A reset puts a launched craft back in her berth, and the new-game
@@ -767,7 +775,7 @@ mod ai_tests {
       .await
       .with_ai_ships(&["Sirocco".to_string(), "Gale 01".to_string()]);
     {
-      let mut entities = server.get_unlocked_entities().unwrap();
+      let mut entities = server.world().unwrap();
       let craft = entities
         .ships
         .get_mut("Sirocco")
@@ -778,8 +786,8 @@ mod ai_tests {
       entities.ships.insert("Gale 01".to_string(), craft);
       assert_eq!(entities.ships["Sirocco"].embarked.len(), 79);
     }
-    server.reset();
-    let entities = server.get_unlocked_entities().unwrap();
+    server.reset().unwrap();
+    let entities = server.world().unwrap();
     assert!(!entities.ships.contains_key("Gale 01"));
     let sirocco = &entities.ships["Sirocco"];
     assert_eq!(sirocco.embarked.len(), 80);
@@ -803,7 +811,7 @@ mod ai_tests {
     let controller = |entities: &Entities, ship: &str| entities.ships[ship].controller;
     assert_eq!(controller(&server.initial_scenario, "Merchant"), Controller::Ai);
     assert_eq!(controller(&server.initial_scenario, "Pirate"), Controller::Human);
-    let now = server.get_unlocked_entities().unwrap();
+    let now = server.world().unwrap();
     assert_eq!(controller(&now, "Merchant"), Controller::Ai);
     assert_eq!(controller(&now, "Pirate"), Controller::Human);
   }
@@ -815,10 +823,7 @@ mod ai_tests {
     with_an_ai_ship(server.entities.get_mut().unwrap());
     let server = server.with_ai(true);
     assert!(server.ai_enabled());
-    assert_eq!(
-      server.get_unlocked_entities().unwrap().ships["Pirate"].controller,
-      Controller::Ai
-    );
+    assert_eq!(server.world().unwrap().ships["Pirate"].controller, Controller::Ai);
   }
 }
 

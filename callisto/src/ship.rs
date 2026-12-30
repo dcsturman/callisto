@@ -113,6 +113,24 @@ where
   *lock.write().expect("(merge_ship_templates) Unable to update ship templates") = merged_arc;
 }
 
+/// Copies every ship design, for sending to a client.
+///
+/// These are the designs loaded now, not the ones a game was started with: the
+/// client offers them for new ships, so it needs any added since.
+///
+/// # Returns
+/// The designs, by name.
+///
+/// # Panics
+/// Panics if the designs have not been loaded, or their lock is broken.
+#[must_use]
+pub fn get_designs() -> HashMap<String, ShipDesignTemplate> {
+  get_ship_templates_snapshot()
+    .iter()
+    .map(|(name, design)| (name.clone(), design.as_ref().clone()))
+    .collect()
+}
+
 /// Return the current global ship-template snapshot.
 ///
 /// # Panics
