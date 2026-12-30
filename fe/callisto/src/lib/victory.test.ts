@@ -81,7 +81,7 @@ describe("timeUp", () => {
 
 describe("escapes", () => {
   const convoy = (n: number) => [...Array(n).keys()].map((i) => ship(`T${i}`, "Blue", "escape"));
-  const jumped = (names: string[], safe = true) => names.map((name) => ({ name, team: "Blue", safe }));
+  const jumped = (names: string[], safe = true) => names.map((name) => ({ name, team: "Blue" as const, safe }));
   const fourAndRaider = rememberSides(new Map(), [...convoy(4), ship("Corsair", "Red")]);
 
   it("needs more than two-thirds of the side to get away", () => {

@@ -1,4 +1,5 @@
 import * as React from "react";
+import type { EffectMsg } from "generated/EffectMsg";
 import { ShipNameTag, ShipRef } from "components/controls/ShipNameTag";
 import {useCallback, useMemo, useRef, useState} from "react";
 import * as THREE from "three";
@@ -24,13 +25,6 @@ import {
 import { RoundSummaryView } from "components/space/RoundSummary";
 import { messageStyle, messageRole, roleStyle, MessageRole } from "lib/messages";
 import {entitiesSelector} from "state/serverSlice";
-
-
-const SHIP_IMPACT = "ShipImpact";
-const EXHAUSTED_MISSILE = "ExhaustedMissile";
-const SHIP_DESTROYED = "ShipDestroyed";
-const BEAM_HIT = "BeamHit";
-const MESSAGE_EVENT = "Message";
 
 const MISSILE_HIT_COLOR: [number, number, number] = [1.0, 0, 0];
 const MISSILE_EXHAUSTED_COLOR: [number, number, number] = [0.65, 0.68, 0.72];
@@ -91,52 +85,16 @@ const SHELL_STEPS: Step[] = [{ scale: 14.0, opacity: 0.0, ms: SHELL_MS }];
  */
 export type { ShipRef } from "components/controls/ShipNameTag";
 
-export interface Event {
-  /** Set on receipt; unique across rounds. */
-  id?: number,
-  /** The round this result resolved. Set on receipt from its batch. */
-  round?: number,
-  kind: string,
-  content: string | null,
-  // Will only have one of position or target. Position is a concrete position
-  // while target is the name of a target.
-  position: [number, number, number] | null,
-  /**
-   * The visual kinds carry a ship's name here; a Message carries the ship its
-   * sentence acts on, with the side it was on. One key, two shapes, because
-   * both come up the same channel.
-   */
-  target: string | ShipRef | null,
-  origin: [number, number, number] | null,
-  // Message events only. `category` drives the colour in the results log;
-  // `ship` is the subject of the sentence -- the attacker for an attack, the
-  // ship taking it for damage. Both optional: the visual event kinds carry
-  // neither, and an older server sends messages without them.
-  category?: string,
-  /** Message events: the subject of the sentence, substituted for `%s`. */
-  ship?: ShipRef | null,
-  /** Message events: a third ship the sentence names, substituted for `%c`. */
-  contact?: ShipRef | null,
-  /**
-   * The arithmetic behind the line -- "roll 7 + leadership 4 = 11 vs 8" --
-   * kept out of the sentence and shown on a hover.
-   */
-  roll?: string | null,
-  /**
-   * Whether the check this message reports passed. Absent on the many
-   * messages that state something rather than resolve something -- a missile
-   * launch, a range band -- which the log leaves unmarked.
-   */
-  succeeded?: boolean | null
-}
-
-export const createEvent = (kind: string, content: string | null, position: [number, number, number] | null, target: string | null, origin: [number, number, number] | null) => {
-  return {kind, content, position, target, origin};
+/** One result of a round, as the server sends it, with what is added on receipt. */
+export type Event = EffectMsg & {
+  /** Unique across rounds. */
+  id?: number;
+  /** The round this result resolved, from its batch. */
+  round?: number;
 };
 
-export const defaultEvent = () => {
-  return createEvent("", null, null, null, null);
-};
+/** A line of the results log. */
+export type ResultMessage = Extract<Event, { kind: "Message" }>;
 
 type EffectMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 
@@ -335,13 +293,10 @@ export function Explosions() {
         let position: [number, number, number];
 
         switch (event.kind) {
-          case SHIP_IMPACT:
+          case "ShipImpact":
             // Use the current position of the target if we can find it; otherwise use the position (last known position actually) as a backup
             position =
-              findShip(entities, typeof event.target === "string" ? event.target : (event.target?.name ?? ""))
-                ?.position ??
-              event.position ??
-              [0, 0, 0];
+              findShip(entities, event.target)?.position ?? event.position;
             color = MISSILE_HIT_COLOR;
             key = "Impact-" + (event.id ?? index);
             removeMe = () => {
@@ -358,7 +313,7 @@ export function Explosions() {
                 cleanupFn={removeMe}
               />
             );
-          case EXHAUSTED_MISSILE:
+          case "ExhaustedMissile":
             color = MISSILE_EXHAUSTED_COLOR;
             key = "Gone-" + (event.id ?? index);
             removeMe = () => {
@@ -369,13 +324,13 @@ export function Explosions() {
             return (
               <Explosion
                 key={key}
-                center={(event.position?? [0, 0, 0])}
+                center={event.position}
                 color={color}
                 radius={EXHAUSTED_BURST}
                 cleanupFn={removeMe}
               />
             );
-          case SHIP_DESTROYED:
+          case "ShipDestroyed":
             key = "Destroyed-" + (event.id ?? index);
             removeMe = () => {
               if (event.id != null) {
@@ -385,11 +340,11 @@ export function Explosions() {
             return (
               <ShipExplosion
                 key={key}
-                center={(event.position?? [0, 0, 0])}
+                center={event.position}
                 cleanupFn={removeMe}
               />
             );
-          case BEAM_HIT:
+          case "BeamHit":
             color = BEAM_HIT_COLOR;
             key = "Beam-" + (event.id ?? index);
             removeMe = () => {
@@ -402,27 +357,25 @@ export function Explosions() {
             return (
               <React.Fragment key={key}>
                 <Beam
-                  origin={(event.origin?? [0, 0, 0])}
-                  end={(event.position?? [0, 0, 0])}
+                  origin={event.origin}
+                  end={event.position}
                   color={color}
                   cleanupFn={removeMe}
                 />
                 <Explosion
-                  center={event.position ?? [0, 0, 0]}
+                  center={event.position}
                   color={color}
                   radius={BEAM_BURST}
                   cleanupFn={() => {}}
                 />
               </React.Fragment>
             );
-          case MESSAGE_EVENT:
+          case "Message":
             // DamageEffects don't show up as explosions so skip.
             return null;
           default:
             console.error(
-              `(Effects.Effects) Unknown effect kind: ${
-                event.kind
-              } (${JSON.stringify(event)})`
+              `(Effects.Effects) Unknown effect kind: ${JSON.stringify(event)}`
             );
             return null;
         }
@@ -442,14 +395,14 @@ export function Explosions() {
  * A message with no placeholders -- anything not yet converted -- prints as
  * it always did.
  */
-function ResultText(args: {event: Event}) {
+function ResultText(args: {event: ResultMessage}) {
   const {content, ship, target, contact} = args.event;
-  const named: Record<string, ShipRef | null | undefined> = {
+  const named: Record<string, ShipRef | undefined> = {
     "%s": ship,
-    "%t": typeof target === "string" ? {name: target} : target,
+    "%t": target,
     "%c": contact,
   };
-  const pieces = (content ?? "").split(/(%[stc])/g);
+  const pieces = content.split(/(%[stc])/g);
   return (
     <>
       {pieces.map((piece, index) => {
@@ -465,9 +418,8 @@ function ResultText(args: {event: Event}) {
 }
 
 /** Every ship a message names, in the order the sentence names them. */
-function shipsIn(event: Event): ShipRef[] {
-  const target = typeof event.target === "string" ? {name: event.target} : event.target;
-  return [event.ship, target, event.contact].filter((who): who is ShipRef => who != null);
+function shipsIn(event: ResultMessage): ShipRef[] {
+  return [event.ship, event.target, event.contact].filter((who): who is ShipRef => who != null);
 }
 
 /**
@@ -484,7 +436,7 @@ function shipsIn(event: Event): ShipRef[] {
  *
  * `ships` are the ships chosen that still count; see `useShipFilter`.
  */
-function ResultFilter(args: {events: Event[]; ships: string[]}) {
+function ResultFilter(args: {events: ResultMessage[]; ships: string[]}) {
   const dispatch = useAppDispatch();
   const ships = args.ships;
   const summary = useAppSelector((state) => state.ui.summary);
@@ -582,7 +534,7 @@ function ResultFilter(args: {events: Event[]; ships: string[]}) {
  * round, and a ship chosen in the round she was lost would otherwise hide
  * every result after it.
  */
-function useShipFilter(messages: Event[]): string[] {
+function useShipFilter(messages: ResultMessage[]): string[] {
   const chosen = useAppSelector((state) => state.ui.resultShips);
   const entities = useAppSelector(entitiesSelector);
   return useMemo(() => {
@@ -613,7 +565,7 @@ export function ResultsWindow() {
     dispatch(setShowResults(false));
   }, [dispatch]);
 
-  const messages = useMemo(() => events?.filter((event) => event.kind === MESSAGE_EVENT) ?? [], [events]);
+  const messages = useMemo(() => events?.filter((event) => event.kind === "Message") ?? [], [events]);
   const shipFilter = useShipFilter(messages);
   const categoryFilter = useAppSelector((state) => state.ui.resultCategories);
   const summary = useAppSelector((state) => state.ui.summary);

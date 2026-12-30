@@ -1,6 +1,7 @@
 import {describe, expect, test} from "vitest";
 
 import {
+  PowerBudgetDesign,
   PowerBudgetShip,
   isPowered,
   powerDemand,
@@ -9,12 +10,12 @@ import {
   samePowerSystem,
   weaponMountPower,
 } from "lib/power";
-import {createWeapon} from "lib/weapon";
+import {Weapon, WeaponModifier, createWeapon} from "lib/weapon";
 
 // Executor's shape: 200 tons, Thrust 6, jump 2, Advanced sensors, a particle
 // barbette and a mixed missile/sand turret.
 const design = {displacement: 200, maneuver: 6, jump: 2};
-const weapons = [
+const weapons: Weapon[] = [
   createWeapon("Particle", "Barbette"),
   {mount: {Turret: 3}, guns: [{kind: "Missile"}, {kind: "Missile"}, {kind: "Sand"}]},
 ];
@@ -53,7 +54,10 @@ describe("the power budget", () => {
   });
 
   test("energy efficient guns draw less, to a quarter, and inefficient ones more", () => {
-    const pulse = (modifiers?: string[]) => ({mount: {Turret: 3}, guns: [0, 1, 2].map(() => ({kind: "Pulse", modifiers}))});
+    const pulse = (modifiers?: WeaponModifier[]): Weapon => ({
+      mount: {Turret: 3},
+      guns: [0, 1, 2].map(() => ({kind: "Pulse", modifiers})),
+    });
     expect(weaponMountPower(pulse())).toBe(13);
     expect(weaponMountPower(pulse(["EnergyEfficient", "EnergyEfficient", "HighYield"]))).toBe(7);
     expect(weaponMountPower(pulse(Array(5).fill("EnergyEfficient")))).toBe(4);
@@ -143,7 +147,7 @@ describe("ship features that draw power", () => {
 });
 
 describe("screens, planetoids and efficient drives", () => {
-  const monitor = {
+  const monitor: PowerBudgetDesign = {
     displacement: 50_000,
     maneuver: 6,
     jump: 0,
@@ -151,7 +155,7 @@ describe("screens, planetoids and efficient drives", () => {
     screen_energy_efficient: {Meson: 2},
     drive_energy_efficient: 1,
     hull_configuration: "BufferedPlanetoid",
-    features: [{name: "Launch tube", power: 500, kind: {LaunchTube: {craft_tons: 50}}}],
+    features: [{name: "Launch tube", power: 500, default_on: false, kind: {LaunchTube: {craft_tons: 50, count: 1}}}],
   };
   const big = ship({current_power: 100_000});
 

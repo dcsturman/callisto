@@ -1,4 +1,4 @@
-import type {Magazine} from "../generated/Magazine";
+import type {Magazine} from "generated/Magazine";
 import {LauncherKind, Warhead, warheadLabel, warheadsOf} from "lib/warheads";
 import {Weapon, countOfKind, fullSalvo, spinalOf, weaponGuns, weaponMounts} from "lib/weapon";
 

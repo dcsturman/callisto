@@ -67,6 +67,7 @@ export default defineConfig({
       'lib': path.resolve(import.meta.dirname, './src/lib'),
       'state': path.resolve(import.meta.dirname, './src/state'),
       'assets': path.resolve(import.meta.dirname, './src/assets'),
+      'generated': path.resolve(import.meta.dirname, './src/generated'),
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },

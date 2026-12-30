@@ -45,7 +45,7 @@ beforeEach(() => {
   sent.plans.length = 0;
   store.dispatch(setProposedPlan(null));
   store.dispatch(
-    setEntities({ ships: [killer], missiles: [], planets: [], metadata: { name: "test", description: "" }, filename: "" }),
+    setEntities({ ships: [killer], missiles: [], planets: [], metadata: { name: "test", description: "", owner: "" }, filename: "", round: 1 }),
   );
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -129,6 +129,7 @@ describe("the helm", () => {
           ship: "Killer",
           path: [[0, 0, 0]],
           end_velocity: [32_000, 0, 0],
+          mode: "Intercept",
           plan: [{ GravCompOff: { acceleration: [0, 0, 0] } }] as never,
           gravity: { strongest_pull: 0.8, planned_thrust: 6, thrust: 6 },
         }),
@@ -167,7 +168,7 @@ describe("the helm", () => {
   it("assigns the course it was shown", () => {
     const plan = [[[1, 0, 0], 360]] as const;
     act(() => {
-      store.dispatch(setProposedPlan({ ship: "Killer", path: [[0, 0, 0]], end_velocity: [0, 0, 0], plan: plan as never }));
+      store.dispatch(setProposedPlan({ ship: "Killer", path: [[0, 0, 0]], end_velocity: [0, 0, 0], mode: "Intercept", plan: plan as never }));
     });
     const assign = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Assign")!;
     act(() => assign.click());
@@ -182,6 +183,7 @@ describe("the helm", () => {
           ship: "Killer",
           path: [[0, 0, 0]],
           end_velocity: [0, 0, 0],
+          mode: "Intercept",
           plan: plan as never,
           gravity: { strongest_pull: 0.3, planned_thrust: 6, thrust: 6, impact: "Earth" },
         }),
@@ -199,8 +201,9 @@ describe("the helm", () => {
           ships: [killer],
           missiles: [],
           planets: [{ name: "Earth", position: [1e7, 0, 0], velocity: [0, 0, 0], radius: 6.371e6, mass: 5.97e24 } as never],
-          metadata: { name: "test", description: "" },
+          metadata: { name: "test", description: "", owner: "" },
           filename: "",
+          round: 1,
         }),
       );
     });
@@ -226,6 +229,7 @@ describe("the helm", () => {
           ship: "Killer",
           path: [[0, 0, 0]],
           end_velocity: [0, 0, 0],
+          mode: "Intercept",
           plan: plan as never,
           on_orbit_after: 8280,
         }),
@@ -254,8 +258,9 @@ describe("the helm", () => {
           ships: [killer],
           missiles: [],
           planets: [{ name: "Earth", position: [1e7, 0, 0], velocity: [0, 0, 0], radius: 6.371e6, mass: 5.97e24 } as never],
-          metadata: { name: "test", description: "" },
+          metadata: { name: "test", description: "", owner: "" },
           filename: "",
+          round: 1,
         }),
       );
     });
@@ -277,7 +282,7 @@ describe("the helm", () => {
     const plan = [[[1, 0, 0], 360], { SetDown: { body: "Earth" } }];
     act(() => {
       store.dispatch(
-        setProposedPlan({ ship: "Killer", path: [[0, 0, 0]], end_velocity: [0, 0, 0], plan: plan as never }),
+        setProposedPlan({ ship: "Killer", path: [[0, 0, 0]], end_velocity: [0, 0, 0], mode: "Intercept", plan: plan as never }),
       );
     });
     expect(container.textContent).toContain("then sets down on Earth");

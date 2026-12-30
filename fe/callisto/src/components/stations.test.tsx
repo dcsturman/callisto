@@ -51,8 +51,9 @@ beforeEach(() => {
       ships: [ship],
       missiles: [],
       planets: [],
-      metadata: {name: "test", description: ""},
+      metadata: {name: "test", description: "", owner: ""},
       filename: "",
+      round: 1,
     })
   );
 });
@@ -111,8 +112,9 @@ describe("the Ships roster", () => {
         ships: [ship, {...ship, name: "Quarry", position: [5_000_000, 0, 0]} as unknown as Ship],
         missiles: [],
         planets: [],
-        metadata: {name: "test", description: ""},
+        metadata: {name: "test", description: "", owner: ""},
         filename: "",
+        round: 1,
       })
     );
     store.dispatch(setRoleShip([[ViewMode.General], null]));

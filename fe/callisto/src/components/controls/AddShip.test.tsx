@@ -8,7 +8,7 @@ import { Provider } from "react-redux";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const sent = vi.hoisted(() => ({
-  adds: [] as { name: string; position: number[]; design: string; aboard?: string; reserve?: boolean; crew?: Crew; controller?: string }[],
+  adds: [] as { name: string; position: number[]; design: string; aboard?: string; reserve?: boolean; crew?: Crew; controller?: string; software?: Software[] }[],
   squadrons: [] as [string[], string | null][],
 }));
 vi.mock("lib/serverManager", () => ({
@@ -25,6 +25,7 @@ import { setAiCrews, setEntities, setTemplates } from "state/serverSlice";
 import { Ship } from "lib/entities";
 import { ShipDesignTemplates } from "lib/shipDesignTemplates";
 import * as carriers from "lib/carriers";
+import type { Software } from "lib/software";
 import type { Crew } from "components/controls/CrewBuilder";
 
 let container: HTMLDivElement;
@@ -62,7 +63,7 @@ beforeEach(() => {
   root = createRoot(container);
   store.dispatch(setTemplates({ "Light Fighter": fighter } as unknown as ShipDesignTemplates));
   store.dispatch(
-    setEntities({ ships: [], missiles: [], planets: [], metadata: { name: "test", description: "" }, filename: "" }),
+    setEntities({ ships: [], missiles: [], planets: [], metadata: { name: "test", description: "", owner: "" }, filename: "", round: 1 }),
   );
 });
 
@@ -127,8 +128,9 @@ describe("AddShip, several at once", () => {
         ships: Array.from({ length: 18 }, (_, i) => lanceShip(`Old ${i}`)),
         missiles: [],
         planets: [],
-        metadata: { name: "test", description: "" },
+        metadata: { name: "test", description: "", owner: "" },
         filename: "",
+        round: 1,
       }),
     );
     render();
@@ -161,7 +163,7 @@ describe("AddShip, aboard a carrier", () => {
       setTemplates({ "Light Fighter": fighter, "Strike Carrier": carrierDesign } as unknown as ShipDesignTemplates),
     );
     store.dispatch(
-      setEntities({ ships: [sirocco], missiles: [], planets: [], metadata: { name: "test", description: "" }, filename: "" }),
+      setEntities({ ships: [sirocco], missiles: [], planets: [], metadata: { name: "test", description: "", owner: "" }, filename: "", round: 1 }),
     );
   });
 
@@ -239,8 +241,9 @@ describe("AddShip, held in reserve", () => {
         reserves: [{ ...lanceShip("Lurker"), position: [5e6, 0, 0], reserve: true }],
         missiles: [],
         planets: [],
-        metadata: { name: "test", description: "" },
+        metadata: { name: "test", description: "", owner: "" },
         filename: "",
+        round: 1,
       }),
     );
     render();
@@ -369,8 +372,9 @@ describe("AddShip, the crew panel", () => {
         reserves: [{ ...lanceShip("Lurker"), crew, reserve: true }],
         missiles: [],
         planets: [],
-        metadata: { name: "test", description: "" },
+        metadata: { name: "test", description: "", owner: "" },
         filename: "",
+        round: 1,
       }),
     );
     render();
@@ -389,5 +393,77 @@ describe("AddShip, the crew panel", () => {
     setValue(input('input[name="name"]'), "Newcomer");
     submit();
     expect(sent.adds[0]).toMatchObject({ name: "Newcomer", crew: { pilot: 4 } });
+  });
+});
+
+describe("AddShip, the computer's software", () => {
+  const library: Software = { kind: "Library", level: 0 };
+  const evade: Software = { kind: "Evade", level: 1 };
+  const intellect: Software = { kind: "Intellect", level: 0 };
+
+  /** Open the form on a ship called Gale, who is already placed with `software` if any is given. */
+  const openOn = (software?: Software[]) => {
+    store.dispatch(
+      setTemplates({
+        "Light Fighter": { ...fighter, software: [library, evade] },
+        Scout: { ...fighter, name: "Scout", software: [intellect] },
+      } as unknown as ShipDesignTemplates),
+    );
+    store.dispatch(
+      setEntities({
+        ships: software ? [{ ...lanceShip("Gale"), software }] : [],
+        missiles: [],
+        planets: [],
+        metadata: { name: "test", description: "", owner: "" },
+        filename: "",
+        round: 1,
+      }),
+    );
+    render();
+    act(() => (container.querySelector(".accordion-header") as HTMLElement).click());
+    setValue(input('input[name="name"]'), "Gale");
+  };
+  const removers = () => [...container.querySelectorAll<HTMLButtonElement>(".software-remove")];
+  const choose = (selector: (select: HTMLSelectElement) => boolean, value: string) => {
+    const select = [...container.querySelectorAll<HTMLSelectElement>("form#add-ship select")].find(selector)!;
+    act(() => {
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  };
+
+  it("leaves a new ship to inherit her design's, unless it is changed", () => {
+    openOn();
+    submit();
+    expect(sent.adds[0].software).toBeUndefined();
+
+    setValue(input('input[name="name"]'), "Gust");
+    act(() => removers()[1].click());
+    submit();
+    expect(sent.adds[1].software).toEqual([library]);
+  });
+
+  it("gives a placed ship the design's software back", () => {
+    openOn([library]);
+    choose((select) => [...select.options].some((option) => option.value === "Evade"), "Evade");
+    const add = container.querySelector<HTMLButtonElement>(".software-add button")!;
+    act(() => add.click());
+    submit();
+    expect(sent.adds[0].software).toEqual([library, evade]);
+  });
+
+  it("gives a placed ship the software of the design she is changed to", () => {
+    openOn([library, evade]);
+    choose((select) => [...select.options].some((option) => option.value === "Scout"), "Scout");
+    submit();
+    expect(sent.adds[0]).toMatchObject({ design: "Scout", software: [intellect] });
+  });
+
+  // The server reads an empty list as one not stated, and fills in the design's.
+  it("does not let the last program go", () => {
+    openOn();
+    act(() => removers()[1].click());
+    expect(removers()).toHaveLength(1);
+    expect(removers()[0].disabled).toBe(true);
   });
 });

@@ -25,7 +25,7 @@ const held = (name: string) =>
 
 const world = (reserves?: Ship[]) =>
   store.dispatch(
-    setEntities({ ships: [], reserves, missiles: [], planets: [], metadata: { name: "t", description: "" }, filename: "" }),
+    setEntities({ ships: [], reserves, missiles: [], planets: [], metadata: { name: "t", description: "", owner: "" }, filename: "", round: 1 }),
   );
 
 const render = () =>

@@ -83,6 +83,7 @@ impl RoundOrders {
           | ShipAction::Launch { .. }
           | ShipAction::Land { .. }
           | ShipAction::ClearLand
+          | ShipAction::DeleteComputerRepair { .. }
           | ShipAction::ClearSensorAction { .. }
           | ShipAction::ClearEngineerAction { .. }
           | ShipAction::ClearLeadershipCheck => continue,

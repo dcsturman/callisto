@@ -13,12 +13,12 @@ import {store} from "state/store";
 import {TargetBoard} from "components/controls/TargetBoard";
 import {setEntities, setTemplates} from "state/serverSlice";
 import {Ship} from "lib/entities";
-import {Weapon} from "lib/weapon";
+import {Weapon, WeaponType} from "lib/weapon";
 
 let container: HTMLDivElement;
 let root: Root;
 
-const turret = (...kinds: string[]): Weapon => ({mount: {Turret: 3}, guns: kinds.map((kind) => ({kind}))});
+const turret = (...kinds: WeaponType[]): Weapon => ({mount: {Turret: 3}, guns: kinds.map((kind) => ({kind}))});
 
 const ship = (name: string, design: string, x: number, weapons: Weapon[]): Ship =>
   ({

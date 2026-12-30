@@ -1,22 +1,6 @@
-/**
- * How a results-log line is presented, based on what it reports.
- *
- * The category rides on the wire beside the text (Rust `MessageCategory`) so
- * the log can be coloured without matching English against the message. That
- * matters because the wording changes: every combat line was reworded once
- * already to show its arithmetic, and anything keyed on the old phrasing would
- * have gone quietly grey.
- */
-export type MessageCategory =
-  | "Attack"
-  | "Damage"
-  | "Critical"
-  | "Detection"
-  | "Handoff"
-  | "Engineering"
-  | "Leadership"
-  | "Destruction"
-  | "Info";
+import type {MessageCategory} from "generated/MessageCategory";
+
+export type {MessageCategory};
 
 /**
  * Colours for the results log.

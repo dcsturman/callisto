@@ -3470,6 +3470,11 @@ h3.control-form {
     padding: 0 2px;
 }
 
+.software-remove:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
 .software-add {
     display: flex;
     gap: 4px;

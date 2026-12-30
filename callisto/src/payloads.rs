@@ -155,8 +155,9 @@ pub struct AddShipMsg {
   #[serde(default)]
   pub aboard: Option<String>,
   /// Hold her in reserve, out of play until the referee releases her, or
-  /// bring a reserve back into play. Absent leaves her where she is: in play
-  /// for a new ship.
+  /// bring a reserve back into play. Absent leaves her where she is, in play
+  /// for a new ship, unless `aboard` sends her to a carrier, which ends her
+  /// time in reserve.
   #[serde(default)]
   pub reserve: Option<bool>,
 }

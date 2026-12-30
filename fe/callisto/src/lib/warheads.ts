@@ -5,7 +5,7 @@
  * Most ships carry only standard ones, so the type is named only where there
  * is another to tell them from.
  */
-import type {Warhead} from "../generated/Warhead";
+import type {Warhead} from "generated/Warhead";
 import RULES from "./weaponRules.json";
 
 export type {Warhead};

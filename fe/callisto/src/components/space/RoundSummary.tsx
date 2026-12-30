@@ -2,64 +2,13 @@ import * as React from "react";
 import { ShipRef } from "components/controls/ShipNameTag";
 import { Team, teamLabelColor } from "lib/teams";
 import { Warhead, munitionCount } from "lib/warheads";
+import type {Damaged} from "generated/Damaged";
+import type {Loss} from "generated/Loss";
+import type {MissileFire} from "generated/MissileFire";
+import type {RoundSummary} from "generated/RoundSummary";
+import type {SideFire} from "generated/SideFire";
 
-/** A ship lost this round. */
-export interface Loss {
-  ship: ShipRef;
-  /** Whoever took the most hull off her this round; for a craft lost aboard, whoever destroyed her carrier. */
-  by?: ShipRef | null;
-  /** The carrier she was lost in, for a craft lost in her berth. */
-  aboard?: string | null;
-  squadron?: string | null;
-  tons: number;
-}
-
-/** A ship hurt this round but not lost: she may have jumped out or landed since. */
-export interface Damaged {
-  ship: ShipRef;
-  hull_lost: number;
-  hull: number;
-  max_hull: number;
-  criticals: number;
-  /** Who hit her, most hull first. */
-  by: ShipRef[];
-  squadron?: string | null;
-  tons: number;
-}
-
-/** One side's fire in a round. */
-export interface SideFire {
-  team?: Team | null;
-  attacks: number;
-  hits: number;
-  hull: number;
-  criticals: number;
-  /** The side's missiles stopped by point defence. */
-  intercepted: number;
-  kills: number;
-}
-
-/** One ship's missiles or torpedoes at another, all launched in one round, and what became of them this round. */
-export interface MissileFire {
-  by: ShipRef;
-  at: ShipRef;
-  kind: string;
-  /** Their type; absent for standard ones. */
-  warhead?: Warhead;
-  /** Rounds since they were launched: 0 for this round's. */
-  rounds_ago: number;
-  launched: number;
-  jammed: number;
-  hits: number;
-}
-
-/** A round's results added up, as the server sends them. */
-export interface RoundSummary {
-  losses?: Loss[];
-  damaged?: Damaged[];
-  fire?: SideFire[];
-  missiles?: MissileFire[];
-}
+export type {Damaged, Loss, MissileFire, RoundSummary, SideFire};
 
 /** Below this a ship is a small craft, and is rolled up with her squadron. */
 const SMALL_CRAFT_TONS = 100;

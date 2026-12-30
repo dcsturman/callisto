@@ -21,6 +21,8 @@ import {
   weaponToString,
   mountToString,
   WEAPON_MODIFIERS,
+  WeaponModifier,
+  WeaponType,
 } from "lib/weapon";
 import {
   DEFAULT_GUNNERY,
@@ -57,7 +59,8 @@ import { Accordion } from "lib/Accordion";
 import { Tooltip } from "react-tooltip";
 import { CiCircleQuestion } from "react-icons/ci";
 import { unique_ship_name } from "lib/shipnames";
-import { Ship, defaultShip } from "lib/entities";
+import { Ship } from "lib/entities";
+import type { AddShipMsg } from "generated/AddShipMsg";
 import { Team, TEAMS, TEAM_CSS } from "lib/teams";
 import { MAX_SQUADRON, batchNames, gridPositions, sizeAfterMove } from "lib/squadrons";
 import { useSquadronsShown } from "lib/useSquadrons";
@@ -114,6 +117,8 @@ function featuresOnFor(ship: Ship, design: ShipDesignTemplate | undefined): numb
 function SoftwareEditor(args: {
   software: Software[];
   processing: number;
+  /** Whether she may be left with no program: the server gives a ship with none her design's. */
+  canBeEmpty: boolean;
   onChange: (software: Software[]) => void;
 }) {
   const [kind, setKind] = useState<SoftwareKind>("Evade");
@@ -142,7 +147,12 @@ function SoftwareEditor(args: {
             <button
               type="button"
               className="software-remove"
-              title={`Remove ${softwareLabel(installed)}`}
+              disabled={args.software.length === 1 && !args.canBeEmpty}
+              title={
+                args.software.length === 1 && !args.canBeEmpty
+                  ? "A ship needs at least one program"
+                  : `Remove ${softwareLabel(installed)}`
+              }
               onClick={() =>
                 args.onChange(args.software.filter((other) => !sameSoftware(other, installed)))
               }
@@ -437,8 +447,6 @@ export const AddShip: React.FC<AddShipProps> = () => {
       const design: string = addShipData.design;
       setAddShipData({ ...addShipData, design: design });
 
-      const ship = placed.find((held) => held.name === name) ?? defaultShip();
-
       // Groups flatten to a dense list here: `weapon_id` stays a 0-based index
       // into the ship's weapons, exactly as FireAction and BoostTarget assume,
       // and `gunnery` is emitted index-aligned with it so weapon N and the
@@ -459,8 +467,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
       // ship keeps inheriting from its design rather than freezing a copy.
       const armament = sameWeapons(weapons, designWeapons) ? undefined : weapons;
 
-      const revision = {
-        ...ship,
+      const revision: AddShipMsg = {
         name,
         position,
         velocity,
@@ -470,21 +477,26 @@ export const AddShip: React.FC<AddShipProps> = () => {
         active_sensors: addShipData.activeSensors,
         transmitting: addShipData.transmitting,
         team: addShipData.team ?? undefined,
-        controller: aiCrews && addShipData.ai ? ("AI" as const) : undefined,
+        controller: aiCrews && addShipData.ai ? "AI" : undefined,
         orders: addShipData.orders.trim() === "" ? undefined : addShipData.orders.trim(),
-        // Sent only when it differs from the design's own, so an unmodified
-        // ship keeps inheriting its loadout.
-        software: sameSoftwareList(addShipData.software, shipDesignTemplates[design]?.software ?? [])
-          ? undefined
-          : addShipData.software,
+        // A new ship with her design's own loadout leaves it out and inherits
+        // it. For a ship already placed, left out means she keeps what she has.
+        software:
+          !shipNames.includes(name) &&
+          sameSoftwareList(addShipData.software, shipDesignTemplates[design]?.software ?? [])
+            ? undefined
+            : addShipData.software,
         features_on: addShipData.featuresOn,
         // Into the carrier's berth rather than space: the scenario file's
         // `aboard`. Only for a new ship; one on the plot stays there.
         aboard: shipNames.includes(name) ? undefined : (addShipData.aboard ?? undefined),
         reserve: addShipData.reserve,
+        // Everything she is to carry, in her mounts and stores together. Left
+        // out, she keeps what she has or, if new or refitted, takes what her
+        // design carries.
+        magazine:
+          Object.keys(addShipData.munitions).length === 0 ? undefined : { ...carried, ...addShipData.munitions },
       };
-      const munitions =
-        Object.keys(addShipData.munitions).length === 0 ? undefined : { ...carried, ...addShipData.munitions };
 
       setBatchProblem(null);
       const berthsFree = carriers.find((c) => c.name === addShipData.aboard)?.flight_deck?.berths_free;
@@ -505,7 +517,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
         const names = batchNames(name, batchCount, shipNames);
         const spacing = Math.max(0, Number(batch.spacing) || 0) * POSITION_SCALE;
         gridPositions(position, batchCount, spacing).forEach((at, i) =>
-          addShip({ ...revision, name: names[i], position: at }, munitions),
+          addShip({ ...revision, name: names[i], position: at }),
         );
         // After the ships exist: the server puts only ships it has in a
         // squadron, and it takes requests in the order they were sent.
@@ -513,13 +525,13 @@ export const AddShip: React.FC<AddShipProps> = () => {
           setSquadron(names, squadronName);
         }
       } else {
-        addShip(revision, munitions);
+        addShip(revision);
       }
       setAddShipData(initialTemplate);
       setBatch({ ...batch, count: "1" });
       shipNameRef.current!.style.color = "black";
     },
-    [addShipData, entities, placed, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers, aiCrews, squadronsShown, carried],
+    [addShipData, entities, initialTemplate, shipNameRef, shipDesignTemplates, batch, batchCount, shipNames, carriers, aiCrews, squadronsShown, carried],
   );
 
   // Changing the design changes the allowance, the default armament and, for a
@@ -726,6 +738,7 @@ export const AddShip: React.FC<AddShipProps> = () => {
             <SoftwareEditor
               software={addShipData.software}
               processing={shipDesignTemplates[addShipData.design]?.computer ?? 0}
+              canBeEmpty={(shipDesignTemplates[addShipData.design]?.software ?? []).length === 0}
               onChange={(software) => setAddShipData({...addShipData, software})}
             />
           </div>
@@ -1172,11 +1185,10 @@ function HardpointList(args: {
       // Choosing a single weapon makes the mount uniform again.  Clearing the
       // gun list matters: leaving it would show the new kind while still
       // writing the old guns.
-      replaceRow(index, { ...group, kind, guns: undefined });
+      replaceRow(index, { ...group, kind: kind as WeaponType, guns: undefined });
     },
     [args.groups, replaceRow],
   );
-
 
   // Zero is allowed so the field can be cleared mid-edit; a zero-count row
   // simply contributes no weapons.
@@ -1450,10 +1462,10 @@ const WeaponDetailDialog = (props: {
     }
   };
 
-  const setGunKind = (gunIndex: number, kind: string) =>
+  const setGunKind = (gunIndex: number, kind: WeaponType) =>
     commit(guns.map((gun, n) => (n === gunIndex ? { ...gun, kind } : gun)));
 
-  const toggleModifier = (gunIndex: number, modifier: string) =>
+  const toggleModifier = (gunIndex: number, modifier: WeaponModifier) =>
     commit(
       guns.map((gun, n) => {
         if (n !== gunIndex) {
@@ -1503,7 +1515,7 @@ const WeaponDetailDialog = (props: {
                 className="select-dropdown control-input"
                 aria-label={"Gun " + (gunIndex + 1) + " weapon"}
                 value={gun.kind}
-                onChange={(event) => setGunKind(gunIndex, event.target.value)}
+                onChange={(event) => setGunKind(gunIndex, event.target.value as WeaponType)}
               >
                 {!WEAPON_KINDS.includes(gun.kind) && (
                   <option value={gun.kind}>{weaponKindLabel(gun.kind)}</option>

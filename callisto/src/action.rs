@@ -542,6 +542,10 @@ pub enum ShipAction {
   ComputerRepair {
     system: ShipSystem,
   },
+  /// Anti-action: call the repair drones back from this system.
+  DeleteComputerRepair {
+    system: ShipSystem,
+  },
   /// Offline System (Core Rulebook p. 171): power something down to free its
   /// draw, or bring it back. The book charges a round either way, and an
   /// Engineer (power) check to shut things down.
@@ -702,6 +706,10 @@ pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
             current_actions
               .retain(|action| !matches!(action, ShipAction::ComputerRepair { system: s } if *s == system));
             current_actions.push(next_action.clone());
+          }
+          ShipAction::DeleteComputerRepair { system } => {
+            current_actions
+              .retain(|action| !matches!(action, ShipAction::ComputerRepair { system: s } if *s == system));
           }
           // A sensor action replaces that operator's previous one. Another
           // operator's stands: they are two people, and each gets a turn.
@@ -1031,6 +1039,24 @@ mod tests {
       vec![("Exec".to_string(), vec![ShipAction::DeleteReloadAction { weapon_id: 1 }])],
     );
     assert_eq!(queued(&entities), vec![reload(0), fire]);
+  }
+
+  /// The repair drones go to a system once however often they are sent, and
+  /// calling them back from it leaves their other systems alone.
+  #[test]
+  fn repair_drones_are_sent_once_and_can_be_called_back() {
+    let mut entities = Entities::default();
+    let send = |system| ShipAction::ComputerRepair { system };
+    let both = vec![send(ShipSystem::Sensors), send(ShipSystem::Armor)];
+    merge(&mut entities, vec![("Exec".to_string(), both.clone())]);
+    merge(&mut entities, vec![("Exec".to_string(), both.clone())]);
+    assert_eq!(entities.actions, vec![("Exec".to_string(), both)]);
+
+    let call_back = ShipAction::DeleteComputerRepair {
+      system: ShipSystem::Sensors,
+    };
+    merge(&mut entities, vec![("Exec".to_string(), vec![call_back])]);
+    assert_eq!(entities.actions, vec![("Exec".to_string(), vec![send(ShipSystem::Armor)])]);
   }
 
   /// A carrier's launch list is one order: resent, it replaces the last;

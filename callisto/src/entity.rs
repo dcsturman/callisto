@@ -926,6 +926,7 @@ impl Entities {
         | ShipAction::OverloadPlant { .. }
         | ShipAction::Repair { .. }
         | ShipAction::ComputerRepair { .. }
+        | ShipAction::DeleteComputerRepair { .. }
         | ShipAction::SetPower { .. }
         | ShipAction::LeadershipCheck { .. }
         | ShipAction::ReviveWatch { .. }
@@ -2403,7 +2404,7 @@ impl Entities {
         let boost = boost_for_sensor(boost_map, ship_name, operator);
         effects.append(&mut match action {
           // Not a sensor action; handled with the engineers' orders.
-          ShipAction::ComputerRepair { .. } => continue,
+          ShipAction::ComputerRepair { .. } | ShipAction::DeleteComputerRepair { .. } => continue,
           ShipAction::JamMissiles { .. } => self.jam_missiles(ship_name, operator, boost, rng),
           ShipAction::BreakSensorLock { target, .. } => {
             self.break_sensor_lock(ship_name, target, operator, &reverse_sensor_locks, boost, rng)
@@ -4293,6 +4294,7 @@ impl Entities {
           | ShipAction::OverloadPlant { .. }
           | ShipAction::Repair { .. }
           | ShipAction::ComputerRepair { .. }
+          | ShipAction::DeleteComputerRepair { .. }
           | ShipAction::SetPower { .. }
           | ShipAction::LeadershipCheck { .. }
           | ShipAction::ReviveWatch { .. }

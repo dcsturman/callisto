@@ -1,5 +1,6 @@
 import {updateActions} from "lib/serverManager";
-import {EntityList, ShipSystem, findShip} from "lib/entities";
+import {EntityList, ShipSystem, ShipSystemName, findShip} from "lib/entities";
+import {WeaponType} from "lib/weapon";
 import {createSlice, PayloadAction} from "@reduxjs/toolkit";
 import type {Warhead} from "lib/warheads";
 import {
@@ -41,6 +42,7 @@ const newShipAction = () => {
     unreload: [] as number[],
     engineers: [] as EngineerState[],
     computerRepairs: [] as ShipSystem[],
+    clearComputerRepairs: [] as ShipSystem[],
     leadershipCheck: null as { boosts: BoostTarget[] } | null,
     reviveWatch: null as number | null,
     clearRevive: false,
@@ -315,13 +317,13 @@ export const actionsSlice = createSlice({
         weapon_id: number;
         target: string;
         entities: EntityList;
-        called_shot?: string;
+        called_shot?: ShipSystemName;
         /**
          * Which weapon type in the mount is firing. A mixed turret may only use
          * one type per round, so it has to be named; omitted for a uniform
          * mount, which has no choice to make.
          */
-        firing_kind?: string;
+        firing_kind?: WeaponType;
       }>
     ) => {
       const entities = item.payload.entities;
@@ -408,7 +410,7 @@ export const actionsSlice = createSlice({
     },
     updateFireCalledShot: (
       state,
-      item: PayloadAction<{shipName: string; index: number; system: string | null}>
+      item: PayloadAction<{shipName: string; index: number; system: ShipSystemName | null}>
     ) => {
       state[item.payload.shipName].fire[item.payload.index].called_shot_system =
         item.payload.system;
@@ -491,11 +493,11 @@ export const actionsSlice = createSlice({
     ) => {
       state[item.payload.shipName] ??= newShipAction();
       const ship = state[item.payload.shipName];
-      ship.computerRepairs ??= [];
-      ship.computerRepairs = ship.computerRepairs.filter((system) => system !== item.payload.system);
-      if (item.payload.repair) {
-        ship.computerRepairs.push(item.payload.system);
-      }
+      const others = (systems: ShipSystem[] | undefined) =>
+        (systems ?? []).filter((system) => system !== item.payload.system);
+      ship.computerRepairs = others(ship.computerRepairs);
+      ship.clearComputerRepairs = others(ship.clearComputerRepairs);
+      (item.payload.repair ? ship.computerRepairs : ship.clearComputerRepairs).push(item.payload.system);
       updateActions(state);
     },
     /**

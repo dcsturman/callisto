@@ -1,4 +1,3 @@
-import type {Magazine} from "../generated/Magazine";
 import {
   Weapon,
   CompressedWeapon,
@@ -12,10 +11,9 @@ import {spinalLabel, spinalTl, spinalTons} from "./spinal";
 // Type-only: `lib/entities` sits in an import cycle with the Redux slices, and
 // a value import from here would drag this module into it.
 import type {Ship} from "./entities";
-// Type-only for the same reason: CrewBuilder reaches back into `lib/entities`.
-import type {Crew} from "components/controls/CrewBuilder";
-import {ShipFeature} from "lib/power";
-import {Software} from "lib/software";
+import type {ShipDesignTemplate} from "generated/ShipDesignTemplate";
+
+export type {ShipDesignTemplate};
 
 /**
  * Readable names for screen types, which travel the wire as Rust enum variant
@@ -39,72 +37,7 @@ export const describeScreens = (screens: string[] | undefined): string[] => {
   });
 };
 
-export interface ShipDesignTemplate {
-  name: string;
-  displacement: number;
-  /**
-   * Purchase price in millions of credits, from the design's data sheet.
-   * Absent where it has not been confirmed. For building and balancing
-   * scenarios by price.
-   */
-  cost_mcr?: number;
-  hull: number;
-  armor: number;
-  maneuver: number;
-  jump: number;
-  power: number;
-  fuel: number;
-  crew: number;
-  sensors: string;
-  stealth: string | null;
-  countermeasures: string | null;
-  computer: number;
-  /** A streamlined hull, able to land on a planet. Absent means not. */
-  streamlined?: boolean;
-  /**
-   * The crew this ship flies with, for a design that is one particular ship
-   * rather than a class -- HMS Executor is one hull with one crew.
-   *
-   * Absent on class designs, where there is no such thing as "the" crew. Fields
-   * the server omits when zero or empty (leadership, screen_gunnery) come back
-   * missing, so merge onto a `createCrew()` base rather than using it raw.
-   */
-  crew_skills?: Crew | null;
-  weapons: Weapon[];
-  /** Everything it carries to shoot, in its mounts and stores together. Absent means the usual load for its weapons. */
-  magazine?: Magazine;
-  /** Directed defensive systems. Omitted from the wire when the design has none. */
-  screens?: string[];
-  /**
-   * Everything else the hull is fitted with: a holographic hull, repair
-   * drones. The ones that draw Power are switchable from the engineer's
-   * power board; the rest are simply aboard.
-   */
-  features?: ShipFeature[];
-  /** The software the design is sold with. */
-  software?: Software[];
-  /** Jump Control Specialisation: +5 Processing for Jump Control only. */
-  computer_bis?: boolean;
-  /** Hardened against ion weapons. */
-  computer_fib?: boolean;
-  /** Radiation shielding: the crew's radiation DM grows per 40% of hull lost, not 10% (HG p. 31). */
-  radiation_shielding?: boolean;
-  /** Energy Efficient advantages on the manoeuvre drive: 25% less Power each. */
-  drive_energy_efficient?: number;
-  /** Energy Efficient advantages on each kind of screen: 25% less Power each. */
-  screen_energy_efficient?: {[kind: string]: number};
-  /** A planetoid hull, which can use only part of its tonnage (HG p. 11). */
-  hull_configuration?: "Planetoid" | "BufferedPlanetoid";
-  /** The frozen watch: spare crew in low berths the captain can revive (HG p. 27). */
-  frozen_watch?: number;
-  tl: number;
-  // Both are free-form and optional on the Rust side (`Option<String>`, omitted
-  // from the wire when unset).  Used only to organize the design picker.
-  role?: string | null;
-  source?: string | null;
-}
-
-export const defaultShipDesignTemplate = () => {
+export const defaultShipDesignTemplate = (): ShipDesignTemplate => {
   return {
     name: "",
     displacement: 0,
@@ -115,11 +48,8 @@ export const defaultShipDesignTemplate = () => {
     power: 0,
     fuel: 0,
     crew: 0,
-    sensors: "",
-    stealth: null,
-    countermeasures: null,
+    sensors: "Basic",
     computer: 0,
-    crew_skills: null,
     weapons: [],
     tl: 0,
   };
@@ -138,7 +68,7 @@ export const compressedWeapons = (weapons: Weapon[] | null) => {
       accumulator[weapon_name].total += 1;
     } else {
       accumulator[weapon_name] = {
-        kind: weapon.kind ?? weaponKinds(weapon)[0] ?? "",
+        kind: weaponKinds(weapon)[0],
         mount: weapon.mount,
         total: 1,
         mounts: weaponMounts(weapon),

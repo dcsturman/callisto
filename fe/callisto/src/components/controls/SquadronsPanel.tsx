@@ -50,7 +50,7 @@ export function SquadronsPanel(args: { onlyTeam?: string | null }) {
     args.onlyTeam ??
     selectionTeam ??
     (chosenTeam != null && teams.includes(chosenTeam) ? chosenTeam : teams[0] ?? UNALIGNED);
-  const teamOrNull = team === UNALIGNED ? null : team;
+  const teamOrNull = TEAMS.find((name) => name === team) ?? null;
 
   const [chosenTarget, setTarget] = useState<string>("");
   const [newName, setNewName] = useState("");
@@ -119,7 +119,7 @@ export function SquadronsPanel(args: { onlyTeam?: string | null }) {
           className="team-select squadrons-team"
           aria-label="Team"
           value={team}
-          style={{ color: teamOrNull ? TEAM_CSS[teamOrNull as keyof typeof TEAM_CSS] : undefined }}
+          style={{ color: teamOrNull ? TEAM_CSS[teamOrNull] : undefined }}
           onChange={(e) => {
             setChosenTeam(e.target.value);
             setSelected([]);

@@ -1,7 +1,7 @@
 import {describe, expect, test} from "vitest";
 
 import {attackingGuns, gunReaches, gunRule} from "lib/gunnery";
-import {Weapon} from "lib/weapon";
+import {Gun, Weapon, WeaponModifier, WeaponType} from "lib/weapon";
 import {BANDS, Band, RANGE_BAND_RULES, mountClassOf} from "lib/weaponRules";
 
 const turret = (kind: string, count = 1): Weapon =>
@@ -66,14 +66,14 @@ describe("what a mount can reach", () => {
   });
 
   test("guns of one type fire with the first one's upgrades", () => {
-    const guns = [{kind: "Beam"}, {kind: "Pulse"}, {kind: "Pulse", modifiers: ["LongRange", "Accurate"]}];
+    const guns: Gun[] = [{kind: "Beam"}, {kind: "Pulse"}, {kind: "Pulse", modifiers: ["LongRange", "Accurate"]}];
     const [, pulse] = attackingGuns({mount: {Turret: 3}, guns}, 1_000);
     expect([pulse.rule.maxRange, pulse.rule.hitMod]).toEqual(["Long", 2]);
   });
 });
 
 describe("upgrades and small craft", () => {
-  const upgraded = (kind: string, ...modifiers: string[]): Weapon => ({kind, mount: {Turret: 1}, modifiers});
+  const upgraded = (kind: WeaponType, ...modifiers: WeaponModifier[]): Weapon => ({kind, mount: {Turret: 1}, modifiers});
 
   test("Long Range adds a band, to Very Long at most", () => {
     expect(maxBand(upgraded("Beam", "LongRange"), 1_000)).toBe("Long");
@@ -98,7 +98,7 @@ describe("upgrades and small craft", () => {
   });
 
   test("Accurate and Inaccurate move the weapon's own DM", () => {
-    const dm = (...modifiers: string[]) => gunRule({kind: "Pulse", modifiers}, {Turret: 1}, 1_000)?.hitMod;
+    const dm = (...modifiers: WeaponModifier[]) => gunRule({kind: "Pulse", modifiers}, {Turret: 1}, 1_000)?.hitMod;
     expect(dm()).toBe(2);
     expect(dm("Accurate")).toBe(3);
     expect(dm("Inaccurate")).toBe(1);
@@ -124,6 +124,6 @@ describe("mount classes", () => {
     expect(mountClassOf({Bay: "Medium"})).toBe("MediumBay");
     expect(mountClassOf("Barbette")).toBe("Barbette");
     expect(mountClassOf("FixedMount")).toBe("Fixed");
-    expect(mountClassOf("Trebuchet")).toBeNull();
+    expect(mountClassOf("Trebuchet" as never)).toBeNull();
   });
 });

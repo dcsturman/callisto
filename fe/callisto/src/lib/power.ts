@@ -4,6 +4,13 @@
  */
 import {Weapon, spinalOf, weaponGuns, weaponToString} from "lib/weapon";
 import {MOUNT_POWER, mountClassOf, weaponRule} from "lib/weaponRules";
+import type {FeatureKind} from "generated/FeatureKind";
+import type {PowerSystem} from "generated/PowerSystem";
+import type {ScreenType} from "generated/ScreenType";
+import type {ShipDesignTemplate} from "generated/ShipDesignTemplate";
+import type {ShipFeature} from "generated/ShipFeature";
+
+export type {FeatureKind, PowerSystem, ShipFeature};
 
 /** The parts of a ship this module needs. */
 export interface PoweredShip {
@@ -44,16 +51,6 @@ export const availablePower = (ship: PoweredShip): number =>
 // have to agree: the server decides what a ship can actually do, and a board
 // that disagreed with it would be worse than no board.
 
-/** One call on the plant, as the server names them. */
-export type PowerSystem =
-  | "Basic"
-  | "Sensors"
-  | "Maneuver"
-  | "Jump"
-  | {Weapon: number}
-  | {Screens: string}
-  | {Feature: number};
-
 /**
  * A queued power switch in words, for the engineer who will make it:
  * "Power: sensors off", "Power: basic systems to half".
@@ -82,36 +79,6 @@ export const powerSystemKey = (system: PowerSystem): string =>
       : "Screens" in system
         ? `screens-${system.Screens}`
         : `feature-${system.Feature}`;
-
-/**
- * Something a design carries that is not a drive, a sensor suite, a gun or
- * software.
- *
- * A feature that draws Power is a system the engineer can switch and appears
- * on the power board; one that draws none is a fitting -- repair drones are
- * aboard or they are not, and there is nothing to switch.
- */
-export interface ShipFeature {
-  name: string;
-  power?: number;
-  default_on?: boolean;
-  /** What the rules know it as, where they know it at all. */
-  kind?: FeatureKind;
-}
-
-/**
- * A feature the rules reach for by name. The carrier facilities carry the
- * largest craft they take and how many there are (High Guard pp. 57, 61-63).
- */
-export type FeatureKind =
-  | "RepairDrones"
-  | "HolographicHull"
-  | "HolographicControls"
-  | {DockingSpace: {craft_tons: number; count?: number}}
-  | {FullHangar: {craft_tons: number; count?: number}}
-  | {LaunchTube: {craft_tons: number; count?: number}}
-  | {RecoveryDeck: {craft_tons: number; count?: number}}
-  | {DockingClamp: {max_tons: number; count?: number}};
 
 /** One line of the budget. */
 export interface PowerLine {
@@ -155,7 +122,7 @@ export const samePowerSystem = (a: PowerSystem, b: PowerSystem): boolean => {
 };
 
 /** What one screen of each kind draws (High Guard p. 41). */
-const SCREEN_POWER: {[kind: string]: number} = {Meson: 30, NuclearDamper: 20};
+const SCREEN_POWER: Record<ScreenType, number> = {Meson: 30, NuclearDamper: 20};
 
 /** Every screen of a kind, as the power board names them. */
 export const screensName = (kind: string): string =>
@@ -215,9 +182,9 @@ export interface PowerBudgetDesign {
   maneuver: number;
   jump: number;
   features?: ShipFeature[];
-  screens?: string[];
+  screens?: ScreenType[];
   /** Energy Efficient advantages on each kind of screen. */
-  screen_energy_efficient?: {[kind: string]: number};
+  screen_energy_efficient?: ShipDesignTemplate["screen_energy_efficient"];
   /** Energy Efficient advantages on the manoeuvre drive. */
   drive_energy_efficient?: number;
   /** A planetoid hull, which can use only part of its tonnage. */
@@ -285,7 +252,7 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
   });
 
   // Screens run with the guns, one line for each kind.
-  for (const kind of Object.keys(SCREEN_POWER)) {
+  for (const kind of Object.keys(SCREEN_POWER) as ScreenType[]) {
     const count = (design.screens ?? []).filter((screen) => screen === kind).length;
     if (count === 0) {
       continue;

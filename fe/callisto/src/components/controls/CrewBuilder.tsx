@@ -1,35 +1,8 @@
 import * as React from "react";
+import type {Crew} from "generated/Crew";
+import type {Engineer} from "generated/Engineer";
 
-/** One engineer on the crew, rated in each of an engineer's skills. */
-export interface Engineer {
-  jump?: number;
-  power?: number;
-  maneuver?: number;
-  /** Repairs weapons, sensors and the bridge. */
-  mechanic?: number;
-  /** Electronics (remote ops): flying the repair drones. */
-  remote_ops?: number;
-  /** Recorded; nothing calls for it yet. */
-  life_support?: number;
-}
-
-/**
- * The crew aboard.
- *
- * Sensor operators and engineers are lists: a ship can carry several of each,
- * and the second one is another pair of hands with their own skills rather
- * than a bonus on the first one's. The server omits skills that are zero, so
- * every field here reads through a default.
- */
-export interface Crew {
-  pilot: number;
-  /** The pilot's own Gunner skill, for a mount they fire from the helm. */
-  pilot_gunnery?: number;
-  sensors: number[];
-  engineers: Engineer[];
-  gunnery: number[];
-  leadership: number;
-}
+export type {Crew, Engineer};
 
 export const createCrew = (num_gunners: number = 0): Crew => ({
   pilot: 0,

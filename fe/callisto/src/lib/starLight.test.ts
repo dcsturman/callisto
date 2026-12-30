@@ -9,7 +9,6 @@ function body(name: string, mass: number, position: [number, number, number], co
     position,
     color,
     velocity: [0, 0, 0],
-    primary: null,
     radius: 1e6,
     gravity_radius_2: 0,
     gravity_radius_1: 0,

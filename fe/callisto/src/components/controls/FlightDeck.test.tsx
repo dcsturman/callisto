@@ -78,7 +78,7 @@ const sirocco = (embarked: Ship[], extra: Partial<Ship> = {}) =>
 
 const show = (ship: Ship) => {
   store.dispatch(
-    setEntities({ ships: [ship], missiles: [], planets: [], metadata: { name: "test", description: "" }, filename: "" }),
+    setEntities({ ships: [ship], missiles: [], planets: [], metadata: { name: "test", description: "", owner: "" }, filename: "", round: 1 }),
   );
   act(() => {
     root.render(
