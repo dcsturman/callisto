@@ -85,6 +85,11 @@ name = "callisto"
 path = "src/main.rs"
 required-features = ["server"]
 
+[[test]]
+name = "webserver"
+path = "tests/webserver.rs"
+required-features = ["server"]
+
 [lib]
 name = "callisto"
 path = "src/lib.rs"

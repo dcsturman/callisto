@@ -64,6 +64,13 @@ jobs:
         working-directory: ./ai-ships
         run: cargo clippy --all-targets -- -D warnings
 
+      # Clippy passes over the crates that these two link, and the backend's own
+      # checks build it with the server parts.
+      - name: Clippy, the backend's rules without its server parts
+        if: ${{ !cancelled() }}
+        working-directory: ./callisto
+        run: cargo clippy --lib --no-default-features -- -D warnings
+
       - name: Clippy, training
         if: ${{ !cancelled() }}
         working-directory: ./rl-env
