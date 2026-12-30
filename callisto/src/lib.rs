@@ -64,6 +64,8 @@ mod cov_util;
 pub mod unit_tests;
 
 use entity::MetaData;
+use futures::future::BoxFuture;
+use futures::FutureExt;
 use google_cloud_auth::credentials::{AccessTokenCredentials, Builder as CredentialsBuilder};
 use google_cloud_auth::errors::CredentialsError;
 use google_cloud_gax::paginator::ItemPaginator;
@@ -278,10 +280,15 @@ pub async fn google_access_token(credentials: &AccessTokenCredentials) -> Result
   }
 }
 
+/// A request to GCS under way.
+type GcsFuture<'a, T> = BoxFuture<'a, google_cloud_storage::Result<T>>;
+
 /// The two halves of Google's storage library.
 ///
-/// The library's requests for reading and writing are tens of kilobytes as futures, so the methods put them on the heap
-/// rather than in the future of everything that calls them.
+/// The methods return boxed futures for two reasons. The library's requests for reading and writing are tens of
+/// kilobytes as futures, which would otherwise be part of the future of everything that calls them. And Rust compiles an
+/// `async fn` in each crate that uses it, but a boxed future only here. Without the boxes, the AI service compiles
+/// Google's library again, about as much code as its own.
 #[derive(Clone)]
 struct GcsClient {
   /// What both halves sign in with. Kept so that [`gcs_client`] can tell when they no longer work.
@@ -300,23 +307,26 @@ impl GcsClient {
   ///
   /// # Errors
   /// Returns an error if there are no usable credentials, or a client can't be built.
-  async fn new() -> Result<Self, std::io::Error> {
-    let sign_in_error = |e: &dyn std::fmt::Display| {
-      std::io::Error::other(format!(
-        "Error {e} authenticating with GCS. Did you do `gcloud auth application-default login` before running?"
-      ))
-    };
-    let credentials = CredentialsBuilder::default()
-      .build_access_token_credentials()
-      .map_err(|e| sign_in_error(&e))?;
-    // Building the credentials does not check them. Fetching a token does, and the credentials keep it for the first
-    // requests.
-    google_access_token(&credentials).await.map_err(|e| sign_in_error(&e))?;
+  fn new() -> BoxFuture<'static, Result<Self, std::io::Error>> {
+    async move {
+      let sign_in_error = |e: &dyn std::fmt::Display| {
+        std::io::Error::other(format!(
+          "Error {e} authenticating with GCS. Did you do `gcloud auth application-default login` before running?"
+        ))
+      };
+      let credentials = CredentialsBuilder::default()
+        .build_access_token_credentials()
+        .map_err(|e| sign_in_error(&e))?;
+      // Building the credentials does not check them. Fetching a token does, and the credentials keep it for the first
+      // requests.
+      google_access_token(&credentials).await.map_err(|e| sign_in_error(&e))?;
 
-    // Building the client asks Google one more question about the credentials.
-    tokio::time::timeout(GOOGLE_SIGN_IN_TIMEOUT, Self::with_endpoint(credentials, None))
-      .await
-      .map_err(|_| sign_in_error(&GoogleTokenError::TimedOut))?
+      // Building the client asks Google one more question about the credentials.
+      tokio::time::timeout(GOOGLE_SIGN_IN_TIMEOUT, Self::with_endpoint(credentials, None))
+        .await
+        .map_err(|_| sign_in_error(&GoogleTokenError::TimedOut))?
+    }
+    .boxed()
   }
 
   /// Build both halves with our retry and time limits.
@@ -362,19 +372,22 @@ impl GcsClient {
   ///
   /// # Errors
   /// Returns an error if the object doesn't exist or GCS can't be reached.
-  async fn read(&self, path: &GcsPath<'_>) -> google_cloud_storage::Result<(Vec<u8>, i64)> {
-    // An object stored compressed is read as what was compressed.
-    let request = self
-      .storage
-      .read_object(&path.bucket, path.object)
-      .with_automatic_decompression(true);
-    let mut response = Box::pin(request.send()).await?;
-    let generation = response.object().generation;
-    let mut contents = Vec::new();
-    while let Some(chunk) = response.next().await {
-      contents.extend_from_slice(&chunk?);
+  fn read<'a>(&'a self, path: &'a GcsPath<'a>) -> GcsFuture<'a, (Vec<u8>, i64)> {
+    async move {
+      // An object stored compressed is read as what was compressed.
+      let request = self
+        .storage
+        .read_object(&path.bucket, path.object)
+        .with_automatic_decompression(true);
+      let mut response = request.send().await?;
+      let generation = response.object().generation;
+      let mut contents = Vec::new();
+      while let Some(chunk) = response.next().await {
+        contents.extend_from_slice(&chunk?);
+      }
+      Ok((contents, generation))
     }
-    Ok((contents, generation))
+    .boxed()
   }
 
   /// Write a whole object, replacing any there is.
@@ -385,13 +398,16 @@ impl GcsClient {
   ///
   /// # Errors
   /// Returns an error if GCS can't be reached or refuses the write.
-  async fn write(&self, path: &GcsPath<'_>, contents: Vec<u8>) -> google_cloud_storage::Result<()> {
-    let request = self
-      .storage
-      .write_object(&path.bucket, path.object, bytes::Bytes::from(contents))
-      .set_content_type(GCS_CONTENT_TYPE);
-    Box::pin(request.send_buffered()).await?;
-    Ok(())
+  fn write<'a>(&'a self, path: &'a GcsPath<'a>, contents: Vec<u8>) -> GcsFuture<'a, ()> {
+    async move {
+      let request = self
+        .storage
+        .write_object(&path.bucket, path.object, bytes::Bytes::from(contents))
+        .set_content_type(GCS_CONTENT_TYPE);
+      Box::pin(request.send_buffered()).await?;
+      Ok(())
+    }
+    .boxed()
   }
 
   /// Write a whole object only if its live generation is `expected`.
@@ -407,27 +423,30 @@ impl GcsClient {
   /// # Errors
   /// Returns `GenerationWriteError::PreconditionFailed` if another generation is live, and
   /// `GenerationWriteError::Other` for any other failure.
-  async fn write_if_generation(
-    &self, path: &GcsPath<'_>, contents: Vec<u8>, expected: i64,
-  ) -> Result<i64, GenerationWriteError> {
-    let request = self
-      .storage
-      .write_object(&path.bucket, path.object, bytes::Bytes::from(contents))
-      .set_content_type(GCS_CONTENT_TYPE)
-      .set_if_generation_match(expected)
-      // A second try after a lost answer could be refused because of our own first write, which would look like someone
-      // else's. So the caller, who re-reads, decides about trying again.
-      .with_idempotency(false);
-    Box::pin(request.send_buffered())
-      .await
-      .map(|object| object.generation)
-      .map_err(|e| {
-        if e.http_status_code() == Some(HTTP_PRECONDITION_FAILED) {
-          GenerationWriteError::PreconditionFailed
-        } else {
-          GenerationWriteError::Other(Box::new(e))
-        }
-      })
+  fn write_if_generation<'a>(
+    &'a self, path: &'a GcsPath<'a>, contents: Vec<u8>, expected: i64,
+  ) -> BoxFuture<'a, Result<i64, GenerationWriteError>> {
+    async move {
+      let request = self
+        .storage
+        .write_object(&path.bucket, path.object, bytes::Bytes::from(contents))
+        .set_content_type(GCS_CONTENT_TYPE)
+        .set_if_generation_match(expected)
+        // A second try after a lost answer could be refused because of our own first write, which would look like someone
+        // else's. So the caller, who re-reads, decides about trying again.
+        .with_idempotency(false);
+      Box::pin(request.send_buffered())
+        .await
+        .map(|object| object.generation)
+        .map_err(|e| {
+          if e.http_status_code() == Some(HTTP_PRECONDITION_FAILED) {
+            GenerationWriteError::PreconditionFailed
+          } else {
+            GenerationWriteError::Other(Box::new(e))
+          }
+        })
+    }
+    .boxed()
   }
 
   /// List every object in a bucket with the time it was last changed.
@@ -440,14 +459,17 @@ impl GcsClient {
   ///
   /// # Errors
   /// Returns an error if the bucket doesn't exist or GCS can't be reached.
-  async fn list(&self, bucket: &str) -> google_cloud_storage::Result<Vec<(String, Option<i64>)>> {
-    let mut objects = self.control.list_objects().set_parent(bucket).by_item();
-    let mut listing = Vec::new();
-    while let Some(object) = objects.next().await {
-      let object = object?;
-      listing.push((object.name, object.update_time.map(|time| time.seconds())));
+  fn list<'a>(&'a self, bucket: &'a str) -> GcsFuture<'a, Vec<(String, Option<i64>)>> {
+    async move {
+      let mut objects = self.control.list_objects().set_parent(bucket).by_item();
+      let mut listing = Vec::new();
+      while let Some(object) = objects.next().await {
+        let object = object?;
+        listing.push((object.name, object.update_time.map(|time| time.seconds())));
+      }
+      Ok(listing)
     }
-    Ok(listing)
+    .boxed()
   }
 
   /// The time an object was last changed.
@@ -460,15 +482,18 @@ impl GcsClient {
   ///
   /// # Errors
   /// Returns an error if the object doesn't exist or GCS can't be reached.
-  async fn last_modified(&self, path: &GcsPath<'_>) -> google_cloud_storage::Result<Option<i64>> {
-    let object = self
-      .control
-      .get_object()
-      .set_bucket(&path.bucket)
-      .set_object(path.object)
-      .send()
-      .await?;
-    Ok(object.update_time.map(|time| time.seconds()))
+  fn last_modified<'a>(&'a self, path: &'a GcsPath<'a>) -> GcsFuture<'a, Option<i64>> {
+    async move {
+      let object = self
+        .control
+        .get_object()
+        .set_bucket(&path.bucket)
+        .set_object(path.object)
+        .send()
+        .await?;
+      Ok(object.update_time.map(|time| time.seconds()))
+    }
+    .boxed()
   }
 }
 

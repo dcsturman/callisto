@@ -18,6 +18,7 @@ on:
       # The AI service's tests play with these files.
       - "callisto/ship_templates/**"
       - "callisto/scenarios/**"
+      - "callisto/tests/scenarios/**"
       - ".github/workflows/ai-ships-pull-request.yml"
   pull_request:
     branches:
