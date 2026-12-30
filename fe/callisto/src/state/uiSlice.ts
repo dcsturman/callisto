@@ -94,7 +94,9 @@ const initialState: UISlice  = {
     proposedPlan: null,
     showResults: false,
     events: null,
-    cameraPos: [-100, 0, 0],
+    // Just off the map's x axis: from a point on the line itself,
+    // software rendering can fill half the view with it.
+    cameraPos: [-100, 0.5, 0],
     cameraQuaternion: INITIAL_QUATERNION,
     gravityWells: false,
     jumpDistance: false,

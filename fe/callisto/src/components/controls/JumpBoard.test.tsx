@@ -12,7 +12,7 @@ import { Provider } from "react-redux";
 import { store } from "state/store";
 import { JumpBoard } from "components/controls/JumpBoard";
 import { setEntities, setTemplates } from "state/serverSlice";
-import { Ship } from "lib/entities";
+import { Planet, Ship } from "lib/entities";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -27,12 +27,12 @@ const courier = {
   plan: [[[0, 0, 0], 0]],
 } as unknown as Ship;
 
-function show(jumpSpeed?: { star: string; speed: number; dm: number }) {
+function show(jumpSpeed?: { star: string; speed: number; dm: number }, planets: Planet[] = []) {
   store.dispatch(
     setEntities({
       ships: [courier],
       missiles: [],
-      planets: [],
+      planets,
       metadata: { name: "test", description: "", owner: "" },
       filename: "",
       round: 1,
@@ -81,5 +81,14 @@ describe("the jump panel", () => {
   it("leaves speed out where there is no star", () => {
     show();
     expect(speedLine()).toBeUndefined();
+  });
+
+  it("names the limit that holds her back and how deep inside it she is", () => {
+    const body = (name: string, x: number, radius: number) =>
+      ({ name, position: [x, 0, 0], radius }) as unknown as Planet;
+    show(undefined, [body("Moon", 3e8, 1e6), body("Star", 1e12, 6e9)]);
+    expect(container.textContent).toContain("200 million km inside Star's limit");
+    show(undefined, [body("Moon", 3e8, 1e6)]);
+    expect(container.textContent).toContain("100,000 km clear of Moon's limit");
   });
 });

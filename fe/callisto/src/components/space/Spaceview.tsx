@@ -12,11 +12,11 @@ import { Planet as PlanetType } from "lib/entities";
 import { useAppSelector } from "state/hooks";
 import { entitiesSelector } from "state/serverSlice";
 
+import { JumpLimits } from "./JumpLimits";
 import { Planet } from "./Planet";
 
 function Planets(args: { planets: PlanetType[] }) {
   const gravityWell = useAppSelector((state) => state.ui.gravityWells);
-  const jumpDistance = useAppSelector((state) => state.ui.jumpDistance);
 
   return (
     <>
@@ -25,7 +25,6 @@ function Planets(args: { planets: PlanetType[] }) {
           key={planet.name}
           planet={planet}
           controlGravityWell={gravityWell}
-          controlJumpDistance={jumpDistance}
         />
       ))}
     </>
@@ -42,12 +41,22 @@ function Galaxy() {
 
   return (
     <>
-      <mesh ref={sky}>
+      {/* Drawn first and left out of the depth buffer. At these distances
+          depth can't tell the sky from what is behind or before it, and it
+          cut blocky holes in the 100-diameter limits and the stars' discs.
+          Only an opaque material is drawn first, so the picture's own
+          transparency is asked for by its blending instead. */}
+      <mesh ref={sky} renderOrder={-3}>
         <sphereGeometry args={[500000, 64, 64]} />
         <meshBasicMaterial
           map={starColorMap}
           side={THREE.BackSide}
-          transparent={true}
+          depthTest={false}
+          depthWrite={false}
+          blending={THREE.CustomBlending}
+          blendSrc={THREE.SrcAlphaFactor}
+          blendDst={THREE.OneMinusSrcAlphaFactor}
+          blendSrcAlpha={THREE.OneFactor}
         />
       </mesh>
     </>
@@ -67,11 +76,13 @@ function Axes() {
 function SpaceView() {
   const entities = useAppSelector(entitiesSelector);
   const planets = entities.planets;
+  const jumpDistance = useAppSelector((state) => state.ui.jumpDistance);
 
   return (
     <>
       <Axes />
       <Planets planets={planets} />
+      {jumpDistance && <JumpLimits />}
       {/* Where each Hold side is meant to be: a ring of the radius that
           counts as holding, in purple so it is never read as a range ring
           or a team. */}
