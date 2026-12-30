@@ -8271,6 +8271,48 @@ mod tests {
     entities.deep_copy().expect("entities must still be readable");
   }
 
+  /// A file that leaves `offline` out gets a ship as her design has her, with
+  /// the hologram projector off. One that states it, even as an empty list, is
+  /// taken at its word, and so is a game saved with everything running.
+  #[test]
+  fn a_loaded_ship_has_her_features_off_unless_the_file_says_otherwise() {
+    use crate::ship::PowerSystem;
+    let design = ShipDesignTemplate {
+      name: "Harrier".to_string(),
+      displacement: 200,
+      power: 260,
+      features: vec![crate::ship::ShipFeature {
+        name: "Holographic hull".to_string(),
+        power: 100,
+        default_on: false,
+        kind: Some(crate::ship::FeatureKind::HolographicHull),
+      }],
+      ..ShipDesignTemplate::default()
+    };
+    let designs = Arc::new(ShipTemplateTable::from([(design.name.clone(), Arc::new(design))]));
+    let load = |bytes: &[u8]| Entities::parse_bytes_with_ship_templates(bytes, "test.json", designs.clone()).unwrap();
+    let file = |stated: Option<serde_json::Value>| {
+      let mut ship = json!({"name": "Executor", "position": [0, 0, 0], "velocity": [0, 0, 0],
+        "plan": [[[0, 0, 0], 0]], "design": "Harrier"});
+      if let Some(offline) = stated {
+        ship["offline"] = offline;
+      }
+      json!({"ships": [ship], "missiles": [], "planets": []}).to_string()
+    };
+    let hologram = |entities: &Entities| entities.ships["Executor"].is_online(PowerSystem::Feature(0));
+
+    assert!(!hologram(&load(file(None).as_bytes())), "not stated: as the design has it");
+    assert!(!hologram(&load(file(Some(json!([{"Feature": 0}]))).as_bytes())));
+    assert!(hologram(&load(file(Some(json!([{"Weapon": 0}]))).as_bytes())));
+
+    let running = load(file(Some(json!([]))).as_bytes());
+    assert!(hologram(&running), "an empty list has everything on");
+    assert!(
+      hologram(&load(&running.to_scenario_file_json().unwrap())),
+      "and saving keeps it so"
+    );
+  }
+
   /// Belt and braces: even if an orphan does reach the live state, copying it
   /// heals rather than fails. Losing a missile beats losing the session.
   #[test]

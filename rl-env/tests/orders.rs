@@ -112,7 +112,7 @@ fn withdraw(name: &str) -> (usize, usize) {
       "{name} round {round}: {} km to clear, {:.0} m/s, offline {:?}, jump control {}, powered {}",
       short.map_or(0.0, |s| s / 1000.0).round(),
       leaver.get_velocity().x.hypot(leaver.get_velocity().y),
-      leaver.offline,
+      leaver.offline(),
       leaver.running_level(SoftwareKind::JumpControl).is_some(),
       leaver.jump_powered()
     );
@@ -309,7 +309,7 @@ fn survey_jump_power() {
 #[test]
 fn a_withdrawal_called_off_brings_the_ship_back_up() {
   let mut game = well_game();
-  let offline = |game: &Game| game.world().ships["Picket"].offline.clone();
+  let offline = |game: &Game| game.world().ships["Picket"].offline().to_vec();
   let programs = |game: &Game| {
     let mut kinds: Vec<String> = game.world().ships["Picket"]
       .software_running

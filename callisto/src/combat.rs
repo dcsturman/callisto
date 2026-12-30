@@ -4453,7 +4453,7 @@ mod battery_tests {
   #[test]
   fn an_unpowered_screen_is_not_angled() {
     let mut ship = ship_with_screens(vec![ScreenType::Meson], &[2]);
-    ship.offline.push(crate::ship::PowerSystem::Screens(ScreenType::Meson));
+    ship.set_online(crate::ship::PowerSystem::Screens(ScreenType::Meson), false);
     assert_eq!(roll_screen_pool(&ship, &mut SmallRng::seed_from_u64(1)), vec![None]);
 
     let mut starved = (*ship.design).clone();

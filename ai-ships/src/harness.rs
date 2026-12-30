@@ -324,7 +324,7 @@ pub fn ship_states(world: &Entities) -> Vec<ShipState> {
         transmitting: ship.transmitting,
         contacts: ship.contacts.clone(),
         locks: ship.sensor_locks.clone(),
-        offline: ship.offline.iter().map(|system| format!("{system:?}")).collect(),
+        offline: ship.offline().iter().map(|system| format!("{system:?}")).collect(),
       }
     })
     .collect();

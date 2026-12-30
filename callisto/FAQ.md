@@ -881,9 +881,9 @@ modelled: a damaged craft comes out as she went in.
 
 #### Decision — a launch tube is fed before the drive
 A launch tube and a recovery deck draw Power (HG pp. 62-63) and take it ahead of the manoeuvre drive,
-like the weapons: they are in the printed Power budget. An unpowered tube launches nothing and the
-carrier falls back to her berths; an unpowered deck recovers nothing. Other powered features (a
-hologram projector) still come after the drive.
+like the weapons: they are in the printed Power budget. They also come ahead of other powered features
+(a hologram projector). An unpowered tube launches nothing and the carrier falls back to her berths; an
+unpowered deck recovers nothing.
 
 #### Rule enforced — the carrier's loss is her craft's loss
 A carrier destroyed takes every craft in her berths with her, each with a line. A carrier that jumps
@@ -1368,8 +1368,10 @@ mount's own gunner reloads only when that gives up nothing worth having:
 #### Addition — ship features
 A design carries a list of *features*: whatever the hull is fitted with that is
 not a drive, a sensor suite, a gun or software. One that draws Power appears on
-the engineer's power board with a switch, arrives off, and sits last in the
-power priority — a luxury dims before the ship slows. The Harrier class's
+the engineer's power board with a switch, arrives off unless the design says
+otherwise, and is fed just ahead of the manoeuvre drive: once switched on it
+runs, and the ship slows if there is not enough for both. A scenario file that
+states a ship's `offline` list decides for itself which are on. The Harrier class's
 holographic hull, 100 Power, is the example. One that draws nothing is simply
 aboard, as repair drones are. Adding another is a line of data in the design
 rather than a code change.
@@ -1377,10 +1379,11 @@ rather than a code change.
 #### Change — a system without its Power does not work
 The books price every system's Power but say little about running one on less
 than it needs. Callisto feeds systems in a fixed order — life support, sensors,
-weapons, then the manoeuvre drive — and one that cannot have its full draw does
-nothing at all: unpowered sensors find nothing, an unpowered mount cannot fire.
-The drive is the exception, taking what is left and flying at the Thrust that
-buys.
+weapons, screens, ship features, then the manoeuvre drive — and one that cannot
+have its full draw does nothing at all: unpowered sensors find nothing, an
+unpowered mount cannot fire. The drive is the exception, taking what is left and
+flying at the Thrust that buys, which is why it comes last. The order is ours:
+the books give none.
 
 Most ships cannot jump with everything running, which is the books' own
 expectation (HG p. 16); the engineer sheds something first and the jump panel
