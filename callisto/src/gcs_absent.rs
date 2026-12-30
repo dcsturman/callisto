@@ -1,0 +1,51 @@
+//! What takes the place of `gcs.rs` in a build without the `server` feature: no Google Cloud Storage at all.
+//!
+//! Local files work as usual, and a `gs://` path gives an error that says why.
+
+// The functions have to look like the ones they replace, which wait for an answer.
+#![allow(clippy::unused_async)]
+
+use std::io::Error;
+
+use crate::{GcsPath, GenerationWriteError};
+
+/// A client that can't exist, so its methods can never be called.
+pub(crate) enum GcsClient {}
+
+impl GcsClient {
+  pub(crate) async fn read(&self, _path: &GcsPath<'_>) -> Result<(Vec<u8>, i64), Error> {
+    match *self {}
+  }
+
+  pub(crate) async fn read_if_present(&self, _path: &GcsPath<'_>) -> Result<Option<(Vec<u8>, i64)>, Error> {
+    match *self {}
+  }
+
+  pub(crate) async fn write(&self, _path: &GcsPath<'_>, _contents: Vec<u8>) -> Result<(), Error> {
+    match *self {}
+  }
+
+  pub(crate) async fn write_if_generation(
+    &self, _path: &GcsPath<'_>, _contents: Vec<u8>, _expected: i64,
+  ) -> Result<i64, GenerationWriteError> {
+    match *self {}
+  }
+
+  pub(crate) async fn list(&self, _bucket: &str) -> Result<Vec<(String, Option<i64>)>, Error> {
+    match *self {}
+  }
+
+  pub(crate) async fn last_modified(&self, _path: &GcsPath<'_>) -> Result<Option<i64>, Error> {
+    match *self {}
+  }
+}
+
+/// Refuse to reach Google Cloud Storage.
+///
+/// # Errors
+/// Always returns an error.
+pub(crate) async fn gcs_client() -> Result<GcsClient, Error> {
+  Err(Error::other(
+    "gs:// paths need callisto's `server` feature, which this program is built without",
+  ))
+}

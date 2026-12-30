@@ -29,6 +29,11 @@ use crate::authentication::{GooglePublicKeys, UserDirectory};
 /// Users list shows.
 pub const SHARED_SECRET_IDENTITY: &str = "ai-ships@callisto.local";
 
+/// How the AI service says a side's crew has finished by itself: the
+/// backend it plays on closed on it, or the game is gone. Not worth holding
+/// the side open again until something about it changes.
+pub const CREW_ENDED: &str = "crew ended";
+
 const GOOGLE_ISSUERS: [&str; 2] = ["https://accounts.google.com", "accounts.google.com"];
 
 /// Why a service token was turned away. The wire only ever sees

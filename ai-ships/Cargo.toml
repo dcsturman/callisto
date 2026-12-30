@@ -9,7 +9,8 @@ description = "Crews AI-controlled ships in callisto: connects to the backend as
 # its scripts and tests expect. The path dependency is all the sharing needed.
 
 [dependencies]
-callisto = { path = "../callisto", features = [] }
+# The rules of the game, without the parts that only the backend server needs.
+callisto = { path = "../callisto", default-features = false }
 async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }
 cgmath = "0.18"

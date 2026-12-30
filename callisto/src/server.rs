@@ -549,6 +549,7 @@ impl GameTable {
   ///
   /// # Returns
   /// The game and the player's entry in it, or `None` if they are in no game.
+  #[cfg(any(feature = "server", test))]
   pub(crate) fn find_scenario_info_by_session_key(
     &self, key: &str, connected: &HashSet<&str>,
   ) -> Option<(&Arc<Server>, &MemberEntry)> {
