@@ -1,8 +1,8 @@
 import * as React from "react";
 import {accelerationOf} from "lib/plan";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
-import { Camera, Group, InstancedMesh, Matrix4, Mesh, Object3D, SphereGeometry, Vector3 as Vector3Three } from "three";
+import { Camera, Group, InstancedMesh, Matrix4, Mesh, Object3D, PerspectiveCamera, SphereGeometry, Vector3 as Vector3Three } from "three";
 import {
   extend,
   useThree,
@@ -31,7 +31,8 @@ import { useSquadronsShown } from "lib/useSquadrons";
 import { aboardCount } from "lib/carriers";
 import { missilePositions } from "lib/missileSwarm";
 import { isReferee } from "lib/view";
-import { labelScaleFor, SHIP_LABEL_MAX_PIXELS, SMALL_LABEL_MAX_PIXELS } from "lib/labelScale";
+import { ScreenBall, ScreenLabel, separateLabels } from "lib/labelLayout";
+import { screenScaleFor, MISSILE_MAX_RADIUS, SHIP_LABEL_MAX_PIXELS, SHIP_MAX_RADIUS, SMALL_LABEL_MAX_PIXELS } from "lib/screenScale";
 import { useLabelFont } from "lib/useLabelFont";
 import { useViewer } from "lib/viewer";
 import { teamBodyColor, teamLabelColor } from "lib/teams";
@@ -93,22 +94,125 @@ const LABEL_DROP = 1.5;
 /** How far below that baseline the count of craft aboard starts, in scene units, before the same. */
 const BADGE_GAP = 1;
 
+/** What one ship puts on the map, for {@link ShipSizes} to size and place. */
+interface LabelledShip {
+  place: RefObject<Group | null>;
+  ball: RefObject<Mesh | null>;
+  text: RefObject<Mesh | null>;
+  badge: RefObject<Group | null>;
+}
+
+/** Every ship on the map, by name. Written by each ship as she comes and goes. */
+const labelledShips = new Map<string, LabelledShip>();
+
 /**
- * Puts a ship's label where it reads as hers: under her from afar, and beside
- * her, clear of the ball she is drawn as, once the label is shrunk. Left under
- * her, a small name close up is hidden by the next ship in a tight formation.
+ * Turns a label to the camera and puts it where it reads as its owner's: under
+ * the ball from afar, and beside it once the label is shrunk. Left under it, a
+ * small name close up is hidden by the next ball in a tight formation.
  *
- * @param label the label, a child of the ship's group
+ * @param label the label, a child of its owner's group
  * @param camera the camera it faces
- * @param scale how much it is shrunk, from `labelScaleFor`
- * @param below how far under the name's baseline it goes, in scene units before shrinking
+ * @param scale how much it is shrunk, from `screenScaleFor`
+ * @param radius of the ball its owner is drawn as, in scene units, once that is shrunk
+ * @param drop how far under the ball's centre it goes from afar, in scene units
+ * @param besideDrop how far under the centre it goes beside the ball, in scene units before shrinking
  */
-function placeShipLabel(label: Object3D, camera: Camera, scale: number, below: number) {
-  const baseline = LABEL_DROP * scale + (SHIP_LABEL_SIZE / 2) * (1 - scale);
+function placeLabel(
+  label: Object3D, camera: Camera, scale: number, radius: number, drop: number, besideDrop: number,
+) {
   label.scale.setScalar(scale);
-  label.position.set(0, -(baseline + below) * scale, 0);
+  label.position.set(0, -(drop * scale + besideDrop * (1 - scale)) * scale, 0);
   label.lookAt(camera.position);
-  label.translateX(1.5 * SHIP_RADIUS * (1 - scale));
+  label.translateX(1.5 * radius * (1 - scale));
+}
+
+/**
+ * Sizes every ship's ball and name, and places the name, once a frame, moving names that would
+ * print over each other apart. The nearer ship's name keeps its place. Names
+ * seen from too far away to be shrunk are left where they are.
+ */
+function ShipSizes() {
+  useFrame(({ camera, size }) => {
+    camera.updateMatrixWorld();
+    const pixels = camera instanceof PerspectiveCamera
+      ? size.height / (2 * Math.tan((camera.fov * Math.PI) / 360))
+      : null;
+    // The names stand upright in the scene, so with the camera rolled they
+    // slope on the screen. Everything below is measured along that slope.
+    const up = new Vector3Three(0, 1, 0).transformDirection(camera.matrixWorldInverse);
+    const slope = Math.hypot(up.x, up.y);
+    const [upX, upY] = slope > 1e-6 ? [up.x / slope, up.y / slope] : [0, 1];
+    const onScreen = (at: Vector3Three): { x: number; y: number } | null => {
+      const seen = at.clone().applyMatrix4(camera.matrixWorldInverse);
+      if (pixels == null || seen.z >= 0) {
+        return null;
+      }
+      const x = (seen.x / -seen.z) * pixels;
+      const y = (seen.y / -seen.z) * pixels;
+      return { x: x * upY - y * upX, y: x * upX + y * upY };
+    };
+
+    const balls: ScreenBall[] = [];
+    const crowded: { parts: Object3D[]; label: ScreenLabel; distance: number; pixelsPerUnit: number }[] = [];
+    labelledShips.forEach(({ place, ball, text, badge }, name) => {
+      if (place.current == null) {
+        return;
+      }
+      const position = place.current.position;
+      const distance = camera.position.distanceTo(position);
+      const scale = screenScaleFor(camera, position, size.height, SHIP_LABEL_SIZE, SHIP_LABEL_MAX_PIXELS);
+      const radius = SHIP_RADIUS * screenScaleFor(camera, position, size.height, SHIP_RADIUS, SHIP_MAX_RADIUS);
+      ball.current?.scale.setScalar(radius / SHIP_RADIUS);
+      const visible = !labelsUnderMarkers.has(name);
+      [text.current, badge.current].forEach((label, index) => {
+        if (label != null) {
+          const below = index * BADGE_GAP;
+          label.visible = visible;
+          placeLabel(label, camera, scale, radius, LABEL_DROP + below, SHIP_LABEL_SIZE / 2 + below);
+        }
+      });
+
+      const centre = onScreen(position);
+      if (pixels == null || centre == null) {
+        return;
+      }
+      const pixelsPerUnit = pixels / distance;
+      balls.push({ ...centre, radius: radius * pixelsPerUnit });
+      if (text.current == null || !visible || scale === 1) {
+        return;
+      }
+      const start = onScreen(text.current.position.clone().add(position));
+      if (start == null) {
+        return;
+      }
+      if (text.current.geometry.boundingBox == null) {
+        text.current.geometry.computeBoundingBox();
+      }
+      const bounds = text.current.geometry.boundingBox;
+      if (bounds == null) {
+        return;
+      }
+      const drawn = pixelsPerUnit * scale;
+      crowded.push({
+        parts: badge.current == null ? [text.current] : [text.current, badge.current],
+        label: {
+          ...start,
+          width: bounds.max.x * drawn,
+          above: bounds.max.y * drawn + 1,
+          below: (badge.current == null ? -bounds.min.y : BADGE_GAP + BADGE_SIZE) * drawn + 1,
+        },
+        distance,
+        pixelsPerUnit,
+      });
+    });
+
+    crowded.sort((a, b) => a.distance - b.distance);
+    separateLabels(crowded.map(({ label }) => label), balls).forEach(({ dx, dy }, index) => {
+      const { parts, pixelsPerUnit } = crowded[index];
+      parts.forEach((part) => part.translateX(dx / pixelsPerUnit).translateY(dy / pixelsPerUnit));
+    });
+  });
+  return null;
 }
 
 function Ship(args: {
@@ -153,7 +257,6 @@ function Ship(args: {
     dim: !(isOwnShip || viewer == null),
   });
 
-  const { camera } = useThree();
   const placeRef = useRef<Group>(null);
   const textRef = useRef<Mesh>(null);
   const badgeRef = useRef<Group>(null);
@@ -161,22 +264,13 @@ function Ship(args: {
   const textGeoRef = useRef<TextGeometry>(null);
   const shipGeoRef = useRef<SphereGeometry>(null);
 
-  useFrame(({ size }) => {
-    if (placeRef.current == null) {
-      return;
-    }
-    const scale = labelScaleFor(
-      camera, placeRef.current.position, size.height, SHIP_LABEL_SIZE, SHIP_LABEL_MAX_PIXELS,
-    );
-    if (textRef.current != null) {
-      textRef.current.visible = !labelsUnderMarkers.has(args.ship.name);
-      placeShipLabel(textRef.current, camera, scale, 0);
-    }
-    if (badgeRef.current != null) {
-      badgeRef.current.visible = !labelsUnderMarkers.has(args.ship.name);
-      placeShipLabel(badgeRef.current, camera, scale, BADGE_GAP);
-    }
-  });
+  const shipName = args.ship.name;
+  useEffect(() => {
+    labelledShips.set(shipName, { place: placeRef, ball: shipRef, text: textRef, badge: badgeRef });
+    return () => {
+      labelledShips.delete(shipName);
+    };
+  }, [shipName]);
 
   // A carrier wears how many craft she has aboard: they are not on the
   // plot, and the count is the only sign of them from here. Shown to those
@@ -324,6 +418,7 @@ export const Ships = memo(function Ships() {
         <ReserveMarker key={`reserve-${ship.name}`} ship={ship} />
       ))}
       <SquadronMarkers />
+      <ShipSizes />
       <BoxSelect />
     </>
   );
@@ -344,7 +439,7 @@ function ReserveMarker(args: { ship: ShipType }) {
     label.current?.lookAt(camera.position);
     if (place.current != null) {
       text.current?.scale.setScalar(
-        labelScaleFor(camera, place.current.position, size.height, SMALL_LABEL_SIZE, SMALL_LABEL_MAX_PIXELS),
+        screenScaleFor(camera, place.current.position, size.height, SMALL_LABEL_SIZE, SMALL_LABEL_MAX_PIXELS),
       );
     }
   });
@@ -587,17 +682,17 @@ function BoxSelect() {
 
 export function Missile(args: { missile: MissileType; index: number }) {
   const labelRef = useRef<Group>(null);
+  const ballRef = useRef<Mesh>(null);
   const textRef = useRef<Object3D>(null);
   const dispatch = useAppDispatch();
 
   useFrame(({ camera, size }) => {
     if (labelRef.current != null && textRef.current != null) {
-      const scale = labelScaleFor(
-        camera, labelRef.current.position, size.height, SMALL_LABEL_SIZE, SMALL_LABEL_MAX_PIXELS,
-      );
-      textRef.current.scale.setScalar(scale);
-      // A shrunk name moves down, or the ball the missile is drawn as hides it.
-      textRef.current.position.y = -MISSILE_RADIUS * (1 + 0.6 * (1 - scale));
+      const position = labelRef.current.position;
+      const scale = screenScaleFor(camera, position, size.height, SMALL_LABEL_SIZE, SMALL_LABEL_MAX_PIXELS);
+      const ballScale = screenScaleFor(camera, position, size.height, MISSILE_RADIUS, MISSILE_MAX_RADIUS);
+      ballRef.current?.scale.setScalar(ballScale);
+      placeLabel(textRef.current, camera, scale, MISSILE_RADIUS * ballScale, MISSILE_RADIUS, 0);
     }
   });
 
@@ -607,6 +702,7 @@ export function Missile(args: { missile: MissileType; index: number }) {
         ref={labelRef}
         position={scaleVector(args.missile.position, SCALE) as Vector3}>
         <mesh
+          ref={ballRef}
           position={[0, 0, 0]}
           onPointerOver={() => dispatch(setEntityToShow(args.missile))}
           onPointerLeave={() => dispatch(setEntityToShow(null))}>
@@ -631,7 +727,7 @@ export function Missile(args: { missile: MissileType; index: number }) {
           )}
           color="green"
         />
-        <Text ref={textRef} color="grey" fontSize={SMALL_LABEL_SIZE}>
+        <Text ref={textRef} color="grey" fontSize={SMALL_LABEL_SIZE} anchorX="left">
           {missileCount(args.missile) > 1
             ? `${args.missile.name} ×${missileCount(args.missile)}`
             : args.missile.name}
