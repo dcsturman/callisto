@@ -607,6 +607,10 @@ pub enum ShipAction {
   /// merged, strips any prior `LeadershipCheck` from the queue and is itself
   /// dropped.
   ClearLeadershipCheck,
+  /// Anti-action: withdraw everything the ship has queued. Fire orders stand
+  /// from round to round until replaced, so a commander whose orders have
+  /// changed sends this before giving the new ones.
+  ClearActions,
 }
 
 /// Which engineer an action belongs to, or `None` if it is not one of theirs.
@@ -831,6 +835,7 @@ pub fn merge(entities: &mut Entities, new_actions: ShipActionList) {
           ShipAction::ClearLeadershipCheck => {
             current_actions.retain(|action| !matches!(action, ShipAction::LeadershipCheck { .. }));
           }
+          ShipAction::ClearActions => current_actions.clear(),
         }
       }
     }

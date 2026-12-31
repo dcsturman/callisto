@@ -75,14 +75,20 @@ impl Net {
   }
 }
 
-/// A sentence on what a ship was ordered to do, from the order itself.
-fn rationale(intent: &Intent) -> String {
+/// Says in a sentence what a ship was ordered to do, from the order itself.
+///
+/// # Arguments
+/// * `intent` - The ship's order for the round.
+///
+/// # Returns
+/// The sentence, for the people the ship reports to.
+pub(crate) fn rationale(intent: &Intent) -> String {
   let helm = match &intent.helm {
     Helm::Hold => "holds her course".to_string(),
     Helm::Intercept { target, band } => format!("closes on {target} to {band:?}"),
     Helm::HoldRange { target, band } => format!("holds {band:?} range of {target}"),
     Helm::OpenRange { target } => format!("opens the range from {target}"),
-    Helm::Station { .. } => "keeps station".to_string(),
+    Helm::Station { .. } => "flies to her station".to_string(),
     Helm::Follow { guide, .. } => format!("follows {guide}"),
   };
   let fire = intent

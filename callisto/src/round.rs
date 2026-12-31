@@ -86,7 +86,8 @@ impl RoundOrders {
           | ShipAction::DeleteComputerRepair { .. }
           | ShipAction::ClearSensorAction { .. }
           | ShipAction::ClearEngineerAction { .. }
-          | ShipAction::ClearLeadershipCheck => continue,
+          | ShipAction::ClearLeadershipCheck
+          | ShipAction::ClearActions => continue,
         };
         phase.push(action.clone());
       }
