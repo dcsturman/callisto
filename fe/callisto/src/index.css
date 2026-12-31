@@ -1663,26 +1663,18 @@ h3.control-form {
     text-indent: -22px;
 }
 
-.actions-column-header {
+/* The heading over the captain's boxes shares the title's line, and ends
+   where the boxes below it do. */
+.actions-heading {
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
+    align-items: baseline;
 }
 
-/* Wider than the boxes below it, so it ends where they do rather than
-   sitting centred over them. */
 .boost-column-label {
-    display: inline-block;
-    text-align: right;
     font-size: var(--font-sm);
     font-weight: 500;
     opacity: 0.9;
-}
-
-.boost-column-status {
-    display: block;
-    font-size: var(--font-xs);
-    font-weight: 400;
-    opacity: 0.8;
 }
 
 .boost-checkbox-cell {
@@ -3277,6 +3269,13 @@ h3.control-form {
     box-shadow: 0 0 6px rgba(255, 184, 77, 0.6);
 }
 
+/* Why the ship makes fewer G than her drive could. */
+.thrust-limit {
+    margin: 4px 0;
+    font-size: var(--font-xs);
+    color: #ffb84d;
+}
+
 .power-queued-note {
     margin-left: 6px;
     font-size: var(--font-xs);
@@ -3581,6 +3580,11 @@ h3.control-form {
     opacity: 0.55;
 }
 
+/* A mount that cannot work this round keeps its outline readable: grey, not gone. */
+.weapon-button-out:disabled {
+    opacity: 0.6;
+}
+
 /* --- The gunner's instruments --- */
 
 /* A quiet switch under the board rather than a control competing with it. */
@@ -3706,6 +3710,11 @@ h3.control-form {
 
 /* A mount that cannot reach is dimmed rather than hidden: knowing which gun
    is useless at this range is the point. */
+.target-reach-off {
+    opacity: 0.6;
+    filter: grayscale(1);
+}
+
 .target-reach-no {
     opacity: 0.25;
     filter: grayscale(1);

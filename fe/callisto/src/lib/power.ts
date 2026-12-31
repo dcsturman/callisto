@@ -172,6 +172,8 @@ export const weaponMountPower = (weapon: Weapon): number => {
 export interface PowerBudgetShip extends PoweredShip {
   current_sensors: string;
   active_weapons: boolean[];
+  /** Mounts of each battery knocked out by criticals, by weapon index. */
+  mounts_down?: number[];
   offline?: PowerSystem[];
   basic_power_halved?: boolean;
 }
@@ -235,7 +237,10 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
   // draws 25% less, rounding up (High Guard p. 26), as on the server.
   const firmpoints = hull < 100;
   weapons.forEach((weapon, index) => {
-    const full = weaponMountPower(weapon);
+    // A battery draws for the mounts it has left, as on the server.
+    const mounts = weapon.count ?? 1;
+    const live = ship.active_weapons[index] === false ? 0 : mounts - (ship.mounts_down?.[index] ?? 0);
+    const full = (weaponMountPower(weapon) / mounts) * Math.max(1, live);
     const draw = firmpoints ? Math.ceil((full * 3) / 4) : full;
     if (draw === 0) {
       return;
@@ -335,6 +340,28 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
   return lines;
 };
 
+/**
+ * The mounts, by index into `weapons`, that the plant isn't feeding: switched
+ * off, or starved. The server lets none of these fire or defend, and an
+ * engineer's order to switch one on runs after the round's firing, so it is
+ * out until next round. Mounts lost to criticals are left out.
+ */
+export const mountsWithoutPower = (
+  ship: PowerBudgetShip,
+  design: PowerBudgetDesign | undefined,
+  weapons: Weapon[],
+): number[] =>
+  design == null
+    ? []
+    : powerLines(ship, design, weapons).flatMap((line) =>
+        typeof line.system === "object" &&
+        "Weapon" in line.system &&
+        !isPowered(line) &&
+        ship.active_weapons[line.system.Weapon] !== false
+          ? [line.system.Weapon]
+          : [],
+      );
+
 /** The Thrust the drive can give now, limited by damage and by the Power left for it. */
 export const driveThrust = (
   ship: PowerBudgetShip & {current_maneuver: number},
@@ -345,6 +372,39 @@ export const driveThrust = (
   const perG = (design.displacement * efficientPercent(design.drive_energy_efficient)) / 1000;
   const powered = perG > 0 ? Math.floor(received / perG) : design.maneuver;
   return Math.min(powered, ship.current_maneuver);
+};
+
+/** What the pilot has to spend this round, and why it is less than the drive's own Thrust. */
+export interface UsableThrust {
+  /** G the ship can make, an engineer's overload included. */
+  usable: number;
+  /** Why the plant holds the drive back, or `null` when it doesn't. */
+  shortage: string | null;
+}
+
+/** The Thrust a ship's pilot can use this round, as the server limits it. */
+export const usableThrust = (
+  ship: PowerBudgetShip & {current_maneuver: number; temporary_maneuver?: number},
+  design: PowerBudgetDesign | undefined,
+  weapons: Weapon[],
+): UsableThrust => {
+  const extra = ship.temporary_maneuver ?? 0;
+  if (design == null) {
+    return {usable: ship.current_maneuver + extra, shortage: null};
+  }
+  const thrust = driveThrust(ship, design, weapons);
+  const usable = thrust + extra;
+  if (thrust >= ship.current_maneuver) {
+    return {usable, shortage: null};
+  }
+  const drive = powerLines(ship, design, weapons).find((line) => line.system === "Maneuver");
+  return {
+    usable,
+    shortage:
+      drive == null || !drive.online
+        ? "the M-drive is switched off"
+        : `the M-drive gets ${drive.received} of the ${drive.draw} Power it needs`,
+  };
 };
 
 /**

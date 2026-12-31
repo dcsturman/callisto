@@ -12,6 +12,7 @@ import {
   powerSpare,
   powerSystemKey,
   samePowerSystem,
+  usableThrust,
 } from "lib/power";
 import {shipWeapons} from "lib/shipDesignTemplates";
 import {EngineerState} from "components/controls/Actions";
@@ -67,6 +68,8 @@ export function PowerBoard(args: {ship: Ship}) {
   const spare = powerSpare(args.ship, lines);
   const short = demand - supply;
 
+  const {usable, shortage} = usableThrust(args.ship, design, shipWeapons(args.ship, templates));
+
   const order = (system: PowerSystem, online: boolean) => {
     const action: EngineerState = {kind: "SetPower", system, online};
     dispatch(setEngineerAction({shipName: args.ship.name, engineer, action}));
@@ -110,11 +113,19 @@ export function PowerBoard(args: {ship: Ship}) {
             key={powerSystemKey(line.system)}
             line={line}
             spare={spare}
+            slowed={line.system === "Maneuver" && shortage != null}
             queued={queuedFor(line.system)}
             onToggle={() => order(line.system, !line.online)}
           />
         ))}
       </div>
+      {/* A drive a few Power short looks full on its bar, but the last G is
+          gone, so it is said in words. */}
+      {shortage != null && (
+        <p className="thrust-limit">
+          {usable}G this round: {shortage}.
+        </p>
+      )}
       {/* Basic systems cannot be shut off, but the rules let a desperate crew
           run them at half (High Guard p. 17). Throwing that switch is an
           engineer's round like any other order, so the box shows the order
@@ -141,7 +152,7 @@ export function PowerBoard(args: {ship: Ship}) {
  * Height is its draw against the biggest number on the board, and colour says
  * what it is doing: running, shut down, or about to be switched this round.
  */
-function PowerColumn(args: {line: PowerLine; spare: number; queued: boolean; onToggle: () => void}) {
+function PowerColumn(args: {line: PowerLine; spare: number; slowed: boolean; queued: boolean; onToggle: () => void}) {
   const {line} = args;
   // The jump drive draws nothing until the ship jumps, so it has no share to
   // show. What the engineer needs from its column is whether the spare power
@@ -165,7 +176,7 @@ function PowerColumn(args: {line: PowerLine; spare: number; queued: boolean; onT
         ? covered
           ? "standby"
           : "starved"
-        : running
+        : running && !args.slowed
           ? "live"
           : "starved";
   const title = [

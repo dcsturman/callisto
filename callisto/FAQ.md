@@ -1104,6 +1104,12 @@ that kind (`screen_energy_efficient` in a design), as for the drive. They are
 fed with the guns, ahead of the drive, and a screen without its Power is not
 angled at anything.
 
+**A mount without its Power does nothing**: it cannot fire, run point defence
+or throw sand, and a point defence battery or repulsor bay stops nothing.
+Engineers act after the round's firing, so a mount they switch on works from the
+next round, and one they switch off still fires in this one. The gunner's card
+draws a mount without Power in grey.
+
 **A gun's Energy Efficient advantages count.** Each takes 25% off that gun's
 Power, to no less than a quarter, and each Energy Inefficient disadvantage adds
 30% (HG p. 70). It is the gun's draw that changes, rounded down; a turret's own

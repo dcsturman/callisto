@@ -3043,7 +3043,7 @@ pub struct SandCloud {
 pub type SandCounts = HashMap<String, Vec<SandCloud>>;
 
 /// The sand each ship can throw this round: a cloud per sandcaster mount
-/// with canisters in it, a battery's per mount as far as its load goes.
+/// with Power and canisters in it, a battery's per mount as far as its load goes.
 ///
 /// A mount gets one reaction a round, so one on point defence throws none,
 /// and nor does one whose own gunner is reloading it (`reloading`).
@@ -3068,6 +3068,7 @@ pub fn create_sand_counts<S: BuildHasher>(
         })
         .chain(reloading.get(name).into_iter().flatten().copied())
         .collect();
+      let working = ship.working_mounts();
 
       (
         name.clone(),
@@ -3085,7 +3086,7 @@ pub fn create_sand_counts<S: BuildHasher>(
               // Nothing left to throw.
               return None;
             }
-            if weapon.has_kind(WeaponType::Sand) && ship.active_weapons[index] {
+            if weapon.has_kind(WeaponType::Sand) && working.get(index) == Some(&true) {
               match weapon.mount {
                 // "+1 to the damage negated ... for each additional sandcaster"
                 // (Core Rulebook p. 166), counted over the sandcasters in the
@@ -3276,8 +3277,9 @@ impl InterceptPools {
 #[must_use]
 pub fn roll_battery_pool(ship: &Ship, rng: &mut dyn RngCore) -> InterceptPools {
   let mut pools = InterceptPools::default();
+  let working = ship.working_mounts();
   for (index, weapon) in ship.weapons().iter().enumerate() {
-    if !ship.active_weapons[index] {
+    if working.get(index) != Some(&true) {
       continue;
     }
     // Batteries intercept automatically and roll no check; repulsors deflect
@@ -3334,12 +3336,13 @@ pub fn build_point_defense_tallies(
 
   // A table indexed by weapon of the score for that weapon.
   // The score is one more than the bonus to the check; 0 means it cannot be used for point defense.
+  let working = ship.working_mounts();
   let weapon_scores = ship
     .weapons()
     .iter()
     .enumerate()
     .map(|(index, weapon)| {
-      if ship.active_weapons[index] {
+      if working.get(index) == Some(&true) {
         // Point defence is a gunner's reaction, so an unmanned mount
         // contributes nothing -- unless a Virtual Gunner is at it, which is
         // what the program is for.
@@ -4998,6 +5001,37 @@ mod battery_tests {
     assert!(json.contains("\"guns\""), "a mixed turret must list its guns: {json}");
     let back: Weapon = serde_json::from_str(&json).expect("new shape should parse");
     assert_eq!(back, turret);
+  }
+
+  /// A mount without Power does nothing: no gunner's point defence, no sand,
+  /// and nothing from a point defence battery.
+  #[test]
+  fn a_mount_without_power_cannot_defend() {
+    let turret = Weapon {
+      count: 1,
+      armoured: false,
+      mount: WeaponMount::Turret,
+      guns: vec![Gun::new(WeaponType::Pulse), Gun::new(WeaponType::Sand)],
+    };
+    let mut ship = ship_with(vec![turret, battery(1)]);
+    ship.get_crew_mut().add_gunnery(1);
+    let defences = |ship: &Ship| {
+      let orders = [ShipAction::PointDefenseAction {
+        weapon_id: 0,
+        protecting: None,
+      }];
+      let ships: BTreeMap<String, Ship> = [("Batteries".to_string(), ship.clone())].into_iter().collect();
+      (
+        create_sand_counts(&ships, &[], &HashMap::new())["Batteries"].len(),
+        build_point_defense_tallies(ship, &orders, &BoostMap::default(), "Batteries").len(),
+        roll_battery_pool(ship, &mut SmallRng::seed_from_u64(1)).batteries > 0,
+      )
+    };
+    assert_eq!(defences(&ship), (1, 1, true));
+    ship.set_online(crate::ship::PowerSystem::Weapon(0), false);
+    assert_eq!(defences(&ship), (0, 0, true), "only the battery is still fed");
+    ship.set_online(crate::ship::PowerSystem::Weapon(1), false);
+    assert_eq!(defences(&ship), (0, 0, false));
   }
 
   /// A mount gets one reaction a round, so a mount on point defence cannot also

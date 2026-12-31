@@ -41,6 +41,7 @@ import { isUndetectedBy } from "lib/contacts";
 import { useRangeOrigin, useViewer } from "lib/viewer";
 import { formatBands, formatKm, formatRange, rangeBetween } from "lib/range";
 import { fromPost, POST_COLOUR } from "lib/posts";
+import { usableThrust } from "lib/power";
 import { shipWeapons } from "lib/shipDesignTemplates";
 import { isReferee } from "lib/view";
 import { SectionTag } from "components/controls/SectionTag";
@@ -326,6 +327,14 @@ export function Controls() {
     return [computerShip, computerShipDesign];
   }, [computerShipName, entities, shipTemplates]);
 
+  const thrust = useMemo(
+    () =>
+      computerShip == null
+        ? null
+        : usableThrust(computerShip, shipTemplates[computerShip.design], shipWeapons(computerShip, shipTemplates)),
+    [computerShip, shipTemplates],
+  );
+
   const stealthOff =
     computerShip != null &&
     computerShipDesign?.stealth != null &&
@@ -435,7 +444,9 @@ export function Controls() {
             <div className="vital-stats-bloc">
               <div className="stats-bloc-entry">
                 <h2>Man</h2>
-                <pre className="plan-accel-text">{`${computerShip.current_maneuver}(${computerShipDesign.maneuver + (computerShip.temporary_maneuver ?? 0)})`}</pre>
+                <pre
+                  className="plan-accel-text"
+                  title={thrust?.shortage == null ? undefined : `${thrust.usable}G this round: ${thrust.shortage}.`}>{`${thrust?.usable ?? computerShip.current_maneuver}(${computerShipDesign.maneuver + (computerShip.temporary_maneuver ?? 0)})`}</pre>
               </div>
               <div className="stats-bloc-entry">
                 <h2>Jmp</h2>
