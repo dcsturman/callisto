@@ -112,7 +112,7 @@ fn withdraw(name: &str) -> (usize, usize) {
       "{name} round {round}: {} km to clear, {:.0} m/s, offline {:?}, jump control {}, powered {}",
       short.map_or(0.0, |s| s / 1000.0).round(),
       leaver.get_velocity().x.hypot(leaver.get_velocity().y),
-      leaver.offline,
+      leaver.offline(),
       leaver.running_level(SoftwareKind::JumpControl).is_some(),
       leaver.jump_powered()
     );
@@ -158,6 +158,52 @@ fn only_an_escaping_side_may_withdraw() {
     assert!(!may_withdraw(goal), "a side told to {goal} must not be able to leave");
     assert!(!side_may_withdraw(goal), "nor through the per-side network, told to {goal}");
   }
+}
+
+/// Whether the Leaver is gone after four rounds in which the network never
+/// orders her out, starting `start` metres from the moon with the goal `goal`.
+fn leaves_unordered(start: &str, goal: &str) -> bool {
+  let scenario = WELL
+    .replace("[120000000.0, 0.0, 0.0]", &format!("[{start}, 0.0, 0.0]"))
+    .replace("\"escape\"", &format!("\"{goal}\""));
+  let mut game = game_of(&scenario, &format!("unordered-{goal}"));
+  for _ in 0..4 {
+    observe(&mut game);
+    let idle = choices(&game, &[]);
+    game.step(&idle);
+  }
+  !game.world().ships.contains_key("Leaver")
+}
+
+#[test]
+fn an_escaping_ship_that_is_clear_jumps_without_being_told() {
+  const CLEAR: &str = "210000000.0";
+  const INSIDE: &str = "120000000.0";
+  assert!(leaves_unordered(CLEAR, "escape"));
+  assert!(!leaves_unordered(INSIDE, "escape"), "she can't jump inside the limit");
+  for goal in ["destroy", "hold", "raid"] {
+    assert!(!leaves_unordered(CLEAR, goal), "a side told to {goal} stays");
+  }
+}
+
+#[test]
+fn an_escort_told_to_fight_stays_when_her_charge_leaves() {
+  let scenario = WELL
+    .replace("[120000000.0, 0.0, 0.0]", "[210000000.0, 0.0, 0.0]")
+    .replace("[0.0, 120000000.0, 0.0]", "[0.0, 210000000.0, 0.0]")
+    .replacen(
+      "\"Fleet Picket - Watchdog\", \"team\": \"Blue\", \"goal\": \"escape\"",
+      "\"Gazelle\", \"team\": \"Blue\", \"goal\": \"destroy\"",
+      1,
+    );
+  let mut game = game_of(&scenario, "escort");
+  for _ in 0..6 {
+    observe(&mut game);
+    let idle = choices(&game, &[]);
+    game.step(&idle);
+  }
+  assert!(!game.world().ships.contains_key("Leaver"), "she goes by her own goal");
+  assert!(game.world().ships.contains_key("Picket"), "and so does her escort");
 }
 
 #[test]
@@ -263,7 +309,7 @@ fn survey_jump_power() {
 #[test]
 fn a_withdrawal_called_off_brings_the_ship_back_up() {
   let mut game = well_game();
-  let offline = |game: &Game| game.world().ships["Picket"].offline.clone();
+  let offline = |game: &Game| game.world().ships["Picket"].offline().to_vec();
   let programs = |game: &Game| {
     let mut kinds: Vec<String> = game.world().ships["Picket"]
       .software_running
@@ -279,9 +325,15 @@ fn a_withdrawal_called_off_brings_the_ship_back_up() {
     game.step(&choices(&game, &[("Picket", Head::Jump, 1)]));
   }
   assert!(!offline(&game).is_empty(), "she has started shutting down");
+  // She coasts clear as she calls it off, and an escaping ship that is clear
+  // leaves. So these orders go in straight, past that rule.
   for _ in 0..10 {
     observe(&mut game);
-    game.step(&choices(&game, &[("Picket", Head::Jump, 0)]));
+    let view = game.view(0).clone();
+    let slot = game.slots().iter().find(|slot| slot.ship == "Picket").unwrap();
+    let ship = view.own.iter().find(|ship| ship.get_name() == "Picket").unwrap();
+    let intents = side_intents(&[(ship, &[0; HEADS], slot.picture())], &view);
+    game.step_intents(&intents);
   }
   assert!(
     offline(&game).is_empty(),

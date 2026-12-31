@@ -366,6 +366,9 @@ struct Side {
   hull_last: u32,
   /// What the side is trying to do.
   goal: Goal,
+  /// The goal drawn for all the side's ships in place of their own; `None`
+  /// if they keep the scenario's.
+  drawn_goal: Option<Goal>,
   /// The middle of the side's ships at the start, for Hold.
   start: Vec3,
   /// Where the side holds, if its scenario says: a body or a point, as its
@@ -606,6 +609,7 @@ impl Game {
         hull_at_start: hull,
         hull_last: hull,
         goal: side_goal(own),
+        drawn_goal: None,
         start,
         post: posted.and_then(|ship| ship.post.clone()),
         post_radius: posted.and_then(|ship| ship.post_radius).map_or(HOLD_RADIUS, |km| km * 1000.0),
@@ -708,6 +712,7 @@ impl Game {
       for side in &mut self.sides {
         if side.goal != Goal::Hold && side.goal != Goal::Escape {
           side.goal = Goal::Destroy;
+          side.drawn_goal = Some(Goal::Destroy);
         }
       }
     } else if roll < destroy + random {
@@ -720,6 +725,7 @@ impl Game {
           .collect();
         let open = goals_open_to(&ships);
         side.goal = open[rng.gen_range(0..open.len())];
+        side.drawn_goal = Some(side.goal);
       }
     }
   }
@@ -907,6 +913,7 @@ impl Game {
           .collect();
         let mut intents = side_intents(&own, view);
         crate::side::hold_at_post(&mut intents, post);
+        crate::orders::jump_when_clear(&mut intents, self.sides[side].drawn_goal, view);
         intents
       } else {
         vec![]
@@ -996,6 +1003,7 @@ impl Game {
           .collect();
         let mut intents = side_intents(&own, view);
         crate::side::hold_at_post(&mut intents, post);
+        crate::orders::jump_when_clear(&mut intents, self.sides[side].drawn_goal, view);
         intents
       };
       let ours = &view.own;

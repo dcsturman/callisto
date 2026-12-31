@@ -3,11 +3,14 @@
 //! the computer's loadout, and the sensor operators' verbs.
 //!
 //! The network decides *whether*; this module decides *how*, from what is
-//! true now. A withdrawal, for instance, is a standing order: while the
-//! network keeps choosing it, each round does whatever is still outstanding
-//! -- start Jump Control, burn out of the gravity well, have the engineers
-//! shut systems down so the drive is powered the round the ship is clear,
-//! then make the jump check. The ship's state is the order's memory.
+//! true now. One case is not left to the network: an escaping ship that is
+//! clear to jump leaves ([`jump_when_clear`]).
+//!
+//! A withdrawal, for instance, is a standing order: while the network keeps
+//! choosing it, each round does whatever is still outstanding -- start Jump
+//! Control, burn out of the gravity well, have the engineers shut systems
+//! down so the drive is powered the round the ship is clear, then make the
+//! jump check. The ship's state is the order's memory.
 
 // Existing code, not yet checked against docs/code_review_guide.md.
 #![expect(clippy::wildcard_enum_match_arm)]
@@ -17,7 +20,7 @@ use crate::observation::Observation;
 use callisto::entity::{Entity, Vec3, DELTA_TIME_F64, G};
 use callisto::ship::{BridgeStation, Goal, PowerSystem, Ship};
 use callisto::software::{Software, SoftwareKind};
-use callisto::tactics::{Boost, EngineerVerb, Helm, SensorVerb, SoftwareOrder};
+use callisto::tactics::{Boost, EngineerVerb, Flight, Helm, Intent, SensorVerb, SoftwareOrder};
 use cgmath::InnerSpace;
 
 /// A ship must be this many of a body's radii from it to jump: 100
@@ -236,6 +239,22 @@ fn relevant(ship: &Ship, kind: SoftwareKind, now: Situation) -> bool {
   }
 }
 
+/// The Jump Control a ship runs to jump.
+///
+/// # Arguments
+/// * `ship` - The ship.
+///
+/// # Returns
+/// The highest level she carries, or `None` if she carries none.
+fn jump_control(ship: &Ship) -> Option<Software> {
+  ship
+    .software
+    .iter()
+    .copied()
+    .filter(|package| package.kind == SoftwareKind::JumpControl)
+    .max_by_key(|package| package.level)
+}
+
 /// What the computer should run. Packages with work to do this round are
 /// started first, in `SOFTWARE_PRIORITY` order, each if it still fits; what
 /// Bandwidth is left goes to the rest in the same order. Jump Control comes
@@ -263,13 +282,7 @@ fn wanted_software(ship: &Ship, now: Situation, mode: Computer, withdrawing: boo
   let mut wanted: Vec<Software> = ship.software.iter().copied().filter(Software::always_running).collect();
   let mut used = 0;
   if withdrawing {
-    if let Some(jump) = ship
-      .software
-      .iter()
-      .copied()
-      .filter(|package| package.kind == SoftwareKind::JumpControl)
-      .max_by_key(|package| package.level)
-    {
+    if let Some(jump) = jump_control(ship) {
       used += ship.bandwidth_cost(jump);
       wanted.push(jump);
     }
@@ -328,8 +341,6 @@ pub fn software_orders(ship: &Ship, view: &Observation, mode: Computer, withdraw
   stops.chain(starts).collect()
 }
 
-/// Whether a ship could ever jump out of this fight: a working jump drive,
-/// fuel for a jump-1, an engineer, and astrogation and the computer up.
 /// Whether the side's goal lets a ship withdraw at all. Only Escape does:
 /// for every other goal, leaving is never the job. (Left open, the order was
 /// a loophole: its helm burns straight out of the well, away from the fight,
@@ -339,8 +350,10 @@ pub fn goal_allows_withdrawal(goal: Goal) -> bool {
   goal == Goal::Escape
 }
 
-/// Whether she is clear of gravity wells and powered is for the withdrawal
-/// to see to.
+/// Whether a ship could ever jump out of this fight: a working jump drive,
+/// fuel for a jump-1, an engineer, astrogation and the computer up, and room
+/// on the computer for Jump Control. Whether she is clear of gravity wells
+/// and powered is for the withdrawal to see to.
 #[must_use]
 pub fn can_withdraw(ship: &Ship) -> bool {
   ship.design.jump > 0
@@ -352,6 +365,8 @@ pub fn can_withdraw(ship: &Ship) -> bool {
     && !ship.get_crew().engineers().is_empty()
     && ship.station_working(BridgeStation::Astrogation)
     && ship.station_working(BridgeStation::Computer)
+    // Jump Control plots the jump: without room to run it there is none.
+    && jump_control(ship).is_some_and(|jump| ship.bandwidth_cost(jump) <= ship.processing())
     // Power enough for the drive, now or once the engineers have shut down
     // what they can.
     && (ship.jump_powered() || !shutdowns(ship).is_empty())
@@ -488,13 +503,66 @@ pub fn withdraw(ship: &Ship, view: &Observation) -> Withdrawal {
   Withdrawal { helm, engineering }
 }
 
+/// Has every escaping ship leave as soon as she can: one that is clear of
+/// every jump limit, and able to jump, gets the orders of a withdrawal
+/// whatever the network chose for her. Until she is clear the network's own
+/// orders stand. It has little training in jumping out, and would stay and
+/// fight.
+///
+/// # Arguments
+/// * `intents` - The side's orders for the round by ship name, changed in place.
+/// * `ordered` - The goal set for all these ships in place of their own, by a
+///   commander's orders or by training. `None` goes by each ship's own goal,
+///   so an escort told to fight stays when the ships she guards leave.
+/// * `view` - What the side sees, its own ships included.
+pub fn jump_when_clear(intents: &mut [(String, Intent)], ordered: Option<Goal>, view: &Observation) {
+  for (name, intent) in intents {
+    let Some(ship) = view.own.iter().find(|ship| ship.get_name() == name) else {
+      continue;
+    };
+    let goal = ordered.or(ship.goal).unwrap_or_default();
+    if !goal_allows_withdrawal(goal) || well(ship, view).is_some() || !can_withdraw(ship) {
+      continue;
+    }
+    intent.engineering = withdraw(ship, view).engineering;
+    intent.software = software_orders(ship, view, Computer::Fight, true);
+    // Craft launched now would be left behind.
+    if matches!(intent.flight, Some(Flight::Launch { .. })) {
+      intent.flight = None;
+    }
+    hold_unpowered_mounts(ship, intent);
+  }
+}
+
+/// Takes the mounts a ship has switched off out of her fire orders, so that
+/// her gunners don't try them.
+///
+/// # Arguments
+/// * `ship` - The ship.
+/// * `intent` - Her orders, changed in place.
+fn hold_unpowered_mounts(ship: &Ship, intent: &mut Intent) {
+  let online = |mount: usize| ship.is_online(PowerSystem::Weapon(mount));
+  let mounts = ship.weapons().len();
+  if (0..mounts).all(online) {
+    return;
+  }
+  for engage in &mut intent.fire {
+    // No mounts named means all of them.
+    if engage.weapons.is_empty() {
+      engage.weapons = (0..mounts).collect();
+    }
+    engage.weapons.retain(|mount| online(*mount));
+  }
+  intent.fire.retain(|engage| !engage.weapons.is_empty());
+}
+
 /// When not withdrawing: bring back anything a withdrawal shut down, weapons
 /// first, then repair.
 #[must_use]
 pub fn restore(ship: &Ship) -> Vec<EngineerVerb> {
   let engineers = ship.get_crew().engineers().len();
   let mut offline: Vec<PowerSystem> = ship
-    .offline
+    .offline()
     .iter()
     .copied()
     .filter(|system| {

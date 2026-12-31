@@ -334,7 +334,7 @@ fn encode_self(ctx: &Context, me: &Ship, row: &mut [f32], friends: usize, enemie
   row[51] = f32::from(me.get_crew().get_leadership()).min(6.0) / 6.0;
   row[52] = (orders::missiles_inbound(view) as f32 / 10.0).min(1.0);
   // Stealth and electronics, crew, magazine, burn, and missiles in flight.
-  row[53] = me.design.stealth.map_or(0.0, |stealth| (stealth as usize + 1) as f32 / 4.0);
+  row[53] = me.stealth().map_or(0.0, |stealth| (stealth as usize + 1) as f32 / 4.0);
   row[54] = me.design.countermeasures.map_or(0.0, |cm| (cm as usize + 1) as f32 / 2.0);
   let crew = me.get_crew();
   row[55] = f32::from(crew.get_pilot()).min(4.0) / 4.0;

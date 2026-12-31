@@ -6,6 +6,22 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [features]
+default = ["server"]
+# What only the running server needs: its connections, Google storage, and error reports. The AI service and its
+# training use the crate for the rules of the game and leave this out, which makes it much quicker to compile.
+server = [
+  "dep:bytes",
+  "dep:clap",
+  "dep:futures-util",
+  "dep:google-cloud-gax",
+  "dep:google-cloud-storage",
+  "dep:quit",
+  "dep:rustls",
+  "dep:sentry",
+  "dep:tokio-rustls",
+  "dep:tracing-stackdriver",
+  "dep:tracing-subscriber",
+]
 ci = []
 no_tls_upgrade = []
 # Record every course plotted, for benchmarking the solver on real problems.
@@ -17,7 +33,7 @@ serde = "1.0"
 serde_json = { version = "1.0", features = ["preserve_order"] }
 tokio = { version = "1.37.0", features = ["full"] }
 serde_with = { version = "3.8.1", features = ["json"] }
-clap = { version = "4.5.4", features = ["derive", "env"] }
+clap = { version = "4.5.4", features = ["derive", "env"], optional = true }
 rand = "0.8.5"
 sha2 = "0.11"
 derivative = "2.2.0"
@@ -30,22 +46,22 @@ jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 reqwest = { version = "0.13", features = ["form", "json", "query"] }
 base64 = "0.23"
 google-cloud-auth = "1"
-google-cloud-gax = "1"
-google-cloud-storage = "1"
-bytes = "1"
+google-cloud-gax = { version = "1", optional = true }
+google-cloud-storage = { version = "1", optional = true }
+bytes = { version = "1", optional = true }
 async-trait = "0.1.83"
-quit = "2.0.0"
-rustls = "0.23.21"
+quit = { version = "2.0.0", optional = true }
+rustls = { version = "0.23.21", optional = true }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
-tokio-rustls = "0.26.1"
-futures-util = "0.3.31"
+tokio-rustls = { version = "0.26.1", optional = true }
+futures-util = { version = "0.3.31", optional = true }
 futures = "0.3.31"
 dyn-clone = "1.0.18"
 tracing = { version = "0.1.41", features = ["log"] }
-tracing-subscriber = { version = "0.3", features = ["fmt", "json", "env-filter"] }
+tracing-subscriber = { version = "0.3", features = ["fmt", "json", "env-filter"], optional = true }
 strum = "0.28"
-tracing-stackdriver = "0.10.0"
-sentry = "0.49"
+tracing-stackdriver = { version = "0.10.0", optional = true }
+sentry = { version = "0.49", optional = true }
 # Writes the TypeScript form of the message types: see tests/frontend_message_types.rs.
 ts-rs = { version = "12.0", features = ["no-serde-warnings"] }
 
@@ -67,6 +83,12 @@ async-trait = "0.1.83"
 [[bin]]
 name = "callisto"
 path = "src/main.rs"
+required-features = ["server"]
+
+[[test]]
+name = "webserver"
+path = "tests/webserver.rs"
+required-features = ["server"]
 
 [lib]
 name = "callisto"

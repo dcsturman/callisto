@@ -76,9 +76,10 @@ Everything below is a smaller deviation within the tonnage we do support.
   * **Repulsors** work only against missiles: a repulsor bay on point defence deflects 1D x Effect missiles a
     round, doubled for a medium bay and five times for a large one (High Guard p. 33). Pushing ships and
     other objects about is not implemented.
-  * **Ion cannons** drain a target's Power rather than damaging its hull, and that Power returns after a round
-    or two.  A house rule spills a tenth of that into the computer's Bandwidth, which a hardened
-    (/fib) computer shrugs off -- the only thing hardening does here.
+  * **Ion cannons** drain a target's Power rather than damaging its hull, and it is without that Power for the
+    whole of the next round or longer (see *Ion* under missile and torpedo types).  A house rule spills a tenth of
+    that into the computer's Bandwidth, which a hardened (/fib) computer shrugs off -- the only thing
+    hardening does here.
   * **Weapon modifications** -- accurate, high yield, long range, energy efficient and so on -- have nowhere to
     live in a design and are silently dropped.
   * **Mixed turrets** are supported: a turret may hold different weapons, and "only one type may be used in a
@@ -335,6 +336,29 @@ The table keeps count, as it does of everything else a person does in a round: t
 role at any time. It shows a note under the role menu aboard a ship that has the controls. They are a
 *feature* of the design, on every design whose published sheet lists them. HMS Executor is taken to have
 them because she is a Harrier. The holographic hull is a separate fitting and gives none of this.
+
+#### House rule — a holographic hull disguises a ship, and switches off her stealth coating
+While a ship's holographic hull runs (100 Power on a Harrier, switched on by the engineer), everyone outside
+her own side sees the name and class her crew picked instead of her own. Her crew, the ships of her team and
+the referee see her as she is. Someone who has joined the game and not taken a station yet counts as the
+referee, as they do for ships held in reserve. The name must be one that nothing else in the game has; any
+class will do. The crew can pick it at any time, before the hologram is on or while it runs, and changing it
+takes no action. With nothing picked, the hologram shows the ship as she is.
+
+* **Her stealth coating does nothing while the hologram runs**, disguise or not. She is as easy to find as an
+  uncoated ship, and a contact on her can't be lost by opening the range. The coating works again once the
+  hologram is off, but whoever has found her by then keeps the contact until they lose it in the usual way.
+* **The disguise goes when the hologram does**: switched off, or without the Power to run it. Destroyed in her
+  disguise, she keeps it.
+* **It is only an appearance.** Every roll uses the real ship: her hull, armour, tonnage and tech level. So
+  the odds another side is shown for a shot at her are those of the ship she looks like, and can be wrong.
+  Her hull is shown as the same share of the false ship's as she has left of her own, and what happens to
+  her (a critical, a missile launched) is reported as usual, under the false name.
+* **Orders and AI reports stay on their own side.** While any ship on another side has a disguise picked, a
+  crew isn't sent what other sides' orders and reports say, since they may name her. The crew's own orders
+  are left as written, so if they use her real name, the crew knows it.
+* **No sensor check sees through it.** Callisto has none for this, so the referee decides when someone works it
+  out.
 
 #### Assumption — Effect floors at 1 where it multiplies, and is used as rolled where it adds
 Mongoose uses *Effect* both as a multiplier and as an addend, and a negative or
@@ -881,9 +905,9 @@ modelled: a damaged craft comes out as she went in.
 
 #### Decision — a launch tube is fed before the drive
 A launch tube and a recovery deck draw Power (HG pp. 62-63) and take it ahead of the manoeuvre drive,
-like the weapons: they are in the printed Power budget. An unpowered tube launches nothing and the
-carrier falls back to her berths; an unpowered deck recovers nothing. Other powered features (a
-hologram projector) still come after the drive.
+like the weapons: they are in the printed Power budget. They also come ahead of other powered features
+(a hologram projector). An unpowered tube launches nothing and the carrier falls back to her berths; an
+unpowered deck recovers nothing.
 
 #### Rule enforced — the carrier's loss is her craft's loss
 A carrier destroyed takes every craft in her berths with her, each with a line. A carrier that jumps
@@ -1260,10 +1284,13 @@ The type belongs to the ammunition, not the launcher: any rack fires any missile
 - **Interpretation — the Smart DM uses the better Tech Level**, the missile's or its launcher's, less the
   target's, from 1 to 6 (CRB p. 173).
 - **Ion.** Each missile that hits takes its roll times its Effect off the target's Power, whatever her armour,
-  and does no damage to her hull. The loss lasts the whole round after the missiles land, or D3 rounds with an
-  Effect of 6 or more. The book's missiles land in time to matter in the round they hit; Callisto's land as
-  the round ends, so counting that one would leave nothing of the effect. Losses add up while they overlap,
-  and each comes back in its own time, an ion cannon's included.
+  and does no damage to her hull.
+- **Interpretation — an ion hit takes its Power in the next round**, whatever ion weapon made it, a cannon
+  included. The book's loss lasts "until the target completes its next set of actions, in either the current
+  round or the next" (HG p. 30), which supposes that ships act one after another. Here they act at once, so
+  a hit takes nothing in the round it lands and its Power for the whole of the next, the engineers' work and
+  any jump included. With an Effect of 6 or more it is the next D3 rounds. Losses add up in the rounds they
+  share, so hits made round after round add up only when one of them lasts longer.
 - **Nuclear** warheads are marked in red wherever they are listed. Nuclear dampers meet them (see *nuclear
   dampers meet a round's nuclear missiles as one salvo*).
 - **Bomb-pumped** torpedoes go off short of the ship and hit her with X-ray lasers. Point defence has DM-2
@@ -1368,8 +1395,10 @@ mount's own gunner reloads only when that gives up nothing worth having:
 #### Addition — ship features
 A design carries a list of *features*: whatever the hull is fitted with that is
 not a drive, a sensor suite, a gun or software. One that draws Power appears on
-the engineer's power board with a switch, arrives off, and sits last in the
-power priority — a luxury dims before the ship slows. The Harrier class's
+the engineer's power board with a switch, arrives off unless the design says
+otherwise, and is fed just ahead of the manoeuvre drive: once switched on it
+runs, and the ship slows if there is not enough for both. A scenario file that
+states a ship's `offline` list decides for itself which are on. The Harrier class's
 holographic hull, 100 Power, is the example. One that draws nothing is simply
 aboard, as repair drones are. Adding another is a line of data in the design
 rather than a code change.
@@ -1377,10 +1406,11 @@ rather than a code change.
 #### Change — a system without its Power does not work
 The books price every system's Power but say little about running one on less
 than it needs. Callisto feeds systems in a fixed order — life support, sensors,
-weapons, then the manoeuvre drive — and one that cannot have its full draw does
-nothing at all: unpowered sensors find nothing, an unpowered mount cannot fire.
-The drive is the exception, taking what is left and flying at the Thrust that
-buys.
+weapons, screens, ship features, then the manoeuvre drive — and one that cannot
+have its full draw does nothing at all: unpowered sensors find nothing, an
+unpowered mount cannot fire. The drive is the exception, taking what is left and
+flying at the Thrust that buys, which is why it comes last. The order is ours:
+the books give none.
 
 Most ships cannot jump with everything running, which is the books' own
 expectation (HG p. 16); the engineer sheds something first and the jump panel

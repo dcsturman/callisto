@@ -75,14 +75,20 @@ impl Net {
   }
 }
 
-/// A sentence on what a ship was ordered to do, from the order itself.
-fn rationale(intent: &Intent) -> String {
+/// Says in a sentence what a ship was ordered to do, from the order itself.
+///
+/// # Arguments
+/// * `intent` - The ship's order for the round.
+///
+/// # Returns
+/// The sentence, for the people the ship reports to.
+pub(crate) fn rationale(intent: &Intent) -> String {
   let helm = match &intent.helm {
     Helm::Hold => "holds her course".to_string(),
     Helm::Intercept { target, band } => format!("closes on {target} to {band:?}"),
     Helm::HoldRange { target, band } => format!("holds {band:?} range of {target}"),
     Helm::OpenRange { target } => format!("opens the range from {target}"),
-    Helm::Station { .. } => "keeps station".to_string(),
+    Helm::Station { .. } => "flies to her station".to_string(),
     Helm::Follow { guide, .. } => format!("follows {guide}"),
   };
   let fire = intent
@@ -222,7 +228,9 @@ impl Commander for Net {
       .zip(&decided)
       .map(|(ship, (choice, picture))| (ship, choice, picture))
       .collect();
-    let intents: Vec<(String, Intent)> = side_intents(&own, view)
+    let mut intents = side_intents(&own, view);
+    crate::network::orders::jump_when_clear(&mut intents, self.goal, view);
+    let intents: Vec<(String, Intent)> = intents
       .into_iter()
       .map(|(ship, mut intent)| {
         intent.rationale = rationale(&intent);
@@ -473,6 +481,7 @@ impl SideCommander {
     });
     let mut intents = side_intents_with(&own_ships, allowed_view.as_ref().unwrap_or(view), self.missile_sharing);
     crate::network::side::hold_at_post(&mut intents, ctx.post);
+    crate::network::orders::jump_when_clear(&mut intents, orders.goal.or(self.goal), view);
     let mut intents: Vec<(String, Intent)> = intents
       .into_iter()
       .map(|(ship, mut intent)| {

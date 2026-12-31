@@ -44,6 +44,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::entity::{Entities, Entity};
+use crate::service_auth::CREW_ENDED;
 use crate::ship::{Controller, Team};
 use crate::{info, warn};
 
@@ -123,11 +124,6 @@ pub fn plan_calls(scenario_id: &str, before: &Sides, after: &Sides) -> Vec<AiCal
     });
   crew.chain(release).collect()
 }
-
-/// How the AI service says a side's crew has finished by itself: the
-/// backend it plays on closed on it, or the game is gone. Not worth holding
-/// the side open again until something about it changes.
-pub const CREW_ENDED: &str = "crew ended";
 
 /// How the relay reaches this backend for a crew: plain `ws://`, or `wss://`
 /// trusting nothing but this backend's own certificate.

@@ -2,6 +2,7 @@ import * as React from "react";
 import {useMemo} from "react";
 
 import {Ship, stationsDown} from "lib/entities";
+import {formatDistance, jumpLimits} from "lib/jumpLimits";
 import {availablePower, powerLines, powerSpare} from "lib/power";
 import {shipWeapons} from "lib/shipDesignTemplates";
 import {useAppSelector} from "state/hooks";
@@ -45,19 +46,9 @@ export function JumpBoard(args: {ship: Ship}) {
   const jumpDraw = lines.find((line) => line.system === "Jump")?.draw ?? 0;
   const spare = powerSpare(args.ship, lines);
 
-  // The nearest planet's hundred-diameter limit, which is the one that
-  // matters: the server lets a ship jump only when every planet is clear.
-  const closest = entities.planets
-    .map((planet) => ({
-      name: planet.name,
-      distance: Math.hypot(
-        planet.position[0] - args.ship.position[0],
-        planet.position[1] - args.ship.position[1],
-        planet.position[2] - args.ship.position[2]
-      ),
-      limit: planet.radius * 200,
-    }))
-    .sort((a, b) => a.distance / a.limit - b.distance / b.limit)[0];
+  // The limit that holds her back most: the server lets a ship jump only when
+  // she is clear of every body's.
+  const deciding = jumpLimits(args.ship.position, entities.planets).at(0);
 
   const jumpControl =
     args.ship.software_running?.find((software) => software.kind === "JumpControl")?.level ?? 0;
@@ -83,11 +74,13 @@ export function JumpBoard(args: {ship: Ship}) {
     },
     {
       label: "Clear of gravity",
-      met: closest == null || closest.distance > closest.limit,
+      met: deciding == null || deciding.toGo < 0,
       detail:
-        closest == null
+        deciding == null
           ? "nothing nearby"
-          : `${Math.round(closest.distance / 1000).toLocaleString("en-US")} km from ${closest.name}, limit ${Math.round(closest.limit / 1000).toLocaleString("en-US")}`,
+          : deciding.toGo < 0
+            ? `${formatDistance(-deciding.toGo)} clear of ${deciding.planet.name}'s limit`
+            : `${formatDistance(deciding.toGo)} inside ${deciding.planet.name}'s limit`,
     },
     {
       label: "Power",

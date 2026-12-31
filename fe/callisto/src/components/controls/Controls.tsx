@@ -59,6 +59,8 @@ import { EntitySelector, EntitySelectorType } from "lib/EntitySelector";
 import { scaleVector, vectorToString } from "lib/Util";
 import { NavigationPlan } from "./Helm";
 import { ShipCommand } from "./ShipCommand";
+import { HologramPanel } from "./HologramPanel";
+import { workingStealth } from "lib/hologram";
 import { clearCourse } from "lib/serverManager";
 import { useAppSelector, useAppDispatch } from "state/hooks";
 import { entitiesSelector, templatesSelector } from "state/serverSlice";
@@ -325,6 +327,11 @@ export function Controls() {
     return [computerShip, computerShipDesign];
   }, [computerShipName, entities, shipTemplates]);
 
+  const stealthOff =
+    computerShip != null &&
+    computerShipDesign?.stealth != null &&
+    workingStealth(computerShip, shipTemplates) == null;
+
   if (isScenarioBuilder) {
     return <ScenarioBuilderControls shipTemplates={shipTemplates} entities={entities} />;
   }
@@ -466,13 +473,16 @@ export function Controls() {
                 </div>
                 <div className="stats-bloc-entry">
                   <h2>Stealth</h2>
-                  <pre className="plan-accel-text">
-                    {computerShipDesign.stealth || "None"}
+                  <pre
+                    className="plan-accel-text"
+                    title={stealthOff ? "The coating does nothing while the hologram runs" : undefined}>
+                    {stealthOff ? "Off" : computerShipDesign.stealth || "None"}
                   </pre>
                 </div>
               </div>
             )}
             <ShipCommand ship={computerShip} />
+            <HologramPanel ship={computerShip} />
             {/* A carrier's deck in one line: her fittings, and what she has
                 aboard, which the plot cannot show. */}
             {computerShip.flight_deck != null && (

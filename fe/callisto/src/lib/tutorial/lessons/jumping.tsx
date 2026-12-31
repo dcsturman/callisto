@@ -72,7 +72,7 @@ export const jumping: Lesson = {
               still jump, but less far.
             </li>
             <li>
-              <b>Clear of gravity</b>: how far she is from the nearest planet, against its 100-diameter limit.
+              <b>Clear of gravity</b>: how far she is inside the 100-diameter limit that holds her back, or how far clear of it.
             </li>
             <li>
               <b>Power</b>: the drive draws power at the moment of the jump, so there must be enough spare.
@@ -89,7 +89,7 @@ export const jumping: Lesson = {
             </li>
           </ul>
           <p>
-            Killer has two ✕s: she is only 18,000 km from Rubble, inside its 20,000 km limit, and Jump Control is
+            Killer has two ✕s: she is 2,000 km inside Rubble&apos;s limit, and Jump Control is
             not running. The next two steps fix them.
           </p>
         </>

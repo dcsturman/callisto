@@ -322,8 +322,11 @@ impl Vertex {
     // after 40 seconds and retry on a fresh connection, rather than after two
     // minutes. Idle connections are let go after 20 seconds for the same
     // reason: a round between AI turns can be longer than the far end keeps
-    // them.
+    // them. HTTP/1.1 is what makes the retry use a fresh connection: over
+    // HTTP/2, a stalled connection stays in the pool and every side's calls
+    // share it.
     let client = reqwest::Client::builder()
+      .http1_only()
       .connect_timeout(Duration::from_secs(10))
       .timeout(Duration::from_secs(40))
       .pool_idle_timeout(Duration::from_secs(20))

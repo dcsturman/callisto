@@ -20,7 +20,8 @@ python = ["dep:pyo3", "dep:numpy"]
 corpus = ["callisto/solver_corpus"]
 
 [dependencies]
-callisto = { path = "../callisto", features = [] }
+# The rules of the game, without the parts that only the backend server needs.
+callisto = { path = "../callisto", default-features = false }
 ai-ships = { path = "../ai-ships" }
 cgmath = "0.18"
 futures = "0.3.31"

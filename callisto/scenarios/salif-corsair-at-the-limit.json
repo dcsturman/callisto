@@ -1,0 +1,279 @@
+{
+  "metadata": {
+    "name": "Salif: Corsair at the Limit",
+    "owner": "dcsturman@gmail.com",
+    "description": "HMS Executor is braking for a stop at the jump line past Salif II with her holographic hull up. Four small ships are close to the line: two far traders and a scout courier burning in toward Salif, and a subsidised merchant, the Fair Dealing. Any of them could be what they seem.",
+    "camera": {
+      "position": [
+        1024040000000.0,
+        8000000.0,
+        1000000.0
+      ],
+      "quaternion": [
+        -0.061628,
+        0.704416,
+        0.061628,
+        0.704416
+      ]
+    }
+  },
+  "planets": [
+    {
+      "name": "Salif Primary",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#f4f6ff",
+      "radius": 11850000000.0,
+      "mass": 3.978e+30
+    },
+    {
+      "name": "Corvus Crest",
+      "position": [
+        -1346000000000.0,
+        0.0,
+        288000000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "#ffb36b",
+      "primary": "Salif Primary",
+      "radius": 420000000.0,
+      "mass": 1e+30
+    },
+    {
+      "name": "Salif",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!mars",
+      "primary": "Salif Primary",
+      "radius": 4800000.0,
+      "mass": 2.5e+24
+    },
+    {
+      "name": "Salif II",
+      "position": [
+        958000000000.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!moon",
+      "primary": "Salif Primary",
+      "radius": 800000.0,
+      "mass": 7e+21
+    },
+    {
+      "name": "Salif III",
+      "position": [
+        -925000000000.0,
+        0.0,
+        -4010000000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": "!neptune",
+      "primary": "Salif Primary",
+      "radius": 24600000.0,
+      "mass": 1e+26
+    }
+  ],
+  "ships": [
+    {
+      "name": "HMS Executor",
+      "position": [
+        1023906675960.0,
+        0.0,
+        0.0
+      ],
+      "velocity": [
+        105915.59999999999,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            -58.842,
+            0.0,
+            0.0
+          ],
+          1800
+        ],
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "HMS Executor",
+      "team": "Blue",
+      "goal": "escape",
+      "contacts": [
+        "Fair Dealing",
+        "Sindal Prospect",
+        "Long Patience",
+        "Kestrel's Errand"
+      ],
+      "orders": "Escape: get clear of the jump limit and jump out. Nothing else matters as much. You are braking for the jump line, half an hour from a stop 2,000 km clear of it. Four small merchant ships are close to the line, and you can't be sure of any of them. Your holographic hull is on, to hide that you are a Harrier. Keep it up if you can, but drop it if you need its Power for the jump drive.",
+      "offline": [
+        {
+          "Weapon": 0
+        },
+        {
+          "Weapon": 1
+        }
+      ],
+      "basic_power_halved": true
+    },
+    {
+      "name": "Fair Dealing",
+      "position": [
+        1024002000000.0,
+        1000000.0,
+        0.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Corsair - Nishemani (Ion Refit)",
+      "goal": "raid",
+      "contacts": [
+        "HMS Executor"
+      ],
+      "orders": "You are a Theev corsair, and you have passed as a subsidised merchant to get this close to the jump line. HMS Executor is coming here to jump, and you want her and her passenger. Don't let her leave. Take the Power she needs for her jump drive: fire your ion cannon at her every round she is at Medium range or closer, and your ion missiles every round while they last, from as far out as they will reach. Use your lasers on her whenever they are in range, to keep her crew busy. The two far traders and the scout courier are ordinary traffic bound for Salif. Leave them alone: engage HMS Executor and no other ship.",
+      "crew": {
+        "pilot": 2,
+        "engineering_jump": 1,
+        "engineering_power": 1,
+        "engineering_maneuver": 1,
+        "mechanic": 1,
+        "sensors": 2,
+        "gunnery": [
+          4,
+          2,
+          2,
+          2
+        ],
+        "leadership": 3
+      },
+      "active_sensors": true,
+      "transmitting": true
+    },
+    {
+      "name": "Sindal Prospect",
+      "position": [
+        1024004000000.0,
+        -3000000.0,
+        5000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            -9.8,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Far Trader",
+      "transmitting": true
+    },
+    {
+      "name": "Long Patience",
+      "position": [
+        1024009000000.0,
+        6000000.0,
+        -7000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            -9.8,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Far Trader - Type A2",
+      "transmitting": true
+    },
+    {
+      "name": "Kestrel's Errand",
+      "position": [
+        1024016000000.0,
+        -8000000.0,
+        -3000000.0
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "plan": [
+        [
+          [
+            -19.6,
+            0.0,
+            0.0
+          ],
+          50000
+        ]
+      ],
+      "design": "Scout/Courier",
+      "transmitting": true
+    }
+  ]
+}

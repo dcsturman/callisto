@@ -2,6 +2,7 @@
 import type { AiReport } from "./AiReport";
 import type { Controller } from "./Controller";
 import type { Crew } from "./Crew";
+import type { Disguise } from "./Disguise";
 import type { FlightDeck } from "./FlightDeck";
 import type { FlightOp } from "./FlightOp";
 import type { FlightPlan } from "./FlightPlan";
@@ -133,6 +134,11 @@ dodge_thrust: number,
  */
 held_still?: boolean, 
 /**
+ * Another ship attacked her in the last round played, or launched missiles
+ * at her, whether or not anything hit. Written only when true.
+ */
+under_fire?: boolean, 
+/**
  * Where she rests, when she is down on a body's surface. She moves with
  * it until a plan lifts her off.
  */
@@ -169,8 +175,17 @@ bridge_stations?: [StationStatus, StationStatus, StationStatus, StationStatus, S
  * Systems the engineer has powered down, by [`PowerSystem`]. Freeing their
  * draw is the point: a ship short of Power can shut a weapon off to keep
  * flying.
+ *
+ * `None` when nothing has been said, as in a scenario file that leaves it
+ * out: loading then fills in the features the design starts with off. An
+ * empty list says that everything is on, so it is always written out.
  */
 offline?: Array<PowerSystem>, 
+/**
+ * What her crew has set her holographic hull to show, whether or not it is
+ * running. Sent only to those who see through it.
+ */
+disguise?: Disguise, 
 /**
  * Software aboard. The design's, plus anything a scenario added.
  */

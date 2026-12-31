@@ -34,6 +34,7 @@ use futures::stream::{self, StreamExt};
 
 use crate::computer::MAX_ACCEL_WIGGLE_ROOM;
 use crate::crew::Crew;
+use crate::disguise::{same_share, Disguise};
 use crate::entity::{Entity, UpdateAction, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME, DELTA_TIME_F64, G};
 use crate::gravity::{self, Body, Landed};
 use crate::payloads::Vec3asVec;
@@ -386,6 +387,12 @@ pub struct Ship {
   #[serde(default, skip_serializing_if = "is_false")]
   pub held_still: bool,
 
+  /// Another ship attacked her in the last round played, or launched missiles
+  /// at her, whether or not anything hit. Written only when true.
+  #[derivative(PartialEq = "ignore")]
+  #[serde(default, skip_serializing_if = "is_false")]
+  pub under_fire: bool,
+
   /// Where she rests, when she is down on a body's surface. She moves with
   /// it until a plan lifts her off.
   #[derivative(PartialEq = "ignore")]
@@ -493,8 +500,19 @@ pub struct Ship {
   /// Systems the engineer has powered down, by [`PowerSystem`]. Freeing their
   /// draw is the point: a ship short of Power can shut a weapon off to keep
   /// flying.
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub offline: Vec<PowerSystem>,
+  ///
+  /// `None` when nothing has been said, as in a scenario file that leaves it
+  /// out: loading then fills in the features the design starts with off. An
+  /// empty list says that everything is on, so it is always written out.
+  #[serde(default)]
+  #[ts(optional)]
+  offline: Option<Vec<PowerSystem>>,
+  /// What her crew has set her holographic hull to show, whether or not it is
+  /// running. Sent only to those who see through it.
+  #[derivative(PartialEq = "ignore")]
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional)]
+  pub disguise: Option<Disguise>,
   /// Software aboard. The design's, plus anything a scenario added.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub software: Vec<Software>,
@@ -605,6 +623,9 @@ pub struct Ship {
   /// fields above are the totals.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   ion_losses: Vec<IonLoss>,
+  /// The hits made this round, which take their Power from the next one on.
+  #[serde(skip)]
+  ion_hits: Vec<IonLoss>,
   /// Missiles, torpedoes and sandcaster barrels in stores: what is aboard
   /// beyond what the mounts hold.
   ///
@@ -768,12 +789,12 @@ fn is_default_power_multiplier(value: &f32) -> bool {
   (*value - 1.0).abs() < f32::EPSILON
 }
 
-/// What the ion hits that lapse at the same time take from a ship until then.
+/// What an ion hit takes from a ship, or several that lapse at the same time.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, TS)]
 struct IonLoss {
   power: u32,
   bandwidth: u32,
-  /// Ends of rounds until they lapse, the present round's included.
+  /// Full rounds it still has to run.
   rounds: u8,
 }
 
@@ -2948,18 +2969,22 @@ fn all_stations_working(stations: &[StationStatus; BridgeStation::COUNT]) -> boo
 /// * `design` - The ship's design.
 ///
 /// # Returns
-/// The switched-off features, in the design's order.
-fn features_off(design: &ShipDesignTemplate) -> Vec<PowerSystem> {
-  design
+/// The switched-off features, in the design's order, or `None` if the design
+/// has none that start off.
+fn features_off(design: &ShipDesignTemplate) -> Option<Vec<PowerSystem>> {
+  let off: Vec<_> = design
     .features
     .iter()
     .enumerate()
     .filter(|(_, feature)| feature.power > 0 && !feature.default_on)
     .map(|(index, _)| PowerSystem::Feature(index))
-    .collect()
+    .collect();
+  (!off.is_empty()).then_some(off)
 }
 
 impl Ship {
+  // Nearly every line gives one field its starting value.
+  #[allow(clippy::too_many_lines)]
   #[must_use]
   pub fn new(
     name: String, position: Vec3, velocity: Vec3, design: &Arc<ShipDesignTemplate>, crew: Option<Crew>,
@@ -3008,6 +3033,7 @@ impl Ship {
       // switched off. What will not fit is left for the engineer to sort out.
       software_running: initial_running(design),
       offline: features_off(design),
+      disguise: None,
       basic_power_halved: false,
       overload_drive_attempts: 0,
       overload_plant_attempts: 0,
@@ -3016,6 +3042,7 @@ impl Ship {
       dodge_thrust: 0,
       dodge_spent: 0,
       held_still: false,
+      under_fire: false,
       safeties_off: false,
       landed: None,
       assist_gunners: false,
@@ -3042,6 +3069,7 @@ impl Ship {
       ion_bandwidth_loss: 0,
       ion_rounds: 0,
       ion_losses: Vec::new(),
+      ion_hits: Vec::new(),
       magazine: Magazine::default(),
       loaded: vec![],
       mounts_down: vec![0; num_weapons],
@@ -3361,6 +3389,11 @@ impl Ship {
     if self.software.is_empty() {
       self.software.clone_from(&self.design.software);
       self.software_running = initial_running(&self.design);
+    }
+    // A file that does not say what is switched off means what the design
+    // does: a hologram projector it leaves out is off, not on.
+    if self.offline.is_none() {
+      self.offline = features_off(&self.design);
     }
     // A scenario's own armament is split into batteries as a design's is.
     if let Some(weapons) = self.weapons.take() {
@@ -3857,8 +3890,13 @@ impl Ship {
     }
   }
 
-  /// An attack by `attacker` that got as far as its roll.
+  /// Records an attack on this ship that got as far as its roll, which puts
+  /// her under fire.
+  ///
+  /// # Arguments
+  /// * `attacker` - The ship that attacked.
   pub fn note_attack(&mut self, attacker: &str) {
+    self.under_fire = true;
     self.taken.entry(attacker.to_string()).or_default().attacks += 1;
   }
 
@@ -3871,7 +3909,7 @@ impl Ship {
   }
 
   /// The tally of one attacker's missiles at this ship, added when there is
-  /// none yet.
+  /// none yet. Missiles launched at her put her under fire.
   ///
   /// # Arguments
   /// * `attacker` - The ship that launched them.
@@ -3884,6 +3922,7 @@ impl Ship {
   pub fn missile_tally(
     &mut self, attacker: &str, kind: WeaponType, warhead: Warhead, rounds_ago: u32,
   ) -> &mut MissileTally {
+    self.under_fire = true;
     let tallies = &mut self.taken.entry(attacker.to_string()).or_default().missiles;
     let index = tallies
       .iter()
@@ -4113,10 +4152,11 @@ impl Ship {
   /// hull, the drives 10% of the hull per point of Thrust or jump number,
   /// sensors by grade, and each weapon mount what its guns draw.
   ///
-  /// A plant that cannot meet all of it feeds systems in priority order. Life
-  /// support comes first and the drive last, because the drive is the one
-  /// thing that does something useful with a partial share: everything else
-  /// either runs or does not.
+  /// A plant that cannot meet all of it feeds systems in this order: life
+  /// support, sensors, weapons, screens, launch tubes and recovery decks,
+  /// other ship features, then the manoeuvre drive. The drive is last because
+  /// it alone can use a partial share: everything else either runs or does
+  /// not. The jump drive draws only as the ship jumps, from what is spare.
   #[must_use]
   pub fn power_lines(&self) -> Vec<PowerLine> {
     let mut lines = self.unnamed_power_lines();
@@ -4200,10 +4240,7 @@ impl Ship {
         on_demand: false,
       });
     }
-    // Flight facilities are fed ahead of the drive, like the weapons: a
-    // launch tube is operational kit in the printed Power budget. Other
-    // features (a hologram projector) are luxuries that come after it.
-    // Screens run with the guns, ahead of the drive (High Guard p. 41).
+    // Screens run with the guns (High Guard p. 41).
     lines.extend(self.screen_lines());
     let feature_line = |index: usize, feature: &ShipFeature| PowerLine {
       system: PowerSystem::Feature(index),
@@ -4228,7 +4265,11 @@ impl Ship {
         .enumerate()
         .filter(move |(_, feature)| feature.power > 0 && is_flight(feature) == flight)
     };
+    // Launch tubes and recovery decks are operational kit, like the weapons,
+    // so they are fed before the other features.
     lines.extend(powered(true).map(|(index, feature)| feature_line(index, feature)));
+    lines.extend(powered(false).map(|(index, feature)| feature_line(index, feature)));
+    // The drive comes last because it alone can use a partial share.
     lines.push(PowerLine {
       system: PowerSystem::Maneuver,
       label: String::new(),
@@ -4237,7 +4278,6 @@ impl Ship {
       online: self.is_online(PowerSystem::Maneuver),
       on_demand: false,
     });
-    lines.extend(powered(false).map(|(index, feature)| feature_line(index, feature)));
     if self.design.jump > 0 {
       lines.push(PowerLine {
         system: PowerSystem::Jump,
@@ -4290,10 +4330,100 @@ impl Ship {
       .is_none_or(PowerLine::powered)
   }
 
+  /// The systems that are switched off, whether or not the plant could feed
+  /// them.
+  ///
+  /// # Returns
+  /// The systems, in the order they were switched off.
+  #[must_use]
+  pub fn offline(&self) -> &[PowerSystem] {
+    self.offline.as_deref().unwrap_or_default()
+  }
+
   /// Whether the engineer has left this system running.
   #[must_use]
   pub fn is_online(&self, system: PowerSystem) -> bool {
-    !self.offline.contains(&system)
+    !self.offline().contains(&system)
+  }
+
+  /// Finds the ship's holographic hull.
+  ///
+  /// # Returns
+  /// The fitting and its place in the design's list of features, or `None` if
+  /// she hasn't one.
+  #[must_use]
+  pub fn hologram(&self) -> Option<(usize, &ShipFeature)> {
+    self
+      .design
+      .features
+      .iter()
+      .enumerate()
+      .find(|(_, feature)| feature.kind == Some(FeatureKind::HolographicHull))
+  }
+
+  /// Whether the ship's holographic hull is running: fitted, switched on and
+  /// fed.
+  ///
+  /// # Returns
+  /// `true` if it is.
+  #[must_use]
+  pub fn hologram_running(&self) -> bool {
+    self
+      .hologram()
+      .is_some_and(|(index, _)| self.is_powered(PowerSystem::Feature(index)))
+  }
+
+  /// The ship she looks like to everyone outside her side.
+  ///
+  /// # Returns
+  /// Her disguise, or `None` if her crew hasn't picked one or the hologram
+  /// isn't running.
+  #[must_use]
+  pub fn disguise_showing(&self) -> Option<&Disguise> {
+    self.disguise.as_ref().filter(|_| self.hologram_running())
+  }
+
+  /// The stealth coating that is working. House rule: a hologram lights up the
+  /// hull, so the coating does nothing while one is running.
+  ///
+  /// # Returns
+  /// The coating's grade, or `None` if she has none or it is not working.
+  #[must_use]
+  pub fn stealth(&self) -> Option<Stealth> {
+    self.design.stealth.filter(|_| !self.hologram_running())
+  }
+
+  /// Makes the ship that a hologram shows in place of this one: an ordinary
+  /// ship of the design, with only what others can see of this ship. Anything
+  /// not listed here stays that of the design, so that a new field of [`Ship`]
+  /// doesn't give a disguise away.
+  ///
+  /// # Arguments
+  /// * `design` - The class she looks like.
+  ///
+  /// # Returns
+  /// The ship to show, still under this one's name.
+  pub(crate) fn seen_as(&self, design: &Arc<ShipDesignTemplate>) -> Ship {
+    let mut seen = Ship::new(self.name.clone(), self.position, self.velocity, design, None, None);
+    seen.plan = self.plan.clone();
+    seen.current_hull = same_share(self.current_hull, self.design.hull, design.hull);
+    seen.crit_level = self.crit_level;
+    seen.sensor_locks.clone_from(&self.sensor_locks);
+    seen.contacts.clone_from(&self.contacts);
+    seen.active_sensors = self.active_sensors;
+    seen.transmitting = self.transmitting;
+    seen.handoff_sensors = self.handoff_sensors;
+    seen.team = self.team;
+    seen.squadron.clone_from(&self.squadron);
+    seen.held_still = self.held_still;
+    seen.landed.clone_from(&self.landed);
+    seen.controller = self.controller;
+    // What her side is trying to do decides who has won, on every screen.
+    seen.goal = self.goal;
+    seen.post.clone_from(&self.post);
+    seen.post_radius = self.post_radius;
+    seen.pinned = self.pinned;
+    seen
   }
 
   /// Power everything running asks for, leaving out the jump drive, which
@@ -4575,9 +4705,10 @@ impl Ship {
     if system == PowerSystem::Basic {
       return;
     }
-    self.offline.retain(|off| *off != system);
+    let offline = self.offline.get_or_insert_default();
+    offline.retain(|off| *off != system);
     if !online {
-      self.offline.push(system);
+      offline.push(system);
     }
   }
 
@@ -4897,15 +5028,15 @@ impl Ship {
     (self.current_power as f32 * self.temporary_power_multiplier) as u32
   }
 
-  /// Suppresses Power for a time, and Bandwidth with it.
+  /// Notes an ion hit, which suppresses Power from the next round on, and
+  /// Bandwidth with it. The round it lands in is not affected.
   ///
-  /// Hits stack, and each lapses in its own time: a second hit neither cuts the
-  /// first one short nor keeps it going.
+  /// Hits stack in the rounds they share, and each lapses in its own time: a
+  /// second hit neither cuts the first one short nor keeps it going.
   ///
   /// # Arguments
   /// * `amount` - The Power the hit takes.
-  /// * `rounds` - How many ends of rounds it lasts for, the present round's
-  ///   included.
+  /// * `rounds` - How many full rounds it takes it for.
   pub fn apply_ion_damage(&mut self, amount: u32, rounds: u8) {
     if amount == 0 || rounds == 0 {
       return;
@@ -4918,43 +5049,46 @@ impl Ship {
     } else {
       amount.div_ceil(10)
     };
-    if let Some(loss) = self.ion_losses.iter_mut().find(|loss| loss.rounds == rounds) {
-      loss.power = loss.power.saturating_add(amount);
-      loss.bandwidth = loss.bandwidth.saturating_add(bandwidth);
-    } else {
-      self.ion_losses.push(IonLoss {
-        power: amount,
-        bandwidth,
-        rounds,
-      });
-    }
-    self.total_ion_losses();
+    self.ion_hits.push(IonLoss {
+      power: amount,
+      bandwidth,
+      rounds,
+    });
   }
 
-  /// Works out the Power the ship will have in the next round, once the ion
-  /// hits that lapse at the end of this one are gone.
+  /// Works out the Power the ship will have in the next round, with this
+  /// round's ion hits in effect and the losses that end with it gone.
   ///
   /// # Returns
   /// The Power, with the plant making what it makes now.
   #[must_use]
   pub fn power_next_round(&self) -> u32 {
-    let lapsing = self
+    let suppressed = self
       .ion_losses
       .iter()
-      .filter(|loss| loss.rounds <= 1)
+      .filter(|loss| loss.rounds > 1)
+      .chain(&self.ion_hits)
       .fold(0_u32, |sum, loss| sum.saturating_add(loss.power));
-    self
-      .generated_power()
-      .saturating_sub(self.ion_power_loss.saturating_sub(lapsing))
+    self.generated_power().saturating_sub(suppressed)
   }
 
-  /// Runs every ion hit down by one round, handing back what it took when it
-  /// lapses. Called once per round after actions resolve.
-  pub fn tick_ion_recovery(&mut self) {
+  /// Turns the ion losses over to the next round: the ones that have run
+  /// their time hand back what they took, and this round's hits take effect.
+  /// Called once per round, after the last actions resolve.
+  pub fn turn_over_ion_losses(&mut self) {
     for loss in &mut self.ion_losses {
       loss.rounds = loss.rounds.saturating_sub(1);
     }
     self.ion_losses.retain(|loss| loss.rounds > 0);
+    // Losses that end together are kept as one, however many hits made them.
+    for hit in std::mem::take(&mut self.ion_hits) {
+      if let Some(loss) = self.ion_losses.iter_mut().find(|loss| loss.rounds == hit.rounds) {
+        loss.power = loss.power.saturating_add(hit.power);
+        loss.bandwidth = loss.bandwidth.saturating_add(hit.bandwidth);
+      } else {
+        self.ion_losses.push(hit);
+      }
+    }
     self.total_ion_losses();
   }
 
@@ -6735,10 +6869,10 @@ mod tests {
     assert_eq!(ship.max_acceleration(), 6);
   }
 
-  /// A hologram projector is a luxury: it starts off, and when the plant is
-  /// short it loses its share before the ship loses Thrust.
+  /// A hologram projector starts off, and once switched on it is fed in full
+  /// before the drive, which flies at the Thrust the rest buys.
   #[test]
-  fn a_powered_feature_starts_off_and_gives_way_to_the_drive() {
+  fn a_powered_feature_starts_off_and_is_fed_before_the_drive() {
     let design = Arc::new(ShipDesignTemplate {
       name: "Harrier".to_string(),
       displacement: 200,
@@ -6760,16 +6894,23 @@ mod tests {
     assert!(!ship.is_online(PowerSystem::Feature(0)), "the projector is down at the dock");
     assert_eq!(ship.max_acceleration(), 6);
 
-    // Bring it up: 40 for life support, 6 for the sensors and 120 for the
-    // drive leave 94 of 260, which is not the 100 the projector wants.
+    // Bring it up: 40 for life support, 6 for the sensors and 100 for the
+    // projector leave the drive 114 of its 120, which is Thrust 5.
     ship.set_online(PowerSystem::Feature(0), true);
-    assert!(!ship.is_powered(PowerSystem::Feature(0)), "not enough left to light it");
-    assert_eq!(ship.max_acceleration(), 6, "and the drive keeps its share");
-
-    // Drop the drive and there is room for it.
-    ship.set_online(PowerSystem::Maneuver, false);
     assert!(ship.is_powered(PowerSystem::Feature(0)));
-    assert_eq!(ship.max_acceleration(), 0);
+    assert_eq!(ship.power_for_drive(), 114);
+    assert_eq!(ship.max_acceleration(), 5);
+
+    // Life support at half finds the drive the rest of its share.
+    ship.set_basic_power_halved(true);
+    assert!(ship.is_powered(PowerSystem::Feature(0)));
+    assert_eq!(ship.max_acceleration(), 6);
+
+    // A plant that cannot run the projector at all leaves its share to the
+    // drive: 90 less 20 for life support and 6 for the sensors.
+    ship.current_power = 90;
+    assert!(!ship.is_powered(PowerSystem::Feature(0)));
+    assert_eq!(ship.power_for_drive(), 64);
   }
 
   /// House rule: an ion hit spills a tenth of its damage into the computer,
@@ -6794,7 +6935,9 @@ mod tests {
     // 30 Power off the plant takes 3 Bandwidth with it, which is enough to
     // put one of the two programs out: 20 of capacity, 17 left, and Evade
     // and Fire Control want 20 between them.
-    ship.apply_ion_damage(30, 2);
+    ship.apply_ion_damage(30, 1);
+    assert_eq!(ship.processing(), 20, "nothing in the round of the hit");
+    ship.turn_over_ion_losses();
     assert_eq!(ship.processing(), 17);
     assert_eq!(
       ship.running_level(SoftwareKind::FireControl),
@@ -6805,8 +6948,7 @@ mod tests {
 
     // It comes back with the Power, and the programs with it: what the crew
     // asked for is remembered.
-    ship.tick_ion_recovery();
-    ship.tick_ion_recovery();
+    ship.turn_over_ion_losses();
     assert_eq!(ship.processing(), 20);
     assert_eq!(ship.running_level(SoftwareKind::FireControl), Some(2));
   }
@@ -6830,7 +6972,8 @@ mod tests {
     });
     let mut ship = Ship::new("Bastion".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
 
-    ship.apply_ion_damage(60, 2);
+    ship.apply_ion_damage(60, 1);
+    ship.turn_over_ion_losses();
     assert_eq!(ship.ion_power_loss, 60, "the plant still suffers");
     assert_eq!(ship.processing(), 20, "the computer does not");
   }
@@ -8160,20 +8303,36 @@ mod tests {
 
   /// Every shipped design's file states enough for its launchers and
   /// sandcasters, so each starts full and the stores are what is beyond them.
+  /// A mount is full whatever types its missiles or torpedoes are.
   #[tokio::test]
   async fn shipped_designs_start_with_every_mount_loaded() {
+    let munitions = |load: Magazine| {
+      [
+        load.of(WeaponType::Missile),
+        load.of(WeaponType::Torpedo),
+        load.sand,
+        load.rounds,
+      ]
+    };
     config_test_ship_templates().await;
     for design in get_ship_templates_snapshot().values() {
       let ship = Ship::new("probe".to_string(), Vec3::zero(), Vec3::zero(), design, None, None);
       let mut loads = Magazine::default();
       for mount in 0..ship.weapons().len() {
-        assert_eq!(ship.loaded(mount), ship.capacity(mount), "{} mount {mount}", design.name);
+        assert_eq!(
+          munitions(ship.loaded(mount)),
+          munitions(ship.capacity(mount)),
+          "{} mount {mount}",
+          design.name
+        );
         loads = loads.plus(ship.capacity(mount));
       }
       if !design.magazine.is_empty() {
-        assert_eq!(
-          loads.saturating_sub(design.magazine),
-          Magazine::default(),
+        assert!(
+          munitions(loads)
+            .iter()
+            .zip(munitions(design.magazine))
+            .all(|(held, stated)| *held <= stated),
           "{} states less than her mounts hold",
           design.name
         );

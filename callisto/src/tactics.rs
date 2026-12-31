@@ -193,6 +193,15 @@ pub struct Intent {
   /// drive, but an order to dodge outranks that habit.
   #[serde(default)]
   pub keep_dodge: bool,
+  /// Thrust the pilot leaves for the helm, in G, when fire coming at a ship
+  /// under way would have her dodge with more than `evade`.
+  #[serde(default)]
+  pub least_burn: u8,
+  /// Withdraw everything the ship has queued before giving these orders. Fire
+  /// orders stand from round to round until replaced, so a ship told to stop
+  /// firing goes on with the old ones unless this is set.
+  #[serde(default)]
+  pub start_afresh: bool,
   #[serde(default)]
   pub fire: Vec<Engage>,
   /// Mounts to put on point defence this round, by index: laser turrets,
@@ -647,7 +656,7 @@ pub fn detection(observer: &Ship, target: &Ship) -> Vec<DetectionOdds> {
         .map(|(_, value)| i32::from(*value))
         .sum();
       let found = if distant { 0.0 } else { chance_of_success(dm) };
-      let slip_by_opening = if target.design.stealth.is_some() {
+      let slip_by_opening = if target.stealth().is_some() {
         1.0 - chance_of_success(dm)
       } else {
         0.0
@@ -1229,6 +1238,7 @@ fn helm_requests(world: &Entities, own: &Ship, ship_name: &str, intent: &Intent)
   // (`closing_dodge`), not on whether her own guns reach yet.
   let closing_reserve = closing
     .then(|| closing_dodge(incoming(world, own), own.current_hull, drive, intent.evade))
+    .map(|dodge| dodge.min(drive.saturating_sub(intent.least_burn)))
     .filter(|g| *g > 0);
   let run = !intent.keep_dodge && closing_reserve.is_none() && (fleeing || closing);
   let intent = &Intent {
@@ -1245,9 +1255,11 @@ fn helm_requests(world: &Entities, own: &Ship, ship_name: &str, intent: &Intent)
     let dodge = intent.evade.map(|thrust| thrust.min(drive));
     // Assisting the gunners takes a G of its own. A dodge that keeps the
     // whole drive leaves none, and the game would refuse the pair and keep
-    // the old dodge, so the dodge wins.
+    // the old dodge, so the dodge wins. So does the least she is to burn.
     let dodging = dodge.unwrap_or_else(|| own.get_dodge_thrust());
-    let assist = intent.assist_gunners.map(|assist| assist && dodging < drive);
+    let assist = intent
+      .assist_gunners
+      .map(|assist| assist && dodging.saturating_add(intent.least_burn) < drive);
     if dodge.is_some() || assist.is_some() {
       let mut pilot = SetPilotActions::new(ship_name);
       pilot.dodge_thrust = dodge;
@@ -1284,6 +1296,14 @@ pub fn orders(world: &Entities, ship_name: &str, intent: &Intent) -> Result<Vec<
     .ok_or_else(|| format!("no ship named {ship_name}"))?;
   let mut requests = Vec::new();
 
+  // A message of its own, so that the orders withdrawn do not count against
+  // the number she may be given.
+  if intent.start_afresh {
+    requests.push(RequestMsg::ModifyActions(vec![(
+      ship_name.to_string(),
+      vec![ShipAction::ClearActions],
+    )]));
+  }
   if let Some(posture) = intent.posture {
     requests.push(emissions(ship_name, posture));
   }
@@ -2213,6 +2233,39 @@ mod tests {
     assert!(weapons_that_bear(&own, Range::VeryLong).is_empty(), "pulse lasers stop at Long");
   }
 
+  /// A ship told to stop firing keeps last round's shots unless she starts
+  /// afresh, since the server holds fire orders until they are replaced.
+  #[tokio::test]
+  async fn starting_afresh_withdraws_what_was_queued() {
+    let mut world = corvettes(3.0e7, 4).await;
+    let give = |world: &mut Entities, intent: &Intent| {
+      for request in orders(world, "Hunter", intent).unwrap() {
+        if let RequestMsg::ModifyActions(actions) = request {
+          world.merge_actions(actions).unwrap();
+        }
+      }
+      world
+        .actions
+        .iter()
+        .filter(|(ship, _)| ship == "Hunter")
+        .flat_map(|(_, actions)| fired(actions))
+        .count()
+    };
+    let shots = give(&mut world, &engage_quarry());
+    assert!(shots > 0, "she fires on the quarry");
+    assert_eq!(give(&mut world, &Intent::default()), shots, "the old shots stand");
+    let afresh = Intent {
+      start_afresh: true,
+      ..Intent::default()
+    };
+    assert_eq!(give(&mut world, &afresh), 0, "no shots left");
+    let again = Intent {
+      start_afresh: true,
+      ..engage_quarry()
+    };
+    assert_eq!(give(&mut world, &again), shots, "her new orders stand");
+  }
+
   /// Jump Control is switched on for the jump, and Evade switched off to make
   /// room, in one round: the stop goes out before the start.
   #[tokio::test]
@@ -2369,6 +2422,43 @@ mod tests {
       6,
       "but not less than survival needs"
     );
+  }
+
+  /// A ship under way that expects to be destroyed dodges with her whole
+  /// drive, unless she is to leave some of it for the helm.
+  #[tokio::test]
+  async fn the_least_burn_outlasts_a_dodge_for_survival() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 12);
+    let hunter = world.ships.get_mut("Hunter").unwrap();
+    hunter.current_hull = 1;
+    let mut unarmed = (*hunter.design).clone();
+    unarmed.weapons.clear();
+    hunter.design = Arc::new(unarmed);
+    let drive = hunter.max_acceleration();
+    let burn = |least_burn: u8| {
+      let intent = Intent {
+        helm: Helm::Station {
+          position: [1.0e12, 0.0, 0.0],
+        },
+        evade: Some(1),
+        assist_gunners: Some(true),
+        least_burn,
+        ..Intent::default()
+      };
+      let requests = orders(&world, "Hunter", &intent).unwrap();
+      let dodge = requests.iter().find_map(|request| match request {
+        RequestMsg::SetPilotActions(pilot) => pilot.dodge_thrust,
+        _ => None,
+      });
+      (dodge, plan_of(&requests).first().0.magnitude() / G)
+    };
+    let (dodge, thrust) = burn(0);
+    assert_eq!(dodge, Some(drive));
+    assert!(thrust < 0.01, "nothing left to burn, not {thrust} G");
+    let (dodge, thrust) = burn(1);
+    assert_eq!(dodge, Some(drive - 1));
+    assert!((thrust - 1.0).abs() < 0.01, "1 G, not {thrust} G");
   }
 
   /// The Quarry's guns that reach count against the Hunter, and so does a

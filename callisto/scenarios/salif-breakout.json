@@ -2,7 +2,20 @@
   "metadata": {
     "name": "Salif: Breakout",
     "owner": "dcsturman@gmail.com",
-    "description": "HMS Executor breaks away from Salif highport with Tisnee Zazzle aboard. The highport launches its Sentinel escort fighters, and Faro follows in Zazzle's launch, pleading and threatening by turns. Get clear and set course for the jump limit past Salif II."
+    "description": "HMS Executor breaks away from Salif highport with Tisnee Zazzle aboard. The highport launches its Sentinel escort fighters, and Faro follows in Zazzle's launch, pleading and threatening by turns. Get clear and set course for the jump limit past Salif II.",
+    "camera": {
+      "position": [
+        17000000.0,
+        2500000.0,
+        -6000000.0
+      ],
+      "quaternion": [
+        -0.010038,
+        0.986809,
+        0.067465,
+        0.14682
+      ]
+    }
   },
   "planets": [
     {
@@ -29,11 +42,12 @@
         288000000000.0
       ],
       "velocity": [
-        0.0,
+        -30359.646,
         0.0,
         0.0
       ],
       "color": "#ffb36b",
+      "primary": "Salif Primary",
       "radius": 420000000.0,
       "mass": 1e+30
     },
@@ -47,9 +61,10 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        14043.34
       ],
       "color": "!mars",
+      "primary": "Salif Primary",
       "radius": 4800000.0,
       "mass": 2.5e+24
     },
@@ -63,11 +78,29 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        10733.756
       ],
       "color": "!moon",
+      "primary": "Salif Primary",
       "radius": 800000.0,
       "mass": 7e+21
+    },
+    {
+      "name": "Salif III",
+      "position": [
+        -925000000000.0,
+        0.0,
+        -4010000000000.0
+      ],
+      "velocity": [
+        8069.566,
+        0.0,
+        847.204
+      ],
+      "color": "!neptune",
+      "primary": "Salif Primary",
+      "radius": 24600000.0,
+      "mass": 1e+26
     }
   ],
   "ships": [
@@ -81,7 +114,7 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        14043.34
       ],
       "plan": [
         [
@@ -112,7 +145,7 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        14043.34
       ],
       "plan": [
         [
@@ -154,7 +187,7 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        14043.34
       ],
       "plan": [
         [
@@ -196,7 +229,7 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        14043.34
       ],
       "plan": [
         [
@@ -238,7 +271,7 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        14043.34
       ],
       "plan": [
         [
@@ -280,7 +313,7 @@
       "velocity": [
         0.0,
         0.0,
-        0.0
+        14043.34
       ],
       "plan": [
         [

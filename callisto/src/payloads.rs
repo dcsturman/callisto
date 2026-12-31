@@ -200,6 +200,24 @@ impl SetPilotActions {
   }
 }
 
+/// Pick what a ship's holographic hull makes her look like to everyone outside
+/// her side. `None` makes it show the ship as she is.
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize, Debug, TS)]
+#[ts(optional_fields)]
+pub struct SetDisguise {
+  pub ship_name: String,
+  pub disguise: Option<DisguiseChoice>,
+}
+
+/// A name and a class for a holographic hull to show.
+#[derive(Serialize, Deserialize, Debug, TS)]
+pub struct DisguiseChoice {
+  pub name: String,
+  /// The class, by its design's name.
+  pub design: String,
+}
+
 /// Set which side a ship is on. `None` makes it unaligned.
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Debug, TS)]
@@ -1115,6 +1133,7 @@ pub enum RequestMsg {
   SetShipEmissions(SetShipEmissions),
   SetSoftwareRunning(SetSoftwareRunning),
   SetShipTeam(SetShipTeam),
+  SetDisguise(SetDisguise),
   SetSquadron(SetSquadron),
   RenameSquadron(RenameSquadron),
   SetShipController(SetShipController),
@@ -1166,6 +1185,7 @@ impl RequestMsg {
       | RequestMsg::SetShipEmissions(_)
       | RequestMsg::SetSoftwareRunning(_)
       | RequestMsg::SetShipTeam(_)
+      | RequestMsg::SetDisguise(_)
       | RequestMsg::SetSquadron(_)
       | RequestMsg::RenameSquadron(_)
       | RequestMsg::SetShipController(_)

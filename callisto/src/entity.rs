@@ -35,6 +35,7 @@ use crate::combat::{
 };
 use crate::cover;
 use crate::crew::Crew;
+use crate::disguise::FormerDisguise;
 use crate::gravity::{
   self, avoid_within, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
@@ -180,6 +181,10 @@ pub struct Entities {
   /// referee (the processor strips them for everyone else). A scenario file marks
   /// them `"reserve": true` among its ships.
   pub reserves: Vec<Ship>,
+
+  /// The disguises of ships that left play wearing them, by their real names.
+  /// Never on the wire.
+  pub former_disguises: BTreeMap<String, FormerDisguise>,
 }
 
 /// What is kept of a ship that has launched missiles, for when they arrive
@@ -354,11 +359,7 @@ pub(crate) fn detection_terms(observer: &Ship, target: &Ship, emissions: Emissio
     // radiation (High Guard pp. 27, 31).
     ("crew", observer.crew_dm()),
   ];
-  terms.extend(detection_modifier_terms(
-    observer.design.tl,
-    target.design.tl,
-    target.design.stealth,
-  ));
+  terms.extend(detection_modifier_terms(observer.design.tl, target.design.tl, target.stealth()));
   terms.extend(emissions.detection_terms());
   if target.landed.is_some() {
     terms.push(("landed", LANDED_DM));
@@ -576,6 +577,7 @@ impl Entities {
       launchers: BTreeMap::new(),
       jumped: Vec::new(),
       reserves: Vec::new(),
+      former_disguises: BTreeMap::new(),
     }
   }
 
@@ -627,6 +629,7 @@ impl Entities {
     dest.filename.clone_from(&self.filename);
     dest.departed.clone_from(&self.departed);
     dest.launchers.clone_from(&self.launchers);
+    dest.former_disguises.clone_from(&self.former_disguises);
 
     // Drop anything whose target has left play before checking references. The
     // live state should never contain an orphan, but if it does, failing here
@@ -701,6 +704,9 @@ impl Entities {
     entities.filename = file_name.rsplit('/').next().unwrap_or(file_name).to_string();
 
     entities.check_references()?;
+    if let Some(name) = entities.clashing_disguise() {
+      return Err(format!("A ship is disguised as {name}, a name something else in the scenario has.").into());
+    }
 
     // Fix all the initial current values in the ship based on the design.
     // This does limit our ability to load wounded ships into a scenario.  If we need
@@ -935,7 +941,8 @@ impl Entities {
         | ShipAction::ClearLand
         | ShipAction::ClearSensorAction { .. }
         | ShipAction::ClearEngineerAction { .. }
-        | ShipAction::ClearLeadershipCheck => true,
+        | ShipAction::ClearLeadershipCheck
+        | ShipAction::ClearActions => true,
       });
     }
   }
@@ -1061,11 +1068,7 @@ impl Entities {
     if current == trimmed {
       return Ok(format!("Entity {current} renamed (no change)."));
     }
-    if self.ships.contains_key(trimmed)
-      || self.planets.contains_key(trimmed)
-      || self.missiles.contains_key(trimmed)
-      || self.is_reserve(trimmed)
-    {
+    if self.name_in_use(trimmed, Some(current)) {
       return Err(format!("Name '{trimmed}' is already in use."));
     }
     if let Some(reserve) = self.reserves.iter_mut().find(|ship| ship.get_name() == current) {
@@ -1079,6 +1082,7 @@ impl Entities {
       // Everyone tracking the old name has to follow it, or the rename
       // silently drops their contact and sensor lock.
       self.rename_ship_references(current, trimmed);
+      self.forget_disguises_in_play();
       return Ok(format!("Renamed ship {current} to {trimmed}."));
     }
     if let Some(mut planet) = self.planets.remove(current) {
@@ -1253,6 +1257,9 @@ impl Entities {
     }
 
     let name = ship.name.clone();
+    if self.disguise_named(&name) && !self.ships.contains_key(&name) && !self.is_reserve(&name) {
+      return Err(format!("Name '{name}' is already in use."));
+    }
     // A berth is checked before anything changes, so a refusal leaves a new
     // ship off the plot and a reserve in reserve.
     if let Some(carrier) = &ship.aboard {
@@ -1270,6 +1277,7 @@ impl Entities {
       None => false,
     };
     self.add_ship(ship.name, ship.position, ship.velocity, design, ship.crew, ship.weapons);
+    self.forget_disguises_in_play();
     if let (Some(magazine), Some(added)) = (ship.magazine, self.ships.get_mut(&name)) {
       added.stock(magazine);
     }
@@ -1364,6 +1372,9 @@ impl Entities {
     if self.planets.len() >= MAX_PLANETS && !self.planets.contains_key(&planet.name) {
       return Err(format!("A game can't have more than {MAX_PLANETS} planets."));
     }
+    if self.disguise_named(&planet.name) {
+      return Err(format!("Name '{}' is already in use.", planet.name));
+    }
     self.add_planet(
       planet.name,
       planet.position,
@@ -1407,7 +1418,10 @@ impl Entities {
         return Err(refusal);
       }
       self.planets.remove(name).is_some()
-    } else if self.ships.remove(name).is_some() {
+    } else if self.ships.contains_key(name) {
+      self.note_disguises();
+      self.ships.remove(name);
+      self.forget_disguises_in_play();
       self.prune_orphaned_missiles();
       self.prune_ship_references();
       true
@@ -2279,10 +2293,6 @@ impl Entities {
           let update = ship.update_among(&bodies);
           // Missile attacks are done by this point so clear this up for the next round.
           ship.clear_point_defense();
-          // Ion suppression is measured in rounds and the ship has now had its
-          // actions, so run the clock down and give the Power back when it
-          // lapses (High Guard p. 30).
-          ship.tick_ion_recovery();
           let name = ship.get_name();
           let pos = ship.get_position();
 
@@ -2353,6 +2363,7 @@ impl Entities {
   ///
   /// # Panics
   /// Panics if a ship named in `actions`, or one she acts on, is not in play.
+  #[allow(clippy::too_many_lines)]
   pub fn sensor_actions(
     &mut self, actions: &[(String, Vec<ShipAction>)], boost_map: &BoostMap, rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
@@ -2463,7 +2474,8 @@ impl Entities {
           | ShipAction::ClearLand
           | ShipAction::ClearSensorAction { .. }
           | ShipAction::ClearEngineerAction { .. }
-          | ShipAction::ClearLeadershipCheck => {
+          | ShipAction::ClearLeadershipCheck
+          | ShipAction::ClearActions => {
             error!("(Entity.do_sensor_actions) Unexpected sensor action {action:?}");
             Vec::default()
           }
@@ -2481,7 +2493,7 @@ impl Entities {
     let observer = self.ships.get(observer_name).unwrap();
     let target = self.ships.get(target_name).unwrap();
 
-    detection_modifiers(observer.design.tl, target.design.tl, target.design.stealth)
+    detection_modifiers(observer.design.tl, target.design.tl, target.stealth())
   }
 
   // Quality modifiers are the level of sensors as well as skill of the crew.
@@ -3139,7 +3151,7 @@ impl Entities {
     let mut visible: Vec<(String, Vec3)> = self
       .ships
       .iter()
-      .filter(|(_, ship)| ship.design.stealth.is_none())
+      .filter(|(_, ship)| ship.stealth().is_none())
       .map(|(name, ship)| (name.clone(), ship.get_position()))
       .collect();
     // Sorted so the wire payload and the test fixtures do not depend on the
@@ -3397,7 +3409,7 @@ impl Entities {
           // Only a stealthed ship can be lost, and only by opening the range:
           // "sensor contact ... may be lost if the range between ships extends
           // by one or more bands during an encounter" (p. 77).
-          if target.design.stealth.is_none() {
+          if target.stealth().is_none() {
             continue;
           }
           let Some(band_start) = Self::snapshot_band(ship_snapshot, observer_name, target_name) else {
@@ -4301,7 +4313,8 @@ impl Entities {
           | ShipAction::ClearLand
           | ShipAction::ClearSensorAction { .. }
           | ShipAction::ClearEngineerAction { .. }
-          | ShipAction::ClearLeadershipCheck => false,
+          | ShipAction::ClearLeadershipCheck
+          | ShipAction::ClearActions => false,
         }
       });
     });
@@ -5308,6 +5321,7 @@ impl<'de> Deserialize<'de> for Entities {
       launchers: BTreeMap::new(),
       jumped: Vec::new(),
       reserves,
+      former_disguises: BTreeMap::new(),
     })
   }
 }
@@ -6826,26 +6840,15 @@ mod tests {
     // Create entities
     let mut entities = Entities::new();
 
-    // Create attacker ship
-    let mut attack_ship = Ship::default();
-    attack_ship.set_name(attack_name.to_string());
-    attack_ship.design = templates.get(attack_design).unwrap().clone();
-    attack_ship.current_sensors = attack_ship.design.sensors;
-    let mut attack_crew = Crew::default();
-    attack_crew.set_skill(Skills::Sensors, attack_crew_skill);
-    attack_ship.set_crew(attack_crew);
-
-    // Create target ship
-    let mut target_ship = Ship::default();
-    target_ship.set_name(target_name.to_string());
-    target_ship.design = templates.get(target_design).unwrap().clone();
-    let mut target_crew = Crew::default();
-    target_crew.set_skill(Skills::Sensors, target_crew_skill);
-    target_ship.set_crew(target_crew);
-
-    // Add ships to entities
-    entities.ships.insert(attack_name.to_string(), attack_ship);
-    entities.ships.insert(target_name.to_string(), target_ship);
+    for (name, design, skill) in [
+      (attack_name, attack_design, attack_crew_skill),
+      (target_name, target_design, target_crew_skill),
+    ] {
+      let mut crew = Crew::default();
+      crew.set_skill(Skills::Sensors, skill);
+      let design = templates.get(design).unwrap();
+      entities.add_ship(name.to_string(), Vec3::zero(), Vec3::zero(), design, Some(crew), None);
+    }
 
     entities
   }
@@ -8271,6 +8274,48 @@ mod tests {
     entities.deep_copy().expect("entities must still be readable");
   }
 
+  /// A file that leaves `offline` out gets a ship as her design has her, with
+  /// the hologram projector off. One that states it, even as an empty list, is
+  /// taken at its word, and so is a game saved with everything running.
+  #[test]
+  fn a_loaded_ship_has_her_features_off_unless_the_file_says_otherwise() {
+    use crate::ship::PowerSystem;
+    let design = ShipDesignTemplate {
+      name: "Harrier".to_string(),
+      displacement: 200,
+      power: 260,
+      features: vec![crate::ship::ShipFeature {
+        name: "Holographic hull".to_string(),
+        power: 100,
+        default_on: false,
+        kind: Some(crate::ship::FeatureKind::HolographicHull),
+      }],
+      ..ShipDesignTemplate::default()
+    };
+    let designs = Arc::new(ShipTemplateTable::from([(design.name.clone(), Arc::new(design))]));
+    let load = |bytes: &[u8]| Entities::parse_bytes_with_ship_templates(bytes, "test.json", designs.clone()).unwrap();
+    let file = |stated: Option<serde_json::Value>| {
+      let mut ship = json!({"name": "Executor", "position": [0, 0, 0], "velocity": [0, 0, 0],
+        "plan": [[[0, 0, 0], 0]], "design": "Harrier"});
+      if let Some(offline) = stated {
+        ship["offline"] = offline;
+      }
+      json!({"ships": [ship], "missiles": [], "planets": []}).to_string()
+    };
+    let hologram = |entities: &Entities| entities.ships["Executor"].is_online(PowerSystem::Feature(0));
+
+    assert!(!hologram(&load(file(None).as_bytes())), "not stated: as the design has it");
+    assert!(!hologram(&load(file(Some(json!([{"Feature": 0}]))).as_bytes())));
+    assert!(hologram(&load(file(Some(json!([{"Weapon": 0}]))).as_bytes())));
+
+    let running = load(file(Some(json!([]))).as_bytes());
+    assert!(hologram(&running), "an empty list has everything on");
+    assert!(
+      hologram(&load(&running.to_scenario_file_json().unwrap())),
+      "and saving keeps it so"
+    );
+  }
+
   /// Belt and braces: even if an orphan does reach the live state, copying it
   /// heals rather than fails. Losing a missile beats losing the session.
   #[test]
@@ -9500,6 +9545,42 @@ mod tests {
     }
   }
 
+  /// An ion hit takes its Power in the next full round and no other, so it
+  /// stops a jump only then.
+  #[tokio::test]
+  async fn an_ion_hit_stops_a_jump_in_the_next_round_only() {
+    use crate::software::SoftwareKind;
+    config_test_ship_templates().await;
+    let name = "./tests/scenarios/jump.json";
+    let bytes = fs::read(name).expect("the jump lesson's scenario");
+    let mut entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
+    let killer = entities.ships.get_mut("Killer").unwrap();
+    killer.enable_jump();
+    killer.set_software_running(Software::new(SoftwareKind::FireControl, 2), false);
+    killer.set_software_running(Software::new(SoftwareKind::JumpControl, 2), true);
+    // The hit lands as the round is fought, before anything moves.
+    let thrust = |entities: &Entities| entities.ships["Killer"].max_acceleration();
+    let mut rng = SmallRng::seed_from_u64(3);
+    let mut jump = |entities: &mut Entities| {
+      entities.actions = vec![("Killer".to_string(), vec![ShipAction::Jump { engineer: 0 }])];
+      entities.play_round(&mut rng, false);
+      entities.ships.contains_key("Killer")
+    };
+    let hit = |entities: &mut Entities| entities.ships.get_mut("Killer").unwrap().apply_ion_damage(100_000, 1);
+
+    let mut hit_this_round = entities.clone();
+    let full = thrust(&entities);
+    hit(&mut hit_this_round);
+    assert_eq!(thrust(&hit_this_round), full, "she still flies");
+    assert!(!jump(&mut hit_this_round), "the round of the hit is not affected");
+
+    hit(&mut entities);
+    entities.play_round(&mut SmallRng::seed_from_u64(3), false);
+    assert!(thrust(&entities) < full, "no Power for the drive as the next round starts");
+    assert!(jump(&mut entities), "the whole of the next is");
+    assert!(!jump(&mut entities), "and then her Power is back");
+  }
+
   /// A carrier that jumps takes the craft in her berths with her, and they
   /// count as departed with her.
   #[tokio::test]
@@ -10612,6 +10693,7 @@ mod salvo_tests {
     assert!(hull(&entities) < before, "and hit");
     assert!(said[0].starts_with("Shooter missile salvo (12) -> Target"), "{said:?}");
     assert!(entities.ships["Target"].taken["Shooter"].hits > 0);
+    assert!(entities.ships["Target"].under_fire);
 
     assert_eq!(summary.damaged[0].by[0].name, "Shooter");
     assert_eq!(summary.damaged[0].by[0].team, Some(Team::Blue));
@@ -11201,10 +11283,12 @@ mod warhead_tests {
     entities.ships.get_mut("Target").unwrap()
   }
 
+  /// Moves everything and turns the ion losses over, as a round does.
   fn update(entities: &mut Entities, seed: u64) -> String {
     let snapshot = entities.ship_deep_copy();
-    entities
-      .update_all(&snapshot, &BoostMap::default(), &mut SmallRng::seed_from_u64(seed))
+    let effects = entities.update_all(&snapshot, &BoostMap::default(), &mut SmallRng::seed_from_u64(seed));
+    entities.ships.values_mut().for_each(Ship::turn_over_ion_losses);
+    effects
       .iter()
       .filter(|effect| matches!(effect, EffectMsg::Message { .. }))
       .map(EffectMsg::rendered)
@@ -11275,6 +11359,7 @@ mod warhead_tests {
   fn an_ion_missile_hit_is_counted_in_the_next_round() {
     let mut entities = duel(Magazine::default());
     target(&mut entities).apply_ion_damage(100_000, 1);
+    target(&mut entities).turn_over_ion_losses();
     assert_eq!(target(&mut entities).available_power(), 0);
     salvo(&mut entities, WeaponType::Missile, 12, Warhead::Ion);
     let said = update(&mut entities, 3);
