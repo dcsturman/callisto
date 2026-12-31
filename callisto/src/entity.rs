@@ -6839,26 +6839,15 @@ mod tests {
     // Create entities
     let mut entities = Entities::new();
 
-    // Create attacker ship
-    let mut attack_ship = Ship::default();
-    attack_ship.set_name(attack_name.to_string());
-    attack_ship.design = templates.get(attack_design).unwrap().clone();
-    attack_ship.current_sensors = attack_ship.design.sensors;
-    let mut attack_crew = Crew::default();
-    attack_crew.set_skill(Skills::Sensors, attack_crew_skill);
-    attack_ship.set_crew(attack_crew);
-
-    // Create target ship
-    let mut target_ship = Ship::default();
-    target_ship.set_name(target_name.to_string());
-    target_ship.design = templates.get(target_design).unwrap().clone();
-    let mut target_crew = Crew::default();
-    target_crew.set_skill(Skills::Sensors, target_crew_skill);
-    target_ship.set_crew(target_crew);
-
-    // Add ships to entities
-    entities.ships.insert(attack_name.to_string(), attack_ship);
-    entities.ships.insert(target_name.to_string(), target_ship);
+    for (name, design, skill) in [
+      (attack_name, attack_design, attack_crew_skill),
+      (target_name, target_design, target_crew_skill),
+    ] {
+      let mut crew = Crew::default();
+      crew.set_skill(Skills::Sensors, skill);
+      let design = templates.get(design).unwrap();
+      entities.add_ship(name.to_string(), Vec3::zero(), Vec3::zero(), design, Some(crew), None);
+    }
 
     entities
   }
