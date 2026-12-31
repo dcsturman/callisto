@@ -84,6 +84,11 @@ describe("HologramPanel", () => {
     expect(container.textContent).toBe("");
   });
 
+  it("is hidden while the hologram is switched off", () => {
+    show(harrier({ offline: [{ Feature: 0 }] }));
+    expect(container.textContent).toBe("");
+  });
+
   it("sends the name and class once both are picked", () => {
     show(harrier());
     expect(button("Set").disabled).toBe(true);
@@ -98,8 +103,6 @@ describe("HologramPanel", () => {
     const disguise = { name: "Beagle", design: "Gazelle" };
     show(harrier({ disguise }));
     expect(container.textContent).toContain("Others see Beagle (Gazelle)");
-    show(harrier({ disguise, offline: [{ Feature: 0 }] }));
-    expect(container.textContent).toContain("Others see her as she is");
     show(harrier({ disguise, current_power: 20 }));
     expect(container.textContent).toContain("short of Power");
     act(() => button("Clear").click());

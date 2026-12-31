@@ -350,6 +350,13 @@ export function boostTargetEquals(a: BoostTarget, b: BoostTarget): boolean {
   if (a.kind === "Detection" && b.kind === "Detection") {
     return a.target === b.target;
   }
+  // Each operator and each engineer has an order of their own to help.
+  if (a.kind === "Sensor" && b.kind === "Sensor") {
+    return a.operator === b.operator;
+  }
+  if (a.kind === "Engineer" && b.kind === "Engineer") {
+    return a.engineer === b.engineer;
+  }
   return true;
 }
 

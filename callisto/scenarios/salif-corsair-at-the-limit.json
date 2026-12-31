@@ -147,9 +147,6 @@
       "offline": [
         {
           "Weapon": 0
-        },
-        {
-          "Weapon": 1
         }
       ],
       "basic_power_halved": true

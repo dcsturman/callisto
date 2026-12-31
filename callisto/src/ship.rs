@@ -4677,6 +4677,24 @@ impl Ship {
     self.is_powered(PowerSystem::Weapon(index))
   }
 
+  /// Finds the mounts that can fire or defend this round: not lost to a
+  /// critical, and with Power. Works the budget out once for all of them.
+  ///
+  /// # Returns
+  /// Whether each mount works, by weapon index.
+  #[must_use]
+  pub fn working_mounts(&self) -> Vec<bool> {
+    let mut working = self.active_weapons.clone();
+    for line in self.unnamed_power_lines() {
+      if let PowerSystem::Weapon(index) = line.system {
+        if let Some(mount) = working.get_mut(index) {
+          *mount &= line.powered();
+        }
+      }
+    }
+    working
+  }
+
   /// Whether the jump drive is switched on and the plant could find its draw
   /// on top of everything else running.
   #[must_use]

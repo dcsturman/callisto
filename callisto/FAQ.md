@@ -342,8 +342,9 @@ While a ship's holographic hull runs (100 Power on a Harrier, switched on by the
 her own side sees the name and class her crew picked instead of her own. Her crew, the ships of her team and
 the referee see her as she is. Someone who has joined the game and not taken a station yet counts as the
 referee, as they do for ships held in reserve. The name must be one that nothing else in the game has; any
-class will do. The crew can pick it at any time, before the hologram is on or while it runs, and changing it
-takes no action. With nothing picked, the hologram shows the ship as she is.
+class will do. The sensor operator picks them once the hologram is on, and can change them at any time without
+using an action. With nothing picked, the hologram shows the ship as she is. A disguise picked earlier shows
+again when the hologram is switched back on.
 
 * **Her stealth coating does nothing while the hologram runs**, disguise or not. She is as easy to find as an
   uncoated ship, and a contact on her can't be lost by opening the range. The coating works again once the
@@ -1102,6 +1103,12 @@ choose between flying and shooting. The jump drive draws only as the ship jumps
 that kind (`screen_energy_efficient` in a design), as for the drive. They are
 fed with the guns, ahead of the drive, and a screen without its Power is not
 angled at anything.
+
+**A mount without its Power does nothing**: it cannot fire, run point defence
+or throw sand, and a point defence battery or repulsor bay stops nothing.
+Engineers act after the round's firing, so a mount they switch on works from the
+next round, and one they switch off still fires in this one. The gunner's card
+draws a mount without Power in grey.
 
 **A gun's Energy Efficient advantages count.** Each takes 25% off that gun's
 Power, to no less than a quarter, and each Energy Inefficient disadvantage adds
