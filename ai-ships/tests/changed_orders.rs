@@ -52,10 +52,9 @@ fn attacks(server: &Server) -> usize {
     .count()
 }
 
-/// Three neutral ships are handed to the AI, which picks a target, and are
-/// then told in the same round to hold fire and fly to Salif.
-#[tokio::test]
-async fn a_side_told_to_hold_fire_stops_firing_and_goes_where_it_is_sent() {
+/// The Salif scenario with its three neutral ships just handed to the AI, whose
+/// crews have picked a target and queued their attacks.
+async fn attacking() -> (Server, FleetCommander) {
   let templates = load_ship_templates_from_dir("../callisto/ship_templates").await.unwrap();
   replace_ship_templates(templates);
   let server = Server::new("changed-orders", "../callisto/scenarios/salif-corsair-at-the-limit.json")
@@ -72,10 +71,24 @@ async fn a_side_told_to_hold_fire_stops_firing_and_goes_where_it_is_sent() {
   let mut commander = FleetCommander::new(built_in().unwrap(), Directive::default());
   decide(&server, &mut commander).await;
   assert!(attacks(&server) > 0, "left to themselves, the crews attack");
+  (server, commander)
+}
 
-  let directive = r#"{"squadrons": [{"squadron": "*", "steps": [
-    {"weapons": "hold_fire", "movement": {"mode": "burn", "toward": {"planet": "Salif"}}}]}]}"#;
-  commander.set_directive(serde_json::from_str(directive).unwrap());
+/// Orders to hold fire and burn for Salif.
+fn hold_fire_and_go() -> Directive {
+  serde_json::from_str(
+    r#"{"squadrons": [{"squadron": "*", "steps": [
+    {"weapons": "hold_fire", "movement": {"mode": "burn", "toward": {"planet": "Salif"}}}]}]}"#,
+  )
+  .unwrap()
+}
+
+/// Three neutral ships are handed to the AI, which picks a target, and are
+/// then told in the same round to hold fire and fly to Salif.
+#[tokio::test]
+async fn a_side_told_to_hold_fire_stops_firing_and_goes_where_it_is_sent() {
+  let (server, mut commander) = attacking().await;
+  commander.set_directive(hold_fire_and_go());
   for round in 0..3 {
     let reports = decide(&server, &mut commander).await;
     assert_eq!(attacks(&server), 0, "{round} rounds after the order");
@@ -113,4 +126,19 @@ async fn a_side_told_to_hold_fire_stops_firing_and_goes_where_it_is_sent() {
   let world = server.clone_entities().unwrap();
   assert!(!world.ships["Sindal Prospect"].under_fire);
   assert!(world.ships["Sindal Prospect"].plan.first().0.magnitude() > 9.0);
+}
+
+/// Orders lost with the connection are given again over the next one, the
+/// withdrawal of the old attacks included.
+#[tokio::test]
+async fn orders_lost_with_the_connection_still_stop_the_firing() {
+  let (server, mut commander) = attacking().await;
+  commander.set_directive(hold_fire_and_go());
+  let ships = NEUTRALS.map(str::to_string);
+  // Decided, and never delivered.
+  commander.decide(&observe(&server.clone_entities().unwrap(), &ships)).await;
+  assert!(attacks(&server) > 0);
+  commander.reconnected();
+  decide(&server, &mut commander).await;
+  assert_eq!(attacks(&server), 0);
 }

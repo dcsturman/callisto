@@ -34,6 +34,11 @@ pub trait Commander: Send {
   /// Each of the side's ships' orders for this round.
   async fn decide(&mut self, view: &Observation) -> Vec<(String, Intent)>;
 
+  /// Tells the commander that its connection to the game is a new one. Orders
+  /// it gave over the last one may never have arrived, so it can't count on
+  /// what it thinks its ships have queued.
+  fn reconnected(&mut self) {}
+
   /// The standing plan the side is working to, for the log. Only a commander
   /// that thinks ahead has one.
   fn plan(&self) -> Option<&str> {

@@ -14,16 +14,18 @@
   clippy::string_slice
 )]
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use ai_ships::auth::Credential;
-use ai_ships::commander::Idle;
+use ai_ships::commander::{Commander, Idle};
 use ai_ships::crew::{run, tunnel, CrewConfig, Ending, Inbound, Tunnel, TunnelEnds};
 use callisto::entity::Entities;
 use callisto::entity::Vec3;
 use callisto::payloads::{AuthResponse, RequestMsg, ResponseMsg};
 use callisto::ship::ShipDesignTemplate;
+use callisto::tactics::Intent;
 use cgmath::Zero;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -116,6 +118,13 @@ async fn admit(ends: &mut TunnelEnds) {
 /// A crew for `ships`, with its first tunnel: the crew, the ends of that
 /// tunnel, and where to send it more.
 fn crew(ships: watch::Receiver<Vec<String>>) -> (JoinHandle<Ending>, TunnelEnds, mpsc::UnboundedSender<Tunnel>) {
+  crew_under(ships, Box::new(Idle))
+}
+
+/// A crew for `ships` as [`crew`] makes one, under this commander.
+fn crew_under(
+  ships: watch::Receiver<Vec<String>>, commander: Box<dyn Commander>,
+) -> (JoinHandle<Ending>, TunnelEnds, mpsc::UnboundedSender<Tunnel>) {
   let (tunnels, arriving) = mpsc::unbounded_channel();
   let (first, ends) = tunnel();
   tunnels.send(first).unwrap();
@@ -124,7 +133,7 @@ fn crew(ships: watch::Receiver<Vec<String>>) -> (JoinHandle<Ending>, TunnelEnds,
     "thebus-1".to_string(),
     "Red".to_string(),
     ships,
-    Box::new(Idle),
+    commander,
     arriving,
   ));
   (crew, ends, tunnels)
@@ -232,6 +241,36 @@ async fn a_crew_plays_on_over_the_next_tunnel() {
 
   ends.inbound.send(Inbound::Closed).unwrap();
   assert_eq!(ending(crew).await, Ending::ClosedByBackend);
+}
+
+/// Counts the connections it is told of, and gives no orders.
+struct CountsConnections(Arc<AtomicUsize>);
+
+#[async_trait::async_trait]
+impl Commander for CountsConnections {
+  async fn decide(&mut self, _view: &ai_ships::observation::Observation) -> Vec<(String, Intent)> {
+    vec![]
+  }
+
+  fn reconnected(&mut self) {
+    self.0.fetch_add(1, Ordering::SeqCst);
+  }
+}
+
+/// The commander hears of each new connection, since orders given over the
+/// last one may not have arrived.
+#[tokio::test]
+async fn a_commander_is_told_of_each_connection() {
+  let (_ships_tx, ships_rx) = watch::channel(vec!["Invigilator".to_string()]);
+  let told = Arc::new(AtomicUsize::new(0));
+  let (_crew, mut ends, tunnels) = crew_under(ships_rx, Box::new(CountsConnections(Arc::clone(&told))));
+  admit(&mut ends).await;
+  assert_eq!(told.load(Ordering::SeqCst), 1);
+  drop(ends);
+  let (second, mut ends) = tunnel();
+  tunnels.send(second).unwrap();
+  admit(&mut ends).await;
+  assert_eq!(told.load(Ordering::SeqCst), 2);
 }
 
 /// A crew waiting for the backend to hold its side again stops when the side

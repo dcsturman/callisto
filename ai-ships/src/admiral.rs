@@ -824,6 +824,10 @@ impl Admiral {
 
 #[async_trait::async_trait]
 impl crate::commander::Commander for Admiral {
+  fn reconnected(&mut self) {
+    self.fleet.reconnected();
+  }
+
   async fn decide(&mut self, view: &Observation) -> Vec<(String, tactics::Intent)> {
     let orders = orders_of(&view.own);
     if let Some(reason) = self.reason(view, &orders) {

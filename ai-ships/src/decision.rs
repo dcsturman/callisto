@@ -665,6 +665,7 @@ fn intent_of(order: &ShipOrder, view: &Observation, notes: &mut Vec<String>) -> 
     helm,
     evade: order.evade,
     keep_dodge: false,
+    least_burn: 0,
     start_afresh: false,
     fire,
     defend: order.defend.clone(),

@@ -651,6 +651,7 @@ fn leave_thrust_to_move(decided: &mut [(String, Intent)], ships: &[&Ship], view:
       intent.keep_dodge = true;
       u8::from(taking_fire(ship, view))
     } else {
+      intent.least_burn = 1;
       intent.evade.unwrap_or_else(|| ship.get_dodge_thrust()).min(spare)
     };
     let dodge = wanted.max(ordered).min(drive);
@@ -898,6 +899,10 @@ impl FleetCommander {
 
 #[async_trait]
 impl Commander for FleetCommander {
+  fn reconnected(&mut self) {
+    self.followed.clear();
+  }
+
   async fn decide(&mut self, view: &Observation) -> Vec<(String, Intent)> {
     let groups = squadrons(&view.own, &self.detached());
     let mut intents = Vec::new();

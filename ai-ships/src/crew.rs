@@ -119,13 +119,16 @@ pub async fn run(
 ) -> Ending {
   loop {
     let ending = match next_tunnel(&mut tunnels, &mut ships).await {
-      Ok(tunnel) => match session(tunnel, &config, &scenario_id, &mut ships, commander.as_mut()).await {
-        Ending::Dropped(why) => {
-          warn!("(crew {scenario_id}/{side}) {why}; waiting for the backend to hold the side again.");
-          continue;
+      Ok(tunnel) => {
+        commander.reconnected();
+        match session(tunnel, &config, &scenario_id, &mut ships, commander.as_mut()).await {
+          Ending::Dropped(why) => {
+            warn!("(crew {scenario_id}/{side}) {why}; waiting for the backend to hold the side again.");
+            continue;
+          }
+          ending => ending,
         }
-        ending => ending,
-      },
+      }
       Err(ending) => ending,
     };
     info!("(crew {scenario_id}/{side}) Finished: {ending:?}.");

@@ -193,6 +193,10 @@ pub struct Intent {
   /// drive, but an order to dodge outranks that habit.
   #[serde(default)]
   pub keep_dodge: bool,
+  /// Thrust the pilot leaves for the helm, in G, when fire coming at a ship
+  /// under way would have her dodge with more than `evade`.
+  #[serde(default)]
+  pub least_burn: u8,
   /// Withdraw everything the ship has queued before giving these orders. Fire
   /// orders stand from round to round until replaced, so a ship told to stop
   /// firing goes on with the old ones unless this is set.
@@ -1234,6 +1238,7 @@ fn helm_requests(world: &Entities, own: &Ship, ship_name: &str, intent: &Intent)
   // (`closing_dodge`), not on whether her own guns reach yet.
   let closing_reserve = closing
     .then(|| closing_dodge(incoming(world, own), own.current_hull, drive, intent.evade))
+    .map(|dodge| dodge.min(drive.saturating_sub(intent.least_burn)))
     .filter(|g| *g > 0);
   let run = !intent.keep_dodge && closing_reserve.is_none() && (fleeing || closing);
   let intent = &Intent {
@@ -1250,9 +1255,11 @@ fn helm_requests(world: &Entities, own: &Ship, ship_name: &str, intent: &Intent)
     let dodge = intent.evade.map(|thrust| thrust.min(drive));
     // Assisting the gunners takes a G of its own. A dodge that keeps the
     // whole drive leaves none, and the game would refuse the pair and keep
-    // the old dodge, so the dodge wins.
+    // the old dodge, so the dodge wins. So does the least she is to burn.
     let dodging = dodge.unwrap_or_else(|| own.get_dodge_thrust());
-    let assist = intent.assist_gunners.map(|assist| assist && dodging < drive);
+    let assist = intent
+      .assist_gunners
+      .map(|assist| assist && dodging.saturating_add(intent.least_burn) < drive);
     if dodge.is_some() || assist.is_some() {
       let mut pilot = SetPilotActions::new(ship_name);
       pilot.dodge_thrust = dodge;
@@ -2415,6 +2422,43 @@ mod tests {
       6,
       "but not less than survival needs"
     );
+  }
+
+  /// A ship under way that expects to be destroyed dodges with her whole
+  /// drive, unless she is to leave some of it for the helm.
+  #[tokio::test]
+  async fn the_least_burn_outlasts_a_dodge_for_survival() {
+    let mut world = two_ships(5_000.0 * KM).await;
+    missiles_at_hunter(&mut world, 12);
+    let hunter = world.ships.get_mut("Hunter").unwrap();
+    hunter.current_hull = 1;
+    let mut unarmed = (*hunter.design).clone();
+    unarmed.weapons.clear();
+    hunter.design = Arc::new(unarmed);
+    let drive = hunter.max_acceleration();
+    let burn = |least_burn: u8| {
+      let intent = Intent {
+        helm: Helm::Station {
+          position: [1.0e12, 0.0, 0.0],
+        },
+        evade: Some(1),
+        assist_gunners: Some(true),
+        least_burn,
+        ..Intent::default()
+      };
+      let requests = orders(&world, "Hunter", &intent).unwrap();
+      let dodge = requests.iter().find_map(|request| match request {
+        RequestMsg::SetPilotActions(pilot) => pilot.dodge_thrust,
+        _ => None,
+      });
+      (dodge, plan_of(&requests).first().0.magnitude() / G)
+    };
+    let (dodge, thrust) = burn(0);
+    assert_eq!(dodge, Some(drive));
+    assert!(thrust < 0.01, "nothing left to burn, not {thrust} G");
+    let (dodge, thrust) = burn(1);
+    assert_eq!(dodge, Some(drive - 1));
+    assert!((thrust - 1.0).abs() < 0.01, "1 G, not {thrust} G");
   }
 
   /// The Quarry's guns that reach count against the Hunter, and so does a
