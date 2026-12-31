@@ -190,12 +190,12 @@
         "mechanic": 1,
         "sensors": 2,
         "gunnery": [
-          2,
+          4,
           2,
           2,
           2
         ],
-        "leadership": 2
+        "leadership": 3
       },
       "active_sensors": true,
       "transmitting": true
