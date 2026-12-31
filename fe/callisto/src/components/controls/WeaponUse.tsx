@@ -1743,12 +1743,13 @@ export function Actions(args: {
                 on Point Defense
               </p>
             </div>
+            {renderBoostCheckbox(pdBoostTarget)}
             {/* A ship running Point Defence software can cover a neighbour
                 instead of itself (High Guard p. 75). Only worth offering
                 when there is a neighbour and the software to do it. */}
             {pointDefenceReach > 0 && coverable.length > 0 && (
               <select
-                className="salvo-select"
+                className="salvo-select ward-select"
                 value={action.protecting ?? ""}
                 title={`Point Defence/${pointDefenceReach}: cover another ship nearby instead of this one`}
                 onChange={(event) =>
@@ -1768,7 +1769,6 @@ export function Actions(args: {
                 ))}
               </select>
             )}
-            {renderBoostCheckbox(pdBoostTarget)}
           </div>
         ) : null;
       })}

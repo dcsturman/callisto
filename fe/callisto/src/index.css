@@ -1833,8 +1833,9 @@ h3.control-form {
     font-size: var(--font-sm);
 }
 
-/* On a line of its own under the shot it belongs to. */
-.fire-actions-div > .called-shot-menu {
+/* On a line of its own under the order it belongs to. */
+.fire-actions-div > .called-shot-menu,
+.fire-actions-div > .ward-select {
     flex: 0 0 calc(100% - 22px);
     margin-left: 22px;
 }

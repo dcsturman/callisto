@@ -18,15 +18,16 @@ interface CaptainTasksProps {
 // Compact summary of a single boost target for the captain HUD. `b.ship` is
 // the captain's own ship, so a fire boost names what the weapon is shooting
 // at, not the ship doing the shooting: "Fire on HMS Executor" read as the
-// captain helping to shoot at their own ship.
+// captain helping to shoot at their own ship. Mounts are counted from 1, as
+// the Gunner card counts them.
 function describeBoost(b: BoostTarget, fire: FireState = []): string {
   switch (b.kind) {
     case "Fire": {
       const target = fire.find((f) => f.weapon_id === b.weapon_id)?.target;
-      return target ? `Weapon #${b.weapon_id} firing at ${target}` : `Weapon #${b.weapon_id} firing`;
+      return target ? `Weapon #${b.weapon_id + 1} firing at ${target}` : `Weapon #${b.weapon_id + 1} firing`;
     }
     case "PointDefense":
-      return `Weapon #${b.weapon_id} on point defence`;
+      return `Weapon #${b.weapon_id + 1} on point defence`;
     case "Sensor":
       return `Sensor on ${b.ship}`;
     case "Detection":
