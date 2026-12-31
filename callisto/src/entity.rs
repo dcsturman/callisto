@@ -2279,10 +2279,6 @@ impl Entities {
           let update = ship.update_among(&bodies);
           // Missile attacks are done by this point so clear this up for the next round.
           ship.clear_point_defense();
-          // Ion suppression is measured in rounds and the ship has now had its
-          // actions, so run the clock down and give the Power back when it
-          // lapses (High Guard p. 30).
-          ship.tick_ion_recovery();
           let name = ship.get_name();
           let pos = ship.get_position();
 
@@ -9542,6 +9538,32 @@ mod tests {
     }
   }
 
+  /// The Power an ion hit takes is gone to the end of the next full round, so
+  /// a ship hit in one round can't jump in it or in the next.
+  #[tokio::test]
+  async fn an_ion_loss_stops_a_jump_through_the_next_round() {
+    use crate::software::SoftwareKind;
+    config_test_ship_templates().await;
+    let name = "./tests/scenarios/jump.json";
+    let bytes = fs::read(name).expect("the jump lesson's scenario");
+    let mut entities = Entities::parse_bytes_with_ship_templates(&bytes, name, get_ship_templates_snapshot()).unwrap();
+    let killer = entities.ships.get_mut("Killer").unwrap();
+    killer.enable_jump();
+    killer.set_software_running(Software::new(SoftwareKind::FireControl, 2), false);
+    killer.set_software_running(Software::new(SoftwareKind::JumpControl, 2), true);
+    // As a hit made in the first of these rounds leaves it.
+    killer.apply_ion_damage(100_000, 2);
+    let mut rng = SmallRng::seed_from_u64(3);
+    let mut jump = |entities: &mut Entities| {
+      entities.actions = vec![("Killer".to_string(), vec![ShipAction::Jump { engineer: 0 }])];
+      entities.play_round(&mut rng, false);
+      entities.ships.get("Killer").map(|killer| killer.ion_rounds)
+    };
+    assert_eq!(jump(&mut entities), Some(1), "no jump in the round of the hit");
+    assert_eq!(jump(&mut entities), Some(0), "nor in the next, which ends the loss");
+    assert_eq!(jump(&mut entities), None, "with her Power back she jumps");
+  }
+
   /// A carrier that jumps takes the craft in her berths with her, and they
   /// count as departed with her.
   #[tokio::test]
@@ -11243,10 +11265,12 @@ mod warhead_tests {
     entities.ships.get_mut("Target").unwrap()
   }
 
+  /// Moves everything and ends the round's ion count, as a round does.
   fn update(entities: &mut Entities, seed: u64) -> String {
     let snapshot = entities.ship_deep_copy();
-    entities
-      .update_all(&snapshot, &BoostMap::default(), &mut SmallRng::seed_from_u64(seed))
+    let effects = entities.update_all(&snapshot, &BoostMap::default(), &mut SmallRng::seed_from_u64(seed));
+    entities.ships.values_mut().for_each(Ship::tick_ion_recovery);
+    effects
       .iter()
       .filter(|effect| matches!(effect, EffectMsg::Message { .. }))
       .map(EffectMsg::rendered)

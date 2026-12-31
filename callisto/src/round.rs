@@ -247,6 +247,12 @@ impl Entities {
     }
     effects.append(&mut self.engineer_actions(&orders.engineer, &boost_map, rng));
 
+    // Lapsed ion losses give their Power back only now, after the engineers:
+    // the last round of a loss is a full one, its jumps and repairs included.
+    for ship in self.ships.values_mut() {
+      ship.tick_ion_recovery();
+    }
+
     // The round's damage, power switching and overloads running out can leave
     // a standing dodge more thrust than the drive now gives: cut it to fit, so
     // next round's orders start from the drive she really has.

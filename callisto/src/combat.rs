@@ -1237,26 +1237,21 @@ fn land_hit(
   // the effect lapses.
   if ion {
     // "This reduction in Power lasts until the target completes its next set of
-    // actions... If the Effect of the attack roll is 6 or more, the reduction in
-    // Power lasts for D3 rounds."
+    // actions, in either the current round or the next." If the Effect of the
+    // attack roll is 6 or more, it lasts for D3 rounds.
     let rounds = if effect >= 6 { roll_dice_d3(rng) } else { 1 };
-    let drained = if salvo {
-      // Missiles land at the end of a round, after its actions, so that round
-      // isn't one of the target's: the loss runs through the next, and what it
-      // costs her is counted there.
-      let before = defender.power_next_round();
-      defender.apply_ion_damage(damage, rounds + 1);
-      let drained = before.saturating_sub(defender.power_next_round());
+    // Everyone acts at once here, so those are full rounds after this one, on
+    // top of what is left of this round, whatever ion weapon hit her. What the
+    // hit costs her is counted there.
+    let before = defender.power_next_round();
+    defender.apply_ion_damage(damage, rounds + 1);
+    let drained = before.saturating_sub(defender.power_next_round());
+    if salvo {
       shot.drained = Some((drained, rounds));
-      drained
-    } else {
-      let before = defender.available_power();
-      defender.apply_ion_damage(damage, rounds);
-      before.saturating_sub(defender.available_power())
-    };
+    }
 
     debug!(
-      "(Combat.attack) {attacker_name} drains {drained} power from {} for {rounds} round(s).",
+      "(Combat.attack) {attacker_name} drains {drained} power from {} for this round and {rounds} more.",
       defender.get_name()
     );
 
@@ -1264,15 +1259,15 @@ fn land_hit(
       EffectMsg::about(
         attacker_name,
         MessageCategory::Damage,
-        if salvo {
-          format!(
-            "%t loses {drained} power to %s's {} for {}.",
-            warhead.name(kind),
-            ion_term(rounds, rounds)
-          )
-        } else {
-          format!("%t loses {drained} power to %s's ion cannon for {rounds} round(s).")
-        },
+        format!(
+          "%t loses {drained} power to %s's {} for {}.",
+          if salvo {
+            warhead.name(kind)
+          } else {
+            "ion cannon".to_string()
+          },
+          ion_term(rounds, rounds)
+        ),
       )
       .at(defender.get_name()),
     );
@@ -4227,7 +4222,7 @@ mod battery_tests {
       defender.available_power() < 500,
       "available power should be suppressed while the ion effect runs"
     );
-    assert!(defender.ion_rounds >= 1);
+    assert!(defender.ion_rounds >= 2, "this round and at least one full one");
   }
 
   /// Ion ignores armour outright, so a heavily armoured ship is no better off.
