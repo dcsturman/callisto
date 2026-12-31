@@ -2983,6 +2983,8 @@ fn features_off(design: &ShipDesignTemplate) -> Option<Vec<PowerSystem>> {
 }
 
 impl Ship {
+  // Nearly every line gives one field its starting value.
+  #[allow(clippy::too_many_lines)]
   #[must_use]
   pub fn new(
     name: String, position: Vec3, velocity: Vec3, design: &Arc<ShipDesignTemplate>, crew: Option<Crew>,
