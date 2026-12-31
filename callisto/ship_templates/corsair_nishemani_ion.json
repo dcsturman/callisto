@@ -59,9 +59,9 @@
     }
   ],
   "magazine": {
-    "missiles": 48,
+    "missiles": 132,
     "torpedoes": 0,
     "sand": 0,
-    "ion_missiles": 24
+    "ion_missiles": 132
   }
 }
