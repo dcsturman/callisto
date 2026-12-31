@@ -342,8 +342,9 @@ While a ship's holographic hull runs (100 Power on a Harrier, switched on by the
 her own side sees the name and class her crew picked instead of her own. Her crew, the ships of her team and
 the referee see her as she is. Someone who has joined the game and not taken a station yet counts as the
 referee, as they do for ships held in reserve. The name must be one that nothing else in the game has; any
-class will do. The crew can pick it at any time, before the hologram is on or while it runs, and changing it
-takes no action. With nothing picked, the hologram shows the ship as she is.
+class will do. The sensor operator picks them once the hologram is on, and can change them at any time without
+using an action. With nothing picked, the hologram shows the ship as she is. A disguise picked earlier shows
+again when the hologram is switched back on.
 
 * **Her stealth coating does nothing while the hologram runs**, disguise or not. She is as easy to find as an
   uncoated ship, and a contact on her can't be lost by opening the range. The coating works again once the

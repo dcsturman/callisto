@@ -59,7 +59,6 @@ import { EntitySelector, EntitySelectorType } from "lib/EntitySelector";
 import { scaleVector, vectorToString } from "lib/Util";
 import { NavigationPlan } from "./Helm";
 import { ShipCommand } from "./ShipCommand";
-import { HologramPanel } from "./HologramPanel";
 import { workingStealth } from "lib/hologram";
 import { clearCourse } from "lib/serverManager";
 import { useAppSelector, useAppDispatch } from "state/hooks";
@@ -482,7 +481,6 @@ export function Controls() {
               </div>
             )}
             <ShipCommand ship={computerShip} />
-            <HologramPanel ship={computerShip} />
             {/* A carrier's deck in one line: her fittings, and what she has
                 aboard, which the plot cannot show. */}
             {computerShip.flight_deck != null && (
