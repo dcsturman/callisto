@@ -10658,6 +10658,7 @@ mod salvo_tests {
     assert!(hull(&entities) < before, "and hit");
     assert!(said[0].starts_with("Shooter missile salvo (12) -> Target"), "{said:?}");
     assert!(entities.ships["Target"].taken["Shooter"].hits > 0);
+    assert!(entities.ships["Target"].under_fire);
 
     assert_eq!(summary.damaged[0].by[0].name, "Shooter");
     assert_eq!(summary.damaged[0].by[0].team, Some(Team::Blue));

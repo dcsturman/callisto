@@ -83,6 +83,34 @@ async fn a_side_told_to_hold_fire_stops_firing_and_goes_where_it_is_sent() {
     let world = server.clone_entities().unwrap();
     let burn = world.ships["Kestrel's Errand"].plan.first().0;
     assert!(burn.magnitude() > 9.0, "a 2 G ship burns at least 1 G");
+    // Both traders have 1 G, and nobody fires on them.
+    for name in ["Long Patience", "Sindal Prospect"] {
+      let burn = world.ships[name].plan.first().0.magnitude();
+      assert!(burn > 9.0, "{name} makes for Salif, not {burn} m/s²");
+    }
     server.play_round().unwrap();
   }
+
+  // Shot at in the round just played, a trader dodges in the next.
+  server
+    .world()
+    .unwrap()
+    .ships
+    .get_mut("Sindal Prospect")
+    .unwrap()
+    .note_attack("Fair Dealing");
+  decide(&server, &mut commander).await;
+  let world = server.clone_entities().unwrap();
+  assert_eq!(world.ships["Sindal Prospect"].get_dodge_thrust(), 1, "she dodges");
+  assert!(
+    world.ships["Long Patience"].plan.first().0.magnitude() > 9.0,
+    "the other goes on"
+  );
+
+  // A quiet round later she makes for Salif again.
+  server.play_round().unwrap();
+  decide(&server, &mut commander).await;
+  let world = server.clone_entities().unwrap();
+  assert!(!world.ships["Sindal Prospect"].under_fire);
+  assert!(world.ships["Sindal Prospect"].plan.first().0.magnitude() > 9.0);
 }

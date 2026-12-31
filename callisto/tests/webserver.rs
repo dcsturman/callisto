@@ -1421,6 +1421,7 @@ async fn integration_update_missile() {
              "dodge_thrust":0,
              "assist_gunners":false,
              "can_jump":false,
+             "under_fire":true,
              "held_still":true,
              "sensor_locks": [],
              "contacts": ["ship1"],

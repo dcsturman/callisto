@@ -629,30 +629,48 @@ fn capitalise(text: &str) -> String {
 /// Leaves each ship under a movement order at least 1 G to carry it out,
 /// however much her crew would keep back to dodge. What is left of the drive
 /// after that is theirs to dodge with, then to steady the guns. A ship with a
-/// 1 G drive can't do both, so there the crew's choice to dodge stands.
+/// 1 G drive can't do both: she dodges while she is taking fire, and moves
+/// otherwise.
 ///
 /// # Arguments
 /// * `decided` - The squadron's intents, which are changed in place.
 /// * `ships` - The squadron's ships.
+/// * `view` - What the side knows, for the missiles on their way to a ship.
 /// * `ordered` - The dodge the script orders, in G, or 0 for none. It comes
 ///   before the movement.
-fn leave_thrust_to_move(decided: &mut [(String, Intent)], ships: &[&Ship], ordered: u8) {
+fn leave_thrust_to_move(decided: &mut [(String, Intent)], ships: &[&Ship], view: &Observation, ordered: u8) {
   for (name, intent) in decided.iter_mut() {
     let Some(ship) = ships.iter().find(|ship| ship.get_name() == name) else {
       continue;
     };
     let drive = whole_drive(ship);
     let spare = drive.saturating_sub(1);
-    let dodge = intent
-      .evade
-      .unwrap_or_else(|| ship.get_dodge_thrust())
-      .max(ordered)
-      .min(spare.max(1).max(ordered))
-      .min(drive);
+    let wanted = if drive == 1 {
+      // The rule is about fire she is taking, so the helm must not weigh the
+      // fire she might take instead.
+      intent.keep_dodge = true;
+      u8::from(taking_fire(ship, view))
+    } else {
+      intent.evade.unwrap_or_else(|| ship.get_dodge_thrust()).min(spare)
+    };
+    let dodge = wanted.max(ordered).min(drive);
     intent.evade = Some(dodge);
     let assist = intent.assist_gunners.unwrap_or_else(|| ship.get_assist_gunners());
     intent.assist_gunners = Some(assist && dodge < spare);
   }
+}
+
+/// Tells whether a ship was attacked in the last round, or has missiles on
+/// their way to her.
+///
+/// # Arguments
+/// * `ship` - The ship.
+/// * `view` - What her side knows.
+///
+/// # Returns
+/// `true` if she is taking fire.
+fn taking_fire(ship: &Ship, view: &Observation) -> bool {
+  ship.under_fire || view.missiles.iter().any(|missile| missile.target == ship.get_name())
 }
 
 /// Works out a ship's whole drive, whatever the pilot is using it for now.
@@ -932,7 +950,7 @@ impl Commander for FleetCommander {
           intent.helm = helm.clone();
           intent.max_thrust = cap.or(intent.max_thrust);
         }
-        leave_thrust_to_move(&mut decided, &ships, step.dodge.unwrap_or(0));
+        leave_thrust_to_move(&mut decided, &ships, view, step.dodge.unwrap_or(0));
       }
       if let Some(dodge) = step.dodge {
         hold_back(&mut decided, &ships, dodge);
@@ -1118,17 +1136,19 @@ mod tests {
   }
 
   /// A 2 G ship told where to go keeps 1 G to get there, whatever her crew
-  /// would spend on dodging and the guns; a 1 G ship's crew may still dodge.
+  /// would spend on dodging and the guns. A 1 G ship moves until she is under
+  /// fire, and then dodges.
   #[test]
   fn a_movement_order_leaves_thrust_to_move() {
     use callisto::ship::ShipDesignTemplate;
-    let reserve = |drive: u8, evade: u8, assist: bool, ordered: u8| {
+    let under = |fire: bool, drive: u8, evade: u8, assist: bool, ordered: u8| {
       let design = Arc::new(ShipDesignTemplate {
         maneuver: drive,
         ..Default::default()
       });
       let origin = Vec3::new(0.0, 0.0, 0.0);
-      let ship = Ship::new("Trader".to_string(), origin, origin, &design, None, None);
+      let mut ship = Ship::new("Trader".to_string(), origin, origin, &design, None, None);
+      ship.under_fire = fire;
       let mut decided = vec![(
         "Trader".to_string(),
         Intent {
@@ -1137,14 +1157,18 @@ mod tests {
           ..Intent::default()
         },
       )];
-      leave_thrust_to_move(&mut decided, &[&ship], ordered);
+      leave_thrust_to_move(&mut decided, &[&ship], &Observation::default(), ordered);
       (decided[0].1.evade, decided[0].1.assist_gunners)
     };
+    let reserve = |drive, evade, assist, ordered| under(false, drive, evade, assist, ordered);
     assert_eq!(reserve(2, 2, false, 0), (Some(1), Some(false)), "1 G to dodge, 1 G to move");
     assert_eq!(reserve(2, 1, true, 0), (Some(1), Some(false)), "the guns come last");
     assert_eq!(reserve(2, 0, true, 0), (Some(0), Some(true)));
     assert_eq!(reserve(3, 1, true, 0), (Some(1), Some(true)), "room for all three");
-    assert_eq!(reserve(1, 1, false, 0), (Some(1), Some(false)), "her crew chose to dodge");
+    assert_eq!(reserve(1, 1, false, 0), (Some(0), Some(false)), "nobody is firing on her");
+    assert_eq!(under(true, 1, 0, true, 0), (Some(1), Some(false)), "she dodges under fire");
+    assert_eq!(under(true, 2, 2, false, 0), (Some(1), Some(false)), "2 G does both");
+    assert_eq!(reserve(1, 0, false, 1), (Some(1), Some(false)), "an ordered dodge stands");
     assert_eq!(reserve(1, 0, true, 0), (Some(0), Some(false)), "her only G is for moving");
     assert_eq!(reserve(2, 0, false, 2), (Some(2), Some(false)), "an ordered dodge stands");
   }

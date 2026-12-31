@@ -386,6 +386,12 @@ pub struct Ship {
   #[serde(default, skip_serializing_if = "is_false")]
   pub held_still: bool,
 
+  /// Another ship attacked her in the last round played, or launched missiles
+  /// at her, whether or not anything hit. Written only when true.
+  #[derivative(PartialEq = "ignore")]
+  #[serde(default, skip_serializing_if = "is_false")]
+  pub under_fire: bool,
+
   /// Where she rests, when she is down on a body's surface. She moves with
   /// it until a plan lifts her off.
   #[derivative(PartialEq = "ignore")]
@@ -3023,6 +3029,7 @@ impl Ship {
       dodge_thrust: 0,
       dodge_spent: 0,
       held_still: false,
+      under_fire: false,
       safeties_off: false,
       landed: None,
       assist_gunners: false,
@@ -3869,8 +3876,13 @@ impl Ship {
     }
   }
 
-  /// An attack by `attacker` that got as far as its roll.
+  /// Records an attack on this ship that got as far as its roll, which puts
+  /// her under fire.
+  ///
+  /// # Arguments
+  /// * `attacker` - The ship that attacked.
   pub fn note_attack(&mut self, attacker: &str) {
+    self.under_fire = true;
     self.taken.entry(attacker.to_string()).or_default().attacks += 1;
   }
 
@@ -3883,7 +3895,7 @@ impl Ship {
   }
 
   /// The tally of one attacker's missiles at this ship, added when there is
-  /// none yet.
+  /// none yet. Missiles launched at her put her under fire.
   ///
   /// # Arguments
   /// * `attacker` - The ship that launched them.
@@ -3896,6 +3908,7 @@ impl Ship {
   pub fn missile_tally(
     &mut self, attacker: &str, kind: WeaponType, warhead: Warhead, rounds_ago: u32,
   ) -> &mut MissileTally {
+    self.under_fire = true;
     let tallies = &mut self.taken.entry(attacker.to_string()).or_default().missiles;
     let index = tallies
       .iter()

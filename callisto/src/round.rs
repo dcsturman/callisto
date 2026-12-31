@@ -184,8 +184,10 @@ impl Entities {
     // launches does not bring in what happened before she landed.
     for ship in self.ships.values_mut() {
       ship.taken.clear();
+      ship.under_fire = false;
       for craft in &mut ship.embarked {
         craft.taken.clear();
+        craft.under_fire = false;
       }
     }
 
