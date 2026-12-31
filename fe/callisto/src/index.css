@@ -1638,7 +1638,7 @@ h3.control-form {
 }
 
 /* One queued order: what it is on the left, the controls that qualify it on
-   the right, the captain's Assist box last. It wraps, so a row carrying more
+   the right, the captain's Leadership box last. It wraps, so a row carrying more
    than the column's width can put its extras on a line of their own rather
    than squeezing every control to nothing. */
 .fire-actions-div {
@@ -1650,24 +1650,45 @@ h3.control-form {
     cursor: pointer;
 }
 
+/* A long order wraps its own words, so the captain's box stays at the end of
+   the line under its heading instead of dropping below the order. */
+.fire-actions-div > :first-child {
+    flex: 1 1 100px;
+    min-width: 0;
+}
+
+/* The wrapped words line up under the first ones, not under the icon. */
+.fire-actions-div > :first-child > p {
+    padding-left: 22px;
+    text-indent: -22px;
+}
+
 .actions-column-header {
     display: flex;
     justify-content: flex-end;
 }
 
+/* Wider than the boxes below it, so it ends where they do rather than
+   sitting centred over them. */
 .boost-column-label {
     display: inline-block;
-    width: 60px;
-    text-align: center;
+    text-align: right;
     font-size: var(--font-sm);
     font-weight: 500;
     opacity: 0.9;
 }
 
+.boost-column-status {
+    display: block;
+    font-size: var(--font-xs);
+    font-weight: 400;
+    opacity: 0.8;
+}
+
 .boost-checkbox-cell {
     display: inline-block;
     width: 60px;
-    text-align: center;
+    text-align: right;
 }
 
 /* Compact section header used in the per-ship Controls popup. Replaces the
@@ -1810,6 +1831,13 @@ h3.control-form {
     border: 1px solid #333;
     font-family: "Orbitron", sans-serif;
     font-size: var(--font-sm);
+}
+
+/* On a line of its own under the order it belongs to. */
+.fire-actions-div > .called-shot-menu,
+.fire-actions-div > .ward-select {
+    flex: 0 0 calc(100% - 22px);
+    margin-left: 22px;
 }
 
 .sensor-action-select {
@@ -3501,7 +3529,7 @@ h3.control-form {
     opacity: 0.85;
     /* The controls say what they are -- "computer fires", "DM", "2 left" --
        so the row needs no heading of its own. One was tried: in a 310px
-       column "FIRE CONTROL" wrapped to two lines and pushed the Assist box
+       column "FIRE CONTROL" wrapped to two lines and pushed the Leadership box
        off the order it belonged to. */
     white-space: nowrap;
 }
@@ -3852,9 +3880,17 @@ h3.control-form {
     border-color: #ffc857;
 }
 
-/* The type an order launches, under the order it belongs to. */
-.warhead-row {
+/* How many an order launches and of which type, under the order they belong
+   to. With nothing to choose the row is empty and takes no room. */
+.launch-row:empty {
+    display: none;
+}
+
+.launch-row {
     flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
     margin: 1px 0 3px 22px;
     font-size: var(--font-xs);
     cursor: default;
@@ -4225,6 +4261,81 @@ h3.control-form {
     font-family: "Sono", monospace;
     font-size: var(--font-sm);
     resize: vertical;
+}
+
+/* What a ship's holographic hull shows the other sides. */
+.hologram-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 6px 0;
+}
+
+.hologram-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.hologram-head h2 {
+    margin: 0;
+}
+
+.hologram-chip {
+    font-family: "Sono", monospace;
+    font-size: var(--font-xs);
+    padding: 0 5px;
+    border: 1px solid #555;
+    border-radius: 8px;
+    color: #aaa;
+}
+
+.hologram-chip-running {
+    border-color: #6fa8dc;
+    color: #9fc5e8;
+}
+
+.hologram-chip-starved {
+    border-color: #e0a030;
+    color: #e0a030;
+}
+
+.hologram-status {
+    margin: 0;
+    font-size: var(--font-sm);
+    color: #aaa;
+    text-align: left;
+}
+
+.hologram-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--font-sm);
+}
+
+.hologram-field span {
+    flex: 0 0 3.5em;
+    text-align: left;
+}
+
+.hologram-field input,
+.hologram-field select {
+    flex: 1 1 0;
+    min-width: 0;
+    box-sizing: border-box;
+    background-color: #1a1a1a;
+    color: inherit;
+    border: 1px solid #555;
+    border-radius: 3px;
+    font-family: "Sono", monospace;
+    font-size: var(--font-sm);
+}
+
+.hologram-buttons {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
 }
 
 /* Where the fight has got to, just above Next Round / Ready. */

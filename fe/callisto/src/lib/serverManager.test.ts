@@ -465,3 +465,25 @@ describe("reconnecting", () => {
     expect(store.getState().user.joinedScenario).toBe(expected);
   });
 });
+
+describe("a disguised ship", () => {
+  const ship = (name: string, more: object = {}) => ({ name, plan: [[[0, 0, 0], 0]], ...more });
+  const world = (ships: object[]) =>
+    mockSocket.onmessage!({
+      data: JSON.stringify({
+        EntityResponse: { ships, missiles: [], planets: [], actions: [], round: 1, filename: "" },
+      }),
+    } as MessageEvent);
+
+  it("keeps a player aboard as they learn her real name", async () => {
+    const { store } = await import("state/store");
+    const { setRoleShip, setJoinedScenario } = await import("state/userSlice");
+    const { ViewMode } = await import("lib/view");
+    store.dispatch(setJoinedScenario("Game"));
+    world([ship("Beagle")]);
+    store.dispatch(setRoleShip([[ViewMode.Pilot], "Beagle"]));
+    world([ship("Executor", { disguise: { name: "Beagle", design: "Gazelle" } })]);
+    expect(store.getState().user.shipName).toBe("Executor");
+    expect(store.getState().user.roles).toEqual([ViewMode.Pilot]);
+  });
+});

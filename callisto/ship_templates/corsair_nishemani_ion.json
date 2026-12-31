@@ -1,19 +1,19 @@
 {
   "name": "Corsair - Nishemani (Ion Refit)",
   "displacement": 400,
-  "cost_mcr": 194.11,
+  "cost_mcr": 202.11,
   "hull": 160,
   "armor": 5,
   "maneuver": 3,
   "jump": 2,
-  "power": 240,
+  "power": 255,
   "fuel": 82,
   "crew": 11,
   "sensors": "Advanced",
   "computer": 10,
   "weapons": [
     {
-      "kind": "Missile",
+      "kind": "Ion",
       "mount": "Barbette"
     },
     {
@@ -46,6 +46,14 @@
   "source": "Custom",
   "software": [
     {
+      "kind": "FireControl",
+      "level": 2
+    },
+    {
+      "kind": "Evade",
+      "level": 1
+    },
+    {
       "kind": "JumpControl",
       "level": 2
     },
@@ -59,9 +67,9 @@
     }
   ],
   "magazine": {
-    "missiles": 132,
+    "missiles": 42,
     "torpedoes": 0,
     "sand": 0,
-    "ion_missiles": 132
+    "ion_missiles": 42
   }
 }

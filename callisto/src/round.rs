@@ -159,6 +159,7 @@ impl Entities {
   /// What happened, in the order players are shown it, and the round's
   /// summary, which is empty unless `summarise` is set.
   pub fn play_round(&mut self, rng: &mut dyn RngCore, summarise: bool) -> (Vec<EffectMsg>, RoundSummary) {
+    self.note_disguises();
     self.drop_orders_without_weapons();
 
     let (boost_map, mut effects) = self.resolve_leadership();
@@ -250,6 +251,13 @@ impl Entities {
     }
     effects.append(&mut self.engineer_actions(&orders.engineer, &boost_map, rng));
 
+    // Ion losses turn over once the engineers have acted, so that a loss covers
+    // the whole of its rounds, jumps and repairs included, and none of the
+    // round the hit was made in.
+    for ship in self.ships.values_mut() {
+      ship.turn_over_ion_losses();
+    }
+
     // The round's damage, power switching and overloads running out can leave
     // a standing dodge more thrust than the drive now gives: cut it to fit, so
     // next round's orders start from the drive she really has.
@@ -288,6 +296,7 @@ impl Entities {
     } else {
       RoundSummary::default()
     };
+    self.forget_disguises_in_play();
     self.round = self.round.saturating_add(1);
     (effects, summary)
   }

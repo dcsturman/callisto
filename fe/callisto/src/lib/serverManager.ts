@@ -33,7 +33,7 @@ import {
   scenarioSaved,
   renamed,
 } from "state/uiSlice";
-import { setEmail, setRoleShip, setFleetCommand, setSquadronCommand, setJoinedScenario, SquadronSeat } from "state/userSlice";
+import { setEmail, setRoleShip, followShip, setFleetCommand, setSquadronCommand, setJoinedScenario, SquadronSeat } from "state/userSlice";
 import { squadronShips } from "lib/squadrons";
 import { AppMode, setAppMode, setLesson } from "state/tutorialSlice";
 import { setActions, dropBoosts } from "state/actionsSlice";
@@ -51,6 +51,7 @@ import type { AddPlanetMsg } from "generated/AddPlanetMsg";
 import type { AddShipMsg } from "generated/AddShipMsg";
 import type { AuthResponse } from "generated/AuthResponse";
 import type { EffectsMsg } from "generated/EffectsMsg";
+import type { DisguiseChoice } from "generated/DisguiseChoice";
 import type { Entities } from "generated/Entities";
 import type { OrdersScope } from "generated/OrdersScope";
 import type { RequestMsg } from "generated/RequestMsg";
@@ -385,6 +386,15 @@ export function setShipTeam(shipName: string, team: Team | null) {
     SetShipTeam: { ship_name: shipName, ...(team == null ? {} : { team }) },
   };
   send(payload);
+}
+
+/**
+ * Pick the name and class a ship's holographic hull shows everyone outside her
+ * side. `null` makes it show her as she is.
+ */
+export function setDisguise(shipName: string, disguise: DisguiseChoice | null) {
+  send({ SetDisguise: { ship_name: shipName, ...(disguise == null ? {} : { disguise }) } });
+  markScenarioDirty();
 }
 
 /** Hand a ship to the AI service, or take it back. */
@@ -784,6 +794,28 @@ function handleTemplates(templates: ShipDesignTemplates) {
 }
 
 /**
+ * Stay aboard a ship whose disguise this player now sees through.
+ *
+ * Someone who takes a station on a disguised ship of another side picks her by
+ * the name she shows, and from then on is sent her real one.
+ */
+function followRevealedShip(entities: EntityList) {
+  const { user, ui } = store.getState();
+  const realName = (name: string | null) =>
+    name == null || entities.ships.some((ship) => ship.name === name)
+      ? undefined
+      : entities.ships.find((ship) => ship.disguise?.name === name)?.name;
+  const aboard = realName(user.shipName);
+  if (aboard != null) {
+    store.dispatch(followShip(aboard));
+  }
+  const open = realName(ui.computerShipName);
+  if (open != null) {
+    store.dispatch(setComputerShipName(open));
+  }
+}
+
+/**
  * Let go of a ship that is no longer in the scenario.
  *
  * A ship that jumps out or is destroyed takes its stations with it. Whoever
@@ -850,6 +882,7 @@ function handleEntities(entities: Entities) {
   }
   console.groupEnd();
   store.dispatch(setEntities(entities));
+  followRevealedShip(entities);
   releaseDepartedShip(entities);
   reclaimFleet(entities);
   // Boosts a captain has ticked are in Redux and on their way up, so a

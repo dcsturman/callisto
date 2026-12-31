@@ -278,7 +278,7 @@ pub fn observe(world: &Entities, side: &[String]) -> Observation {
         design_hull: contact.design.hull,
         current_hull: contact.current_hull,
         design_armor: contact.design.armor,
-        stealth: contact.design.stealth,
+        stealth: contact.stealth(),
         tl: contact.design.tl,
         countermeasures: contact.design.countermeasures,
         team: contact.team,

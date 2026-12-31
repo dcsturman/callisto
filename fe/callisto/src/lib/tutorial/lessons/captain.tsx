@@ -70,13 +70,13 @@ export const captain: Lesson = {
       target: ["leadership-result", "boost-checkbox"],
       body: (
         <p>
-          Every order that rolls has an <b>Assist</b> box in the Actions list. Tick up to as many as the captain
-          inspired; the first ones ticked count.
+          Every order that rolls has a box under <b>Leadership +1</b> in the Actions list. Tick up to as many as the
+          captain inspired, and each gets DM+1; the first ones ticked count.
         </p>
       ),
       task: (
         <>
-          Tick the <b>Assist</b> box on the Evade line. (If the roll inspired nothing, there is nothing to tick:
+          Tick the <b>Leadership +1</b> box on the Evade line. (If the roll inspired nothing, there is nothing to tick:
           Skip, and try again another round.)
         </>
       ),

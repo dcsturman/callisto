@@ -400,8 +400,13 @@ impl Processor {
   /// * `connections` - Every live connection.
   async fn send_users(&self, server: &Arc<Server>, connections: &mut [Connection]) {
     let users = ResponseMsg::Users(self.games.get_user_context(server.get_id()));
+    let users = Encoded::new(&users);
     for connection in connections.iter_mut().filter(|c| c.player.server.as_ref() == Some(server)) {
-      send_response(&mut connection.stream, &users, "list of players").await;
+      if let Some(encoded) = users.for_player(&connection.player) {
+        if let Err(e) = connection.stream.send(Message::Text(encoded)).await {
+          error!("(processor) Failed to send list of players: {e:?}");
+        }
+      }
     }
   }
 
@@ -672,6 +677,11 @@ impl Processor {
               }
 
               let previous_server = current_connection.player.server.clone();
+              // They know a disguised ship by the name she shows them.
+              let parsed_message = match current_connection.player.disguises() {
+                Some(disguises) => disguises.see_past(parsed_message),
+                None => parsed_message,
+              };
               let response = self.handle_request(parsed_message, &mut current_connection.player).await;
               let server = current_connection.player.server.clone();
               // This is a bit of a hack. We use `LogoutResponse` to signal that we should close the connection.
@@ -716,9 +726,7 @@ impl Processor {
 
           // Send the response
           for message in response {
-            let encoded_message: Utf8Bytes = serde_json::to_string(&message).unwrap().into();
-            // The world without its reserves, for everyone but the referee.
-            let stripped = without_reserves(&message);
+            let encoded_message = Encoded::new(&message);
             if is_broadcast_message(&message) {
               debug!(
                 "(processor) Broadcast message {message:?} to {} connections.",
@@ -728,9 +736,8 @@ impl Processor {
                 // For most messages, broadcast only to those in the same server.
                 // The exception is sending the Scenarios list so that everyone has that.
                 if connection.player.server == incoming_server || matches!(message, ResponseMsg::Scenarios(_)) {
-                  let encoded = match &stripped {
-                    Some(stripped) if !sees_reserves(&connection.player) => stripped.clone(),
-                    _ => encoded_message.clone(),
+                  let Some(encoded) = encoded_message.for_player(&connection.player) else {
+                    continue;
                   };
                   connection.stream.send(Message::Text(encoded)).await.unwrap_or_else(|e| {
                     error!("(handle_connection) Failed to send broadcast response: {e:?}");
@@ -739,9 +746,8 @@ impl Processor {
               }
             } else {
               debug!("(processor) Sending message {message:?} to connection {index}.");
-              let encoded = match stripped {
-                Some(stripped) if !sees_reserves(&connections[index].player) => stripped,
-                _ => encoded_message,
+              let Some(encoded) = encoded_message.for_player(&connections[index].player) else {
+                continue;
               };
               connections[index]
                 .stream
@@ -974,7 +980,9 @@ impl Processor {
 
       let mut okay = true;
       for msg in msgs {
-        let encoded_message: Utf8Bytes = serde_json::to_string(&msg).unwrap().into();
+        let Some(encoded_message) = Encoded::new(&msg).for_player(&connection.player) else {
+          continue;
+        };
         if connection.stream.send(Message::Text(encoded_message)).await.is_err() {
           okay = false;
           break;
@@ -1168,6 +1176,9 @@ impl Processor {
       RequestMsg::SetShipEmissions(request) => change_world(player, |world| world.set_ship_emissions(&request)),
       RequestMsg::SetSoftwareRunning(request) => change_world(player, |world| world.set_software_running(&request)),
       RequestMsg::SetShipTeam(request) => change_world(player, |world| world.set_ship_team(&request)),
+      RequestMsg::SetDisguise(request) => {
+        response_with_update(player, player.server().and_then(|server| server.set_disguise(&request)))
+      }
       RequestMsg::SetSquadron(request) => {
         change_world(player, |world| world.set_squadron(&request.ships, request.squadron.as_deref()))
       }
@@ -1213,7 +1224,16 @@ impl Processor {
                 role.ship,
               );
               self.games.set_ships(server.get_id(), &session_key, role.ships);
-              vec![ResponseMsg::Users(self.games.get_user_context(server.get_id()))]
+              // Which disguises a player sees through depends on what they crew.
+              let world = match server.world() {
+                Ok(world) if world.has_disguises() => world.deep_copy().ok(),
+                Ok(_) | Err(_) => None,
+              };
+              world
+                .map(|world| ResponseMsg::EntityResponse(Box::new(world)))
+                .into_iter()
+                .chain([ResponseMsg::Users(self.games.get_user_context(server.get_id()))])
+                .collect()
             },
           ));
           msgs
@@ -1730,6 +1750,66 @@ fn without_reserves(message: &ResponseMsg) -> Option<Utf8Bytes> {
   serde_json::to_string(&value).ok().map(Into::into)
 }
 
+/// A message to send to several players, each of whom may see it differently.
+struct Encoded<'a> {
+  message: &'a ResponseMsg,
+  /// The message as it is.
+  whole: Utf8Bytes,
+  /// The world without its reserves, for everyone but the referee.
+  stripped: Option<Utf8Bytes>,
+}
+
+impl<'a> Encoded<'a> {
+  /// Encodes a message.
+  ///
+  /// # Arguments
+  /// * `message` - The message.
+  ///
+  /// # Returns
+  /// The message, ready to be sent to any player.
+  fn new(message: &'a ResponseMsg) -> Self {
+    // Our own message types always encode: they have no maps with keys that
+    // aren't text.
+    #[allow(clippy::expect_used)]
+    let whole = serde_json::to_string(message)
+      .expect("(Encoded.new) Failed to serialize response")
+      .into();
+    Encoded {
+      message,
+      whole,
+      stripped: without_reserves(message),
+    }
+  }
+
+  /// The message as one player may see it: only the referee sees the ships in
+  /// reserve, and ships of other sides wear their disguises.
+  ///
+  /// # Arguments
+  /// * `player` - Who it goes to.
+  ///
+  /// # Returns
+  /// The message, or `None` if it must not be sent. An AI crew that has not
+  /// taken its ships yet is not sent a world with disguises in it: it would
+  /// not know its own ships. It is sent the world as it takes them.
+  fn for_player(&self, player: &PlayerManager) -> Option<Utf8Bytes> {
+    let Some(disguises) = player.disguises() else {
+      let shown = self.stripped.as_ref().filter(|_| !sees_reserves(player));
+      return Some(shown.unwrap_or(&self.whole).clone());
+    };
+    if player.is_service() && !player.holds_ships() && matches!(self.message, ResponseMsg::EntityResponse(_)) {
+      return None;
+    }
+    match disguises.put_on(self.message) {
+      Ok(Some(disguised)) => serde_json::to_string(&disguised).ok().map(Into::into),
+      Ok(None) => Some(self.whole.clone()),
+      Err(e) => {
+        error!("(Encoded.for_player) Could not disguise a message: {e:?}");
+        None
+      }
+    }
+  }
+}
+
 /// Whether this player is shown the ships held in reserve: the referee, and
 /// nobody else. Not the AI service, which plays sides and must not know what
 /// is coming.
@@ -1919,6 +1999,61 @@ mod idle_tests {
     assert!(!stripped.as_str().contains("Hidden"), "{}", stripped.as_str());
     assert!(stripped.as_str().contains("Seen"));
     assert!(without_reserves(&ResponseMsg::SimpleMsg("Hidden".to_string())).is_none());
+  }
+
+  /// A crew of another side is sent a disguised ship as she looks, and an AI
+  /// crew no world at all until it has taken its ships.
+  #[test_log::test(tokio::test)]
+  async fn disguises_are_put_on_for_the_other_sides() {
+    use super::Encoded;
+    use crate::authentication::MockAuthenticator;
+    use crate::entity::Vec3;
+    use crate::payloads::{DisguiseChoice, Role, SetDisguise};
+    use crate::player::PlayerManager;
+    use crate::server::Server;
+    use crate::ship::{config_test_ship_templates, get_ship_template, PowerSystem};
+
+    config_test_ship_templates().await;
+    let server = Arc::new(Server::new("test", "").await);
+    {
+      let mut world = server.world().unwrap();
+      for (name, design) in [("Executor", "Harrier"), ("Foe", "Buccaneer")] {
+        let design = get_ship_template(design).unwrap();
+        let origin = Vec3::new(0.0, 0.0, 0.0);
+        world.add_ship(name.to_string(), origin, origin, &design, None, None);
+      }
+      let executor = world.ships.get_mut("Executor").unwrap();
+      executor.set_online(PowerSystem::Feature(0), true);
+    }
+    let request = SetDisguise {
+      ship_name: "Executor".to_string(),
+      disguise: Some(DisguiseChoice {
+        name: "Beagle".to_string(),
+        design: "Gazelle".to_string(),
+      }),
+    };
+    server.set_disguise(&request).unwrap();
+
+    let message = ResponseMsg::EntityResponse(Box::new(server.clone_entities().unwrap()));
+    let encoded = Encoded::new(&message);
+    let player = |ship: Option<&str>| {
+      let mut player =
+        PlayerManager::new(Some(Arc::clone(&server)), Box::new(MockAuthenticator::new("http://localhost")));
+      player.set_role_ship(vec![Role::General], ship.map(str::to_string));
+      player
+    };
+    let text = |player: &PlayerManager| encoded.for_player(player).unwrap().as_str().to_string();
+    assert!(text(&player(None)).contains("Executor"), "the referee");
+    assert!(text(&player(Some("Executor"))).contains("Executor"), "her crew");
+    let seen = text(&player(Some("Foe")));
+    assert!(seen.starts_with("{\"EntityResponse\"") && seen.contains("Beagle") && !seen.contains("Executor"));
+
+    let mut ai = player(None);
+    ai.service_login("ai", &Arc::default());
+    assert!(encoded.for_player(&ai).is_none());
+    ai.set_role_ship(vec![Role::General], Some("Foe".to_string()));
+    assert!(text(&ai).contains("Beagle"));
+    assert!(serde_json::from_str::<ResponseMsg>(&text(&ai)).is_ok());
   }
 
   #[test]

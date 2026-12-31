@@ -181,7 +181,7 @@
       "contacts": [
         "HMS Executor"
       ],
-      "orders": "You are a Theev corsair, and you have passed as a subsidised merchant to get this close to the jump line. HMS Executor is coming here to jump, and you want her and her passenger. Don't let her leave. Fire your ion missiles at her every round while they last, from as far out as they will reach, to take the Power she needs for her jump drive. Use your lasers on her whenever they are in range, to keep her crew busy. The two far traders and the scout courier are ordinary traffic bound for Salif. Leave them alone: engage HMS Executor and no other ship.",
+      "orders": "You are a Theev corsair, and you have passed as a subsidised merchant to get this close to the jump line. HMS Executor is coming here to jump, and you want her and her passenger. Don't let her leave. Take the Power she needs for her jump drive: fire your ion cannon at her every round she is at Medium range or closer, and your ion missiles every round while they last, from as far out as they will reach. Use your lasers on her whenever they are in range, to keep her crew busy. The two far traders and the scout courier are ordinary traffic bound for Salif. Leave them alone: engage HMS Executor and no other ship.",
       "crew": {
         "pilot": 2,
         "engineering_jump": 1,
@@ -190,12 +190,12 @@
         "mechanic": 1,
         "sensors": 2,
         "gunnery": [
-          2,
+          4,
           2,
           2,
           2
         ],
-        "leadership": 2
+        "leadership": 3
       },
       "active_sensors": true,
       "transmitting": true

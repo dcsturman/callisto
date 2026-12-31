@@ -5,6 +5,7 @@ import {useMemo} from "react";
 import {Ship, ShipSystem, SYSTEM_NAMES} from "lib/entities";
 import {isUndetected} from "lib/contacts";
 import {formatKm, bandName} from "lib/range";
+import {workingStealth} from "lib/hologram";
 import {teamLabelColor} from "lib/teams";
 import {
   PictureRow,
@@ -238,6 +239,7 @@ function ContactDetail(args: {
       <ul className="contact-detail-list">
         {contacts.map((ship) => {
           const design = args.templates[ship.design];
+          const stealth = workingStealth(ship, args.templates);
           const weapons = design == null ? [] : shipWeapons(ship, args.templates);
           return (
             <li key={ship.name} className="contact-detail">
@@ -271,9 +273,9 @@ function ContactDetail(args: {
                 <span className="contact-detail-stat">
                   <span className="contact-detail-label">sensors</span> {ship.current_sensors}
                 </span>
-                {design?.stealth != null && (
+                {stealth != null && (
                   <span className="contact-detail-stat">
-                    <span className="contact-detail-label">stealth</span> {design.stealth}
+                    <span className="contact-detail-label">stealth</span> {stealth}
                   </span>
                 )}
                 {design?.countermeasures != null && (

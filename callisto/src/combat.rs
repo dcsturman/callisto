@@ -1123,7 +1123,7 @@ fn land(
   effects
 }
 
-/// Says how long the Power an ion missile or torpedo takes is gone for.
+/// Says how long the Power an ion weapon takes is gone for.
 ///
 /// # Arguments
 /// * `shortest` - The rounds after this one that the shortest loss lasts.
@@ -1237,26 +1237,20 @@ fn land_hit(
   // the effect lapses.
   if ion {
     // "This reduction in Power lasts until the target completes its next set of
-    // actions... If the Effect of the attack roll is 6 or more, the reduction in
-    // Power lasts for D3 rounds."
+    // actions, in either the current round or the next." If the Effect of the
+    // attack roll is 6 or more, it lasts for D3 rounds.
     let rounds = if effect >= 6 { roll_dice_d3(rng) } else { 1 };
-    let drained = if salvo {
-      // Missiles land at the end of a round, after its actions, so that round
-      // isn't one of the target's: the loss runs through the next, and what it
-      // costs her is counted there.
-      let before = defender.power_next_round();
-      defender.apply_ion_damage(damage, rounds + 1);
-      let drained = before.saturating_sub(defender.power_next_round());
+    // Everyone acts at once here, so the loss runs for full rounds from the
+    // next one, whatever ion weapon hit her, and is counted there.
+    let before = defender.power_next_round();
+    defender.apply_ion_damage(damage, rounds);
+    let drained = before.saturating_sub(defender.power_next_round());
+    if salvo {
       shot.drained = Some((drained, rounds));
-      drained
-    } else {
-      let before = defender.available_power();
-      defender.apply_ion_damage(damage, rounds);
-      before.saturating_sub(defender.available_power())
-    };
+    }
 
     debug!(
-      "(Combat.attack) {attacker_name} drains {drained} power from {} for {rounds} round(s).",
+      "(Combat.attack) {attacker_name} drains {drained} power from {} for the next {rounds} round(s).",
       defender.get_name()
     );
 
@@ -1264,15 +1258,15 @@ fn land_hit(
       EffectMsg::about(
         attacker_name,
         MessageCategory::Damage,
-        if salvo {
-          format!(
-            "%t loses {drained} power to %s's {} for {}.",
-            warhead.name(kind),
-            ion_term(rounds, rounds)
-          )
-        } else {
-          format!("%t loses {drained} power to %s's ion cannon for {rounds} round(s).")
-        },
+        format!(
+          "%t loses {drained} power to %s's {} for {}.",
+          if salvo {
+            warhead.name(kind)
+          } else {
+            "ion cannon".to_string()
+          },
+          ion_term(rounds, rounds)
+        ),
       )
       .at(defender.get_name()),
     );
@@ -4211,6 +4205,8 @@ mod battery_tests {
         &BoostMap::default(),
         &mut rng,
       );
+      assert_eq!(defender.ion_power_loss, 0, "nothing in the round of the hit");
+      defender.turn_over_ion_losses();
       if defender.ion_power_loss > 0 {
         break;
       }
@@ -4256,9 +4252,11 @@ mod battery_tests {
     let mut ship = ship_with(vec![]);
     ship.current_power = 100;
     ship.apply_ion_damage(40, 1);
+    assert_eq!(ship.available_power(), 100, "nothing in the round of the hit");
+    ship.turn_over_ion_losses();
     assert_eq!(ship.available_power(), 60);
 
-    ship.tick_ion_recovery();
+    ship.turn_over_ion_losses();
     assert_eq!(ship.available_power(), 100, "power returns once the effect lapses");
     assert_eq!(ship.ion_rounds, 0);
   }
@@ -4271,14 +4269,15 @@ mod battery_tests {
     ship.current_power = 100;
     ship.apply_ion_damage(30, 3);
     ship.apply_ion_damage(20, 1);
+    ship.turn_over_ion_losses();
     assert_eq!(ship.available_power(), 50, "both hits should be suppressing power");
     assert_eq!(ship.ion_rounds, 3, "the longest is what is left to run");
 
-    ship.tick_ion_recovery();
+    ship.turn_over_ion_losses();
     assert_eq!(ship.available_power(), 70, "only the longer hit is left");
-    ship.tick_ion_recovery();
+    ship.turn_over_ion_losses();
     assert_eq!(ship.available_power(), 70);
-    ship.tick_ion_recovery();
+    ship.turn_over_ion_losses();
     assert_eq!(ship.available_power(), 100);
 
     // Hits that lapse together are kept as one, however many there are.
@@ -4286,10 +4285,11 @@ mod battery_tests {
       ship.apply_ion_damage(4, 1);
       ship.apply_ion_damage(6, 2);
     }
+    ship.turn_over_ion_losses();
     let kept = serde_json::to_value(&ship).unwrap();
     assert_eq!(kept["ion_losses"].as_array().unwrap().len(), 2);
     assert_eq!((ship.available_power(), ship.ion_bandwidth_loss), (50, 10));
-    ship.tick_ion_recovery();
+    ship.turn_over_ion_losses();
     assert_eq!((ship.available_power(), ship.ion_bandwidth_loss), (70, 5));
   }
 
@@ -4306,6 +4306,7 @@ mod battery_tests {
     let mut ship = Ship::new("Runner".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
     let before = ship.max_acceleration();
     ship.apply_ion_damage(350, 1);
+    ship.turn_over_ion_losses();
     let after = ship.max_acceleration();
     assert!(after < before, "losing power should cost thrust: {before} -> {after}");
   }
@@ -5488,7 +5489,8 @@ mod tests {
     assert_eq!(ship.available_power(), 110, "a 10% overload is ten more Power on a 100 plant");
 
     // An ion hit takes from what the plant makes, overloaded or not.
-    ship.apply_ion_damage(20, 2);
+    ship.apply_ion_damage(20, 1);
+    ship.turn_over_ion_losses();
     assert_eq!(ship.available_power(), 90, "ion drain comes off the overloaded output");
 
     ship.set_temporary_power_multiplier(1.0, 0);
