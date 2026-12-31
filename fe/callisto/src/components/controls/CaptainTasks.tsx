@@ -9,36 +9,11 @@ import { captainAction } from "lib/serverManager";
 import { templatesSelector } from "state/serverSlice";
 import { setReviveWatch } from "state/actionsSlice";
 import { crewPercent } from "lib/crewStrength";
-import { BoostTarget, FireState } from "components/controls/Actions";
+import { shipWeapons } from "lib/shipDesignTemplates";
+import { boostLabel } from "components/controls/actionLabels";
 
 interface CaptainTasksProps {
   ship: Ship;
-}
-
-// Compact summary of a single boost target for the captain HUD. `b.ship` is
-// the captain's own ship, so a fire boost names what the weapon is shooting
-// at, not the ship doing the shooting: "Fire on HMS Executor" read as the
-// captain helping to shoot at their own ship. Mounts are counted from 1, as
-// the Gunner card counts them.
-function describeBoost(b: BoostTarget, fire: FireState = []): string {
-  switch (b.kind) {
-    case "Fire": {
-      const target = fire.find((f) => f.weapon_id === b.weapon_id)?.target;
-      return target ? `Weapon #${b.weapon_id + 1} firing at ${target}` : `Weapon #${b.weapon_id + 1} firing`;
-    }
-    case "PointDefense":
-      return `Weapon #${b.weapon_id + 1} on point defence`;
-    case "Sensor":
-      return `Sensor on ${b.ship}`;
-    case "Detection":
-      return `${b.ship} searching for ${b.target}`;
-    case "Engineer":
-      return `Engineer on ${b.ship}`;
-    case "Evade":
-      return `Evade on ${b.ship}`;
-    case "AssistGunner":
-      return `Assist Gunner on ${b.ship}`;
-  }
 }
 
 export const CaptainTasks: React.FC<CaptainTasksProps> = ({ ship }) => {
@@ -46,8 +21,10 @@ export const CaptainTasks: React.FC<CaptainTasksProps> = ({ ship }) => {
     (state) => state.actions[ship.name]?.leadershipCheck?.boosts ?? [],
   );
   const reviving = useAppSelector((state) => state.actions[ship.name]?.reviveWatch ?? null);
-  const fire = useAppSelector((state) => state.actions[ship.name]?.fire);
-  const design = useAppSelector(templatesSelector)[ship.design];
+  const queued = useAppSelector((state) => state.actions[ship.name]);
+  const templates = useAppSelector(templatesSelector);
+  const design = templates[ship.design];
+  const weapons = shipWeapons(ship, templates);
   const dispatch = useAppDispatch();
 
   // Roll state lives on the ship itself (round-trips via EntityResponse). We
@@ -164,7 +141,7 @@ export const CaptainTasks: React.FC<CaptainTasksProps> = ({ ship }) => {
                 className={waiting ? "captain-boost-waiting" : undefined}
                 title={waiting ? "Beyond what the roll inspires this round" : undefined}
               >
-                {describeBoost(b, fire)}
+                {boostLabel(b, queued, weapons)}
                 {waiting && " (not inspired)"}
               </li>
             );

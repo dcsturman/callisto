@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { findRangeBand } from "lib/Util";
-import { Ship, Entity, findShip, SHIP_SYSTEMS, ShipSystem, ShipSystemName, stringToShipSystem, SYSTEM_NAMES } from "lib/entities";
+import { Ship, Entity, findShip, SHIP_SYSTEMS, ShipSystem, ShipSystemName, SYSTEM_NAMES } from "lib/entities";
 import {
   compressedWeapons,
   describeScreens,
@@ -44,8 +44,8 @@ import {
   DEFAULT_SENSOR_STATE,
   boostTargetEquals,
 } from "components/controls/Actions";
+import { engineerLabel, sensorLabel } from "components/controls/actionLabels";
 import { ViewMode, hasRole } from "lib/view";
-import { PowerSystem, screensName } from "lib/power";
 import { setCrewActions } from "lib/serverManager";
 import {
   EMPTY_MAGAZINE,
@@ -1287,7 +1287,8 @@ export function SalvoSelect(args: {
 
 /**
  * The heading over the captain's boxes: that a tick spends the captain's
- * Leadership on the action, and how much of what was rolled is spent.
+ * Leadership on the action, and how much of what was rolled is spent. Before
+ * the roll there is nothing to count, so it is the word alone.
  */
 export function LeadershipHeading(args: {
   /** Whether the captain has made the Leadership check this round. */
@@ -1297,16 +1298,14 @@ export function LeadershipHeading(args: {
   /** How many actions are ticked. */
   used: number;
 }) {
-  let status = "not rolled yet";
-  if (args.rolled) {
-    status = args.points > 0 ? `${Math.min(args.used, args.points)} of ${args.points} used` : "none this round";
-  }
   return (
     <span
       className="boost-column-label"
-      title="The captain's Leadership check says how many actions the captain can help this round. Each one ticked gets DM+1. This has nothing to do with the computer's Fire Control.">
-      Leadership +1
-      <span className="boost-column-status">{status}</span>
+      title={
+        (args.rolled ? "" : "Not rolled yet. ") +
+        "The captain's Leadership check says how many actions the captain can help this round. Each one ticked gets DM+1. This has nothing to do with the computer's Fire Control."
+      }>
+      Leadership{args.rolled && ` (${Math.min(args.used, args.points)}/${args.points})`}
     </span>
   );
 }
@@ -1521,73 +1520,22 @@ export function Actions(args: {
     dispatch(setEngineerAction({ shipName: computerShipName, engineer, action: null }));
   };
 
-  const sensorLabelOf = (sensor: SensorState): string | null => {
-    switch (sensor.action) {
-      case SensorAction.None:
-        return null;
-      case SensorAction.JamMissiles:
-        return "Jam Missiles";
-      case SensorAction.SensorLock:
-        return "Lock on " + sensor.target;
-      case SensorAction.BreakSensorLock:
-        return "Break Lock on " + sensor.target;
-      case SensorAction.JamComms:
-        return "Jam " + sensor.target;
-    }
-  };
-
-  const engineerLabelOf = (action: EngineerState): string | null => {
-    if (action == null) {
-      return null;
-    }
-    switch (action.kind) {
-      case "OverloadDrive":
-        return "Overload Drive";
-      case "OverloadPlant":
-        return "Overload Plant";
-      case "Repair": {
-        const sys = stringToShipSystem(action.system);
-        return "Repair " + (sys != null ? SYSTEM_NAMES[sys] : action.system);
-      }
-      case "Jump":
-        return "Jump";
-      case "SetPower":
-        return `${action.online ? "Power up" : "Power down"} ${powerSystemLabel(action.system)}`;
-    }
-  };
-
-  // A power order names what it is switching. A weapon is named by its mount,
-  // which is how the rest of the console refers to it.
-  const powerSystemLabel = (system: PowerSystem): string => {
-    if (typeof system === "string") {
-      return system === "Maneuver" ? "the m-drive" : system === "Jump" ? "the j-drive" : system.toLowerCase();
-    }
-    if ("Feature" in system) {
-      return `ship feature ${system.Feature + 1}`;
-    }
-    if ("Screens" in system) {
-      return `the ${screensName(system.Screens).toLowerCase()}`;
-    }
-    const weapon = args.weapons[system.Weapon];
-    return weapon == null ? `mount ${system.Weapon + 1}` : weaponToString(weapon);
-  };
-
   // Several operators or engineers mean the row has to say whose it is. One
   // of each says nothing, as before.
   const crewTag = (index: number, count: number) => (count > 1 ? `#${index + 1} ` : "");
 
   return (
     <div className="control-form" data-tutorial="captain-actions">
-      <h2>Actions</h2>
-      {showBoostCheckbox && (
-        <div className="actions-column-header">
+      <div className="actions-heading">
+        <h2>Actions</h2>
+        {showBoostCheckbox && (
           <LeadershipHeading
             rolled={captainShip?.leadership_rolled ?? false}
             points={cap}
             used={captainBoosts.length}
           />
-        </div>
-      )}
+        )}
+      </div>
       {args.fireActions.map((action, index) => {
         // The weapon's own type.  This used to be a chain that mapped anything
         // other than Beam, Pulse or Particle to the literal string "Missile",
@@ -1847,7 +1795,7 @@ export function Actions(args: {
       )}
 
       {args.sensorActions.map((sensor, operator) => {
-        const label = sensorLabelOf(sensor);
+        const label = sensorLabel(sensor);
         if (label == null) {
           return null;
         }
@@ -1873,7 +1821,7 @@ export function Actions(args: {
       })}
 
       {args.engineerActions.map((action, engineer) => {
-        const label = engineerLabelOf(action);
+        const label = engineerLabel(action, args.weapons);
         if (label == null || action == null) {
           return null;
         }

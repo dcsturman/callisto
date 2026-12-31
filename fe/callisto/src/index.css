@@ -1663,26 +1663,18 @@ h3.control-form {
     text-indent: -22px;
 }
 
-.actions-column-header {
+/* The heading over the captain's boxes shares the title's line, and ends
+   where the boxes below it do. */
+.actions-heading {
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
+    align-items: baseline;
 }
 
-/* Wider than the boxes below it, so it ends where they do rather than
-   sitting centred over them. */
 .boost-column-label {
-    display: inline-block;
-    text-align: right;
     font-size: var(--font-sm);
     font-weight: 500;
     opacity: 0.9;
-}
-
-.boost-column-status {
-    display: block;
-    font-size: var(--font-xs);
-    font-weight: 400;
-    opacity: 0.8;
 }
 
 .boost-checkbox-cell {
