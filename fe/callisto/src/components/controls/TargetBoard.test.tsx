@@ -20,8 +20,12 @@ let root: Root;
 
 const turret = (...kinds: WeaponType[]): Weapon => ({mount: {Turret: 3}, guns: kinds.map((kind) => ({kind}))});
 
-const ship = (name: string, design: string, x: number, weapons: Weapon[]): Ship =>
+const ship = (name: string, design: string, x: number, weapons: Weapon[], offline: Ship["offline"] = []): Ship =>
   ({
+    offline,
+    active_weapons: weapons.map(() => true),
+    current_power: 10_000,
+    current_sensors: "Basic",
     name,
     design,
     weapons,
@@ -36,8 +40,8 @@ const ship = (name: string, design: string, x: number, weapons: Weapon[]): Ship 
   }) as unknown as Ship;
 
 /** Draws the board for a ship of `design` carrying `ours`, against one carrying `theirs` at `metres`. */
-const board = (design: string, metres: number, ours: Weapon[], theirs: Weapon[]) => {
-  const us = ship("Us", design, 0, ours);
+const board = (design: string, metres: number, ours: Weapon[], theirs: Weapon[], offline?: Ship["offline"]) => {
+  const us = ship("Us", design, 0, ours, offline);
   act(() => {
     store.dispatch(
       setEntities({ships: [us, ship("Them", "Hull", metres, theirs)], missiles: [], planets: [], actions: []} as never),
@@ -73,6 +77,13 @@ describe("the target board", () => {
       "Ours: Triple Turret (Beam x2, Missile) — in reach with Missile only",
       "Ours: Triple Sand Turret — defence only",
     ]);
+  });
+
+  it("greys our mounts that have no Power, and says so", () => {
+    board("Hull", 1_000_000, [turret("Beam"), turret("Pulse")], [], [{Weapon: 0}]);
+    const glyphs = [...container.querySelectorAll(".target-reach > span")];
+    expect(glyphs.map((glyph) => glyph.className)).toEqual(["target-reach-no", "target-reach-yes"]);
+    expect(glyphs[0].getAttribute("title")).toContain("no power");
   });
 
   it("lists each gun that can answer from there, at its DM against a hull our size", () => {

@@ -124,16 +124,14 @@ export const spinalName = (weapon: Weapon, designTl: number): string | null => {
 // Find the weapon_id of the nth with a given name.  This is part of going
 // backwards from compress weapons to the actual weapon IDs (as the server has
 // no idea about compressed weapons).
-export const findNthWeapon = (weapons: Weapon[], weapon_name: string, n: number) => {
-  for (let count = 0; count < weapons.length; count++) {
-    if (weaponToString(weapons[count]) === weapon_name) {
-      n -= 1;
-      if (n === 0) {
-        return count;
-      }
-    }
-  }
-  return -1;
+/**
+ * The mounts called `weapon_name`, by index: those that could take an order
+ * now, which have none yet (`ordered`) and have Power (not in `unpowered`),
+ * and all of them.
+ */
+export const mountsNamed = (weapons: Weapon[], weapon_name: string, ordered: number[], unpowered: number[]) => {
+  const all = weapons.flatMap((weapon, index) => (weaponToString(weapon) === weapon_name ? [index] : []));
+  return {all, ready: all.filter((index) => !ordered.includes(index) && !unpowered.includes(index))};
 };
 
 export const getWeaponName = (weapons: Weapon[], weapon_id: number) => {

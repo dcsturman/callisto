@@ -6,7 +6,7 @@ import {
   compressedWeapons,
   describeScreens,
   getWeaponName,
-  findNthWeapon,
+  mountsNamed,
   shipWeapons,
 } from "lib/shipDesignTemplates";
 import {
@@ -46,6 +46,7 @@ import {
 } from "components/controls/Actions";
 import { engineerLabel, sensorLabel } from "components/controls/actionLabels";
 import { ViewMode, hasRole } from "lib/view";
+import { mountsWithoutPower } from "lib/power";
 import { setCrewActions } from "lib/serverManager";
 import {
   EMPTY_MAGAZINE,
@@ -122,7 +123,7 @@ const ENGINEER_ICON_COLORS: { [kind: string]: string } = {
   Jump: "magenta",
 };
 
-/** A mount nobody is at: drawn as out of action rather than as its gun. */
+/** A mount nobody is at, or that has no Power: drawn as out of action rather than as its gun. */
 const UNMANNED_COLOR = "#6b7280";
 
 const PILOT_ICON_COLORS = {
@@ -148,6 +149,8 @@ export const WeaponButton = (props: {
   alongside?: string[];
   /** Nobody is at this mount, and no program is covering it. */
   unmanned?: boolean;
+  /** No mount of these has Power, so none can fire or defend this round. */
+  unpowered?: boolean;
   /** The DM the pilot fires this mount at, when nobody else is at it. */
   pilot?: number;
   /**
@@ -181,6 +184,9 @@ export const WeaponButton = (props: {
           .map(weaponKindLabel)
           .join(", ")}`
       : battery;
+    if (props.unpowered) {
+      return `${shared} — no power, so it cannot fire this round. Once the engineer powers it up, it can fire from the next round.`;
+    }
     return props.unmanned
       ? `${shared} — nobody is at this mount, so it cannot fire. A gunner, Fire Control or a Virtual Gunner would change that. The pilot can fire one single turret, or fixed mounts.`
       : props.pilot != null
@@ -189,17 +195,18 @@ export const WeaponButton = (props: {
           }`
         : shared;
   };
+  const dead = props.unmanned || props.unpowered;
   const buttonClass = [
     "weapon-button",
     mixed ? "weapon-button-mixed" : "",
-    props.unmanned ? "weapon-button-unmanned" : "",
+    dead ? "weapon-button-unmanned" : "",
   ]
     .filter((part) => part !== "")
     .join(" ");
 
-  // An unmanned mount is drawn in the colour of a thing that is not working,
+  // A mount with nobody at it, or no Power, is drawn in the colour of a thing that is not working,
   // rather than in the colour of the gun it is.
-  const fill = props.unmanned ? UNMANNED_COLOR : WEAPON_COLORS[props.weapon];
+  const fill = dead ? UNMANNED_COLOR : WEAPON_COLORS[props.weapon];
 
   // "×12" for a battery, "×12 (3 down)" once criticals have taken some of it.
   const batteryBadge = (props.mounts ?? 1) > 1 && (
@@ -702,33 +709,26 @@ export const FireControl: React.FC<FireControlProps> = () => {
     return down;
   }, [computerShip, computerShipWeapons]);
 
-  const availableCounts = useMemo(() => {
-    const counts = {} as { [key: string]: number };
-    // Count up all the actions by weapon
-    if (actions[computerShipName!]?.fire) {
-      for (const action of actions[computerShipName!].fire) {
-        counts[getWeaponName(computerShipWeapons, action.weapon_id)] =
-          (counts[getWeaponName(computerShipWeapons, action.weapon_id)] || 0) +
-          1;
-      }
-    }
+  const orderedMounts = useMemo(() => {
+    const queued = computerShipName ? actions[computerShipName] : undefined;
+    return [...(queued?.fire ?? []), ...(queued?.pointDefense ?? [])].map((action) => action.weapon_id);
+  }, [actions, computerShipName]);
 
-    // Count up all the actions in point defense
-    if (actions[computerShipName!]?.pointDefense) {
-      for (const action of actions[computerShipName!].pointDefense) {
-        counts[getWeaponName(computerShipWeapons, action.weapon_id)] =
-          (counts[getWeaponName(computerShipWeapons, action.weapon_id)] || 0) +
-          1;
-      }
-    }
-
-    const available = {} as { [key: string]: number };
-    // Subtract all the counts (if the exist) from the total counts
-    for (const weapon in weaponDetails) {
-      available[weapon] = weaponDetails[weapon].total - (counts[weapon] || 0);
-    }
-    return available;
-  }, [computerShipName, computerShipWeapons, weaponDetails, actions]);
+  // Each group's mounts, and which of them can still take an order: a group
+  // can have some mounts switched off and others running, and an order goes
+  // to one that is running.
+  const groups = useMemo(() => {
+    const unpowered =
+      computerShip == null
+        ? []
+        : mountsWithoutPower(computerShip, shipTemplates[computerShip.design], computerShipWeapons);
+    return Object.fromEntries(
+      Object.keys(weaponDetails).map((name) => {
+        const {all, ready} = mountsNamed(computerShipWeapons, name, orderedMounts, unpowered);
+        return [name, {all, ready, unpowered: all.every((index) => unpowered.includes(index))}];
+      }),
+    );
+  }, [computerShip, computerShipWeapons, orderedMounts, shipTemplates, weaponDetails]);
 
   const [fireTarget, setFireTarget] = useState<Entity | null>(null);
 
@@ -758,9 +758,9 @@ export const FireControl: React.FC<FireControlProps> = () => {
       (ship.software_running?.some((software) => software.kind === "VirtualGunner") ?? false) ||
       (ship.software_running?.find((software) => software.kind === "FireControl")?.level ?? 0) > 0;
     for (const name in weaponDetails) {
-      const {total} = weaponDetails[name];
-      // The next one of the group, or its last once all are ordered.
-      const next = findNthWeapon(computerShipWeapons, name, Math.min(total, total - availableCounts[name] + 1));
+      // The next one of the group, or its last once none is left to order.
+      const {all, ready} = groups[name];
+      const next = ready[0] ?? all[all.length - 1];
       const crewed = covered || hasGunner(ship, next);
       const byPilot = !crewed && !defending && pilotFires(ship, computerShipWeapons, next, queued) != null;
       manned[name] = crewed || byPilot;
@@ -771,11 +771,11 @@ export const FireControl: React.FC<FireControlProps> = () => {
     return {mannedGroups: manned, pilotGroups: pilot};
   }, [
     actions,
-    availableCounts,
     computerShipName,
     computerShipWeapons,
     entities,
     fireTarget,
+    groups,
     shipTemplates,
     weaponDetails,
     POINT_DEFENSE_NAME,
@@ -817,17 +817,6 @@ export const FireControl: React.FC<FireControlProps> = () => {
     [actions, computerShipName],
   );
   const reloadTypes = computerShipName ? actions[computerShipName]?.reloadTypes : undefined;
-  const orderedMounts = useMemo(
-    () =>
-      computerShipName
-        ? [
-            ...(actions[computerShipName]?.fire ?? []).map((action) => action.weapon_id),
-            ...(actions[computerShipName]?.pointDefense ?? []).map((action) => action.weapon_id),
-          ]
-        : [],
-    [actions, computerShipName],
-  );
-
   const handleFireCommand = useCallback(
     (attacker: string, target: string, weapon_name: string, firingKind?: WeaponType) => {
       if (computerShipWeapons.length === 0) {
@@ -837,19 +826,9 @@ export const FireControl: React.FC<FireControlProps> = () => {
         return;
       }
 
-      const weapon_id = findNthWeapon(
-        computerShipWeapons,
-        weapon_name,
-        weaponDetails[weapon_name].total - availableCounts[weapon_name] + 1,
-      );
-      if (availableCounts[weapon_name] === 0) {
-        console.log(
-          "(Controls.handleFireCommand) No more weapons of type " +
-            weapon_id +
-            " for " +
-            attacker +
-            ".",
-        );
+      const [weapon_id] = groups[weapon_name].ready;
+      if (weapon_id == null) {
+        console.log(`(Controls.handleFireCommand) No ${weapon_name} left to order for ${attacker}.`);
         return;
       }
 
@@ -871,8 +850,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
     },
     [
       computerShipWeapons,
-      weaponDetails,
-      availableCounts,
+      groups,
       dispatch,
       entities,
       POINT_DEFENSE_NAME,
@@ -953,7 +931,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
               key={"weapon-" + computerShipName + "-" + weapon_name + "-" + kind}
               weapon={kind}
               mount={weapon.mount}
-              count={availableCounts[weapon_name]}
+              count={groups[weapon_name].ready.length}
               mounts={weapon.mounts}
               down={downCounts[weapon_name]}
               onClick={() =>
@@ -961,12 +939,14 @@ export const FireControl: React.FC<FireControlProps> = () => {
               }
               disabled={
                 isWeaponDisabled({ kind, mount: weapon.mount }) ||
-                !mannedGroups[weapon_name]
+                !mannedGroups[weapon_name] ||
+                groups[weapon_name].unpowered
               }
               // Grey rather than the weapon's own colour when nobody is at
               // the mount: it cannot fire, and the reason should be visible
               // before the order is given rather than after it fails.
               unmanned={!mannedGroups[weapon_name]}
+              unpowered={groups[weapon_name].unpowered}
               pilot={pilotGroups[weapon_name]}
               // Everything else in the mount, including the guns that cannot be
               // fired: sand is exactly what distinguishes a mixed turret from a
@@ -979,7 +959,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
     [
       computerShipName,
       computerShipWeapons,
-      availableCounts,
+      groups,
       downCounts,
       mannedGroups,
       pilotGroups,

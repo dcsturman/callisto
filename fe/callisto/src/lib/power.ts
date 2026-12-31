@@ -335,6 +335,28 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
   return lines;
 };
 
+/**
+ * The mounts, by index into `weapons`, that the plant isn't feeding: switched
+ * off, or starved. The server lets none of these fire or defend, and an
+ * engineer's order to switch one on runs after the round's firing, so it is
+ * out until next round. Mounts lost to criticals are left out.
+ */
+export const mountsWithoutPower = (
+  ship: PowerBudgetShip,
+  design: PowerBudgetDesign | undefined,
+  weapons: Weapon[],
+): number[] =>
+  design == null
+    ? []
+    : powerLines(ship, design, weapons).flatMap((line) =>
+        typeof line.system === "object" &&
+        "Weapon" in line.system &&
+        !isPowered(line) &&
+        ship.active_weapons[line.system.Weapon] !== false
+          ? [line.system.Weapon]
+          : [],
+      );
+
 /** The Thrust the drive can give now, limited by damage and by the Power left for it. */
 export const driveThrust = (
   ship: PowerBudgetShip & {current_maneuver: number},
