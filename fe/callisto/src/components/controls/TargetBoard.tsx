@@ -7,9 +7,10 @@ import {attackingGuns, gunReaches} from "lib/gunnery";
 import {RANGE_BAND_RULES} from "lib/weaponRules";
 import {bandName, rangeBetween} from "lib/range";
 import {mountsWithoutPower} from "lib/power";
+import {liveMounts} from "lib/crewStrength";
 import {shipWeapons} from "lib/shipDesignTemplates";
 import {Term, describeTerms, shotTerms, totalDm} from "lib/shotTerms";
-import {isUniformWeapon, weaponKindLabel, weaponToString} from "lib/weapon";
+import {isUniformWeapon, weaponKindLabel, weaponMounts, weaponToString} from "lib/weapon";
 import {WeaponGlyph} from "components/controls/WeaponGlyph";
 import {useAppDispatch, useAppSelector} from "state/hooks";
 import {entitiesSelector, templatesSelector} from "state/serverSlice";
@@ -185,7 +186,8 @@ export function TargetBoard(args: {ship: Ship}) {
                 const guns = attackingGuns(weapon, ourHull);
                 const reaching = guns.filter((gun) => gunReaches(gun, row.band));
                 const powered = !unpowered.includes(index);
-                const can = reaching.length > 0 && powered;
+                const lost = liveMounts(args.ship, index, weaponMounts(weapon)) === 0;
+                const can = reaching.length > 0 && powered && !lost;
                 // A mixed turret can be in reach with one of its guns and not another.
                 const which =
                   can && reaching.length < guns.length
@@ -200,6 +202,8 @@ export function TargetBoard(args: {ship: Ship}) {
                         ? `in reach${which}`
                         : guns.length === 0
                           ? "defence only"
+                          : lost
+                            ? "knocked out"
                           : !powered
                             ? "no power, so it cannot fire this round"
                             : `out of reach at ${row.band}`

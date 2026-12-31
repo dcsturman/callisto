@@ -171,7 +171,7 @@ export function Stations(args: {ship: Ship}) {
       id: "pilot",
       node: (
         <>
-          <PilotStation ship={args.ship} />
+          <PilotStation key={args.ship.name} ship={args.ship} />
           {/* Land on a carrier: the pilot's order, resolved as the round's
               movement ends. Nothing when there is no carrier to land on. */}
           <LandingControl ship={args.ship} />

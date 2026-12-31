@@ -172,6 +172,8 @@ export const weaponMountPower = (weapon: Weapon): number => {
 export interface PowerBudgetShip extends PoweredShip {
   current_sensors: string;
   active_weapons: boolean[];
+  /** Mounts of each battery knocked out by criticals, by weapon index. */
+  mounts_down?: number[];
   offline?: PowerSystem[];
   basic_power_halved?: boolean;
 }
@@ -235,7 +237,10 @@ export const powerLines = (ship: PowerBudgetShip, design: PowerBudgetDesign, wea
   // draws 25% less, rounding up (High Guard p. 26), as on the server.
   const firmpoints = hull < 100;
   weapons.forEach((weapon, index) => {
-    const full = weaponMountPower(weapon);
+    // A battery draws for the mounts it has left, as on the server.
+    const mounts = weapon.count ?? 1;
+    const live = ship.active_weapons[index] === false ? 0 : mounts - (ship.mounts_down?.[index] ?? 0);
+    const full = (weaponMountPower(weapon) / mounts) * Math.max(1, live);
     const draw = firmpoints ? Math.ceil((full * 3) / 4) : full;
     if (draw === 0) {
       return;

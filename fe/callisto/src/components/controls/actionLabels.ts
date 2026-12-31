@@ -65,8 +65,8 @@ export function engineerLabel(action: EngineerState, weapons: Weapon[]): string 
 
 /**
  * The task a captain is inspiring, in a few words. The ship doing it is always
- * the captain's own, so it is never named: "Sensor on Fair Dealing" read as if
- * she were the target. `queued` is what that ship has ordered and `weapons` is
+ * the captain's own, so it is never named: a ship named here is always the
+ * target. `queued` is what that ship has ordered and `weapons` is
  * what she carries. Mounts are counted from 1, as the Gunner card counts them.
  */
 export function boostLabel(

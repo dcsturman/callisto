@@ -51,18 +51,18 @@ describe("a spinal mount on the gunner card", () => {
 describe("a mount without Power on the gunner card", () => {
   it("is grey, and says when it can fire", () => {
     act(() =>
-      root.render(<WeaponButton weapon="Particle" mount="Barbette" count={0} onClick={() => {}} disabled unpowered />),
+      root.render(<WeaponButton weapon="Particle" mount="Barbette" count={0} onClick={() => {}} disabled out="Power" />),
     );
     const button = container.querySelector<HTMLButtonElement>("#Particle-barbette-button")!;
     expect(button.disabled).toBe(true);
-    expect(button.className).toContain("weapon-button-unpowered");
+    expect(button.className).toContain("weapon-button-out");
     expect(button.querySelector("svg")!.style.fill).not.toBe(WEAPON_COLORS.Particle);
     expect(button.getAttribute("data-tooltip-content")).toContain("from the next round");
   });
 });
 
 describe("which mount of a group takes the next order", () => {
-  it("skips the ones ordered already and the ones without Power", () => {
+  it("skips the ones ordered already and the ones that are out", () => {
     const pulse: Weapon = { mount: { Turret: 1 }, kind: "Pulse" };
     const beam: Weapon = { mount: { Turret: 1 }, kind: "Beam" };
     const weapons = [pulse, beam, pulse, pulse];

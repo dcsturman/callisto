@@ -86,6 +86,23 @@ describe("the target board", () => {
     expect(glyphs[0].getAttribute("title")).toContain("no power");
   });
 
+  it("greys our mounts that are knocked out", () => {
+    const us = {...ship("Us", "Hull", 0, [turret("Beam")]), active_weapons: [false]};
+    act(() => {
+      store.dispatch(
+        setEntities({ships: [us, ship("Them", "Hull", 1_000_000, [])], missiles: [], planets: [], actions: []} as never),
+      );
+      root.render(
+        <Provider store={store}>
+          <TargetBoard ship={us} />
+        </Provider>,
+      );
+    });
+    const glyph = container.querySelector(".target-reach > span")!;
+    expect(glyph.className).toBe("target-reach-off");
+    expect(glyph.getAttribute("title")).toContain("knocked out");
+  });
+
   it("lists each gun that can answer from there, at its DM against a hull our size", () => {
     const theirs = [turret("Beam", "Beam", "Missile"), turret("Sand", "Sand", "Sand")];
     const dms = () => [...container.querySelectorAll(".target-their-dm")].map((dm) => dm.textContent);

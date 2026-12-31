@@ -189,6 +189,20 @@ describe("screens, planetoids and efficient drives", () => {
   });
 });
 
+describe("a battery that has lost mounts", () => {
+  const battery: Weapon[] = [{...createWeapon("Beam", {Turret: 1}), count: 4}];
+  const draw = (over: Partial<PowerBudgetShip>) =>
+    powerLines(ship({active_weapons: [true], ...over}), design, battery).find((line) => typeof line.system === "object")!
+      .draw;
+
+  test("draws for the mounts it has left, and never for fewer than one", () => {
+    const whole = draw({});
+    expect(draw({mounts_down: [1]})).toBe((whole * 3) / 4);
+    expect(draw({mounts_down: [4]})).toBe(whole / 4);
+    expect(draw({active_weapons: [false]})).toBe(whole / 4);
+  });
+});
+
 describe("the thrust the pilot can use", () => {
   const hit = {...ship({current_power: 146, basic_power_halved: true, offline: [{Weapon: 0}]}), current_maneuver: 6};
 

@@ -3580,8 +3580,8 @@ h3.control-form {
     opacity: 0.55;
 }
 
-/* A mount without Power keeps its outline readable: grey, not gone. */
-.weapon-button-unpowered:disabled {
+/* A mount that cannot work this round keeps its outline readable: grey, not gone. */
+.weapon-button-out:disabled {
     opacity: 0.6;
 }
 

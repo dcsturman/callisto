@@ -126,8 +126,8 @@ const ENGINEER_ICON_COLORS: { [kind: string]: string } = {
 /** A mount nobody is at: drawn as out of action rather than as its gun. */
 const UNMANNED_COLOR = "#6b7280";
 
-/** A mount without Power: dark grey, which stands out from its grey button. */
-const UNPOWERED_COLOR = "#3a3a3c";
+/** A mount without Power, or knocked out: dark grey, which stands out from its grey button. */
+const OUT_COLOR = "#3a3a3c";
 
 const PILOT_ICON_COLORS = {
   Evade: "cyan",
@@ -152,8 +152,11 @@ export const WeaponButton = (props: {
   alongside?: string[];
   /** Nobody is at this mount, and no program is covering it. */
   unmanned?: boolean;
-  /** No mount of these has Power, so none can fire or defend this round. */
-  unpowered?: boolean;
+  /**
+   * Why no mount of these works this round: each is knocked out, or at least
+   * one would work if it had Power.
+   */
+  out?: "Damage" | "Power" | null;
   /** The DM the pilot fires this mount at, when nobody else is at it. */
   pilot?: number;
   /**
@@ -187,7 +190,7 @@ export const WeaponButton = (props: {
           .map(weaponKindLabel)
           .join(", ")}`
       : battery;
-    if (props.unpowered) {
+    if (props.out === "Power") {
       return `${shared} — no power, so it cannot fire this round. Once the engineer powers it up, it can fire from the next round.`;
     }
     return props.unmanned
@@ -201,14 +204,14 @@ export const WeaponButton = (props: {
   const buttonClass = [
     "weapon-button",
     mixed ? "weapon-button-mixed" : "",
-    props.unpowered ? "weapon-button-unpowered" : props.unmanned ? "weapon-button-unmanned" : "",
+    props.out != null ? "weapon-button-out" : props.unmanned ? "weapon-button-unmanned" : "",
   ]
     .filter((part) => part !== "")
     .join(" ");
 
   // A mount with nobody at it, or no Power, is drawn in the colour of a thing that is not working,
   // rather than in the colour of the gun it is.
-  const fill = props.unpowered ? UNPOWERED_COLOR : props.unmanned ? UNMANNED_COLOR : WEAPON_COLORS[props.weapon];
+  const fill = props.out != null ? OUT_COLOR : props.unmanned ? UNMANNED_COLOR : WEAPON_COLORS[props.weapon];
 
   // "×12" for a battery, "×12 (3 down)" once criticals have taken some of it.
   const batteryBadge = (props.mounts ?? 1) > 1 && (
@@ -717,17 +720,23 @@ export const FireControl: React.FC<FireControlProps> = () => {
   }, [actions, computerShipName]);
 
   // Each group's mounts, and which of them can still take an order: a group
-  // can have some mounts switched off and others running, and an order goes
-  // to one that is running.
+  // can have some mounts switched off or knocked out and others running, and an
+  // order goes to one that is running.
   const groups = useMemo(() => {
     const unpowered =
       computerShip == null
         ? []
         : mountsWithoutPower(computerShip, shipTemplates[computerShip.design], computerShipWeapons);
+    const lost = computerShipWeapons.flatMap((weapon, index) =>
+      computerShip != null && liveMounts(computerShip, index, weaponMounts(weapon)) === 0 ? [index] : [],
+    );
+    const idle = [...unpowered, ...lost];
     return Object.fromEntries(
       Object.keys(weaponDetails).map((name) => {
-        const {all, ready} = mountsNamed(computerShipWeapons, name, orderedMounts, unpowered);
-        return [name, {all, ready, unpowered: all.every((index) => unpowered.includes(index))}];
+        const {all, ready} = mountsNamed(computerShipWeapons, name, orderedMounts, idle);
+        const works = all.some((index) => !idle.includes(index));
+        const out = works ? null : all.some((index) => unpowered.includes(index)) ? "Power" : "Damage";
+        return [name, {all, ready, out} as const];
       }),
     );
   }, [computerShip, computerShipWeapons, orderedMounts, shipTemplates, weaponDetails]);
@@ -942,13 +951,13 @@ export const FireControl: React.FC<FireControlProps> = () => {
               disabled={
                 isWeaponDisabled({ kind, mount: weapon.mount }) ||
                 !mannedGroups[weapon_name] ||
-                groups[weapon_name].unpowered
+                groups[weapon_name].out != null
               }
               // Grey rather than the weapon's own colour when nobody is at
               // the mount: it cannot fire, and the reason should be visible
               // before the order is given rather than after it fails.
               unmanned={!mannedGroups[weapon_name]}
-              unpowered={groups[weapon_name].unpowered}
+              out={groups[weapon_name].out}
               pilot={pilotGroups[weapon_name]}
               // Everything else in the mount, including the guns that cannot be
               // fired: sand is exactly what distinguishes a mixed turret from a
@@ -974,20 +983,21 @@ export const FireControl: React.FC<FireControlProps> = () => {
   // know the ship has them -- otherwise point defence is invisible everywhere
   // once a ship is in play.
   const passiveDefences = useMemo(() => {
-    const entries = Object.values(compressedWeapons(computerShipWeapons)).filter((weapon) =>
+    const entries = Object.entries(compressedWeapons(computerShipWeapons)).filter(([, weapon]) =>
       isPassiveWeapon(
         weapon.guns != null
           ? { mount: weapon.mount, guns: weapon.guns }
           : createWeapon(weapon.kind, weapon.mount),
       ),
     );
-    const weapons = entries.map((weapon) => {
+    const weapons = entries.map(([group, weapon]) => {
+      const off = groups[group].out === "Power" ? " (no Power)" : "";
       const name = weaponToString(
         weapon.guns != null
           ? { mount: weapon.mount, guns: weapon.guns }
           : createWeapon(weapon.kind, weapon.mount),
       );
-      return weapon.total > 1 ? `${name} x${weapon.total}` : name;
+      return (weapon.total > 1 ? `${name} x${weapon.total}` : name) + off;
     });
     // Screens are not weapons and live on the design rather than the ship, but
     // they are automatic defences and belong in the same readout.
@@ -995,7 +1005,7 @@ export const FireControl: React.FC<FireControlProps> = () => {
       ? shipTemplates[computerShip.design]
       : undefined;
     return [...weapons, ...describeScreens(design?.screens)];
-  }, [computerShipWeapons, computerShip, shipTemplates]);
+  }, [computerShipWeapons, computerShip, groups, shipTemplates]);
 
   return (
     <>
