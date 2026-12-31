@@ -21,13 +21,14 @@ import {shipWeapons} from "lib/shipDesignTemplates";
 import {useAppSelector} from "state/hooks";
 import {entitiesSelector, templatesSelector} from "state/serverSlice";
 import {EmissionProfile} from "components/controls/EmissionProfile";
+import {HologramPanel} from "components/controls/HologramPanel";
 import {jamStations} from "lib/crewStrength";
 
 /**
  * The sensor operator's station.
  *
- * Everything here is reading rather than ordering: the actions live above in
- * the sensor chooser. The sensop's real job at the table is telling the rest
+ * Nearly everything here is reading rather than ordering: the actions live
+ * above in the sensor chooser, and only the hologram is set here. The sensop's real job at the table is telling the rest
  * of the crew what is out there, so this is built to be read aloud -- who is
  * looking at us, what our own side can and cannot see, what is inbound, and
  * what we know about each contact.
@@ -52,6 +53,7 @@ export function SensorStation(args: {ship: Ship}) {
   return (
     <div className="sensor-station">
       <EmissionProfile ship={args.ship} />
+      <HologramPanel ship={args.ship} />
       <EyesOnUs watchers={watchers} />
       {salvoes.length > 0 && <IncomingSalvoes salvoes={salvoes} />}
       {stations > 1 && (

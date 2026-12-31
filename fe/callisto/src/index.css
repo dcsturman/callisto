@@ -4268,7 +4268,6 @@ h3.control-form {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    margin: 6px 0;
 }
 
 .hologram-head {
@@ -4277,8 +4276,8 @@ h3.control-form {
     gap: 6px;
 }
 
-.hologram-head h2 {
-    margin: 0;
+.hologram-head .section-tag {
+    flex: 1 1 0;
 }
 
 .hologram-chip {

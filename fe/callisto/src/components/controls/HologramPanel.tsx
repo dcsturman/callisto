@@ -1,13 +1,13 @@
 import * as React from "react";
 import {useEffect, useMemo, useState} from "react";
 import {Ship} from "lib/entities";
+import {SectionTag} from "components/controls/SectionTag";
 import {HologramState, MAX_DISGUISE_NAME, hologramState} from "lib/hologram";
 import {setDisguise} from "lib/serverManager";
 import {useAppSelector} from "state/hooks";
 import {templatesSelector} from "state/serverSlice";
 
-const CHIPS: Record<NonNullable<HologramState>, string> = {
-  off: "Off",
+const CHIPS: Record<Exclude<HologramState, "off" | null>, string> = {
   starved: "No Power",
   running: "Running",
 };
@@ -16,9 +16,8 @@ const CHIPS: Record<NonNullable<HologramState>, string> = {
  * What a ship's holographic hull makes her look like: the name and class that
  * everyone outside her side sees while it runs.
  *
- * Shown for a ship that has one, to the people who see through it. It can be
- * set at any time, so that it is ready when the engineer switches the hologram
- * on at the power board.
+ * The sensor operator's to set, once the engineer has switched the hologram on
+ * at the power board. Nothing for a ship without one, or while it is off.
  */
 export function HologramPanel(args: {ship: Ship}) {
   const templates = useAppSelector(templatesSelector);
@@ -38,7 +37,7 @@ export function HologramPanel(args: {ship: Ship}) {
     [templates]
   );
 
-  if (state == null) {
+  if (state == null || state === "off") {
     return null;
   }
 
@@ -50,17 +49,11 @@ export function HologramPanel(args: {ship: Ship}) {
       ? looks == null
         ? "Running, but with nothing picked others still see her as she is. Her stealth coating does nothing."
         : `Others see ${looks}. Her stealth coating does nothing while it runs.`
-      : state === "starved"
-        ? "Switched on, but short of Power: others see her as she is."
-        : `Others see her as she is. ${
-            looks == null
-              ? "Pick a name and class to show, then switch it on at the engineer's power board."
-              : `Switched on at the engineer's power board, it will show ${looks}.`
-          }`;
+      : "Switched on, but short of Power: others see her as she is.";
 
   return (
     <form
-      className="hologram-panel"
+      className="sensor-block hologram-panel"
       onSubmit={(event) => {
         event.preventDefault();
         if (ready && changed) {
@@ -68,7 +61,7 @@ export function HologramPanel(args: {ship: Ship}) {
         }
       }}>
       <div className="hologram-head">
-        <h2>Hologram</h2>
+        <SectionTag>Hologram</SectionTag>
         <span className={`hologram-chip hologram-chip-${state}`}>{CHIPS[state]}</span>
       </div>
       <p className="hologram-status">{status}</p>
