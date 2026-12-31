@@ -158,6 +158,7 @@ impl Entities {
   /// What happened, in the order players are shown it, and the round's
   /// summary, which is empty unless `summarise` is set.
   pub fn play_round(&mut self, rng: &mut dyn RngCore, summarise: bool) -> (Vec<EffectMsg>, RoundSummary) {
+    self.note_disguises();
     self.drop_orders_without_weapons();
 
     let (boost_map, mut effects) = self.resolve_leadership();
@@ -285,6 +286,7 @@ impl Entities {
     } else {
       RoundSummary::default()
     };
+    self.forget_disguises_in_play();
     self.round = self.round.saturating_add(1);
     (effects, summary)
   }

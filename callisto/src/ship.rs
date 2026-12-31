@@ -34,6 +34,7 @@ use futures::stream::{self, StreamExt};
 
 use crate::computer::MAX_ACCEL_WIGGLE_ROOM;
 use crate::crew::Crew;
+use crate::disguise::{same_share, Disguise};
 use crate::entity::{Entity, UpdateAction, Vec3, DEFAULT_ACCEL_DURATION, DELTA_TIME, DELTA_TIME_F64, G};
 use crate::gravity::{self, Body, Landed};
 use crate::payloads::Vec3asVec;
@@ -500,6 +501,12 @@ pub struct Ship {
   #[serde(default)]
   #[ts(optional)]
   offline: Option<Vec<PowerSystem>>,
+  /// What her crew has set her holographic hull to show, whether or not it is
+  /// running. Sent only to those who see through it.
+  #[derivative(PartialEq = "ignore")]
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[ts(optional)]
+  pub disguise: Option<Disguise>,
   /// Software aboard. The design's, plus anything a scenario added.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub software: Vec<Software>,
@@ -3015,6 +3022,7 @@ impl Ship {
       // switched off. What will not fit is left for the engineer to sort out.
       software_running: initial_running(design),
       offline: features_off(design),
+      disguise: None,
       basic_power_halved: false,
       overload_drive_attempts: 0,
       overload_plant_attempts: 0,
@@ -4317,6 +4325,86 @@ impl Ship {
   #[must_use]
   pub fn is_online(&self, system: PowerSystem) -> bool {
     !self.offline().contains(&system)
+  }
+
+  /// Finds the ship's holographic hull.
+  ///
+  /// # Returns
+  /// The fitting and its place in the design's list of features, or `None` if
+  /// she hasn't one.
+  #[must_use]
+  pub fn hologram(&self) -> Option<(usize, &ShipFeature)> {
+    self
+      .design
+      .features
+      .iter()
+      .enumerate()
+      .find(|(_, feature)| feature.kind == Some(FeatureKind::HolographicHull))
+  }
+
+  /// Whether the ship's holographic hull is running: fitted, switched on and
+  /// fed.
+  ///
+  /// # Returns
+  /// `true` if it is.
+  #[must_use]
+  pub fn hologram_running(&self) -> bool {
+    self
+      .hologram()
+      .is_some_and(|(index, _)| self.is_powered(PowerSystem::Feature(index)))
+  }
+
+  /// The ship she looks like to everyone outside her side.
+  ///
+  /// # Returns
+  /// Her disguise, or `None` if her crew hasn't picked one or the hologram
+  /// isn't running.
+  #[must_use]
+  pub fn disguise_showing(&self) -> Option<&Disguise> {
+    self.disguise.as_ref().filter(|_| self.hologram_running())
+  }
+
+  /// The stealth coating that is working. House rule: a hologram lights up the
+  /// hull, so the coating does nothing while one is running.
+  ///
+  /// # Returns
+  /// The coating's grade, or `None` if she has none or it is not working.
+  #[must_use]
+  pub fn stealth(&self) -> Option<Stealth> {
+    self.design.stealth.filter(|_| !self.hologram_running())
+  }
+
+  /// Makes the ship that a hologram shows in place of this one: an ordinary
+  /// ship of the design, with only what others can see of this ship. Anything
+  /// not listed here stays that of the design, so that a new field of [`Ship`]
+  /// doesn't give a disguise away.
+  ///
+  /// # Arguments
+  /// * `design` - The class she looks like.
+  ///
+  /// # Returns
+  /// The ship to show, still under this one's name.
+  pub(crate) fn seen_as(&self, design: &Arc<ShipDesignTemplate>) -> Ship {
+    let mut seen = Ship::new(self.name.clone(), self.position, self.velocity, design, None, None);
+    seen.plan = self.plan.clone();
+    seen.current_hull = same_share(self.current_hull, self.design.hull, design.hull);
+    seen.crit_level = self.crit_level;
+    seen.sensor_locks.clone_from(&self.sensor_locks);
+    seen.contacts.clone_from(&self.contacts);
+    seen.active_sensors = self.active_sensors;
+    seen.transmitting = self.transmitting;
+    seen.handoff_sensors = self.handoff_sensors;
+    seen.team = self.team;
+    seen.squadron.clone_from(&self.squadron);
+    seen.held_still = self.held_still;
+    seen.landed.clone_from(&self.landed);
+    seen.controller = self.controller;
+    // What her side is trying to do decides who has won, on every screen.
+    seen.goal = self.goal;
+    seen.post.clone_from(&self.post);
+    seen.post_radius = self.post_radius;
+    seen.pinned = self.pinned;
+    seen
   }
 
   /// Power everything running asks for, leaving out the jump drive, which

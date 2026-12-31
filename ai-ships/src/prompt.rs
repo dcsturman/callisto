@@ -251,7 +251,7 @@ fn eyes_on(view: &Observation, ship: &Ship) -> String {
   if !watchers.is_empty() {
     return format!("; found by {}", watchers.join(", "));
   }
-  if ship.design.stealth.is_none() {
+  if ship.stealth().is_none() {
     return "; no enemy has found her".to_string();
   }
   let loud = ship.active_sensors || ship.is_transmitting();
@@ -623,7 +623,7 @@ fn course(ship: &Ship) -> String {
 /// For a stealthed ship, what each posture costs her this round against the
 /// enemy most likely to find her.
 fn stealth_line(out: &mut String, view: &Observation, ship: &Ship) {
-  let Some(stealth) = ship.design.stealth else {
+  let Some(stealth) = ship.stealth() else {
     return;
   };
   let found_by: Vec<&str> = view
@@ -831,7 +831,7 @@ fn stealth(out: &mut String, view: &Observation) {
   let hidden: Vec<&str> = view
     .own
     .iter()
-    .filter(|ship| ship.design.stealth.is_some())
+    .filter(|ship| ship.stealth().is_some())
     .map(Entity::get_name)
     .collect();
   if hidden.is_empty() {

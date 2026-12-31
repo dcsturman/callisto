@@ -6,6 +6,7 @@ use std::result::Result;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::authentication::Authenticator;
+use crate::disguise::{Disguises, Viewer};
 use crate::entity::Entities;
 use crate::payloads::{AuthResponse, ChangeRole, LoginMsg, Role};
 use crate::server::Server;
@@ -261,6 +262,33 @@ impl PlayerManager {
   #[must_use]
   pub fn may_reset(&self) -> bool {
     self.roles.contains(&Role::General) && !self.holds_ships()
+  }
+
+  /// Who this connection sees the game as, for what disguised ships look like
+  /// to it: the referee, or whoever crews the ships it holds.
+  ///
+  /// # Arguments
+  /// * `look` - What to do with the answer, which borrows from this player.
+  ///
+  /// # Returns
+  /// What `look` returns.
+  pub fn as_viewer<T>(&self, look: impl FnOnce(Viewer) -> T) -> T {
+    if !self.service && crate::payloads::is_referee(&self.roles, self.holds_ships()) {
+      return look(Viewer::Referee);
+    }
+    let ships: Vec<&str> = self.ship.iter().chain(&self.ships).map(String::as_str).collect();
+    look(Viewer::Crew(&ships))
+  }
+
+  /// The disguises that hold against this player in the game they are in.
+  ///
+  /// # Returns
+  /// The disguises, or `None` if there is nothing to keep from them, or they
+  /// are in no game that can be read.
+  #[must_use]
+  pub fn disguises(&self) -> Option<Disguises> {
+    let world = self.entities().ok()?;
+    self.as_viewer(|viewer| world.disguises_against(viewer))
   }
 
   /// Whether this connection crews anything. One that does not, and is not

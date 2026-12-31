@@ -647,7 +647,7 @@ pub fn detection(observer: &Ship, target: &Ship) -> Vec<DetectionOdds> {
         .map(|(_, value)| i32::from(*value))
         .sum();
       let found = if distant { 0.0 } else { chance_of_success(dm) };
-      let slip_by_opening = if target.design.stealth.is_some() {
+      let slip_by_opening = if target.stealth().is_some() {
         1.0 - chance_of_success(dm)
       } else {
         0.0

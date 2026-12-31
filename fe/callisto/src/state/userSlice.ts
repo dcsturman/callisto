@@ -42,6 +42,10 @@ export const userSlice = createSlice({
       state.fleetTeam = null;
       state.squadron = null;
     },
+    /** Stay aboard one's ship as the server starts calling her something else. */
+    followShip: (state, action: PayloadAction<string>) => {
+      state.shipName = action.payload;
+    },
     /** Take Fleet Command of a team: no console of one's own, every ship on
      *  the team. */
     setFleetCommand: (state, action: PayloadAction<string>) => {
@@ -64,6 +68,6 @@ export const userSlice = createSlice({
   },
 });
 
-export const { setEmail, setRoleShip, setFleetCommand, setSquadronCommand, setJoinedScenario } = userSlice.actions;
+export const { setEmail, setRoleShip, followShip, setFleetCommand, setSquadronCommand, setJoinedScenario } = userSlice.actions;
 export type UserReducer = ReturnType<typeof userSlice.reducer>;
 export default userSlice.reducer;
