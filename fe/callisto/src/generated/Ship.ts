@@ -134,6 +134,11 @@ dodge_thrust: number,
  */
 held_still?: boolean, 
 /**
+ * Another ship attacked her in the last round played, or launched missiles
+ * at her, whether or not anything hit. Written only when true.
+ */
+under_fire?: boolean, 
+/**
  * Where she rests, when she is down on a body's surface. She moves with
  * it until a plan lifts her off.
  */

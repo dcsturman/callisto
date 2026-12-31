@@ -941,7 +941,8 @@ impl Entities {
         | ShipAction::ClearLand
         | ShipAction::ClearSensorAction { .. }
         | ShipAction::ClearEngineerAction { .. }
-        | ShipAction::ClearLeadershipCheck => true,
+        | ShipAction::ClearLeadershipCheck
+        | ShipAction::ClearActions => true,
       });
     }
   }
@@ -2362,6 +2363,7 @@ impl Entities {
   ///
   /// # Panics
   /// Panics if a ship named in `actions`, or one she acts on, is not in play.
+  #[allow(clippy::too_many_lines)]
   pub fn sensor_actions(
     &mut self, actions: &[(String, Vec<ShipAction>)], boost_map: &BoostMap, rng: &mut dyn RngCore,
   ) -> Vec<EffectMsg> {
@@ -2472,7 +2474,8 @@ impl Entities {
           | ShipAction::ClearLand
           | ShipAction::ClearSensorAction { .. }
           | ShipAction::ClearEngineerAction { .. }
-          | ShipAction::ClearLeadershipCheck => {
+          | ShipAction::ClearLeadershipCheck
+          | ShipAction::ClearActions => {
             error!("(Entity.do_sensor_actions) Unexpected sensor action {action:?}");
             Vec::default()
           }
@@ -4310,7 +4313,8 @@ impl Entities {
           | ShipAction::ClearLand
           | ShipAction::ClearSensorAction { .. }
           | ShipAction::ClearEngineerAction { .. }
-          | ShipAction::ClearLeadershipCheck => false,
+          | ShipAction::ClearLeadershipCheck
+          | ShipAction::ClearActions => false,
         }
       });
     });
@@ -10689,6 +10693,7 @@ mod salvo_tests {
     assert!(hull(&entities) < before, "and hit");
     assert!(said[0].starts_with("Shooter missile salvo (12) -> Target"), "{said:?}");
     assert!(entities.ships["Target"].taken["Shooter"].hits > 0);
+    assert!(entities.ships["Target"].under_fire);
 
     assert_eq!(summary.damaged[0].by[0].name, "Shooter");
     assert_eq!(summary.damaged[0].by[0].team, Some(Team::Blue));
