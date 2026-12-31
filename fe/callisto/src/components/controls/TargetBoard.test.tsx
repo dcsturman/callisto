@@ -82,7 +82,7 @@ describe("the target board", () => {
   it("greys our mounts that have no Power, and says so", () => {
     board("Hull", 1_000_000, [turret("Beam"), turret("Pulse")], [], [{Weapon: 0}]);
     const glyphs = [...container.querySelectorAll(".target-reach > span")];
-    expect(glyphs.map((glyph) => glyph.className)).toEqual(["target-reach-no", "target-reach-yes"]);
+    expect(glyphs.map((glyph) => glyph.className)).toEqual(["target-reach-off", "target-reach-yes"]);
     expect(glyphs[0].getAttribute("title")).toContain("no power");
   });
 

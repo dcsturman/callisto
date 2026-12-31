@@ -1,5 +1,5 @@
 import * as React from "react";
-import {useMemo} from "react";
+import {useMemo, useState} from "react";
 import {Ship} from "lib/entities";
 import {landsOn} from "lib/plan";
 import {CollisionLine, GravityLine, LandingLine} from "components/controls/GravityLine";
@@ -10,7 +10,9 @@ import {isUndetected, sameSide} from "lib/contacts";
 import {SensorState, SensorAction, newSensorState} from "components/controls/Actions";
 
 import {useAppSelector, useAppDispatch} from "state/hooks";
-import {entitiesSelector} from "state/serverSlice";
+import {entitiesSelector, templatesSelector} from "state/serverSlice";
+import {usableThrust} from "lib/power";
+import {shipWeapons} from "lib/shipDesignTemplates";
 import {setSensorAction} from "state/actionsSlice";
 
 /** The pilot's station: what gravity costs her, their own actions, and the helm. */
@@ -25,7 +27,20 @@ export const PilotStation: React.FC<PilotStationProps> = ({ship}) => {
   // A crash her plan is heading for, as the server works it out.
   const collision = entities.collisions?.[ship.name];
 
+  // The dodge and the assist both come out of the Thrust she can make now,
+  // which can be less than her drive's own.
+  const templates = useAppSelector(templatesSelector);
+  const {usable, shortage} = usableThrust(ship, templates[ship.design], shipWeapons(ship, templates));
+  // What was asked for beyond that, until the pilot asks for something else.
+  const [refused, setRefused] = useState<number | null>(null);
+
   function handleCrewActionChange(dodge: number, assist: boolean) {
+    const asked = dodge + (assist ? 1 : 0);
+    if (asked > usable) {
+      setRefused(asked);
+      return;
+    }
+    setRefused(null);
     setCrewActions(ship.name, dodge, assist);
   }
 
@@ -66,6 +81,17 @@ export const PilotStation: React.FC<PilotStationProps> = ({ship}) => {
           onChange={() => setSafeties(ship.name, !ship.safeties_off)}
         />
       </div>
+      {refused != null && refused > usable ? (
+        <p className="thrust-limit" role="alert">
+          That takes {refused}G and she can make {usable}G{shortage == null ? "" : `: ${shortage}`}. Assist Gunner takes 1G.
+        </p>
+      ) : (
+        shortage != null && (
+          <p className="thrust-limit">
+            {usable}G this round: {shortage}.
+          </p>
+        )
+      )}
       <Helm ship={ship} />
     </div>
   );

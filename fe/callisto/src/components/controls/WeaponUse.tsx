@@ -123,8 +123,11 @@ const ENGINEER_ICON_COLORS: { [kind: string]: string } = {
   Jump: "magenta",
 };
 
-/** A mount nobody is at, or that has no Power: drawn as out of action rather than as its gun. */
+/** A mount nobody is at: drawn as out of action rather than as its gun. */
 const UNMANNED_COLOR = "#6b7280";
+
+/** A mount without Power: dark grey, which stands out from its grey button. */
+const UNPOWERED_COLOR = "#3a3a3c";
 
 const PILOT_ICON_COLORS = {
   Evade: "cyan",
@@ -195,18 +198,17 @@ export const WeaponButton = (props: {
           }`
         : shared;
   };
-  const dead = props.unmanned || props.unpowered;
   const buttonClass = [
     "weapon-button",
     mixed ? "weapon-button-mixed" : "",
-    dead ? "weapon-button-unmanned" : "",
+    props.unpowered ? "weapon-button-unpowered" : props.unmanned ? "weapon-button-unmanned" : "",
   ]
     .filter((part) => part !== "")
     .join(" ");
 
   // A mount with nobody at it, or no Power, is drawn in the colour of a thing that is not working,
   // rather than in the colour of the gun it is.
-  const fill = dead ? UNMANNED_COLOR : WEAPON_COLORS[props.weapon];
+  const fill = props.unpowered ? UNPOWERED_COLOR : props.unmanned ? UNMANNED_COLOR : WEAPON_COLORS[props.weapon];
 
   // "×12" for a battery, "×12 (3 down)" once criticals have taken some of it.
   const batteryBadge = (props.mounts ?? 1) > 1 && (

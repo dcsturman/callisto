@@ -194,7 +194,7 @@ export function TargetBoard(args: {ship: Ship}) {
                 return (
                   <span
                     key={index}
-                    className={can ? "target-reach-yes" : "target-reach-no"}
+                    className={can ? "target-reach-yes" : reaching.length > 0 ? "target-reach-off" : "target-reach-no"}
                     title={`Ours: ${weaponToString(weapon)} — ${
                       can
                         ? `in reach${which}`

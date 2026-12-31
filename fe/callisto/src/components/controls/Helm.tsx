@@ -11,6 +11,8 @@ import { isUndetected } from "lib/contacts";
 import { G, POSITION_SCALE, TURN_IN_SECONDS } from "lib/universal";
 import { plotCourse, setPlan } from "lib/serverManager";
 import { useAppSelector } from "state/hooks";
+import { usableThrust } from "lib/power";
+import { shipWeapons } from "lib/shipDesignTemplates";
 import { entitiesSelector, templatesSelector } from "state/serverSlice";
 import { SectionTag } from "components/controls/SectionTag";
 import { CourseGravityLine } from "components/controls/GravityLine";
@@ -105,7 +107,8 @@ export function Helm(args: { ship: Ship }) {
   // its shape; off, the pull bends her path, as a slingshot needs.
   const [gravComp, setGravComp] = useState(true);
 
-  const spare = Math.max(0, ship.current_maneuver - ship.dodge_thrust - (ship.assist_gunners ? 1 : 0));
+  const {usable} = usableThrust(ship, templates[ship.design], shipWeapons(ship, templates));
+  const spare = Math.max(0, usable - ship.dodge_thrust - (ship.assist_gunners ? 1 : 0));
   const entity = useMemo(
     () => [...entities.ships, ...entities.planets].find((candidate) => candidate.name === target) ?? null,
     [entities, target],

@@ -55,7 +55,7 @@ describe("a mount without Power on the gunner card", () => {
     );
     const button = container.querySelector<HTMLButtonElement>("#Particle-barbette-button")!;
     expect(button.disabled).toBe(true);
-    expect(button.className).toContain("weapon-button-unmanned");
+    expect(button.className).toContain("weapon-button-unpowered");
     expect(button.querySelector("svg")!.style.fill).not.toBe(WEAPON_COLORS.Particle);
     expect(button.getAttribute("data-tooltip-content")).toContain("from the next round");
   });

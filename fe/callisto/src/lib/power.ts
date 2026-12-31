@@ -369,6 +369,39 @@ export const driveThrust = (
   return Math.min(powered, ship.current_maneuver);
 };
 
+/** What the pilot has to spend this round, and why it is less than the drive's own Thrust. */
+export interface UsableThrust {
+  /** G the ship can make, an engineer's overload included. */
+  usable: number;
+  /** Why the plant holds the drive back, or `null` when it doesn't. */
+  shortage: string | null;
+}
+
+/** The Thrust a ship's pilot can use this round, as the server limits it. */
+export const usableThrust = (
+  ship: PowerBudgetShip & {current_maneuver: number; temporary_maneuver?: number},
+  design: PowerBudgetDesign | undefined,
+  weapons: Weapon[],
+): UsableThrust => {
+  const extra = ship.temporary_maneuver ?? 0;
+  if (design == null) {
+    return {usable: ship.current_maneuver + extra, shortage: null};
+  }
+  const thrust = driveThrust(ship, design, weapons);
+  const usable = thrust + extra;
+  if (thrust >= ship.current_maneuver) {
+    return {usable, shortage: null};
+  }
+  const drive = powerLines(ship, design, weapons).find((line) => line.system === "Maneuver");
+  return {
+    usable,
+    shortage:
+      drive == null || !drive.online
+        ? "the M-drive is switched off"
+        : `the M-drive gets ${drive.received} of the ${drive.draw} Power it needs`,
+  };
+};
+
 /**
  * Power left over once everything running has taken its share: what the jump
  * drive would have to come out of.
