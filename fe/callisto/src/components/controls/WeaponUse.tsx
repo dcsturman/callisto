@@ -1244,7 +1244,75 @@ function FireControlRow(args: {
 }
 
 /**
- * Which type of missile or torpedo a launch throws, on a line below the order.
+ * How much of a mount's rack to launch. A full salvo is the default; a gunner
+ * may want one away as a warning shot, or to keep the rest for a second
+ * target. A mount that launches one at a time shows nothing.
+ */
+export function SalvoSelect(args: {
+  /** The most the mount can launch at once, or null if it launches nothing. */
+  full: number | null;
+  /** How many were ordered, or null or undefined for a full salvo. */
+  asked: number | null | undefined;
+  /** The mount's number, as the crew count them. */
+  mount: number;
+  /** Called with the number to launch, or null for a full salvo. */
+  onChoose: (size: number | null) => void;
+}) {
+  const { full } = args;
+  if (full == null || full <= 1) {
+    return null;
+  }
+  return (
+    <label>
+      launch
+      <select
+        className="salvo-select"
+        value={args.asked ?? full}
+        aria-label={`How many to launch from mount ${args.mount}`}
+        title={`How many to launch, of ${full}`}
+        onChange={(event) => {
+          const size = Number(event.target.value);
+          args.onChoose(size === full ? null : size);
+        }}
+      >
+        {salvoChoices(full).map((size) => (
+          <option key={size} value={size}>
+            {size === full ? `all ${size}` : size}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/**
+ * The heading over the captain's boxes: that a tick spends the captain's
+ * Leadership on the action, and how much of what was rolled is spent.
+ */
+export function LeadershipHeading(args: {
+  /** Whether the captain has made the Leadership check this round. */
+  rolled: boolean;
+  /** How many actions the check lets the captain help. */
+  points: number;
+  /** How many actions are ticked. */
+  used: number;
+}) {
+  let status = "not rolled yet";
+  if (args.rolled) {
+    status = args.points > 0 ? `${Math.min(args.used, args.points)} of ${args.points} used` : "none this round";
+  }
+  return (
+    <span
+      className="boost-column-label"
+      title="The captain's Leadership check says how many actions the captain can help this round. Each one ticked gets DM+1. This has nothing to do with the computer's Fire Control.">
+      Leadership +1
+      <span className="boost-column-status">{status}</span>
+    </span>
+  );
+}
+
+/**
+ * Which type of missile or torpedo a launch throws, beside how many of them.
  * There is a choice only when the mount holds more than one type, or has none
  * left of the one asked for. A lone type is named unless it is the standard
  * one, so a ship with only standard missiles shows nothing.
@@ -1394,27 +1462,21 @@ export function Actions(args: {
     dispatch(toggleBoost({ shipName: captainShipName, target }));
   };
 
-  const renderBoostCheckbox = (target: BoostTarget, noCheckReason?: string) => {
+  const renderBoostCheckbox = (target: BoostTarget) => {
     if (!showBoostCheckbox) return null;
     const checked = boostDispatchEnabled ? isBoosted(target) : false;
     // Checked boxes stay toggleable so the user can free a slot. Only
     // unchecked-at-limit and the no-ship-bound case disable.
-    // Some actions resolve without a skill check, so there is nothing for a
-    // boost to modify. The row keeps its box so the column still lines up, but
-    // it is disabled and says why.
-    const disabled =
-      noCheckReason != null || !boostDispatchEnabled || (!checked && atLimit);
+    const disabled = !boostDispatchEnabled || (!checked && atLimit);
     let title: string;
-    if (noCheckReason != null) {
-      title = noCheckReason;
-    } else if (!boostDispatchEnabled) {
-      title = "Sit on a ship to apply leadership boosts";
+    if (!boostDispatchEnabled) {
+      title = "Sit on a ship to spend its captain's Leadership";
     } else if (!(captainShip?.leadership_rolled ?? false)) {
-      title = "Roll the captain action first";
+      title = "Press Leadership in the Captain card first";
     } else if (atLimit && !checked) {
-      title = "Captain limit reached — uncheck another to free a slot";
+      title = "All the Leadership rolled is used. Untick another action to free some";
     } else {
-      title = "Boost this action with leadership";
+      title = "The captain helps with this action: DM+1 to its check";
     }
     return (
       <span className="boost-checkbox-cell" data-tutorial="boost-checkbox">
@@ -1519,7 +1581,11 @@ export function Actions(args: {
       <h2>Actions</h2>
       {showBoostCheckbox && (
         <div className="actions-column-header">
-          <span className="boost-column-label">Assist</span>
+          <LeadershipHeading
+            rolled={captainShip?.leadership_rolled ?? false}
+            points={cap}
+            used={captainBoosts.length}
+          />
         </div>
       )}
       {args.fireActions.map((action, index) => {
@@ -1555,6 +1621,9 @@ export function Actions(args: {
                 to {action.target}
               </p>
             </div>
+            {renderBoostCheckbox(fireBoostTarget)}
+            {/* What qualifies the shot goes on lines of its own below, so the
+                Leadership box stays on the order's line under its heading. */}
             <CalledShotMenu
               attacker={computerShip!}
               target={findShip(entities, action.target)!}
@@ -1569,11 +1638,8 @@ export function Actions(args: {
                 )
               }
             />
-            {renderBoostCheckbox(fireBoostTarget)}
-            {/* The computer's share of this shot, on the line below: a
-                direct-fire attack rolls, so a point spent here is +1 to hit.
-                It comes after the Assist box so that box stays up on the
-                order's own line, where every other card puts it. */}
+            {/* The computer's share of this shot: a direct-fire attack rolls,
+                so a point spent here is +1 to hit. */}
             {fireControlPool > 0 && (
               <FireControlRow
                 action={action}
@@ -1605,54 +1671,28 @@ export function Actions(args: {
                 to {action.target}
               </p>
             </div>
-            {/* How much of the rack to throw. A full salvo is the default;
-                a gunner may want one away as a warning shot, or to keep the
-                rest for a second target. */}
-            {(() => {
-              const full = fullSalvo(args.weapons[action.weapon_id], kind);
-              if (full == null || full <= 1) {
-                return null;
-              }
-              const chosen = action.salvo_size ?? full;
-              return (
-                <select
-                  className="salvo-select"
-                  value={chosen}
-                  title={`How many to launch, of ${full}`}
-                  onChange={(event) => {
-                    const size = Number(event.target.value);
-                    dispatch(
-                      updateFireSalvo({
-                        shipName: computerShipName!,
-                        index: index,
-                        size: size === full ? null : size,
-                      }),
-                    );
-                  }}
-                >
-                  {salvoChoices(full).map((size) => (
-                    <option key={size} value={size}>
-                      {size === full ? `all ${size}` : size}
-                    </option>
-                  ))}
-                </select>
-              );
-            })()}
+            {/* A launch makes no check, so there is no Leadership box here. */}
+            <div className="launch-row">
+              <SalvoSelect
+                full={fullSalvo(args.weapons[action.weapon_id], kind)}
+                asked={action.salvo_size}
+                mount={action.weapon_id + 1}
+                onChoose={(size) =>
+                  dispatch(updateFireSalvo({ shipName: computerShipName!, index: index, size }))
+                }
+              />
+              <WarheadRow
+                held={typesHeld(computerShip?.loaded?.[action.weapon_id] ?? EMPTY_MAGAZINE, kind)}
+                asked={action.warhead}
+                mount={action.weapon_id + 1}
+                onChoose={(warhead) =>
+                  dispatch(updateFireWarhead({ shipName: computerShipName!, index: index, warhead }))
+                }
+              />
+            </div>
             {/* The computer's share of this shot, when the ship is running
-                Fire Control. One point has the computer fire a mount with
-                nobody on it; the rest can be spent improving the shot. */}
-            {renderBoostCheckbox(
-              fireBoostTarget,
-              "Launching makes no check, so there is nothing to boost",
-            )}
-            <WarheadRow
-              held={typesHeld(computerShip?.loaded?.[action.weapon_id] ?? EMPTY_MAGAZINE, kind)}
-              asked={action.warhead}
-              mount={action.weapon_id + 1}
-              onChoose={(warhead) =>
-                dispatch(updateFireWarhead({ shipName: computerShipName!, index: index, warhead }))
-              }
-            />
+                Fire Control: one point has the computer fire a mount with
+                nobody on it. */}
             {fireControlPool > 0 && (
               <FireControlRow
                 action={action}
@@ -1703,12 +1743,13 @@ export function Actions(args: {
                 on Point Defense
               </p>
             </div>
+            {renderBoostCheckbox(pdBoostTarget)}
             {/* A ship running Point Defence software can cover a neighbour
                 instead of itself (High Guard p. 75). Only worth offering
                 when there is a neighbour and the software to do it. */}
             {pointDefenceReach > 0 && coverable.length > 0 && (
               <select
-                className="salvo-select"
+                className="salvo-select ward-select"
                 value={action.protecting ?? ""}
                 title={`Point Defence/${pointDefenceReach}: cover another ship nearby instead of this one`}
                 onChange={(event) =>
@@ -1728,7 +1769,6 @@ export function Actions(args: {
                 ))}
               </select>
             )}
-            {renderBoostCheckbox(pdBoostTarget)}
           </div>
         ) : null;
       })}

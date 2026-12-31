@@ -248,6 +248,13 @@ impl Entities {
     }
     effects.append(&mut self.engineer_actions(&orders.engineer, &boost_map, rng));
 
+    // Ion losses turn over once the engineers have acted, so that a loss covers
+    // the whole of its rounds, jumps and repairs included, and none of the
+    // round the hit was made in.
+    for ship in self.ships.values_mut() {
+      ship.turn_over_ion_losses();
+    }
+
     // The round's damage, power switching and overloads running out can leave
     // a standing dodge more thrust than the drive now gives: cut it to fit, so
     // next round's orders start from the drive she really has.

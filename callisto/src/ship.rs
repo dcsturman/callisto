@@ -617,6 +617,9 @@ pub struct Ship {
   /// fields above are the totals.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   ion_losses: Vec<IonLoss>,
+  /// The hits made this round, which take their Power from the next one on.
+  #[serde(skip)]
+  ion_hits: Vec<IonLoss>,
   /// Missiles, torpedoes and sandcaster barrels in stores: what is aboard
   /// beyond what the mounts hold.
   ///
@@ -780,12 +783,12 @@ fn is_default_power_multiplier(value: &f32) -> bool {
   (*value - 1.0).abs() < f32::EPSILON
 }
 
-/// What the ion hits that lapse at the same time take from a ship until then.
+/// What an ion hit takes from a ship, or several that lapse at the same time.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, TS)]
 struct IonLoss {
   power: u32,
   bandwidth: u32,
-  /// Ends of rounds until they lapse, the present round's included.
+  /// Full rounds it still has to run.
   rounds: u8,
 }
 
@@ -3057,6 +3060,7 @@ impl Ship {
       ion_bandwidth_loss: 0,
       ion_rounds: 0,
       ion_losses: Vec::new(),
+      ion_hits: Vec::new(),
       magazine: Magazine::default(),
       loaded: vec![],
       mounts_down: vec![0; num_weapons],
@@ -5009,15 +5013,15 @@ impl Ship {
     (self.current_power as f32 * self.temporary_power_multiplier) as u32
   }
 
-  /// Suppresses Power for a time, and Bandwidth with it.
+  /// Notes an ion hit, which suppresses Power from the next round on, and
+  /// Bandwidth with it. The round it lands in is not affected.
   ///
-  /// Hits stack, and each lapses in its own time: a second hit neither cuts the
-  /// first one short nor keeps it going.
+  /// Hits stack in the rounds they share, and each lapses in its own time: a
+  /// second hit neither cuts the first one short nor keeps it going.
   ///
   /// # Arguments
   /// * `amount` - The Power the hit takes.
-  /// * `rounds` - How many ends of rounds it lasts for, the present round's
-  ///   included.
+  /// * `rounds` - How many full rounds it takes it for.
   pub fn apply_ion_damage(&mut self, amount: u32, rounds: u8) {
     if amount == 0 || rounds == 0 {
       return;
@@ -5030,43 +5034,46 @@ impl Ship {
     } else {
       amount.div_ceil(10)
     };
-    if let Some(loss) = self.ion_losses.iter_mut().find(|loss| loss.rounds == rounds) {
-      loss.power = loss.power.saturating_add(amount);
-      loss.bandwidth = loss.bandwidth.saturating_add(bandwidth);
-    } else {
-      self.ion_losses.push(IonLoss {
-        power: amount,
-        bandwidth,
-        rounds,
-      });
-    }
-    self.total_ion_losses();
+    self.ion_hits.push(IonLoss {
+      power: amount,
+      bandwidth,
+      rounds,
+    });
   }
 
-  /// Works out the Power the ship will have in the next round, once the ion
-  /// hits that lapse at the end of this one are gone.
+  /// Works out the Power the ship will have in the next round, with this
+  /// round's ion hits in effect and the losses that end with it gone.
   ///
   /// # Returns
   /// The Power, with the plant making what it makes now.
   #[must_use]
   pub fn power_next_round(&self) -> u32 {
-    let lapsing = self
+    let suppressed = self
       .ion_losses
       .iter()
-      .filter(|loss| loss.rounds <= 1)
+      .filter(|loss| loss.rounds > 1)
+      .chain(&self.ion_hits)
       .fold(0_u32, |sum, loss| sum.saturating_add(loss.power));
-    self
-      .generated_power()
-      .saturating_sub(self.ion_power_loss.saturating_sub(lapsing))
+    self.generated_power().saturating_sub(suppressed)
   }
 
-  /// Runs every ion hit down by one round, handing back what it took when it
-  /// lapses. Called once per round after actions resolve.
-  pub fn tick_ion_recovery(&mut self) {
+  /// Turns the ion losses over to the next round: the ones that have run
+  /// their time hand back what they took, and this round's hits take effect.
+  /// Called once per round, after the last actions resolve.
+  pub fn turn_over_ion_losses(&mut self) {
     for loss in &mut self.ion_losses {
       loss.rounds = loss.rounds.saturating_sub(1);
     }
     self.ion_losses.retain(|loss| loss.rounds > 0);
+    // Losses that end together are kept as one, however many hits made them.
+    for hit in std::mem::take(&mut self.ion_hits) {
+      if let Some(loss) = self.ion_losses.iter_mut().find(|loss| loss.rounds == hit.rounds) {
+        loss.power = loss.power.saturating_add(hit.power);
+        loss.bandwidth = loss.bandwidth.saturating_add(hit.bandwidth);
+      } else {
+        self.ion_losses.push(hit);
+      }
+    }
     self.total_ion_losses();
   }
 
@@ -6913,7 +6920,9 @@ mod tests {
     // 30 Power off the plant takes 3 Bandwidth with it, which is enough to
     // put one of the two programs out: 20 of capacity, 17 left, and Evade
     // and Fire Control want 20 between them.
-    ship.apply_ion_damage(30, 2);
+    ship.apply_ion_damage(30, 1);
+    assert_eq!(ship.processing(), 20, "nothing in the round of the hit");
+    ship.turn_over_ion_losses();
     assert_eq!(ship.processing(), 17);
     assert_eq!(
       ship.running_level(SoftwareKind::FireControl),
@@ -6924,8 +6933,7 @@ mod tests {
 
     // It comes back with the Power, and the programs with it: what the crew
     // asked for is remembered.
-    ship.tick_ion_recovery();
-    ship.tick_ion_recovery();
+    ship.turn_over_ion_losses();
     assert_eq!(ship.processing(), 20);
     assert_eq!(ship.running_level(SoftwareKind::FireControl), Some(2));
   }
@@ -6949,7 +6957,8 @@ mod tests {
     });
     let mut ship = Ship::new("Bastion".to_string(), Vec3::zero(), Vec3::zero(), &design, None, None);
 
-    ship.apply_ion_damage(60, 2);
+    ship.apply_ion_damage(60, 1);
+    ship.turn_over_ion_losses();
     assert_eq!(ship.ion_power_loss, 60, "the plant still suffers");
     assert_eq!(ship.processing(), 20, "the computer does not");
   }
