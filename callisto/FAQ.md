@@ -339,9 +339,10 @@ them because she is a Harrier. The holographic hull is a separate fitting and gi
 #### House rule — a holographic hull disguises a ship, and switches off her stealth coating
 While a ship's holographic hull runs (100 Power on a Harrier, switched on by the engineer), everyone outside
 her own side sees the name and class her crew picked instead of her own. Her crew, the ships of her team and
-the referee see her as she is. The name must be one that nothing else in the game has; any class will do. The
-crew can pick it at any time, before the hologram is on or while it runs, and changing it takes no action. With
-nothing picked, the hologram shows the ship as she is.
+the referee see her as she is. Someone who has joined the game and not taken a station yet counts as the
+referee, as they do for ships held in reserve. The name must be one that nothing else in the game has; any
+class will do. The crew can pick it at any time, before the hologram is on or while it runs, and changing it
+takes no action. With nothing picked, the hologram shows the ship as she is.
 
 * **Her stealth coating does nothing while the hologram runs**, disguise or not. She is as easy to find as an
   uncoated ship, and a contact on her can't be lost by opening the range. The coating works again once the
@@ -352,6 +353,9 @@ nothing picked, the hologram shows the ship as she is.
   the odds another side is shown for a shot at her are those of the ship she looks like, and can be wrong.
   Her hull is shown as the same share of the false ship's as she has left of her own, and what happens to
   her (a critical, a missile launched) is reported as usual, under the false name.
+* **Orders and AI reports stay on their own side.** While any ship on another side has a disguise picked, a
+  crew isn't sent what other sides' orders and reports say, since they may name her. The crew's own orders
+  are left as written, so if they use her real name, the crew knows it.
 * **No sensor check sees through it.** Callisto has none for this, so the referee decides when someone works it
   out.
 

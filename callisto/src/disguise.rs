@@ -3,8 +3,9 @@
 //! While her hologram runs, a ship shows everyone outside her own side the name
 //! and class her crew picked. The game itself always works with the real ship.
 //! The disguise is put on as messages leave the server and taken off the names
-//! in requests as they arrive, so that no other player's browser, and no AI
-//! crew, is ever told who she really is.
+//! in requests as they arrive, so that the browser of a player on another side,
+//! and an AI crew there, is not told who she really is. A person who has joined
+//! and not taken a station yet counts as the referee, and is sent the real ship.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -23,14 +24,20 @@ pub const MAX_DISGUISE_NAME: usize = 60;
 
 /// Fields whose text is left as it is. Some are never a ship's name, such as
 /// those of designs and kinds, which a ship may share her name with. The others
-/// are what people and AI crews wrote for themselves: orders to look for the
-/// Executor must not be changed to say which ship she is.
-const LEFT_ALONE: [&str; 26] = [
+/// are what people and AI crews wrote for themselves, such as orders and the
+/// names of squadrons: orders to look for the Executor must not be changed to
+/// say which ship she is.
+const LEFT_ALONE: [&str; 30] = [
   "orders",
   "fleet_orders",
   "squadron_orders",
   "ai_report",
   "report",
+  "squadron",
+  // A squadron's old and new names, in a request to rename it.
+  "from",
+  "to",
+  "offline",
   "design",
   "metadata",
   "filename",
@@ -73,7 +80,7 @@ pub struct Disguise {
 /// the round's results still name her.
 #[derive(Debug, Clone)]
 pub struct FormerDisguise {
-  disguise: Disguise,
+  facade: Facade,
   team: Option<Team>,
 }
 
@@ -96,9 +103,48 @@ struct Facade {
   hologram: Option<String>,
 }
 
+impl Facade {
+  /// How a ship looks to those outside her side.
+  ///
+  /// # Arguments
+  /// * `ship` - The ship.
+  ///
+  /// # Returns
+  /// Her facade, or `None` if no disguise is showing.
+  fn of(ship: &Ship) -> Option<Self> {
+    Some(Facade {
+      disguise: ship.disguise_showing()?.clone(),
+      hologram: ship.hologram().map(|(_, feature)| feature.name.clone()),
+    })
+  }
+}
+
+/// The ships a viewer answers for, and the teams those are on.
+#[derive(Debug, Clone)]
+struct Side {
+  ships: BTreeSet<String>,
+  teams: Vec<Team>,
+}
+
+impl Side {
+  /// Whether a ship is on this side.
+  ///
+  /// # Arguments
+  /// * `name` - Her real name.
+  /// * `team` - Her team.
+  ///
+  /// # Returns
+  /// `true` if the viewer crews her or a ship of her team.
+  fn has(&self, name: &str, team: Option<Team>) -> bool {
+    self.ships.contains(name) || team.is_some_and(|team| self.teams.contains(&team))
+  }
+}
+
 /// The disguises that hold against one viewer.
 #[derive(Debug, Clone)]
 pub struct Disguises {
+  /// The viewer's own side.
+  side: Side,
   /// The disguised ships, by their real names.
   facades: BTreeMap<String, Facade>,
   /// The ships whose crew has picked a disguise this viewer must not learn of,
@@ -228,7 +274,7 @@ impl Entities {
       || self
         .former_disguises
         .iter()
-        .any(|(real, former)| others(real) && former.disguise.name == name)
+        .any(|(real, former)| others(real) && former.facade.disguise.name == name)
   }
 
   /// Whether some ship's crew has picked this name for their disguise.
@@ -243,7 +289,7 @@ impl Entities {
       .ships_and_craft()
       .chain(&self.reserves)
       .filter_map(|ship| ship.disguise.as_ref())
-      .chain(self.former_disguises.values().map(|former| &former.disguise))
+      .chain(self.former_disguises.values().map(|former| &former.facade.disguise))
       .any(|disguise| disguise.name == name)
   }
 
@@ -303,7 +349,7 @@ impl Entities {
       .ships_and_craft()
       .filter_map(|ship| {
         let former = FormerDisguise {
-          disguise: ship.disguise_showing()?.clone(),
+          facade: Facade::of(ship)?,
           team: ship.team,
         };
         Some((ship.get_name().to_string(), former))
@@ -366,37 +412,27 @@ impl Entities {
       .filter(|ship| own.contains(&ship.get_name()))
       .filter_map(|ship| ship.team)
       .collect();
-    let fooled =
-      |name: &str, team: Option<Team>| !own.contains(&name) && team.is_none_or(|team| !teams.contains(&team));
+    let side = Side {
+      ships: own.iter().map(ToString::to_string).collect(),
+      teams,
+    };
 
     let secret: BTreeSet<String> = self
       .ships_and_craft()
-      .filter(|ship| ship.disguise.is_some() && fooled(ship.get_name(), ship.team))
+      .filter(|ship| ship.disguise.is_some() && !side.has(ship.get_name(), ship.team))
       .map(|ship| ship.get_name().to_string())
       .collect();
     let mut facades: BTreeMap<String, Facade> = self
       .former_disguises
       .iter()
-      .filter(|(name, former)| fooled(name, former.team))
-      .map(|(name, former)| {
-        let facade = Facade {
-          disguise: former.disguise.clone(),
-          hologram: None,
-        };
-        (name.clone(), facade)
-      })
+      .filter(|(name, former)| !side.has(name, former.team))
+      .map(|(name, former)| (name.clone(), former.facade.clone()))
       .collect();
     facades.extend(
       self
         .ships_and_craft()
         .filter(|ship| secret.contains(ship.get_name()))
-        .filter_map(|ship| {
-          let facade = Facade {
-            disguise: ship.disguise_showing()?.clone(),
-            hologram: ship.hologram().map(|(_, feature)| feature.name.clone()),
-          };
-          Some((ship.get_name().to_string(), facade))
-        }),
+        .filter_map(|ship| Some((ship.get_name().to_string(), Facade::of(ship)?))),
     );
     if facades.is_empty() && secret.is_empty() {
       return None;
@@ -421,6 +457,7 @@ impl Entities {
     };
     let (outward, inward) = (names(false), names(true));
     Some(Disguises {
+      side,
       facades,
       secret,
       outward,
@@ -490,14 +527,14 @@ impl Disguises {
   }
 
   /// The world with each disguised ship swapped for the one she looks like.
-  /// The names are still the real ones.
+  /// The ships' names are still the real ones.
   ///
   /// # Arguments
   /// * `world` - The world as it is.
   ///
   /// # Returns
-  /// The world as the viewer may see it, without the disguised ships' orders or
-  /// the ships held in reserve.
+  /// The world as the viewer may see it, without the disguised ships' actions,
+  /// the ships held in reserve, or what other sides' orders and reports say.
   ///
   /// # Errors
   /// Returns an error if the world names something it doesn't have.
@@ -507,11 +544,30 @@ impl Disguises {
     seen.actions.retain(|(name, _)| !self.facades.contains_key(name));
     for ship in seen.ships.values_mut() {
       for craft in &mut ship.embarked {
+        self.hide_words(craft);
         self.disguise_ship(craft);
       }
+      self.hide_words(ship);
       self.disguise_ship(ship);
     }
     Ok(seen)
+  }
+
+  /// Takes out what a ship of another side carries in her own side's words,
+  /// which may name the disguised ship: her orders and her AI crew's report.
+  /// The name of her squadron is put as the viewer knows it.
+  ///
+  /// # Arguments
+  /// * `ship` - The ship. Changed in place.
+  fn hide_words(&self, ship: &mut Ship) {
+    if self.side.has(ship.get_name(), ship.team) {
+      return;
+    }
+    ship.orders = None;
+    ship.fleet_orders = None;
+    ship.squadron_orders = None;
+    ship.ai_report = None;
+    ship.squadron = ship.squadron.as_deref().map(|name| self.outward.apply(name));
   }
 
   /// Swaps a ship for the one she looks like, if she is disguised, and hides
@@ -548,13 +604,21 @@ impl Disguises {
       | EffectMsg::BeamHit { .. } => false,
     };
     let design = |ship: &ShipRef| self.facades.get(&ship.name).map(|facade| &facade.disguise.design);
+    // Only another side's squadron is renamed: see `hide_words`.
+    let rename_squadron = |ship: &ShipRef, squadron: &mut Option<String>| {
+      if !self.side.has(&ship.name, ship.team) {
+        *squadron = squadron.as_deref().map(|name| self.outward.apply(name));
+      }
+    };
     let mut summary: RoundSummary = results.summary.clone();
     for loss in &mut summary.losses {
+      rename_squadron(&loss.ship, &mut loss.squadron);
       if let Some(design) = design(&loss.ship) {
         loss.tons = design.displacement;
       }
     }
     for damaged in &mut summary.damaged {
+      rename_squadron(&damaged.ship, &mut damaged.squadron);
       if let Some(design) = design(&damaged.ship) {
         damaged.tons = design.displacement;
         damaged.hull = same_share(damaged.hull, damaged.max_hull, design.hull);
@@ -742,6 +806,73 @@ mod tests {
     world.ships.get_mut("Foe").unwrap().orders = Some("Find Executor.".to_string());
     let seen = sent_world(&world, &["Foe"]);
     assert_eq!(ship(&seen, "Foe")["orders"], "Find Executor.");
+  }
+
+  /// What her side writes about her stays on her side, and the name of a
+  /// squadron there is put as the others know it.
+  #[test_log::test(tokio::test)]
+  async fn her_sides_words_do_not_reach_the_others() {
+    let mut world = disguised().await;
+    let friend = world.ships.get_mut("Friend").unwrap();
+    friend.orders = Some("Escort Executor out.".to_string());
+    friend.fleet_orders = Some("Get Executor home.".to_string());
+    friend.squadron_orders = Some("Screen Executor.".to_string());
+    let report = json!({"round": 1, "status": "Deciding", "plan": "Screen Executor", "rationale": "Covering Executor"});
+    friend.ai_report = Some(serde_json::from_value(report).unwrap());
+    friend.squadron = Some("Executor".to_string());
+    let seen = sent_world(&world, &["Foe"]);
+    assert_secret(&seen);
+    assert_eq!(ship(&seen, "Friend")["squadron"], "Beagle");
+    let seen = sent_world(&world, &["Executor"]);
+    assert_eq!(ship(&seen, "Friend")["orders"], "Escort Executor out.");
+    assert_eq!(ship(&seen, "Friend")["ai_report"]["plan"], "Screen Executor");
+  }
+
+  /// A squadron keeps the name its own side gives it, whatever it shares it
+  /// with, both in requests and in the world.
+  #[test_log::test(tokio::test)]
+  async fn a_squadrons_name_is_its_own() {
+    let mut world = disguised().await;
+    world.ships.get_mut("Foe").unwrap().squadron = Some("Executor".to_string());
+    assert_eq!(ship(&sent_world(&world, &["Foe"]), "Foe")["squadron"], "Executor");
+    let disguises = world.disguises_against(Viewer::Crew(&["Foe"])).unwrap();
+    for request in [
+      json!({"SetSquadron": {"ships": ["Foe"], "squadron": "Beagle"}}),
+      json!({"RenameSquadron": {"team": "Red", "from": "Beagle", "to": "Beagle Two"}}),
+    ] {
+      let read = disguises.see_past(serde_json::from_value(request.clone()).unwrap());
+      assert_eq!(serde_json::to_value(read).unwrap(), request);
+    }
+  }
+
+  /// A ship named as a system is named doesn't change what is switched off.
+  #[test_log::test(tokio::test)]
+  async fn systems_switched_off_are_not_ships() {
+    let mut world = disguised().await;
+    world.ships.get_mut("Foe").unwrap().set_online(PowerSystem::Jump, false);
+    world.rename("Executor", "Jump").unwrap();
+    let seen = sent_world(&world, &["Foe"]);
+    assert_eq!(ship(&seen, "Foe")["offline"], json!(["Jump"]));
+    assert!(serde_json::from_value::<Entities>(seen).is_ok());
+  }
+
+  /// Once she has left play in her disguise, results still keep quiet about
+  /// her hologram, and a ship that takes her real name is seen as herself.
+  #[test_log::test(tokio::test)]
+  async fn a_ship_that_left_leaves_no_trace_of_the_hologram() {
+    let mut world = disguised().await;
+    world.remove("Executor").unwrap();
+    let line = "%s fails to switch off Holographic hull.".to_string();
+    let results = ResponseMsg::Effects(EffectsMsg {
+      round: 1,
+      effects: vec![EffectMsg::about("Executor", MessageCategory::Detection, line)],
+      summary: RoundSummary::default(),
+    });
+    assert_eq!(sent(&world, &["Foe"], &results)["Effects"]["effects"], json!([]));
+
+    world.rename("Friend", "Executor").unwrap();
+    let seen = sent_world(&world, &["Foe"]);
+    assert_eq!(ship(&seen, "Executor")["design"], "Buccaneer");
   }
 
   /// With the hologram off or short of Power she is seen as she is, but the

@@ -1081,6 +1081,7 @@ impl Entities {
       // Everyone tracking the old name has to follow it, or the rename
       // silently drops their contact and sensor lock.
       self.rename_ship_references(current, trimmed);
+      self.forget_disguises_in_play();
       return Ok(format!("Renamed ship {current} to {trimmed}."));
     }
     if let Some(mut planet) = self.planets.remove(current) {
