@@ -35,6 +35,7 @@ use crate::combat::{
 };
 use crate::cover;
 use crate::crew::Crew;
+use crate::disguise::FormerDisguise;
 use crate::gravity::{
   self, avoid_within, Avoidance, Body, CollisionWarning, GravityReport, NextTurn, ASSIGN_LOOKAHEAD, GUARD_LOOKAHEAD,
 };
@@ -180,6 +181,10 @@ pub struct Entities {
   /// referee (the processor strips them for everyone else). A scenario file marks
   /// them `"reserve": true` among its ships.
   pub reserves: Vec<Ship>,
+
+  /// The disguises of ships that left play wearing them, by their real names.
+  /// Never on the wire.
+  pub former_disguises: BTreeMap<String, FormerDisguise>,
 }
 
 /// What is kept of a ship that has launched missiles, for when they arrive
@@ -354,11 +359,7 @@ pub(crate) fn detection_terms(observer: &Ship, target: &Ship, emissions: Emissio
     // radiation (High Guard pp. 27, 31).
     ("crew", observer.crew_dm()),
   ];
-  terms.extend(detection_modifier_terms(
-    observer.design.tl,
-    target.design.tl,
-    target.design.stealth,
-  ));
+  terms.extend(detection_modifier_terms(observer.design.tl, target.design.tl, target.stealth()));
   terms.extend(emissions.detection_terms());
   if target.landed.is_some() {
     terms.push(("landed", LANDED_DM));
@@ -576,6 +577,7 @@ impl Entities {
       launchers: BTreeMap::new(),
       jumped: Vec::new(),
       reserves: Vec::new(),
+      former_disguises: BTreeMap::new(),
     }
   }
 
@@ -627,6 +629,7 @@ impl Entities {
     dest.filename.clone_from(&self.filename);
     dest.departed.clone_from(&self.departed);
     dest.launchers.clone_from(&self.launchers);
+    dest.former_disguises.clone_from(&self.former_disguises);
 
     // Drop anything whose target has left play before checking references. The
     // live state should never contain an orphan, but if it does, failing here
@@ -701,6 +704,9 @@ impl Entities {
     entities.filename = file_name.rsplit('/').next().unwrap_or(file_name).to_string();
 
     entities.check_references()?;
+    if let Some(name) = entities.clashing_disguise() {
+      return Err(format!("A ship is disguised as {name}, a name something else in the scenario has.").into());
+    }
 
     // Fix all the initial current values in the ship based on the design.
     // This does limit our ability to load wounded ships into a scenario.  If we need
@@ -1061,11 +1067,7 @@ impl Entities {
     if current == trimmed {
       return Ok(format!("Entity {current} renamed (no change)."));
     }
-    if self.ships.contains_key(trimmed)
-      || self.planets.contains_key(trimmed)
-      || self.missiles.contains_key(trimmed)
-      || self.is_reserve(trimmed)
-    {
+    if self.name_in_use(trimmed, Some(current)) {
       return Err(format!("Name '{trimmed}' is already in use."));
     }
     if let Some(reserve) = self.reserves.iter_mut().find(|ship| ship.get_name() == current) {
@@ -1079,6 +1081,7 @@ impl Entities {
       // Everyone tracking the old name has to follow it, or the rename
       // silently drops their contact and sensor lock.
       self.rename_ship_references(current, trimmed);
+      self.forget_disguises_in_play();
       return Ok(format!("Renamed ship {current} to {trimmed}."));
     }
     if let Some(mut planet) = self.planets.remove(current) {
@@ -1253,6 +1256,9 @@ impl Entities {
     }
 
     let name = ship.name.clone();
+    if self.disguise_named(&name) && !self.ships.contains_key(&name) && !self.is_reserve(&name) {
+      return Err(format!("Name '{name}' is already in use."));
+    }
     // A berth is checked before anything changes, so a refusal leaves a new
     // ship off the plot and a reserve in reserve.
     if let Some(carrier) = &ship.aboard {
@@ -1270,6 +1276,7 @@ impl Entities {
       None => false,
     };
     self.add_ship(ship.name, ship.position, ship.velocity, design, ship.crew, ship.weapons);
+    self.forget_disguises_in_play();
     if let (Some(magazine), Some(added)) = (ship.magazine, self.ships.get_mut(&name)) {
       added.stock(magazine);
     }
@@ -1364,6 +1371,9 @@ impl Entities {
     if self.planets.len() >= MAX_PLANETS && !self.planets.contains_key(&planet.name) {
       return Err(format!("A game can't have more than {MAX_PLANETS} planets."));
     }
+    if self.disguise_named(&planet.name) {
+      return Err(format!("Name '{}' is already in use.", planet.name));
+    }
     self.add_planet(
       planet.name,
       planet.position,
@@ -1407,7 +1417,10 @@ impl Entities {
         return Err(refusal);
       }
       self.planets.remove(name).is_some()
-    } else if self.ships.remove(name).is_some() {
+    } else if self.ships.contains_key(name) {
+      self.note_disguises();
+      self.ships.remove(name);
+      self.forget_disguises_in_play();
       self.prune_orphaned_missiles();
       self.prune_ship_references();
       true
@@ -2481,7 +2494,7 @@ impl Entities {
     let observer = self.ships.get(observer_name).unwrap();
     let target = self.ships.get(target_name).unwrap();
 
-    detection_modifiers(observer.design.tl, target.design.tl, target.design.stealth)
+    detection_modifiers(observer.design.tl, target.design.tl, target.stealth())
   }
 
   // Quality modifiers are the level of sensors as well as skill of the crew.
@@ -3139,7 +3152,7 @@ impl Entities {
     let mut visible: Vec<(String, Vec3)> = self
       .ships
       .iter()
-      .filter(|(_, ship)| ship.design.stealth.is_none())
+      .filter(|(_, ship)| ship.stealth().is_none())
       .map(|(name, ship)| (name.clone(), ship.get_position()))
       .collect();
     // Sorted so the wire payload and the test fixtures do not depend on the
@@ -3397,7 +3410,7 @@ impl Entities {
           // Only a stealthed ship can be lost, and only by opening the range:
           // "sensor contact ... may be lost if the range between ships extends
           // by one or more bands during an encounter" (p. 77).
-          if target.design.stealth.is_none() {
+          if target.stealth().is_none() {
             continue;
           }
           let Some(band_start) = Self::snapshot_band(ship_snapshot, observer_name, target_name) else {
@@ -5308,6 +5321,7 @@ impl<'de> Deserialize<'de> for Entities {
       launchers: BTreeMap::new(),
       jumped: Vec::new(),
       reserves,
+      former_disguises: BTreeMap::new(),
     })
   }
 }
@@ -6826,26 +6840,15 @@ mod tests {
     // Create entities
     let mut entities = Entities::new();
 
-    // Create attacker ship
-    let mut attack_ship = Ship::default();
-    attack_ship.set_name(attack_name.to_string());
-    attack_ship.design = templates.get(attack_design).unwrap().clone();
-    attack_ship.current_sensors = attack_ship.design.sensors;
-    let mut attack_crew = Crew::default();
-    attack_crew.set_skill(Skills::Sensors, attack_crew_skill);
-    attack_ship.set_crew(attack_crew);
-
-    // Create target ship
-    let mut target_ship = Ship::default();
-    target_ship.set_name(target_name.to_string());
-    target_ship.design = templates.get(target_design).unwrap().clone();
-    let mut target_crew = Crew::default();
-    target_crew.set_skill(Skills::Sensors, target_crew_skill);
-    target_ship.set_crew(target_crew);
-
-    // Add ships to entities
-    entities.ships.insert(attack_name.to_string(), attack_ship);
-    entities.ships.insert(target_name.to_string(), target_ship);
+    for (name, design, skill) in [
+      (attack_name, attack_design, attack_crew_skill),
+      (target_name, target_design, target_crew_skill),
+    ] {
+      let mut crew = Crew::default();
+      crew.set_skill(Skills::Sensors, skill);
+      let design = templates.get(design).unwrap();
+      entities.add_ship(name.to_string(), Vec3::zero(), Vec3::zero(), design, Some(crew), None);
+    }
 
     entities
   }

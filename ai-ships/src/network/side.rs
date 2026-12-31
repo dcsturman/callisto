@@ -345,7 +345,7 @@ fn own_token(ctx: &SideContext, me: &Ship, frame: Frame, row: &mut [f32]) {
   for (system, level) in me.crit_level.iter().enumerate() {
     row[25 + system] = f32::from(*level).min(6.0) / 6.0;
   }
-  row[36] = me.design.stealth.map_or(0.0, |stealth| (stealth as usize + 1) as f32 / 4.0);
+  row[36] = me.stealth().map_or(0.0, |stealth| (stealth as usize + 1) as f32 / 4.0);
   row[37] = me.design.countermeasures.map_or(0.0, |cm| (cm as usize + 1) as f32 / 2.0);
   let crew = me.get_crew();
   row[38] = f32::from(crew.get_pilot()).min(4.0) / 4.0;

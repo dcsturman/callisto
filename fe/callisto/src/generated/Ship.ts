@@ -2,6 +2,7 @@
 import type { AiReport } from "./AiReport";
 import type { Controller } from "./Controller";
 import type { Crew } from "./Crew";
+import type { Disguise } from "./Disguise";
 import type { FlightDeck } from "./FlightDeck";
 import type { FlightOp } from "./FlightOp";
 import type { FlightPlan } from "./FlightPlan";
@@ -175,6 +176,11 @@ bridge_stations?: [StationStatus, StationStatus, StationStatus, StationStatus, S
  * empty list says that everything is on, so it is always written out.
  */
 offline?: Array<PowerSystem>, 
+/**
+ * What her crew has set her holographic hull to show, whether or not it is
+ * running. Sent only to those who see through it.
+ */
+disguise?: Disguise, 
 /**
  * Software aboard. The design's, plus anything a scenario added.
  */

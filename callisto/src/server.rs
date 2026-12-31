@@ -15,7 +15,8 @@ use rand::SeedableRng;
 
 use crate::entity::Entities;
 use crate::payloads::{
-  email_to_display_name, AddShipMsg, CaptainActionMsg, CaptainActionResult, EffectMsg, Role, RoundSummary, UserData,
+  email_to_display_name, AddShipMsg, CaptainActionMsg, CaptainActionResult, EffectMsg, Role, RoundSummary, SetDisguise,
+  UserData,
 };
 use crate::ship::{get_ship_templates_snapshot, Controller, ShipDesignTemplate};
 use crate::{error, info, warn, LOG_SCENARIO_ACTIVITY};
@@ -349,6 +350,24 @@ impl Server {
       .get_ship_template(&ship.design)
       .ok_or_else(|| format!("Could not find design {}.", ship.design))?;
     self.world()?.place_ship(ship, &design)
+  }
+
+  /// Picks what a ship's holographic hull shows: see [`Entities::set_disguise`].
+  ///
+  /// # Arguments
+  /// * `request` - The ship, and her disguise or none.
+  ///
+  /// # Returns
+  /// A message for the player.
+  ///
+  /// # Errors
+  /// Returns an error if the disguise is refused or the game's lock is broken.
+  pub fn set_disguise(&self, request: &SetDisguise) -> Result<String, String> {
+    let design = request
+      .disguise
+      .as_ref()
+      .and_then(|wanted| self.get_ship_template(&wanted.design));
+    self.world()?.set_disguise(request, design)
   }
 
   /// Locks the game's world, for reading or changing.

@@ -37,6 +37,7 @@ pub mod solver {
   pub use crate::computer::{solve_course, CourseProblem, FlightPathResult, PathMode};
 }
 pub mod crew;
+pub mod disguise;
 pub mod entity;
 pub mod flight;
 pub mod game_log;

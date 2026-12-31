@@ -4227,6 +4227,81 @@ h3.control-form {
     resize: vertical;
 }
 
+/* What a ship's holographic hull shows the other sides. */
+.hologram-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 6px 0;
+}
+
+.hologram-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.hologram-head h2 {
+    margin: 0;
+}
+
+.hologram-chip {
+    font-family: "Sono", monospace;
+    font-size: var(--font-xs);
+    padding: 0 5px;
+    border: 1px solid #555;
+    border-radius: 8px;
+    color: #aaa;
+}
+
+.hologram-chip-running {
+    border-color: #6fa8dc;
+    color: #9fc5e8;
+}
+
+.hologram-chip-starved {
+    border-color: #e0a030;
+    color: #e0a030;
+}
+
+.hologram-status {
+    margin: 0;
+    font-size: var(--font-sm);
+    color: #aaa;
+    text-align: left;
+}
+
+.hologram-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--font-sm);
+}
+
+.hologram-field span {
+    flex: 0 0 3.5em;
+    text-align: left;
+}
+
+.hologram-field input,
+.hologram-field select {
+    flex: 1 1 0;
+    min-width: 0;
+    box-sizing: border-box;
+    background-color: #1a1a1a;
+    color: inherit;
+    border: 1px solid #555;
+    border-radius: 3px;
+    font-family: "Sono", monospace;
+    font-size: var(--font-sm);
+}
+
+.hologram-buttons {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+}
+
 /* Where the fight has got to, just above Next Round / Ready. */
 .round-counter {
     font-family: "Sono", monospace;
