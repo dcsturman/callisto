@@ -1638,7 +1638,7 @@ h3.control-form {
 }
 
 /* One queued order: what it is on the left, the controls that qualify it on
-   the right, the captain's Assist box last. It wraps, so a row carrying more
+   the right, the captain's Leadership box last. It wraps, so a row carrying more
    than the column's width can put its extras on a line of their own rather
    than squeezing every control to nothing. */
 .fire-actions-div {
@@ -1650,24 +1650,45 @@ h3.control-form {
     cursor: pointer;
 }
 
+/* A long order wraps its own words, so the captain's box stays at the end of
+   the line under its heading instead of dropping below the order. */
+.fire-actions-div > :first-child {
+    flex: 1 1 100px;
+    min-width: 0;
+}
+
+/* The wrapped words line up under the first ones, not under the icon. */
+.fire-actions-div > :first-child > p {
+    padding-left: 22px;
+    text-indent: -22px;
+}
+
 .actions-column-header {
     display: flex;
     justify-content: flex-end;
 }
 
+/* Wider than the boxes below it, so it ends where they do rather than
+   sitting centred over them. */
 .boost-column-label {
     display: inline-block;
-    width: 60px;
-    text-align: center;
+    text-align: right;
     font-size: var(--font-sm);
     font-weight: 500;
     opacity: 0.9;
 }
 
+.boost-column-status {
+    display: block;
+    font-size: var(--font-xs);
+    font-weight: 400;
+    opacity: 0.8;
+}
+
 .boost-checkbox-cell {
     display: inline-block;
     width: 60px;
-    text-align: center;
+    text-align: right;
 }
 
 /* Compact section header used in the per-ship Controls popup. Replaces the
@@ -1810,6 +1831,12 @@ h3.control-form {
     border: 1px solid #333;
     font-family: "Orbitron", sans-serif;
     font-size: var(--font-sm);
+}
+
+/* On a line of its own under the shot it belongs to. */
+.fire-actions-div > .called-shot-menu {
+    flex: 0 0 calc(100% - 22px);
+    margin-left: 22px;
 }
 
 .sensor-action-select {
@@ -3501,7 +3528,7 @@ h3.control-form {
     opacity: 0.85;
     /* The controls say what they are -- "computer fires", "DM", "2 left" --
        so the row needs no heading of its own. One was tried: in a 310px
-       column "FIRE CONTROL" wrapped to two lines and pushed the Assist box
+       column "FIRE CONTROL" wrapped to two lines and pushed the Leadership box
        off the order it belonged to. */
     white-space: nowrap;
 }
@@ -3852,9 +3879,17 @@ h3.control-form {
     border-color: #ffc857;
 }
 
-/* The type an order launches, under the order it belongs to. */
-.warhead-row {
+/* How many an order launches and of which type, under the order they belong
+   to. With nothing to choose the row is empty and takes no room. */
+.launch-row:empty {
+    display: none;
+}
+
+.launch-row {
     flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
     margin: 1px 0 3px 22px;
     font-size: var(--font-xs);
     cursor: default;

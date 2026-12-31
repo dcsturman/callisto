@@ -178,20 +178,20 @@ corsair_lionsbane sloan vs 2e7 e175ea78aefb40a2
 corsair_lionsbane itself 4e7 a106ef93ee6582bd
 corsair_lionsbane vs sloan 4e7 a8438b23435f22d4
 corsair_lionsbane sloan vs 4e7 33f1dedffd25a9ba
-corsair_nishemani_ion itself 5e3 a060468fcf92ed64
-corsair_nishemani_ion vs sloan 5e3 b91da7369f2277bc
+corsair_nishemani_ion itself 5e3 47c920417a962199
+corsair_nishemani_ion vs sloan 5e3 954ab2e6c2fe447d
 corsair_nishemani_ion sloan vs 5e3 9156629813131d2d
-corsair_nishemani_ion itself 5e5 426f52c014cdb80c
-corsair_nishemani_ion vs sloan 5e5 52f463e344c5ca68
+corsair_nishemani_ion itself 5e5 19390490f8d8db41
+corsair_nishemani_ion vs sloan 5e5 f9c3c86550ebfde9
 corsair_nishemani_ion sloan vs 5e5 439310a665775d3d
-corsair_nishemani_ion itself 5e6 fc599400b342ed9e
-corsair_nishemani_ion vs sloan 5e6 193692d3548e9602
+corsair_nishemani_ion itself 5e6 f8ada3bbb47561f7
+corsair_nishemani_ion vs sloan 5e6 996592b68668ded7
 corsair_nishemani_ion sloan vs 5e6 61c882a1b3597a43
-corsair_nishemani_ion itself 2e7 1ce847a670fedb15
-corsair_nishemani_ion vs sloan 2e7 98f2bf59208d99cd
+corsair_nishemani_ion itself 2e7 64f614d580dfd3d8
+corsair_nishemani_ion vs sloan 2e7 bc5d3a54a4a69cf4
 corsair_nishemani_ion sloan vs 2e7 1b2aff6afaf021b4
-corsair_nishemani_ion itself 4e7 b27d11e338c08f15
-corsair_nishemani_ion vs sloan 4e7 ae7c9d39553004ed
+corsair_nishemani_ion itself 4e7 ae64d0ef56eaae38
+corsair_nishemani_ion vs sloan 4e7 6d9c492fe18fa71c
 corsair_nishemani_ion sloan vs 4e7 b01ad8bc0a833674
 corsair_type_p itself 5e3 15b9ac446ec21cf0
 corsair_type_p vs sloan 5e3 8736dc041893d4d0
